@@ -704,9 +704,11 @@ PG가 confirm 결과로 허용되지 않은 결제수단(가상계좌 등), 허�
 
 **토스페이먼츠 필드 대응** [확정 D-010, 원문 PROVIDERS §1]:
 
+> **[D-010 변경 2026-11-27 — 결제창형 결제로 대체]** 아래 표는 결제창(구버전)·API 개별 연동 기준으로 작성됐다. 컬럼 대응(`orderId`·`paymentKey`·`lastTransactionKey`)은 결제창형에서도 같지만, **결제창형 시크릿 키(`gsk`)로는 orderId 조회 API를 호출할 수 없어** 서버 조회는 `provider_payment_id`(paymentKey)로만 한다. 승인 응답의 `mId`는 adapter가 `merchantId`로 전달하며 컬럼으로 저장하지 않는다(기대 MID 대조는 도메인 책임, 설정 미정). 상세: PROVIDERS §1.11, ARCHITECTURE §6.2.
+
 | NAZIR 컬럼 | 토스 값 | 비고 |
 |---|---|---|
-| `merchant_payment_ref` | `orderId` | 6~64자, 영문 대소문자·숫자·`-` `_` `=`. 결제 시도마다 새 128bit 이상 난수로 생성. orderId 조회 API의 키 |
+| `merchant_payment_ref` | `orderId` | 6~64자, 영문 대소문자·숫자·`-` `_` `=`. 결제 시도마다 새 128bit 이상 난수로 생성. orderId 조회 API의 키(D-010 이전 기준 — 결제창형에서는 조회 불가, 위 표시 참고) |
 | `provider_payment_id` | `paymentKey` | 최대 200자, 받은 값 그대로 저장 |
 | `pg_transaction_id` | 승인 거래의 `lastTransactionKey` | 결제 객체의 `transactionKey`는 DEPRECATED |
 | `status` 반영 | `DONE`→`SUCCEEDED`, `ABORTED`/`EXPIRED`→`FAILED`, `IN_PROGRESS`→(confirm 재시도 대상) | 변환은 adapter가 수행하고 도메인에는 정규화 결과만 전달 |
@@ -1045,7 +1047,7 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 **Tx1 — 확인 진입(짧은 트랜잭션):**
 1. quota 행 → 주문 행 → 결제 행 `FOR UPDATE`.
 2. 검증: 주문 `PENDING`, 결제 `READY`(복귀 `orderId` = `merchant_payment_ref`, 단일 사용), 복귀 nonce 일치(보존이 확인된 경우), 복귀 금액 = `requested_amount` = `orders.total_amount`, 결제수단 허용, **`now < hold_expires_at`**, 모든 hold `ACTIVE`.
-3. 실패 시: 결제 `CANCELED`(또는 금액 불일치는 `FAILED`) — **confirm을 호출하지 않으므로 결제 미발생**. 점유가 만료됐으면 `expireOrder` 경로로 주문 `EXPIRED`.
+3. 실패 시: 결제 `CANCELED`(또는 금액 불일치는 `FAILED` — **A-055(2026-11-27)로 대체: 복귀 금액 불일치는 아무것도 바꾸지 않는다(`NO_CHANGE`, 결제 `READY` 유지)**) — **confirm을 호출하지 않으므로 결제 미발생**. 점유가 만료됐으면 `expireOrder` 경로로 주문 `EXPIRED`.
 4. 성공 시: hold `ACTIVE → CONFIRMING`, 주문 `PENDING → PAYMENT_CONFIRMING`, `confirm_protected_until = now + 3분`, 결제 `READY → CONFIRMING`(`confirm_started_at`, `provider_payment_id` 기록). 로그 후 **커밋**.
 
 **PG confirm 호출(트랜잭션 밖):** 결제 시도별로 고정한 멱등 키(토스 `Idempotency-Key`, 15일 유효 — 원문)를 사용한다. 호출 timeout은 설정값이며 초기값 60초다[채택 A-031].
@@ -1053,6 +1055,7 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 **confirm timeout과 3분 보호의 관계** [채택 A-031]:
 - 3분 보호(`confirm_protected_until`)는 "승인 결과를 기다리는 동안 좌석을 지키는 시간"이고, timeout은 "한 번의 HTTP 호출을 기다리는 시간"이다. 60초 timeout이면 3분 안에 confirm 시도와 orderId 조회를 2~3회 수행할 수 있다.
 - 불명확 결과(INDETERMINATE) 처리 순서: orderId 조회(`GET /v1/payments/orders/{orderId}`) → `DONE`이면 확정, `ABORTED`/`EXPIRED`이면 실패 확정, `IN_PROGRESS`(인증 완료·승인 전)이고 인증 후 10분 이내면 **같은 멱등 키로 confirm 재시도**, 조회 자체가 불명확하면 대기 후 반복.
+  - **[D-010(2026-11-27)으로 대체 — 재검토 대기]** 결제창형에서는 orderId 조회를 쓸 수 없다. 조회 단계는 Tx1이 저장·커밋한 `provider_payment_id`(paymentKey) 조회 + 같은 멱등 키 confirm 재시도로 바뀌며, 상태별 최종 처리(특히 승인 전 결제의 조회 응답)는 Q-003·Q-005와 sandbox(SBX-06/07)로 확정한다. 이 문단의 규칙은 그 결정 전까지 설계 이력으로 남긴다(ARCHITECTURE §6.2).
 - 토스는 인증 후 10분 안에 승인하지 않은 결제를 `EXPIRED`로 만든다(원문). 따라서 confirm이 토스에 도달하지 않은 UNKNOWN은 인증 후 10분 이후 조회로 실패를 확정할 수 있을 것으로 예상한다(`IN_PROGRESS`·`EXPIRED` 결제의 조회 응답 형식은 **미확인**, sandbox에서 확인 — TEST SBX-06/07).
 - 함수 실행 시간 제한이 60초 호출을 수용하지 못하는 호스팅이면 confirm 호출을 요청 처리와 분리된 작업으로 옮긴다(E-007).
 - **3분 경과만으로 좌석을 해제하거나 결제를 실패 처리하지 않는다**(Tx3, 확정 D-003).
@@ -1154,6 +1157,7 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 | `PENDING` | 사용자 취소 | `CANCELED` | API | hold RELEASED, READY 결제 CANCELED, 한도 −n |
 | `PENDING` | `hold_expires_at` 경과 | `EXPIRED` | 만료 작업/사전 정리 | hold EXPIRED, READY 결제 CANCELED, 한도 −n |
 | `PENDING` | Tx1 성공 | `PAYMENT_CONFIRMING` | RETURN/API | hold CONFIRMING, 결제 CONFIRMING |
+| `PENDING` | 이 주문의 `FAILED` 결제가 실제로 승인됐음을 확인 (A-056, 2026-11-27) | `REVIEW_REQUIRED` | WEBHOOK/PG_REQUERY | 결제 `SUCCEEDED`·`EXCESS`(승인 증거 한 UPDATE), hold **변경 없음**(보호), `READY` 시도 `CANCELED`, 티켓 없음, review case(`EXCESS_PAYMENT`, 생성은 후속 단위). **DB 보장:** 승인 증거 불변(A-042), 진행 중 결제 1건·유효 hold 좌석 1건(partial unique) — 다른 주문의 재점유는 DB가 거부. **애플리케이션 책임:** 전이 자체, hold 유지, 티켓 미발급 |
 | `PAYMENT_CONFIRMING` | 승인 확인 | `PAID` | RETURN/WEBHOOK/PG_REQUERY | 좌석 SOLD, hold CONVERTED, 티켓 |
 | `PAYMENT_CONFIRMING` | 실패 확정, 점유 남음 | `PENDING` | 위와 같음 | hold ACTIVE, 결제 FAILED |
 | `PAYMENT_CONFIRMING` | 실패 확정, 점유 만료 | `EXPIRED` | 위와 같음 | hold EXPIRED, 결제 FAILED, 한도 −n |
@@ -1177,7 +1181,7 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 | (없음) | `READY` | 결제 시작(주문 PENDING, 진행 중 결제 없음 또는 기존 READY를 같은 트랜잭션에서 CANCELED) |
 | `READY` | `CONFIRMING` | Tx1 |
 | `READY` | `CANCELED` | 새 시도로 대체, 주문 취소·만료, `checkout_expires_at` 경과, Tx1 검증 실패 |
-| `READY` | `FAILED` | 복귀 금액 불일치 등 명백한 위변조 |
+| ~~`READY`~~ | ~~`FAILED`~~ | ~~복귀 금액 불일치 등 명백한 위변조~~ — **A-055(2026-11-27)로 폐지.** 복귀 금액 불일치는 `NO_CHANGE`이며 `READY`는 Tx1 진행 또는 `CANCELED`로만 끝난다. DB에는 이 전이를 막는 제약이 없고(상태 전이는 CHECK·trigger로 강제되지 않음) 애플리케이션(`state-machine.ts`)이 거부한다 |
 | `CONFIRMING` | `SUCCEEDED` | 승인 확인(`role` 지정) |
 | `CONFIRMING` | `FAILED` | 실패 확정 |
 | `CONFIRMING` | `UNKNOWN` | 3분 경과 |
@@ -1390,6 +1394,7 @@ v1.2 처리: Q-004는 D-014로 확정(§5.1 partial unique 조건 확정, `UNFUL
 | 1.2.12 | 2026-11-26 | §19.15 주문번호 sequence·`next_order_number()`·형식 CHECK(Q-025), §5.1·§13.3 갱신. 1.2.11의 날짜 표기 정정(11-28 → 11-25) |
 | 1.2.13 | 2026-11-26 | §19.16 주문 생성 트랜잭션·멱등성·접근 세션 갱신·rate limit 순서. 스키마 변경 없음 |
 | 1.2.14 | 2026-11-26 | §5.8 `owner_key_hash` 정의 정정(Q-036), §11.4 구현 표기, §19.17 만료·사전 정리·정기 작업·취소. 스키마 변경 없음 |
+| 1.2.15 | 2026-11-27 | §7.1 토스 필드 대응·§11.6 INDETERMINATE 처리 순서에 D-010 변경(결제창형, orderId 조회 불가) 대체 표시. 스키마·제약·전이 규칙은 변경 없음 |
 
 ---
 
@@ -1742,3 +1747,4 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 **취소(§11.5)** — 한 트랜잭션: 이 브라우저의 BOOKING 세션 행 → 쿼터 → 주문 → 결제 → hold(주문 생성과 같은 순서). 주체가 다르면 404. `PENDING`(미만료) → `CANCELED`(hold `RELEASED`/`USER_CANCELED`, `READY` 결제 `CANCELED`, 로그 source `API`, outbox `ORDER_CANCELED`), `PENDING`(만료) → `EXPIRED`, `CANCELED`/`EXPIRED` → 멱등 200(쓰기 없음), `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`REVIEW_REQUIRED`·모순 상태 → 409 `PAYMENT_IN_PROGRESS`, `PAID`/`UNFULFILLED`/`REFUNDED` → 409 `INVALID_STATE_TRANSITION`(환불은 Step 8 관리자 절차, PG 호출·환불 완료 표시 없음). 접근 세션은 유지한다(Q-037).
 
 **재예매** — 취소(커밋) 후 새 `Idempotency-Key`로 새 `POST /orders`. 두 트랜잭션은 독립이며 재예매 실패가 이전 주문을 되살리지 않는다(취소 응답의 `status`가 사실). 원래 키로 다시 보내면 원래 주문의 생성 응답 snapshot이 재반환된다(멱등성, TEST CN-12).
+| 1.2.16 | 2026-11-27 | §11.6 Tx1 3단계·§12.2 `READY → FAILED`에 A-055 대체 표시, §12.1에 A-056(`PENDING → REVIEW_REQUIRED`) 행 추가 — DB 보장과 애플리케이션 책임 구분. 스키마·제약은 변경 없음 |

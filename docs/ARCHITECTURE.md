@@ -20,7 +20,7 @@ NAZIR은 뮤지컬/연극 예매 웹사이트다. 초기에는 제한된 공연�
 | DB | PostgreSQL(15 이상 권장 — `NULLS NOT DISTINCT`) | 채택, 상품 미선정 |
 | ORM | Prisma(일반 CRUD, 기본 관계) | 채택 |
 | 고급 DB | raw SQL migration(partial unique, CHECK, 복합 FK, 잠금 쿼리) + 스키마 계약 테스트 | 채택 A-019 |
-| PG | **토스페이먼츠, 결제창 API 개별 연동**(API 개별 연동 키, 결제창(구버전) SDK) | 확정 D-009, D-010 |
+| PG | **토스페이먼츠, 결제창형 결제**(SDK V2 `widgets()`, 결제창형 키 `gck`/`gsk`) — D-010 변경 2026-11-27. 이전 기준 "결제창 API 개별 연동(API 개별 연동 키, 결제창(구버전) SDK)"은 대체됨 | 확정 D-009, D-010 |
 | 본인인증 | **NICE아이디 통합인증 API**(휴대폰 `svc_types: M`) | 확정 D-009 |
 | 배포 | Vercel 우선 검토 | **외부 확인 E-007**: 상업적 이용 가능 플랜, 1분 주기 스케줄 지원, 함수 실행시간(confirm 60초 대기 수용), 서울 리전, **NICE 등록용 고정 Outbound IP**(Q-020, NICE 원문: AWS 계열은 별도 문의) |
 | DB 호스팅 | 관리형 PostgreSQL, 앱과 같은 리전(서울 권장) | 미선정 |
@@ -161,6 +161,7 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 | 10분 | 토스 인증 후 승인 유효시간. 지나면 결제 `EXPIRED` | 토스 원문 |
 
 - 3분 보호 안에서: confirm(멱등 키) → 불명확 → orderId 조회 → `IN_PROGRESS`이면 같은 멱등 키로 재시도(인증 후 10분 이내) → 반복. 60초 timeout이면 2~3회 시도 가능.
+  - **[D-010(2026-11-27)으로 대체 — 재검토 대기]** 결제창형(`gsk`)은 orderId 조회를 지원하지 않는다. "orderId 조회"는 저장된 paymentKey 조회(`getPaymentByKey`) + 같은 멱등 키 confirm 재시도로 바뀌며, 상태별 처리는 Q-003·Q-005·sandbox로 확정한다(§6.2). 이 절의 나머지 규칙(3분 보호·좌석 보호·실패 증거 아님)은 그대로다.
 - 3분 경과: UNKNOWN 전환, **좌석 보호 유지**(해제·실패 처리 금지). 재조회 작업이 `DONE`이면 확정, `ABORTED`/`EXPIRED`이면 실패 확정.
 - 토스 10분 만료 덕분에 "confirm이 토스에 닿지 않은" UNKNOWN은 인증 후 10분 이후 조회로 실패 확정이 가능할 것으로 예상된다(조회 응답 형식 미확인, TEST SBX-06/07). confirm이 토스에서 처리됐다면 조회는 `DONE`을 보여준다.
 - 호스팅 함수 실행시간이 60초 대기 + 후처리를 수용하지 못하면 confirm은 요청 처리와 분리된 작업으로 실행한다(E-007).
@@ -171,6 +172,25 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 - 경보: UNKNOWN 진입, 10분, 30분(review case), 회차 24시간 이내 상향.
 - 관리자: `REQUERY`, 증빙 기반 확정(SUPER_ADMIN, Q-005 미결정).
 - 사용자 화면: "결제 결과 확인 중, 좌석 보호 중", 재결제 불가, 조회 경로 안내.
+
+### 5.4 결제 상태 기계의 도메인 책임 (Step 6 단위 2, 2026-11-27)
+
+`src/server/payments/state-machine.ts` — **순수 함수**(DB·Provider·시계 없음). Tx1/Tx2/Tx3·결제 시작·복구 작업은 §7 잠금 순서로 행을 읽어 스냅샷을 만들고, 이 모듈이 돌려준 전이만 **한 트랜잭션**에서 쓴다. DB 제약(진행 중 결제 partial unique, PRIMARY ⇔ 확정 결제 지연 trigger, A-042 승인 증거 불변)은 최종 방어로 그대로 둔다.
+
+| 함수 | 책임 | 근거 |
+|---|---|---|
+| `checkPaymentTransition` / `checkOrderTransition` / `checkHoldTransition` | 단일 행 전이 표(DATABASE §12.1 결제 관련 부분·§12.2 전체·§12.3). 표에 없는 전이·역할·이벤트 거부. `SUCCEEDED`는 나가는 전이 없음 | §12, A-042 |
+| `orderPaymentInconsistencies` | 문서화된 전이로 생길 수 없는 조합 탐지(예: `PENDING` + `CONFIRMING` 결제 — Step 5 `expireOrder`/`cancelOrder`의 `needs_review`와 같은 기준). 하나라도 있으면 자동 처리 금지 | §11, Step 5 코드 |
+| `canStartPayment` / `canCancelByUser` / `seatsProtected` | `PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`REVIEW_REQUIRED`에서 새 결제·취소·좌석 해제 거부(`PAYMENT_IN_PROGRESS`). 취소 판정은 Step 5 `cancelOrder`와 동일. **최소 잔여 시간(Q-011)은 판정하지 않음** | D-003, D-014, A-017 |
+| `planTx1` | `PENDING` + `READY` + 모든 hold `ACTIVE` + 복귀 orderId·금액 일치 + `now < hold_expires_at`일 때만 결제·주문·hold 전이와 `confirm_protected_until = now + 3분`. 거부 시 처리는 `NO_CHANGE` 또는 `EXPIRE_ORDER`뿐이며 confirm은 호출되지 않음. **복귀 금액 불일치는 `RETURN_AMOUNT_MISMATCH` + `NO_CHANGE`**(A-055: 브라우저 값은 증거가 아님, 만료 판정보다 먼저 검사해 조작 요청이 만료 경로도 일으키지 않음). `READY → FAILED` 전이는 없음 | §11.6 Tx1, A-055 |
+| `planTx3` | 보호 시간 경과 시 결제 `UNKNOWN`·주문 `PAYMENT_UNKNOWN`만. hold는 건드리지 않음 | D-003, A-003 |
+| `planFailure` | `FAILED`는 **증거**가 있을 때만: confirm `DECLINED` 또는 조회 `ABORTED`/`EXPIRED`. timeout·NOT_FOUND·READY/AUTH_ONLY 등은 거부, 관리자 증빙은 Q-005 미결정이라 거부. 점유 남음 → `PENDING`·hold `ACTIVE`, 만료 → `EXPIRED`·hold `EXPIRED`·한도 반환 | A-031, §11.6 Tx2 |
+| `decideApproval` | 승인 보고 → `SELL`(PRIMARY·PAID·hold CONVERTED·좌석 SOLD·티켓) / `REVIEW`(EXCESS, 주문 `REVIEW_REQUIRED` 또는 유지) / `REFUSE`(다른 결제의 승인, 이미 반영, 저장 불가). 판매 조건: 미매핑 필드 없음, **기대 MID 일치**(설정이 없으면 판매하지 않음), 승인 = 요청 = 주문 금액·KRW, 허용 수단, 모든 hold `CONFIRMING`·좌석 `AVAILABLE`·소유자 없음  **A-056:** `PENDING` 주문의 `FAILED` 결제가 승인되면 `REVIEW`(EXCESS, 주문 `REVIEW_REQUIRED`, hold 미포함 = 유지, 같은 주문의 `READY` 시도 `cancelReady`, `caseType = EXCESS_PAYMENT`) | §11.6, §11.7, A-030, A-032, A-056 |
+| `approvalColumnsFor` | A-042 단일 승인 UPDATE의 컬럼. Provider `methodRaw` → Step 2 `paymentApprovalMethodColumns`의 `rawMethod`(기존 파일 변경 없음). 저장할 수 없는 승인은 null | A-038, A-039 |
+
+**A-056 상태의 좌석 보호와 남은 공백:** 늦은 승인 후 hold는 `ACTIVE`로 남는다. Step 5 `expireOrder`·주문 생성 사전 정리는 `PENDING` 주문만 다루므로 해제하지 않고, 좌석은 유효 hold partial unique로 다른 주문이 점유할 수 없다(DB 테스트 LA-03·LA-04). 다만 Step 5 공개 좌석 표시(`seat-display.ts`)는 `ACTIVE` hold의 주문 `hold_expires_at`이 지나면 좌석을 `AVAILABLE`로 표시한다 — 고객이 고른 뒤 `SEAT_UNAVAILABLE`을 받는 UX 문제(정합성 문제 아님, Step 5 코드라 이번에 변경하지 않음). review case 행 생성(severity·dedupe 키)은 Tx2 단위에서 하며 아직 구현되지 않았다.
+
+`[추론]`으로 둔 규칙(사용자 결정 전 임시 기본값, fail-closed): 기대 MID가 없거나 다르면 판매하지 않음, 미매핑 필드가 있으면 판매하지 않음, KRW 외 통화는 금액 불일치로 취급. 이 세 경우와 MID 문제에는 기존 `review_cases.case_type`이 없어 `caseType = null`을 돌려준다(새 유형은 CHECK 변경 = migration, 미실시). 목록과 테스트: TEST_PLAN §7.2.
 
 ## 6. 외부 연동과 Provider Adapter [채택 / Q-008, 확정 D-009·D-010]
 
@@ -191,18 +211,27 @@ PG(토스페이먼츠)와 본인인증(NICE아이디)은 adapter로 격리한다
 - 접근토큰(24시간)·`ticket`·`iterators`는 공유 토큰 캐시에 두고 providerContext에는 참조 ID만 넣는다(§6.7).
 - 결과 요청 기한·재조회 가능 여부·토큰 동일성 요건은 **미확인** — 실패 시 `FAILED`로 처리하고 재인증을 안내한다.
 
-### 6.2 PaymentProvider (토스페이먼츠 결제창 API 개별 연동 기준)
+### 6.2 PaymentProvider (토스 결제창형 결제 기준 — D-010, 2026-11-27 변경)
 
-| 메서드 | 입력 | 정규화 출력 | 토스 구현(adapter 내부, 원문 PROVIDERS §1) |
+**책임 분리.** 결제창형은 브라우저의 토스 SDK가 결제창을 띄우므로 서버 adapter에 `createCheckout`이 없다.
+
+| 위치 | 책임 |
+|---|---|
+| 브라우저(토스 SDK V2) | 공개 클라이언트 키(`gck`)로 `widgets({ customerKey: "ANONYMOUS" })` 초기화, 서버가 정한 금액으로 `setAmount`, `renderPaymentWindow({ orderName, variantKey? })`, `paymentRequest` 콜백에서 서버가 정한 `orderId`·`orderName`·successUrl·failUrl로 `requestPayment`(Redirect), `cancel` 처리. `paymentRequest`의 값은 UI 정보일 뿐 성공 증거가 아니다 |
+| 서버 결제 시작 API(후속 단위) | 금액·`orderId`(= `merchant_payment_ref`)·`orderName`·복귀 URL 결정, 브라우저에 공개 키와 이 값만 전달(시크릿 없음) |
+| 서버 PaymentProvider | PG confirm, `paymentKey` 조회, 응답 정규화, 오류 분류. 웹훅 검증·파싱은 E-012 해소 전 **포함하지 않음** |
+
+계약(`src/server/payments/providers/types.ts`):
+
+| 메서드 | 입력 | 정규화 출력 | 토스 대응(`toss-mapping.ts`, 순수 함수) |
 |---|---|---|---|
-| `listEnabledMethods` | 서버 설정 | `[ { methodType: CARD, cardCompanies[] } \| { methodType: EASY_PAY, easyPayProvider } ]` | 설정 기반(D-012). PG의 선택적 활성화 가능 여부는 미확인 |
-| `createCheckout` | `merchantPaymentRef`, 금액, 주문명, `methodType`, `easyPayProvider?`, 허용 카드사, 서버 결정 success/fail URL | 브라우저에 넘길 불투명 파라미터 | `payment().requestPayment({ method: "CARD", flowMode, cardCompany \| easyPay, … })`. 카드=DEFAULT+`cardCompany`, 간편결제=DIRECT+`easyPay`(코드 미확인) |
-| `parseReturn` | 복귀 요청 | `{ merchantPaymentRef, providerPaymentKey, returnedAmount, outcome: AUTHENTICATED \| CHECKOUT_FAILED, failureCode? }` | successUrl `paymentKey`·`orderId`·`amount`, failUrl 에러 코드·메시지 |
-| `confirm` | ref, paymentKey, 금액, 결제 시도별 고정 멱등 키, timeout | `APPROVED{ approvedAmount, methodType \| DISALLOWED, methodRaw, cardCompany?, easyPayProvider?, approvedAt, transactionRef }` / `DECLINED{ code }` / `INDETERMINATE{ reason }` | `POST /v1/payments/confirm` + `Idempotency-Key`. timeout·네트워크 오류·5xx·409(처리 중)는 INDETERMINATE |
-| `getPayment` | paymentKey 또는 `merchantPaymentRef` | `{ state: NOT_FOUND \| AUTH_ONLY \| APPROVED \| FAILED \| EXPIRED \| CANCELED_PARTIAL \| CANCELED_FULL \| UNREADABLE, approvedAmount, methodType, methodRaw?, cancels[{ providerRefundRef, amount, done, at }] }` | `GET /v1/payments/{paymentKey}`, `GET /v1/payments/orders/{orderId}`(API 개별 연동 시크릿 키 필요). `IN_PROGRESS`→AUTH_ONLY, `DONE`→APPROVED, `ABORTED`→FAILED. 승인 전 결제의 조회 응답 형식은 미확인 |
-| `verifyWebhook` / `parseWebhook` | 원본 본문·헤더 | `{ signature: VALID \| INVALID \| ABSENT, eventKind, lookupKey, dedupeKey }` | `tosspayments-webhook-signature`(보안 키 HMAC SHA-256), `eventId` 또는 조합 키(transmission-id 금지) |
-| `capabilities` | — | `{ serverConfirm: true, confirmValiditySec: 600, confirmIdempotent: true, lookupByMerchantRef: true, webhookSignature: true, defaultConfirmTimeoutSec: 60 }` | 원문 기반, timeout 값만 검색 근거 |
+| `confirm` | `providerPaymentId`(paymentKey), `merchantPaymentRef`(orderId), 서버 금액, 결제 시도별 고정 `idempotencyKey` | `APPROVED{ payment }` / `DECLINED{ code }` / `INDETERMINATE{ reason }` | `POST /v1/payments/confirm` + `Idempotency-Key`. DECLINED는 원문 에러 카탈로그의 승인 거절 코드(4xx)만. timeout·전송 오류·5xx·429·`ALREADY_PROCESSED_PAYMENT`·처리 중·키/설정 오류·미분류 코드·다른 paymentKey/orderId의 200은 INDETERMINATE |
+| `getPaymentByKey` | `providerPaymentId` | `APPROVED` / `REPORTED{ state: READY\|AUTH_ONLY\|ABORTED\|EXPIRED\|CANCELED\|PARTIAL_CANCELED\|WAITING_FOR_DEPOSIT }` / `NOT_FOUND` / `UNREADABLE` / `INDETERMINATE` | `GET /v1/payments/{paymentKey}`. orderId 조회는 `gsk`로 불가(PROVIDERS §1.11) |
 
+- `payment`(`NormalizedApprovedPayment`): `providerPaymentId`, `merchantPaymentRef`, `approvedAmount`(`totalAmount`), `currency`, `merchantId`(`mId`, 누락·비정상이면 `unmapped` — 기대 MID 대조는 도메인 책임이며 현재 기대 MID 설정 없음), `approvedAt`, `pgTransactionId`(`lastTransactionKey`, DEPRECATED `transactionKey` 미사용), `methodType`(`CARD`/`EASY_PAY`/`DISALLOWED`), `methodRaw`(PG 라벨 원문), `cardCompany`(카드사 영문 코드), `easyPayProvider`(NAZIR 값), `unmapped`(확실히 대응할 수 없는 필드 목록 — **비어 있지 않으면 도메인은 자동 PRIMARY 확정 금지**).
+- **INDETERMINATE·REPORTED·NOT_FOUND는 실패 증거가 아니다**(D-003, A-031). 상태별 최종 처리(FAILED 확정 여부)는 복구 정책(Q-003·Q-005)과 sandbox 결과로 정한다.
+- 복구 경로: orderId 조회가 없으므로 **같은 멱등키 confirm 재시도 + 저장된 paymentKey 조회**. 따라서 Tx1은 success 복귀의 `paymentKey`를 `provider_payment_id`에 기록·커밋한 뒤 confirm을 호출해야 한다(후속 단위 요구사항).
+- 이전(2026-11-15) 결제창(구버전) 기준 표의 `listEnabledMethods`·`createCheckout`·`capabilities`는 결제창형에서 adapter 책임이 아니다. 결제수단 노출은 토스 어드민 설정 + 서버 허용 목록(D-012)으로 하고, 허용 목록 API는 결제 시작 단위에서 정한다.
 - 허용 목록 검증(A-030): `APPROVED` 응답의 `methodType`/`cardCompany`/`easyPayProvider`가 결제 시작 시점 허용 목록 밖이면 도메인은 자동 확정하지 않는다(`EXCESS` + review case). `methodRaw`는 PG가 보고한 결제수단 라벨 **원문**(예: 토스 `method`)이며 adapter는 정규화·마스킹 없이 그대로 반환한다. 도메인이 `DISALLOWED`를 `OTHER`로 저장하며 `payments.provider_method_raw`에 원문을 남기고(`OTHER`이면 필수), 사용자의 요청 수단은 `payments.requested_method_type`에 생성 시 기록되어 승인 때 바뀌지 않는다(A-039, DATABASE §7.1).
 
 ### 6.3 Mock adapter (테스트 Provider 범위)
@@ -345,3 +374,7 @@ Mock은 서버 전용 모듈이며 클라이언트 번들에 포함하지 않는
 | 1.2 | 2026-11-15 | 토스페이먼츠(결제창 API 개별 연동)·NICE아이디(통합인증) 확정. §6 Provider 인터페이스를 원문 기준 최종안으로 교체(정규화 원칙, NICE 결과 요청·복호화, 토스 confirm·orderId 조회·웹훅 서명), Mock 범위, Provider 단계(MOCK/SANDBOX/LIVE)와 fail-closed 기동 검사, Mock 빌드 제거 비교, 웹훅 처리 구조, 비밀값·거래 문맥 분리. §5.2a confirm timeout과 3분 보호 관계. §8 웹훅 처리·NICE 토큰 갱신 작업. §9 환경별 provider 매트릭스, NICE Outbound IP, 카드사 심사용 공개 사이트. 이전 원문: `docs/archive/v1.1/ARCHITECTURE.md` |
 | 1.2.4 | 2026-11-17 | §6 결제 adapter 출력에 PG 결제수단 원문 `methodRaw` 추가(`DATABASE.md` §7.1, A-039). 구조·책임은 변경 없음 |
 | 1.2.5 | 2026-11-26 | §8 hold 만료 작업 구현 표기. 설계는 변경 없음 |
+| 1.2.6 | 2026-11-27 | §6.2를 결제창형 결제(D-010 변경) 기준으로 교체: 브라우저 SDK·서버 책임 분리, `confirm`·`getPaymentByKey` 계약과 결과 의미, orderId 조회 불가에 따른 복구 경로, 웹훅 검증 보류(E-012) |
+| 1.2.7 | 2026-11-27 | §1 PG 행·§5 confirm 재시도 절에 D-010 변경(결제창형) 대체 표시, §6.2 `merchantId`(mId) 반영. 설계 원칙은 변경 없음 |
+| 1.2.8 | 2026-11-27 | §5.4 신설: 결제 상태 기계의 도메인 책임(순수 함수, 전이 표·정합성·사용자 행동 보호·Tx1/Tx3/실패/승인 판정, 추론 규칙 표시). 설계 원칙은 변경 없음 |
+| 1.2.9 | 2026-11-27 | §5.4에 A-055(복귀 금액 불일치 NO_CHANGE)·A-056(늦은 승인 EXCESS + REVIEW_REQUIRED, hold 보호)과 좌석 표시·review case 영속화의 남은 공백 반영 |

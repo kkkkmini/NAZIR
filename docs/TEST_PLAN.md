@@ -747,6 +747,67 @@ DB `tests/contract/schema/identity-claim.test.ts`(**앱 Prisma 클라이언트�
 | PAY-30 | UNKNOWN 중 조회 결과 `EXPIRED`(인증 후 10분 경과, Mock) | 결제 FAILED, 점유 만료 시 주문 EXPIRED·쿼터 복구 |
 | PAY-31 | 페이코·카카오페이·가상계좌 요청 | 422 `PAYMENT_METHOD_NOT_ALLOWED` |
 
+### 7.1 Step 6 단위 1: PaymentProvider 계약·Mock 장애 주입·토스 순수 매핑 (PCT-*, MOCK-*, TMAP-*) — 2026-11-27
+
+파일: `tests/unit/payments/provider-contract.test.ts`, `tests/unit/payments/mock-provider.test.ts`, `tests/unit/payments/toss-mapping.test.ts` (Unit, DB·네트워크 없음).
+
+| ID | 내용 |
+|---|---|
+| PCT-01~08 | **같은 계약을 Mock과 "토스 순수 매핑 + 테스트 내부 가짜 토스 API"에 동일하게 실행**: 승인·식별값 echo, 같은 멱등키 = 같은 응답, 승인 후 다른 키 = INDETERMINATE(already_processed), 거절 = DECLINED 후 조회 ABORTED, 전송 오류 = INDETERMINATE 후 승인 가능, 조회 AUTH_ONLY → APPROVED·미지 키 NOT_FOUND, 금액 불일치는 승인되지 않음, 잘못된 입력은 프로그래밍 오류(throw) |
+| MOCK-ENV | local·test 외(`staging`, `production`, 빈 값, 대소문자 변형 등) 생성자 거부(A-024, D-013) |
+| MOCK-01~12 | 정상 승인, 명시 거절, 전송 전 네트워크 오류, 처리 후 응답 유실 + 같은 키 재시도(최초 응답 재현), 미처리 timeout, 5xx, 409 처리 중·429, 동시 중복 confirm 1회 승인, 다른 키 동시 confirm도 1회 승인, 응답 순서 역전, 인증 10분 경과(거절로 보고하지 않음), 승인 금액 불일치·허용 외 수단 사실 보고, 조회 APPROVED·REPORTED·NOT_FOUND·UNREADABLE·timeout·전송 오류·5xx·429, 같은 스크립트 결정성, 로그 미출력 |
+| TMAP-* | 요청(본문 금액은 서버 값·고정 멱등키·Authorization 미포함, paymentKey 조회 경로), 결제수단(카드·간편결제·허용 외 6종, 카드사 두 자리 코드, 우리 `33`/`W1`, 간편결제 한글·영문 코드, 미지 값·누락·개인정보 의심 원문은 `unmapped`), Payment 객체(`lastTransactionKey`만 사용, 승인 시각·거래 ID 누락 보고, 상태 7종 REPORTED, 판독 불가 UNREADABLE), confirm 응답(DECLINED는 4xx 거절 코드만, 그 외·5xx·429·다른 paymentKey/orderId의 200은 INDETERMINATE, 개인정보 의심 메시지 제거), 조회 응답 |
+
+**Mock의 한계:** Mock은 NAZIR이 의존하는 계약을 재현할 뿐 토스의 세부 동작을 보장하지 않는다(예: 금액 불일치 confirm에 대한 토스 실제 응답, 승인 전 paymentKey 조회 응답). 토스 동작은 SBX-*로 확인한다. 웹훅·취소 내역 시나리오는 이 단위 범위가 아니다(E-012).
+
+| IK-1~5 | (리뷰 후속) 멱등키는 그 결제에 묶인다: 같은 입력·같은 키는 저장 응답 재사용, 같은 키·다른 paymentKey / orderId / amount는 INDETERMINATE(`response_mismatch`)이며 다른 결제의 승인을 반환하지 않고 어느 결제의 상태도 바꾸지 않는다. 계약 테스트(PCT)에도 같은 경우를 Mock·토스 매핑 양쪽에 추가 |
+| COPY-1~2 | (리뷰 후속) Mock이 돌려준 객체를 수정해도 저장된 멱등 응답·이후 조회 결과가 바뀌지 않는다(매번 복사본) |
+| MID-1~4 | (리뷰 후속) 승인 응답 `mId` → `merchantId` 원문 보존, 누락·비정상(숫자·객체·공백·65자·제어문자·한글)이면 `null` + `unmapped`(대체 값 없음), confirm·조회 동일 |
+
+**실행 결과(2026-11-27, 브랜치 `claude/nazir-step6-payments`, 로컬, 리뷰 후속 반영 후):** 신규 3개 파일 143건 통과. Unit 전체 24개 파일 **640 passed**(기존 497 + 신규 143). DB(`npm run test:db`, 로컬 PostgreSQL 16) 29개 파일 **716 passed**. lint·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과. 멱등키 대조의 세 조건(paymentKey·orderId·amount)은 각각을 제거한 변형에서 해당 테스트가 실패함을 확인했다.
+
+**기존 불안정 테스트(이번 변경과 무관, 미수정):** `tests/unit/bootstrap-csrf.test.ts` BOOT-05의 "마지막 문자 변조" 단언은 32바이트 HMAC의 base64url 마지막 문자에 사용되지 않는 2비트가 있어 토큰이 `A`/`B`로 끝나면 변조 후에도 같은 바이트가 되어 간헐 실패한다(30회 중 3회 실측, 키가 실행마다 무작위). 후속 Step 4 테스트 보정 과제.
+
+### 7.2 Step 6 단위 2: 결제 상태 기계·도메인 판정 (SM-*) — 2026-11-27
+
+파일: `tests/unit/payments/state-machine.test.ts` (Unit, DB 없음). 대상: `src/server/payments/state-machine.ts`(ARCHITECTURE §5.4).
+
+| ID | 내용 |
+|---|---|
+| SM-00 | 전이 표의 상태 어휘가 `src/server/db/constants.ts`(DB CHECK와 MIG-03b로 대조되는 목록)와 일치, 좌석 보호 주문 상태 ⊂ 활성 주문(D-014) |
+| SM-01 | 결제 전이: §12.2의 모든 허용 전이(역할 포함) 통과, 나머지 쌍 전부 거부(전수), `SUCCEEDED`에서 나가는 전이 없음, `UNKNOWN`→`CANCELED`/`READY`/`CONFIRMING`·`CONFIRMING`→`CANCELED` 거부, 역할·이벤트 불일치 거부 |
+| SM-02 | 주문 전이: 결제 관련 §12.1 + Step 5 종료 전이 허용, `PAYMENT_UNKNOWN`/`PAYMENT_CONFIRMING`→`CANCELED`/`EXPIRED`(일반 만료·취소) 등 거부 |
+| SM-03 | hold 전이: §12.3, 종료 상태 불변 |
+| SM-04 | 주문·결제·hold 불일치 13종 탐지(Step 5 `needs_review` 기준 포함), 정상 상태는 빈 목록 |
+| SM-05 | `PAYMENT_UNKNOWN`·`PAYMENT_CONFIRMING`·`REVIEW_REQUIRED`: 새 결제·취소 거부, 좌석 보호(점유 시각이 지나도 동일), `PENDING`+`READY`는 같은 트랜잭션 교체, 만료 경계(같은 시각 = 만료), 취소 판정이 Step 5 `cancelOrder`와 동일 |
+| SM-06 | Tx1: 성공 시 결제·주문·모든 hold 전이와 3분 창, 거부 9종(시도 불일치·주문 상태·orderId·금액 위변조·요청 금액≠주문 총액·만료·hold 비활성·hold 없음·paymentKey 불일치)과 처리 방식, 만료 1ms 전 허용 |
+| SM-07 | Tx3: 창 종료 1ms 전 `NOT_DUE`, 종료 시각에 `UNKNOWN`(hold 변경 없음), 재실행 멱등 |
+| SM-08 | 실패: `REPORTED` READY·AUTH_ONLY·CANCELED·PARTIAL_CANCELED·WAITING_FOR_DEPOSIT는 증거 아님, 관리자 증빙은 Q-005 미결정으로 거부, DECLINED(점유 남음 → `PENDING`·hold `ACTIVE`), ABORTED/EXPIRED(만료 → `EXPIRED`·hold `EXPIRED`·한도 반환) |
+| SM-09 | 승인: 판매(PRIMARY·PAID·CONVERTED·SOLD·티켓, A-042 컬럼, `requested_method_type` 미포함), UNKNOWN 해소 판매, 검토 10종(금액·통화·카드사·카드 비활성·간편결제사·허용 외 수단·미매핑·기대 MID 없음·MID 미보고·MID 불일치), 좌석·hold 판매 불가, 다른 결제의 승인 거부, 이미 반영된 승인 재진입, READY 승인 거부, 저장 불가 승인 거부, 늦은 승인·이미 PAID·검토 중 주문의 EXCESS, 4석 전체 계획, 4석 중 1석 불가 시 부분 판매 없음 |
+| SM-10 | `methodRaw` → `rawMethod` 연결(`payment-method.ts` 무변경), 저장 불가 시 null |
+
+**변형 검증(2026-11-27):** 관리자 증빙 허용, MID 미검증 무시, 미매핑 무시, Tx1 만료 경계 `>`, `UNKNOWN→CANCELED` 허용, 보호 중 취소 허용 — 6개 변형 모두 해당 테스트가 실패했고 원본으로 복원했다.
+
+**[추론]으로 둔 규칙(사용자 결정 필요, 그 전까지 fail-closed):** 기대 MID가 없거나 다르면 판매하지 않음(현재 기대 MID 설정 없음 — 모든 승인이 검토로 감), 미매핑 필드가 있으면 판매하지 않음, KRW 외 통화는 금액 불일치. 미매핑·MID 문제에 맞는 `review_cases.case_type`이 없어 `caseType = null`.
+
+**실행 결과(2026-11-27 14:19~14:21 UTC, 로컬):** SM 120건 통과, payments 4개 파일 263건. Unit 전체 25개 파일 **760 passed**(기존 497 + payments 263). DB 29개 파일 **716 passed**. lint·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과. 이 실행에서 BOOT-05는 통과(간헐 실패 원인은 §7.1).
+
+### 7.3 Step 6 단위 2.1: 복귀 금액 불일치(A-055)·늦은 승인(A-056) (M1-*, H1-*, LA-*) — 2026-11-27
+
+| ID | 파일 | 내용 |
+|---|---|---|
+| M1-01~07 | `tests/unit/payments/state-machine.test.ts` | 복귀 금액 불일치 → `RETURN_AMOUNT_MISMATCH`/`NO_CHANGE`(계획된 전이 없음 → confirm 미도달), 입력 상태 불변·`READY → FAILED` 전이 없음, 조작 요청 뒤 정상 요청의 Tx1 통과, 만료 경로 미발생과 취소·새 결제 판정 불변, 동시 요청 두 순서(정상 먼저 → 조작은 `PAYMENT_NOT_READY`, 조작 먼저 → 아무것도 쓰지 않으므로 정상 통과) |
+| H1-01~10 | 같은 파일 | `FAILED → SUCCEEDED`/`EXCESS`와 승인 증거 컬럼, 주문 `PENDING → REVIEW_REQUIRED`(허용 전이)·사유·`EXCESS_PAYMENT`, hold·좌석·티켓 계획 없음, 결과 상태 정합(Unit 2 리뷰의 막다른 상태 해소), 새 결제·취소 거부(점유 시각 경과 후 포함), Tx3·실패 계획 미적용, 재확인 시 `ALREADY_APPLIED`, CANCELED/EXPIRED 주문의 기존 처리 유지, 같은 주문 `READY` 시도 취소, `CANCELED` 시도는 범위 밖(주문 유지), 다른 검토 사유가 겹쳐도 REVIEW_REQUIRED, 불일치 상태는 거부 |
+| LA-01~08 | `tests/contract/schema/payment-late-approval.test.ts` (실제 PostgreSQL, Step 5 실제 코드) | `decideApproval` 계획을 한 트랜잭션으로 커밋(후속 Tx2 쓰기의 대역) 후: DB가 상태를 수용(EXCESS·증거·REVIEW_REQUIRED·hold ACTIVE·한도 유지), 승인 증거 변경·강등 거부(23001; role만 남긴 강등은 CHECK 23514), `expireOrder`·`runExpiryBatch`가 1시간 지난 주문도 건드리지 않음, 다른 구매자의 같은 좌석 주문은 `SEAT_UNAVAILABLE`(만료 후 포함), 소유자 `cancelOrder`는 `PAYMENT_IN_PROGRESS`, 티켓 0장·좌석 `AVAILABLE` 유지, `READY` 시도 `CANCELED`, 같은 승인 재확인은 `ALREADY_APPLIED` |
+
+**DB 기반 동시성(M1-07):** Tx1의 DB 쓰기가 아직 없어(후속 단위) 실제 행 잠금 경합 테스트는 Tx1 단위에서 한다. 이번에는 두 도착 순서의 판정만 검증했다 — 조작 요청은 아무것도 쓰지 않으므로 잠금 순서와 무관하게 정상 요청을 막지 않는다.
+
+**변형 검증:** M1 처리 방식 변경(`EXPIRE_ORDER`), M1 금액 검사 제거, H1 분기 비활성(이전 동작), H1 `READY` 시도 미취소, `REVIEW_REQUIRED` 정합성 규칙을 이전 규칙으로 — 5개 변형 모두 해당 테스트가 실패했고 원본으로 복원했다.
+
+**남은 공백(구현 완료 아님):** review case 행 생성·severity·dedupe 키(Tx2 단위), Step 5 공개 좌석 표시가 만료된 `ACTIVE` hold를 `AVAILABLE`로 보임(DB는 재점유를 막음, LA-04), `PENDING` 주문 `CANCELED` 시도의 늦은 승인(A-056 범위 밖).
+
+**실행 결과(2026-11-27 14:39~14:40 UTC, 로컬):** payments Unit 4개 파일 281건(state-machine 138). Unit 전체 25개 파일 **778 passed**(기존 497 + payments 281). DB 30개 파일 **724 passed**(기존 716 + LA 8). lint·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과. 이 실행에서 BOOT-05 통과.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -945,3 +1006,7 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.16 | 2026-11-26 | §3.3 ON-01~12·ON-U01~U02 신설(Q-025). 1.2.15의 날짜 표기 정정(11-28 → 11-25). 기존 시나리오 정의는 변경 없음 |
 | 1.2.17 | 2026-11-26 | §3.4 IDM·CO·OR 신설(주문 생성 API·멱등성). 기존 시나리오 정의는 변경 없음 |
 | 1.2.18 | 2026-11-26 | §3.5 EX·PC·JOB·CN 신설(만료·사전 정리·정기 작업·취소). CO-09를 사전 정리 동작에 맞게 갱신. 기존 시나리오 정의는 변경 없음 |
+| 1.2.19 | 2026-11-27 | §7.1 PCT·MOCK·TMAP 신설(Step 6 단위 1: Provider 계약·Mock 장애 주입·토스 순수 매핑)과 실행 결과. 기존 시나리오 정의는 변경 없음 |
+| 1.2.20 | 2026-11-27 | §7.1 리뷰 후속 IK·COPY·MID 추가와 재실행 결과, BOOT-05 간헐 실패 원인 기록. 기존 시나리오 정의는 변경 없음 |
+| 1.2.21 | 2026-11-27 | §7.2 SM-00~10 신설(Step 6 단위 2: 결제 상태 기계)과 실행 결과·변형 검증·추론 규칙. 기존 시나리오 정의는 변경 없음 |
+| 1.2.22 | 2026-11-27 | §7.3 M1·H1·LA 신설(Step 6 단위 2.1: A-055·A-056)과 실행 결과·변형 검증·남은 공백. SM-06의 금액 불일치 기대값을 A-055에 맞게 변경 |
