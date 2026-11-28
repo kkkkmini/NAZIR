@@ -842,6 +842,14 @@ DB `tests/contract/schema/identity-claim.test.ts`(**앱 Prisma 클라이언트�
 
 **실행 결과(2026-11-28 13:30~13:31 UTC, 로컬):** payments Unit 5개 파일 **308 passed**(기존 281 + TXU 27). Unit 전체 26개 파일 **805 passed**. DB 31개 파일 **762 passed**(기존 724 + TX1·TX3 38). lint(오류 0, 기존 `catalog.test.ts` 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과. 이 실행에서 BOOT-05 통과.
 
+### 7.5 2026-11-28 정책 변경 기록 (Tx2 테스트 대상, 미구현·미실행)
+
+이 절은 정책 변경에 따른 **검증 대상**만 기록한다. §7.1~§7.4의 실행 결과와 과거 테스트 내역은 그대로 둔다. 아래 항목은 **구현도 테스트도 완료되지 않았다.**
+
+- **`CANCELED` 결제의 늦은 승인이 별도 결정으로 확정됨**(DECISIONS A-056 행, A-056 적용 범위 밖): 주문 `PENDING`이면 결제 `CANCELED → SUCCEEDED`/`EXCESS`, 주문 `REVIEW_REQUIRED`, hold 유지, 티켓 없음, `review_cases(EXCESS_PAYMENT)`, 같은 주문 `READY` 시도 `CANCELED`. 종료(`EXPIRED`·`CANCELED`) 주문은 상태 유지 + EXCESS·사안 기록. §7.3의 "`PENDING` 주문 `CANCELED` 시도의 늦은 승인(미결)"은 당시 기록으로 남기며, 이 경로의 DB 쓰기·상태 전이·Step 5와의 양립(만료·취소·재점유 거부)은 **Tx2 단위에서 새로 검증**해야 한다. 현재 `state-machine.ts`는 이 경우 주문을 유지하도록 계획하므로 SM 테스트도 Tx2 단위에서 함께 바뀐다.
+- **PAY-16(이미 `PAID`인 주문의 추가 승인)에 `EXCESS_PAYMENT` 공통 행 규칙 적용**(DECISIONS A-004·A-056): 추가 결제 `SUCCEEDED`/`EXCESS`, 주문 `PAID` 유지, 기존 PRIMARY 결제·티켓 불변, 추가 티켓 없음, hold 불변, 사안 `CRITICAL`·`OPEN`·`dedupe_key = payment:<paymentId>`. 같은 결제의 재통지는 open partial unique로 사안 1건. PAY-16의 기대 결과(§7 표)는 그대로이며 사안 행의 severity·dedupe 검증이 추가된다.
+- 같은 규칙이 A-056(`FAILED` 늦은 승인) 경로에도 적용된다. 요청·승인 수단 불일치(M3, A-030 (4))는 `DISALLOWED_METHOD`이며 severity가 미확정이라 검증 기준에서 제외한다.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1045,3 +1053,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.21 | 2026-11-27 | §7.2 SM-00~10 신설(Step 6 단위 2: 결제 상태 기계)과 실행 결과·변형 검증·추론 규칙. 기존 시나리오 정의는 변경 없음 |
 | 1.2.22 | 2026-11-27 | §7.3 M1·H1·LA 신설(Step 6 단위 2.1: A-055·A-056)과 실행 결과·변형 검증·남은 공백. SM-06의 금액 불일치 기대값을 A-055에 맞게 변경 |
 | 1.2.23 | 2026-11-28 | §7.4 TX1·TX3·TXU 신설(Step 6 단위 3a: Tx1·Tx3 DB 트랜잭션, 실제 PostgreSQL 경합)과 실행 결과·변형 검증. 기존 시나리오 정의는 변경 없음 |
+| 1.2.24 | 2026-11-28 | §7.5 신설: 정책 변경 기록(`CANCELED` 늦은 승인 확정, PAY-16의 `EXCESS_PAYMENT` CRITICAL·dedupe 규칙) — Tx2에서 새로 검증할 대상, 구현·테스트 완료 아님. §7.1~§7.4 실행 결과와 기존 시나리오 정의는 변경 없음 |
