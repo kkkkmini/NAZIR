@@ -213,9 +213,10 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 | `PENDING_REVIEW` | 주문 `PENDING`, 결제 `FAILED`(A-056) 또는 `CANCELED`(별도 결정) | 결제 → `SUCCEEDED`/`EXCESS`, 주문 → `REVIEW_REQUIRED`, 같은 주문의 `READY` → `CANCELED`, hold 유지 |
 | `PAID_EXTRA` | 주문 `PAID`, 결제 `FAILED`/`CANCELED`(PAY-16) | 결제 → `SUCCEEDED`/`EXCESS`. 주문·PRIMARY 결제·티켓·좌석·hold 불변 |
 | `CLOSED_ORDER` | 주문 `EXPIRED`/`CANCELED`, 결제 `FAILED`/`CANCELED` | 결제 → `SUCCEEDED`/`EXCESS`. 주문·hold 불변 |
+| `ADDITIONAL_EXCESS`(2026-11-28 보완) | 주문 `REVIEW_REQUIRED`/`PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`UNFULFILLED`/`REFUNDED`, 결제 `FAILED`/`CANCELED` | 결제 → `SUCCEEDED`/`EXCESS`. 주문(상태·시각)·다른 결제(PRIMARY·`CONFIRMING`·`UNKNOWN`)·티켓·좌석·hold·한도·환불 불변 |
 | 공통 | | 승인 증거는 상태·role과 함께 **한 UPDATE**(A-042, 이전 상태 조건), 결제·주문 로그(source = 입력 `WEBHOOK`/`PG_REQUERY`/`RETURN`), `review_cases(EXCESS_PAYMENT, CRITICAL, OPEN, dedupe_key = payment:<id>)` — open partial unique를 충돌 대상으로 `ON CONFLICT DO NOTHING`, 기존 OPEN·IN_PROGRESS 사안은 재사용, `RESOLVED`는 새 OPEN을 막지 않음. 한도·좌석·티켓·outbox 쓰기 없음 |
 
-- **거부(쓰기 없음):** 이미 `SUCCEEDED`(`already_applied` — 재통지·동시 통지), 다른 결제의 승인(`WRONG_PAYMENT`), 저장할 수 없는 증거(`UNRECORDABLE_APPROVAL`), 다른 결제에 이미 있는 paymentKey·PG 거래 ID(unique → `KEY_CONFLICT`), 정합성 위반, 정상 경로(`NOT_EXCESS_PATH` — 판매 단위), **규칙이 없는 주문 상태**(`OUT_OF_SCOPE`: `REVIEW_REQUIRED`·`PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`UNFULFILLED`·`REFUNDED`, 또는 결제가 `FAILED`/`CANCELED`가 아닌 경우). 마지막 두 경우는 로그를 남긴다.
+- **거부(쓰기 없음):** 이미 `SUCCEEDED`(`already_applied` — 재통지·동시 통지), 다른 결제의 승인(`WRONG_PAYMENT`), 저장할 수 없는 증거(`UNRECORDABLE_APPROVAL`), 다른 결제에 이미 있는 paymentKey·PG 거래 ID(unique → `KEY_CONFLICT`), 정합성 위반, 정상 경로와 **`CONFIRMING`/`UNKNOWN` 결제 자체의 승인**(`NOT_EXCESS_PATH` — 판매 단위, 주문 상태와 무관), 분류에 없는 조합(`OUT_OF_SCOPE`, fail-closed 기본값). 마지막 두 경우는 로그를 남긴다. 2026-11-28 보완 전에는 `ADDITIONAL_EXCESS`의 주문 상태들이 `OUT_OF_SCOPE`였다.
 - **outbox:** 이벤트 유형이 정의돼 있지 않아 쓰지 않는다. Sheets는 읽기 전용 mirror(Q-014)이고 worker는 P1이라 DB 정합성에는 영향이 없다. 다만 mirror는 `REVIEW_REQUIRED` 전이를 다음 이벤트 전까지 반영하지 못한다(이벤트 계약 결정 필요).
 
 ## 6. 외부 연동과 Provider Adapter [채택 / Q-008, 확정 D-009·D-010]
@@ -406,3 +407,4 @@ Mock은 서버 전용 모듈이며 클라이언트 번들에 포함하지 않는
 | 1.2.9 | 2026-11-27 | §5.4에 A-055(복귀 금액 불일치 NO_CHANGE)·A-056(늦은 승인 EXCESS + REVIEW_REQUIRED, hold 보호)과 좌석 표시·review case 영속화의 남은 공백 반영 |
 | 1.2.10 | 2026-11-28 | §5.4에 Tx1·Tx3 DB 트랜잭션(Step 6 단위 3a: 잠금 순서·판정 시각·거부 시 무변경·좌석 잠금 근거·`expireOrder` 경합) 추가, §6.2 paymentKey 선기록 요구를 구현됨으로 표기. 설계 원칙은 변경 없음 |
 | 1.2.11 | 2026-11-28 | §5.4에 Tx2 EXCESS 정산(Step 6 단위 3b: 세 경로·fail-closed 판정·사안 행 규칙·거부 범위·outbox 미기록 영향) 추가. 설계 원칙은 변경 없음 |
+| 1.2.12 | 2026-11-28 | §5.4 Tx2 EXCESS에 `ADDITIONAL_EXCESS` 경로(추가 늦은 승인, 주문 유지)와 진행 중 결제 승인의 정상 경로 책임 명시. 설계 원칙은 변경 없음 |

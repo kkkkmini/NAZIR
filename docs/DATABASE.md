@@ -1093,7 +1093,7 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 
 3단계 검증이 실패하는 경우(펜싱이 정상 동작하면 발생하지 않아야 함)는 결제 `role = EXCESS`, 주문 `REVIEW_REQUIRED`, `review_cases(UNFULFILLABLE_APPROVAL, CRITICAL)`로 처리하고 자동 발권하지 않는다. 중복 webhook·복귀·재조회가 반복되어도 2단계 조건과 `tickets.order_item_id` UNIQUE, 유효 티켓 partial unique로 티켓은 한 번만 생성된다.
 
-**이미 확정된 주문에 다른 결제의 승인이 확인되면** 해당 결제는 `role = EXCESS`, `review_cases(EXCESS_PAYMENT)`로 분류하고 주문은 `PAID`를 유지한다. **구현(2026-11-28, Step 6 단위 3b): §19.19** — 이 경우와 늦은 승인(A-056·`CANCELED` 별도 결정)·종료 주문의 승인. 정상 판매 경로(1~9단계)는 아직 구현되지 않았다.
+**이미 확정된 주문에 다른 결제의 승인이 확인되면** 해당 결제는 `role = EXCESS`, `review_cases(EXCESS_PAYMENT)`로 분류하고 주문은 `PAID`를 유지한다. **구현(2026-11-28, Step 6 단위 3b): §19.19** — 이 경우와 늦은 승인(A-056·`CANCELED` 별도 결정)·종료 주문의 승인, 그리고 2026-11-28 보완의 추가 늦은 승인(`REVIEW_REQUIRED`·`PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`UNFULFILLED`·`REFUNDED` 주문, 주문 유지). 정상 판매 경로(1~9단계)는 아직 구현되지 않았다.
 
 ### 11.8 환불 [확정 D-007 / 채택 A-014, A-015]
 
@@ -1400,6 +1400,7 @@ v1.2 처리: Q-004는 D-014로 확정(§5.1 partial unique 조건 확정, `UNFUL
 | 1.2.16 | 2026-11-27 | §11.6 Tx1 3단계·§12.2 `READY → FAILED`에 A-055 대체 표시, §12.1에 A-056(`PENDING → REVIEW_REQUIRED`) 행 추가 — DB 보장과 애플리케이션 책임 구분. 스키마·제약은 변경 없음 |
 | 1.2.17 | 2026-11-28 | §11.6 Tx1·Tx3 구현 표기(판정 시각·`next_requery_at` 미설정), §19.18 Tx1·Tx3 트랜잭션(잠금 순서·좌석 잠금 근거·거부 시 무변경·`expireOrder` 경합). 1.2.16 행을 이력 표로 옮김(이전 커밋에서 파일 끝에 잘못 붙어 있었음). 스키마·제약·전이 규칙은 변경 없음 |
 | 1.2.18 | 2026-11-28 | §11.7 구현 표기, §19.19 Tx2 EXCESS 정산(제약 조사·트랜잭션·세 경로·사안 행·경합·규칙 없는 상태·outbox 미기록 근거). 스키마·제약·전이 규칙은 변경 없음 |
+| 1.2.19 | 2026-11-28 | §11.7·§19.19 보완: `ADDITIONAL_EXCESS`(추가 늦은 승인, 주문 유지)와 정합성 근거, 진행 중 결제 승인의 정상 경로 책임. 스키마·제약·전이 규칙은 변경 없음 |
 
 ---
 
@@ -1818,8 +1819,10 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 
 **경합:** 같은 결제의 동시 통지는 quota 잠금에서 직렬화되고 두 번째부터 `already_applied`(TX2E-07). `expireOrder`와는 주문 잠금으로 직렬화되어 결과는 `REVIEW_REQUIRED`(hold `ACTIVE`) 또는 `EXPIRED` + `CLOSED_ORDER` 중 하나이며 어느 쪽이든 승인은 한 번 기록된다(TX2E-13). `cancelOrder`는 정산 뒤 `PAYMENT_IN_PROGRESS`, 먼저 취소되면 `CLOSED_ORDER`(TX2E-14). 정산 뒤 `runExpiryBatch`·다른 구매자는 좌석을 해제·점유할 수 없다(TX2E-15).
 
-**규칙이 없는 경우(쓰지 않음, `OUT_OF_SCOPE`):** 주문이 `REVIEW_REQUIRED`·`PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`UNFULFILLED`·`REFUNDED`인 늦은 승인. 예: 같은 `PENDING` 주문의 `FAILED` 결제 두 건이 모두 승인되면 첫 건이 주문을 `REVIEW_REQUIRED`로 바꾸고 두 번째는 기록되지 않는다(TX2E-10) — 실제 이중 결제가 DB에 남지 않으므로 정책 결정이 필요하다. 재통지·재조회가 다시 시도하면 결정 후 기록할 수 있다.
+**규칙이 없는 경우(최초 구현 당시, `OUT_OF_SCOPE`):** 주문이 `REVIEW_REQUIRED`·`PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`UNFULFILLED`·`REFUNDED`인 늦은 승인은 기록하지 않았다(같은 주문의 두 번째 늦은 승인이 DB에 남지 않음). **2026-11-28 보완(사용자 승인, DECISIONS A-056 행)으로 아래 `ADDITIONAL_EXCESS`가 이 공백을 대체한다.**
+
+**보완 — `ADDITIONAL_EXCESS`(2026-11-28):** 결제가 `FAILED`/`CANCELED`이고 주문이 위 다섯 상태면 결제만 `SUCCEEDED`/`EXCESS`(한 UPDATE)·로그·`EXCESS_PAYMENT` 사안을 쓰고, 주문 행(상태·`closed_at`·`updated_at` 포함 전체)·다른 결제·티켓·좌석·hold·한도·환불은 쓰지 않는다. 조사 결과 이 추가가 각 상태의 정합성 규칙(`orderPaymentInconsistencies`)을 깨지 않는다: `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`은 진행 중 결제 1건(`CONFIRMING`/`UNKNOWN`)·hold 전부 `CONFIRMING`을 요구하고 `SUCCEEDED`/`EXCESS` 결제는 그 계산에 들어가지 않는다. `REVIEW_REQUIRED`는 live hold 또는 진행 중 결제와 `READY` 없음을 요구한다. `UNFULFILLED`/`REFUNDED`는 live hold·진행 중 결제가 없어야 한다. 규칙을 어기는 행(예: `READY`가 남은 `REVIEW_REQUIRED`, hold가 `CONFIRMING`이 아닌 `PAYMENT_CONFIRMING`)은 `INCONSISTENT_STATE`로 거부한다. **결제 자체가 `CONFIRMING`/`UNKNOWN`이면 주문 상태와 무관하게 `NOT_EXCESS_PATH`**(정상 Tx2 책임) — 예: `UNKNOWN` 결제가 남은 `REVIEW_REQUIRED` 주문. 잠금·쓰기 순서는 위와 같고, 이후 진행 중 결제는 자기 상태 기계를 그대로 따른다(Tx3 계속 동작, TX2E-21). 같은 주문의 서로 다른 승인 두 건은 quota 잠금에서 직렬화되어 하나는 `PENDING_REVIEW`(또는 주문 만료 시 `CLOSED_ORDER`), 다른 하나는 `ADDITIONAL_EXCESS`(또는 `CLOSED_ORDER`)로 둘 다 기록된다(TX2E-10·19·27).
 
 **outbox:** 쓰지 않는다(이벤트 유형 미정의). 구조적으로 필수는 아니다: 정본은 DB이고 Sheets는 읽기 전용 mirror(Q-014), worker는 P1이다. 영향은 mirror의 주문 상태 지연뿐이다.
 
-**테스트:** `tests/contract/schema/payment-tx2-excess.test.ts` 16건(실제 PostgreSQL), `tests/unit/payments/tx2-excess.test.ts` 13건. 목록: TEST_PLAN §7.6.
+**테스트:** `tests/contract/schema/payment-tx2-excess.test.ts` 16건(실제 PostgreSQL), `tests/unit/payments/tx2-excess.test.ts` 13건. 목록: TEST_PLAN §7.6. 보완 후 각 28건·18건, TEST_PLAN §7.7.

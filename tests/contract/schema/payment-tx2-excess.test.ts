@@ -14,6 +14,7 @@ import { buildPgPoolConfig } from "../../../src/server/db/pg-adapter";
 import { sha256Hex } from "../../../src/server/lib/crypto/hmac";
 import type { NormalizedApprovedPayment } from "../../../src/server/payments/providers/types";
 import { enterConfirm } from "../../../src/server/payments/tx1";
+import { markConfirmUnknown } from "../../../src/server/payments/tx3";
 import { settleExcessApproval, type ExcessApprovalInput } from "../../../src/server/payments/tx2-excess";
 import { bookingFixtures, type BookingPerson, type BookingWorld } from "./helpers/booking";
 import { mkPayment } from "./helpers/fixtures";
@@ -343,18 +344,17 @@ describe("TX2E idempotency, dedupe and immutability", () => {
 });
 
 describe("TX2E concurrency, atomicity and Step 5", () => {
-  it("TX2E-10 two FAILED payments of one PENDING order approved concurrently: exactly one moves the order; the other is OUT_OF_SCOPE and writes nothing (open policy)", async () => {
-    quiet();
+  it("TX2E-10 two FAILED payments of one PENDING order approved concurrently: one moves the order (PENDING_REVIEW), the other is ADDITIONAL_EXCESS — both approvals and both cases kept", async () => {
     for (let round = 0; round < 3; round++) {
       const o = await pending(1);
       const f1 = await failedPayment(o);
       const f2 = await failedPayment(o);
       const res = await Promise.all([settle(approved(f1)), settle(approved(f2))]);
-      expect(res.filter((r) => r.kind === "settled")).toHaveLength(1);
-      expect(res.filter((r) => r.kind === "refused")).toEqual([expect.objectContaining({ reason: "OUT_OF_SCOPE", orderStatus: "REVIEW_REQUIRED", paymentStatus: "FAILED" })]);
+      expect(res.map((r) => (r.kind === "settled" ? r.path : r.kind)).sort()).toEqual(["ADDITIONAL_EXCESS", "PENDING_REVIEW"]);
       const s = await full(o.orderId);
-      expect(s.payments.map((p: Row) => p.status).sort()).toEqual(["FAILED", "SUCCEEDED"]);
-      expect(s.cases).toHaveLength(1);
+      expect(s).toMatchObject({ status: "REVIEW_REQUIRED", holds: ["ACTIVE"], counted: 1, tickets: null });
+      expect(s.payments.map((p: Row) => `${p.status}/${p.role}`)).toEqual(["SUCCEEDED/EXCESS", "SUCCEEDED/EXCESS"]);
+      expect(s.cases).toHaveLength(2);
     }
   });
 
@@ -479,5 +479,289 @@ describe("TX2E concurrency, atomicity and Step 5", () => {
     const xb = await full(x.orderId);
     expect(await settle(approved(fx2))).toMatchObject({ kind: "refused", reason: "INCONSISTENT_STATE" });
     expect(await full(x.orderId)).toEqual(xb);
+  });
+});
+
+/** Raw-SQL transaction helper for fixtures shaped like later units (RELEASE_SEATS, refunds). */
+async function inTx(body: (c: { query: (sql: string, p?: unknown[]) => Promise<{ rows: Row[] }> }) => Promise<void>) {
+  const c = await db.pool.connect();
+  try {
+    await c.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    await body(c);
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+/** REVIEW_REQUIRED via a first late approval (real Tx2 excess), with a second FAILED attempt left to approve. */
+async function reviewWithSecond(seats = 2) {
+  const o = await pending(seats);
+  const f1 = await failedPayment(o);
+  const f2 = await failedPayment(o);
+  expect(await settle(approved(f1))).toMatchObject({ path: "PENDING_REVIEW" });
+  return { ...o, f1, f2 };
+}
+/** UNFULFILLED as RELEASE_SEATS (§11.8, Step 8) leaves it: holds RELEASED, counter −n, order closed. */
+async function unfulfilled() {
+  const r = await reviewWithSecond(2);
+  await inTx(async (c) => {
+    await c.query(`UPDATE seat_holds SET status = 'RELEASED', released_reason = 'ADMIN_RESOLVED', ended_at = now() WHERE order_id = $1`, [r.orderId]);
+    await c.query(`UPDATE purchase_quotas SET counted_seats = counted_seats - 2 WHERE identity_subject_id = $1 AND show_session_id = $2`, [r.p.subjectId, r.w.sessionId]);
+    await c.query(`UPDATE orders SET status = 'UNFULFILLED', closed_at = now() WHERE id = $1`, [r.orderId]);
+  });
+  return r;
+}
+/** REFUNDED: UNFULFILLED whose EXCESS payment was refunded in full (PAYMENT_EXCESS refund COMPLETED). */
+async function refunded() {
+  const r = await unfulfilled();
+  await inTx(async (c) => {
+    await c.query(
+      `INSERT INTO refunds (order_id, payment_id, refund_type, provider, total_amount, status) VALUES ($1, $2, 'PAYMENT_EXCESS', 'MOCK', $3, 'COMPLETED')`,
+      [r.orderId, r.f1.id, r.total.toString()],
+    );
+    await c.query(`UPDATE payments SET refunded_amount = approved_amount WHERE id = $1`, [r.f1.id]);
+    await c.query(`UPDATE orders SET status = 'REFUNDED' WHERE id = $1`, [r.orderId]);
+  });
+  return r;
+}
+/** PAYMENT_CONFIRMING with an older FAILED attempt: the buyer retried and the new attempt passed Tx1. */
+async function confirmingWithOld(seats = 2) {
+  const o = await pending(seats);
+  const old = await failedPayment(o);
+  const ready = await mkPayment(db, o.orderId, { requested_amount: o.total });
+  const k = key();
+  expect((await enterConfirm(fx.txDeps(), { provider: "MOCK", merchantPaymentRef: ready.merchant_payment_ref as string, providerPaymentId: k, amount: o.total })).kind).toBe("confirming");
+  return { ...o, old, currentId: ready.id as string, currentRef: ready.merchant_payment_ref as string, currentKey: k };
+}
+const refundsOf = (orderId: string) => fx.q(`SELECT id, payment_id, refund_type, status, total_amount FROM refunds WHERE order_id = $1 ORDER BY id`, [orderId]);
+const orderRow = async (id: string) => (await fx.q(`SELECT * FROM orders WHERE id = $1`, [id]))[0];
+/** Everything except the approved payment and the new case/log must be byte-identical. */
+function expectUntouched(before: Row, after: Row, paymentId: string) {
+  const strip = (x: Row) => ({ ...x, payments: x.payments.filter((p: Row) => p.id !== paymentId), payment_logs: undefined, cases: undefined });
+  expect(strip(after)).toEqual(strip(before));
+}
+
+describe("TX2E additional late approvals (ADDITIONAL_EXCESS, 2026-11-28)", () => {
+  it("TX2E-17 second FAILED approval after the first moved the order to REVIEW_REQUIRED: recorded; order (status, times), holds, counter, other payment untouched; its own case", async () => {
+    const r = await reviewWithSecond(2);
+    const before = await full(r.orderId);
+    const ob = await orderRow(r.orderId);
+    const a = approved(r.f2);
+    expect(await settle(a, "WEBHOOK")).toMatchObject({ kind: "settled", path: "ADDITIONAL_EXCESS", paymentId: r.f2.id, canceledReady: [], reviewCaseCreated: true });
+    expectExcess(await paymentRow(r.f2.id), a);
+    const s = await full(r.orderId);
+    expectUntouched(before, s, r.f2.id);
+    expect(await orderRow(r.orderId)).toEqual(ob);
+    expect(s.cases).toEqual([caseOf(r.orderId, r.f1.id), caseOf(r.orderId, r.f2.id)]);
+    expect(s.payment_logs).toEqual([...before.payment_logs, "FAILED>SUCCEEDED:WEBHOOK"]);
+  });
+
+  it("TX2E-18 FAILED + CANCELED attempts of one PENDING order, approved one after the other (both orders): each recorded with its own case", async () => {
+    for (const canceledFirst of [false, true]) {
+      const o = await pending(1);
+      const f = await failedPayment(o);
+      const c = await canceledPayment(o);
+      const [first, second] = canceledFirst ? [c, f] : [f, c];
+      expect(await settle(approved(first))).toMatchObject({ path: "PENDING_REVIEW" });
+      expect(await settle(approved(second))).toMatchObject({ path: "ADDITIONAL_EXCESS" });
+      const s = await full(o.orderId);
+      expect(s).toMatchObject({ status: "REVIEW_REQUIRED", holds: ["ACTIVE"], counted: 1, tickets: null });
+      expect(s.payments.every((p: Row) => p.status === "SUCCEEDED" && p.role === "EXCESS")).toBe(true);
+      expect(s.cases.map((x: Row) => x.dedupe).sort()).toEqual([`payment:${f.id}`, `payment:${c.id}`].sort());
+    }
+  });
+
+  it("TX2E-19 two different approvals queued on the quota lock in two real connections (both arrival orders), then released together: both preserved", async () => {
+    for (const firstIs1 of [true, false]) {
+      const o = await pending(1);
+      const f1 = await failedPayment(o);
+      const f2 = await failedPayment(o);
+      const release = await holdQuota(o);
+      const first = settle(approved(firstIs1 ? f1 : f2));
+      await untilWaiters(1);
+      const second = settle(approved(firstIs1 ? f2 : f1));
+      await untilWaiters(2); // two separate backends wait on the same row lock
+      const [{ n }] = await fx.q<{ n: number }>(`SELECT count(DISTINCT pid)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+      expect(n).toBeGreaterThanOrEqual(2);
+      await release();
+      const [a, b] = await Promise.all([first, second]);
+      expect(a).toMatchObject({ kind: "settled", path: "PENDING_REVIEW", paymentId: firstIs1 ? f1.id : f2.id });
+      expect(b).toMatchObject({ kind: "settled", path: "ADDITIONAL_EXCESS", paymentId: firstIs1 ? f2.id : f1.id });
+      const s = await full(o.orderId);
+      expect(s.cases).toHaveLength(2);
+      expect(s.order_logs.filter((l: string | null) => l?.startsWith("PENDING>REVIEW_REQUIRED"))).toHaveLength(1);
+    }
+  });
+
+  it("TX2E-20 repeated notifications of the second payment: already_applied, one case, one log; the first payment's case untouched", async () => {
+    const r = await reviewWithSecond(1);
+    const a = approved(r.f2);
+    const res = await Promise.all(Array.from({ length: 6 }, () => settle(a)));
+    expect(res.filter((x) => x.kind === "settled")).toHaveLength(1);
+    expect(res.filter((x) => x.kind === "already_applied")).toHaveLength(5);
+    const s = await full(r.orderId);
+    expect(s.cases).toHaveLength(2);
+    expect(s.payment_logs.filter((l: string) => l === "FAILED>SUCCEEDED:PG_REQUERY")).toHaveLength(2);
+  });
+
+  it("TX2E-21 PAYMENT_CONFIRMING order: an older FAILED attempt's approval is recorded; the CONFIRMING payment, holds, protection window, order and counter are untouched; Tx3 still works afterwards", async () => {
+    const r = await confirmingWithOld(2);
+    const before = await full(r.orderId);
+    const ob = await orderRow(r.orderId);
+    const cur = await paymentRow(r.currentId);
+    expect(await settle(approved(r.old))).toMatchObject({ kind: "settled", path: "ADDITIONAL_EXCESS" });
+    expect(await paymentRow(r.currentId)).toEqual(cur);
+    expect(await orderRow(r.orderId)).toEqual(ob);
+    const s = await full(r.orderId);
+    expectUntouched(before, s, r.old.id);
+    expect(s).toMatchObject({ status: "PAYMENT_CONFIRMING", holds: ["CONFIRMING", "CONFIRMING"], counted: 2 });
+    // the in-flight attempt still follows its own state machine
+    await fx.q(`UPDATE orders SET confirm_protected_until = clock_timestamp() - interval '1 millisecond' WHERE id = $1`, [r.orderId]);
+    expect(await markConfirmUnknown(fx.txDeps(), r.orderId)).toMatchObject({ kind: "unknown", paymentId: r.currentId });
+  });
+
+  it("TX2E-22 PAYMENT_UNKNOWN order: the UNKNOWN payment, holds CONFIRMING and the order are untouched; the UNKNOWN payment's own approval is NOT taken by this function", async () => {
+    const r = await confirmingWithOld(1);
+    await fx.q(`UPDATE orders SET confirm_protected_until = clock_timestamp() - interval '1 millisecond' WHERE id = $1`, [r.orderId]);
+    expect((await markConfirmUnknown(fx.txDeps(), r.orderId)).kind).toBe("unknown");
+    const before = await full(r.orderId);
+    const unk = await paymentRow(r.currentId);
+    expect(await settle(approved(r.old))).toMatchObject({ kind: "settled", path: "ADDITIONAL_EXCESS" });
+    expect(await paymentRow(r.currentId)).toEqual(unk);
+    expectUntouched(before, await full(r.orderId), r.old.id);
+    quiet();
+    const mid = await full(r.orderId);
+    expect(await settle(approved({ ...unk, provider_payment_id: r.currentKey }))).toMatchObject({ kind: "refused", reason: "NOT_EXCESS_PATH", paymentStatus: "UNKNOWN" });
+    expect(await full(r.orderId)).toEqual(mid);
+  });
+
+  it("TX2E-23 UNFULFILLED and REFUNDED orders: status, closed_at, holds RELEASED, counter, refunds and the refunded EXCESS payment untouched; no ticket", async () => {
+    for (const make of [unfulfilled, refunded]) {
+      const r = await make();
+      const before = await full(r.orderId);
+      const ob = await orderRow(r.orderId);
+      const rb = await refundsOf(r.orderId);
+      const p1 = await paymentRow(r.f1.id);
+      expect(await settle(approved(r.f2))).toMatchObject({ kind: "settled", path: "ADDITIONAL_EXCESS" });
+      expect(await orderRow(r.orderId)).toEqual(ob);
+      expect(await refundsOf(r.orderId)).toEqual(rb);
+      expect(await paymentRow(r.f1.id)).toEqual(p1);
+      const s = await full(r.orderId);
+      expectUntouched(before, s, r.f2.id);
+      expect(s).toMatchObject({ holds: ["RELEASED", "RELEASED"], counted: 0, tickets: null });
+      expect(s.cases).toHaveLength(2);
+    }
+  });
+
+  it("TX2E-24 existing cases for the second payment: OPEN / IN_PROGRESS reused, RESOLVED does not block a new OPEN case", async () => {
+    for (const st of ["OPEN", "IN_PROGRESS", "RESOLVED"]) {
+      const r = await reviewWithSecond(1);
+      const [pre] = await fx.q(
+        `INSERT INTO review_cases (case_type, severity, status, order_id, payment_id, dedupe_key, resolved_at) VALUES ('EXCESS_PAYMENT', 'CRITICAL', $3, $1, $2, $4, $5) RETURNING id`,
+        [r.orderId, r.f2.id, st, `payment:${r.f2.id}`, st === "RESOLVED" ? new Date() : null],
+      );
+      const res = await settle(approved(r.f2));
+      if (st === "RESOLVED") expect(res).toMatchObject({ kind: "settled", reviewCaseCreated: true });
+      else expect(res).toMatchObject({ kind: "settled", reviewCaseCreated: false, reviewCaseId: pre.id });
+      const mine = (await full(r.orderId)).cases.filter((x: Row) => x.payment === r.f2.id);
+      expect(mine).toHaveLength(st === "RESOLVED" ? 2 : 1);
+    }
+  });
+
+  it("TX2E-25 a failure on the review case INSERT or on the payment log rolls back evidence, logs and case of the second approval; a retry succeeds", async () => {
+    quiet();
+    for (const table of ["review_cases", "payment_status_logs"]) {
+      const r = await reviewWithSecond(1);
+      const before = await full(r.orderId);
+      const pb = await paymentRow(r.f2.id);
+      await withFailingInsert(table, async () => {
+        await expect(settle(approved(r.f2))).rejects.toThrow();
+      });
+      expect(await full(r.orderId)).toEqual(before);
+      expect(await paymentRow(r.f2.id)).toEqual(pb);
+      expect(await settle(approved(r.f2))).toMatchObject({ path: "ADDITIONAL_EXCESS" });
+    }
+  });
+
+  it("TX2E-26 racing Step 5 on a REVIEW_REQUIRED order (expireOrder ×3, cancelOrder, runExpiryBatch, long-due hold): Step 5 changes nothing, the second approval is recorded once", async () => {
+    quiet();
+    const r = await reviewWithSecond(2);
+    await fx.makeDue(r.orderId, 60 * 60_000);
+    const res = await Promise.allSettled([
+      settle(approved(r.f2)),
+      expireOrder(fx.txDeps(), r.orderId),
+      expireOrder(fx.txDeps(), r.orderId),
+      expireOrder(fx.txDeps(), r.orderId),
+      cancelAs(r),
+      runExpiryBatch(fx.txDeps(), 500),
+    ]);
+    expect(res[0]).toMatchObject({ status: "fulfilled", value: { kind: "settled", path: "ADDITIONAL_EXCESS" } });
+    for (const x of res.slice(1, 4)) expect(x).toMatchObject({ status: "fulfilled", value: { kind: "not_pending", status: "REVIEW_REQUIRED" } });
+    expect(res[4]).toMatchObject({ status: "rejected", reason: { code: "PAYMENT_IN_PROGRESS" } });
+    const s = await full(r.orderId);
+    expect(s).toMatchObject({ status: "REVIEW_REQUIRED", holds: ["ACTIVE", "ACTIVE"], counted: 2, tickets: null });
+    expect(s.cases).toHaveLength(2);
+  });
+
+  it("TX2E-27 a due PENDING order with two FAILED attempts racing expireOrder: whatever the order, both approvals are recorded exactly once and the order is REVIEW_REQUIRED or EXPIRED", async () => {
+    quiet();
+    const outcomes = new Set<string>();
+    for (let round = 0; round < 6; round++) {
+      const o = await pending(1);
+      const f1 = await failedPayment(o);
+      const f2 = await failedPayment(o);
+      await fx.makeDue(o.orderId);
+      const res = await Promise.all([settle(approved(f1)), expireOrder(fx.txDeps(), o.orderId), settle(approved(f2))]);
+      const s = await full(o.orderId);
+      expect(s.payments.map((p: Row) => `${p.status}/${p.role}`)).toEqual(["SUCCEEDED/EXCESS", "SUCCEEDED/EXCESS"]);
+      expect(s.cases).toHaveLength(2);
+      expect(s.tickets).toBeNull();
+      const paths = [res[0], res[2]].map((x) => (x.kind === "settled" ? x.path : x.kind)).sort();
+      if (s.status === "REVIEW_REQUIRED") expect(paths).toEqual(["ADDITIONAL_EXCESS", "PENDING_REVIEW"]);
+      else {
+        expect(s).toMatchObject({ status: "EXPIRED", holds: ["EXPIRED"], counted: 0 });
+        expect(paths).toEqual(["CLOSED_ORDER", "CLOSED_ORDER"]);
+      }
+      outcomes.add(s.status);
+    }
+    expect([...outcomes].every((x) => x === "REVIEW_REQUIRED" || x === "EXPIRED")).toBe(true);
+  });
+
+  it("TX2E-28 the excess function never takes a CONFIRMING / UNKNOWN payment's own approval, and refuses inconsistent rows (fail-closed): nothing written", async () => {
+    quiet();
+    const r = await confirmingWithOld(1);
+    const cur = await paymentRow(r.currentId);
+    const b = await full(r.orderId);
+    expect(await settle(approved({ ...cur, provider_payment_id: r.currentKey }))).toMatchObject({ kind: "refused", reason: "NOT_EXCESS_PATH", paymentStatus: "CONFIRMING" });
+    expect(await full(r.orderId)).toEqual(b);
+    // REVIEW_REQUIRED order still holding an UNKNOWN payment (allowed by the consistency rules, e.g. an escalated
+    // PAYMENT_UNKNOWN): the UNKNOWN payment's own approval is the normal path, never EXCESS here
+    const u = await confirmingWithOld(1);
+    await fx.q(`UPDATE orders SET confirm_protected_until = clock_timestamp() - interval '1 millisecond' WHERE id = $1`, [u.orderId]);
+    await markConfirmUnknown(fx.txDeps(), u.orderId);
+    await fx.q(`UPDATE orders SET status = 'REVIEW_REQUIRED' WHERE id = $1`, [u.orderId]);
+    const unk = await paymentRow(u.currentId);
+    const ub = await full(u.orderId);
+    expect(await settle(approved({ ...unk, provider_payment_id: u.currentKey }))).toMatchObject({ kind: "refused", reason: "NOT_EXCESS_PATH", paymentStatus: "UNKNOWN", orderStatus: "REVIEW_REQUIRED" });
+    expect(await full(u.orderId)).toEqual(ub);
+    // ...while the older FAILED attempt of the same order is still recorded as additional EXCESS
+    expect(await settle(approved(u.old))).toMatchObject({ kind: "settled", path: "ADDITIONAL_EXCESS" });
+    expect(await paymentRow(u.currentId)).toEqual(unk);
+    // REVIEW_REQUIRED order with a READY attempt (impossible through the documented paths) → refused
+    const x = await reviewWithSecond(1);
+    await fx.q(`UPDATE payments SET status = 'CANCELED', canceled_at = now() WHERE id = $1`, [x.f2.id]);
+    await mkPayment(db, x.orderId, { requested_amount: x.total });
+    const xb = await full(x.orderId);
+    expect(await settle(approved(x.f2))).toMatchObject({ kind: "refused", reason: "INCONSISTENT_STATE" });
+    expect(await full(x.orderId)).toEqual(xb);
+    // PAYMENT_CONFIRMING order whose hold is not CONFIRMING → refused
+    const y = await confirmingWithOld(2);
+    await fx.q(`UPDATE seat_holds SET status = 'ACTIVE' WHERE id = (SELECT id FROM seat_holds WHERE order_id = $1 ORDER BY id LIMIT 1)`, [y.orderId]);
+    const yb = await full(y.orderId);
+    expect(await settle(approved(y.old))).toMatchObject({ kind: "refused", reason: "INCONSISTENT_STATE" });
+    expect(await full(y.orderId)).toEqual(yb);
   });
 });

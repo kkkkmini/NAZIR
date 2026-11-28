@@ -8,13 +8,17 @@
  *   PAID_EXTRA     PAID (another PRIMARY)      FAILED/CANCELED payment → SUCCEEDED/EXCESS; order, PRIMARY payment, tickets,
  *                                                             holds untouched (TEST PAY-16)
  *   CLOSED_ORDER   EXPIRED / CANCELED          FAILED/CANCELED payment → SUCCEEDED/EXCESS; order and holds untouched
+ *   ADDITIONAL_EXCESS REVIEW_REQUIRED / PAYMENT_CONFIRMING / PAYMENT_UNKNOWN / UNFULFILLED / REFUNDED (2026-11-28):
+ *                                              FAILED/CANCELED payment → SUCCEEDED/EXCESS; the order (status and times),
+ *                                              its other payments (PRIMARY, CONFIRMING, UNKNOWN), tickets, seats, holds,
+ *                                              quota and refunds are untouched — e.g. the second late approval of an order
+ *                                              that the first one already moved to REVIEW_REQUIRED
  *   + every path:  review_cases(EXCESS_PAYMENT, CRITICAL, OPEN, dedupe_key = payment:<paymentId>, order_id, payment_id),
  *                  payment / order status logs. No seat, ticket, quota or outbox write.
  *
- * Out of this unit (refused, nothing written): the normal sale and every approval decision of an order that is waiting
- * for this payment (NOT_EXCESS_PATH — the later Tx2 sale unit; H2 / H3 / M3 / M4 / ticket number undecided), and late
- * approvals on orders in any other state (REVIEW_REQUIRED, PAYMENT_CONFIRMING, PAYMENT_UNKNOWN, UNFULFILLED, REFUNDED —
- * OUT_OF_SCOPE: no approved rule for those yet). They are logged so a recovery path can retry once a rule exists.
+ * Out of this unit (refused, nothing written, logged): the normal sale and every approval of a payment that is itself
+ * CONFIRMING / UNKNOWN (NOT_EXCESS_PATH — the later Tx2 sale unit; H2 / H3 / M3 / M4 / ticket number undecided), and
+ * anything this classification does not know (OUT_OF_SCOPE, fail-closed default). Inconsistent rows are refused.
  *
  * The decision itself is `decideApproval` with a FAIL-CLOSED policy (no allowed method, no expected MID): the excess
  * branches do not look at the policy (the MID question H2 cannot block them), and a normal-path decision can never come
@@ -46,7 +50,7 @@ export interface ExcessApprovalInput {
   source: ExcessSource;
 }
 
-export type ExcessPath = "PENDING_REVIEW" | "PAID_EXTRA" | "CLOSED_ORDER";
+export type ExcessPath = "PENDING_REVIEW" | "PAID_EXTRA" | "CLOSED_ORDER" | "ADDITIONAL_EXCESS";
 
 export type ExcessRefusal =
   | "INVALID_INPUT"
@@ -57,8 +61,8 @@ export type ExcessRefusal =
   | "PAYMENT_STATE_NOT_APPROVABLE"
   | "INCONSISTENT_STATE"
   | "KEY_CONFLICT" //           payment key or PG transaction id already recorded on another payment (unique index)
-  | "NOT_EXCESS_PATH" //        normal approval of an order waiting for this payment — the sale unit, not this one
-  | "OUT_OF_SCOPE"; //          late approval on an order state without an approved rule
+  | "NOT_EXCESS_PATH" //        approval of a CONFIRMING / UNKNOWN payment itself — the sale unit, not this one
+  | "OUT_OF_SCOPE"; //          a combination this classification does not know (fail-closed default)
 
 export type ExcessOutcome =
   | { kind: "settled"; path: ExcessPath; orderId: string; paymentId: string; reviewCaseId: string; reviewCaseCreated: boolean; canceledReady: string[] }
@@ -88,12 +92,18 @@ export function validExcessInput(i: ExcessApprovalInput): boolean {
 }
 
 /** Which approved excess path a REVIEW plan is, or why it is not one of them. Exported for the unit tests. */
+/** Orders whose status a further late approval leaves exactly as it is (2026-11-28 decision, DECISIONS A-056 row). */
+const ADDITIONAL_ORDER_STATUSES: readonly string[] = ["REVIEW_REQUIRED", "PAYMENT_CONFIRMING", "PAYMENT_UNKNOWN", "UNFULFILLED", "REFUNDED"];
+
 export function excessPathOf(plan: ReviewPlan, orderStatus: string, paymentStatus: string): ExcessPath | "NOT_EXCESS_PATH" | "OUT_OF_SCOPE" {
   if (plan.reasons.includes("LATE_APPROVAL_AFTER_FAILURE") || plan.reasons.includes("LATE_APPROVAL_AFTER_CANCEL")) return "PENDING_REVIEW";
   if (!plan.reasons.includes("ORDER_ALREADY_SETTLED")) return "NOT_EXCESS_PATH";
+  // The approval of a payment that is itself in flight belongs to the normal Tx2 path, whatever the order says.
+  if (paymentStatus === "CONFIRMING" || paymentStatus === "UNKNOWN") return "NOT_EXCESS_PATH";
   if (paymentStatus !== "FAILED" && paymentStatus !== "CANCELED") return "OUT_OF_SCOPE";
   if (orderStatus === "PAID") return "PAID_EXTRA";
   if (orderStatus === "EXPIRED" || orderStatus === "CANCELED") return "CLOSED_ORDER";
+  if (ADDITIONAL_ORDER_STATUSES.includes(orderStatus)) return "ADDITIONAL_EXCESS";
   return "OUT_OF_SCOPE";
 }
 
@@ -133,8 +143,9 @@ async function body(tx: SqlExecutor, input: ExcessApprovalInput): Promise<Excess
     console.error(`[payment-tx2-excess] approval not recorded: ${path} order=${order.id} payment=${payment.id}`);
     return refused(path, ctx);
   }
-  // decideApproval checks consistency on the PENDING path; the settled paths are checked here (e.g. a PAID order whose
-  // holds are not all CONVERTED, a closed order with a live hold or an in-flight payment).
+  // decideApproval checks consistency on the PENDING path; every other path is checked here (e.g. a PAID order whose
+  // holds are not all CONVERTED, a closed order with a live hold or an in-flight payment, a PAYMENT_CONFIRMING order
+  // without exactly one CONFIRMING payment and all holds CONFIRMING, a REVIEW_REQUIRED order with a READY attempt).
   if (path !== "PENDING_REVIEW" && orderPaymentInconsistencies(order, payments, holds).length > 0) {
     console.error(`[payment-tx2-excess] order left untouched: inconsistent state order=${order.id}`);
     return refused("INCONSISTENT_STATE", ctx);

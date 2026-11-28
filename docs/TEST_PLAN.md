@@ -880,6 +880,31 @@ DB `tests/contract/schema/identity-claim.test.ts`(**앱 Prisma 클라이언트�
 
 **실행 결과(2026-11-28 14:25~14:26 UTC, 로컬):** payments Unit 6개 파일 **320 passed**. Unit 전체 27개 파일 **817 passed**(기존 805 − SM 표 1행 + TXEU 13). DB 32개 파일 **778 passed**(기존 762 + TX2E 16, TX2E 파일은 별도로 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과. 이 실행에서 BOOT-05 통과.
 
+### 7.7 Step 6 단위 3b 보완: 추가 늦은 승인 (TX2E-17~28, TXEU 갱신) — 2026-11-28
+
+DECISIONS A-056 행의 추가 늦은 승인 결정(주문 `REVIEW_REQUIRED`·`PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`UNFULFILLED`·`REFUNDED` → 주문 유지 + EXCESS)을 검증한다. §7.6의 실행 결과는 당시 기록으로 남긴다(TX2E-10의 당시 기대값 `OUT_OF_SCOPE`는 이번에 새 정책으로 바뀌었다).
+
+| ID | 내용 |
+|---|---|
+| TX2E-10(변경) | 같은 `PENDING` 주문의 `FAILED` 2건 동시 승인 3회 → 경로 `PENDING_REVIEW` + `ADDITIONAL_EXCESS`, 두 결제 모두 `SUCCEEDED`/`EXCESS`, 사안 2건 |
+| TX2E-17 | 첫 승인으로 `REVIEW_REQUIRED`가 된 뒤 두 번째 `FAILED` 승인 → 기록, **주문 행 전체 동일**(상태·`closed_at`·`updated_at`), hold·한도·첫 결제 불변, 결제별 사안 |
+| TX2E-18 | `FAILED` + `CANCELED` 시도의 늦은 승인을 두 순서로 → 각각 기록, 사안의 dedupe 키가 결제별로 다름 |
+| TX2E-19 | 서로 다른 승인 두 건을 **실제 연결 두 개**가 quota 잠금에서 기다리게 한 뒤(대기 backend 2개 확인) 두 순서로 해제 → 둘 다 보존, `PENDING → REVIEW_REQUIRED` 로그 1건 |
+| TX2E-20 | 두 번째 결제의 반복 통지 6건 동시 → 정산 1·`already_applied` 5, 사안 2건(결제당 1) |
+| TX2E-21 | `PAYMENT_CONFIRMING` 주문의 오래된 `FAILED` 시도 승인 → 기록. `CONFIRMING` 결제 행·주문 행 동일, hold `CONFIRMING`, 한도 유지, 이후 Tx3가 그 `CONFIRMING` 결제를 정상 전이 |
+| TX2E-22 | `PAYMENT_UNKNOWN` 주문: `UNKNOWN` 결제·hold 불변, 그 `UNKNOWN` 결제 자체의 승인은 `NOT_EXCESS_PATH`(쓰기 없음) |
+| TX2E-23 | `UNFULFILLED`·`REFUNDED` 주문(관리자 해제·`PAYMENT_EXCESS` 환불 완료 형태의 fixture): 주문 행·환불 행·환불된 EXCESS 결제·hold `RELEASED`·한도 불변, 티켓 없음, 사안 추가 |
+| TX2E-24 | 두 번째 결제의 기존 사안 `OPEN`/`IN_PROGRESS` → 재사용, `RESOLVED` → 새 `OPEN` |
+| TX2E-25 | `review_cases`·`payment_status_logs` INSERT 실패 주입 → 승인 증거·로그·사안 모두 롤백, 재시도 성공 |
+| TX2E-26 | `REVIEW_REQUIRED` 주문(1시간 지난 점유)에서 두 번째 승인과 `expireOrder` 3건·`cancelOrder`·`runExpiryBatch` 동시 → Step 5는 아무것도 바꾸지 않음(`not_pending`, `PAYMENT_IN_PROGRESS`), 승인 1회 기록 |
+| TX2E-27 | 만료된 `PENDING` 주문의 `FAILED` 2건 승인과 `expireOrder` 동시 6회 → 매번 두 승인 모두 정확히 1회 기록, 주문은 `REVIEW_REQUIRED`(경로 `PENDING_REVIEW`+`ADDITIONAL_EXCESS`) 또는 `EXPIRED`(`CLOSED_ORDER` 2건) |
+| TX2E-28 | `CONFIRMING` 결제 자체의 승인 → `NOT_EXCESS_PATH`; `UNKNOWN` 결제가 남은 `REVIEW_REQUIRED` 주문에서 그 결제의 승인 → `NOT_EXCESS_PATH`이고 같은 주문의 `FAILED` 시도는 기록; `READY`가 남은 `REVIEW_REQUIRED`·hold가 `CONFIRMING`이 아닌 `PAYMENT_CONFIRMING` → `INCONSISTENT_STATE` — 모두 쓰기 없음 |
+| TXEU(갱신, 18건) | 경로 표: 다섯 주문 상태 × `FAILED`/`CANCELED` → `ADDITIONAL_EXCESS`, `CONFIRMING`/`UNKNOWN` 결제 → `NOT_EXCESS_PATH`(주문 상태 무관) |
+
+**변형 검증(이번 실행, 모두 원본 복원):** 추가 경로 제거(13건 실패), 진행 중 결제 판별 제거 — 처음에는 DB 테스트가 잡지 못해(단위 테스트만 검출) `UNKNOWN` 결제가 남은 `REVIEW_REQUIRED` 주문 시나리오를 TX2E-28에 추가한 뒤 실패 확인, 추가 경로의 정합성 검사 제거(TX2E-28 실패), 추가 경로가 주문 행을 건드림(TX2E-17·21·23 실패), 추가 경로가 다른 `CONFIRMING` 결제를 바꿈(TX2E-21 실패).
+
+**실행 결과(2026-11-28 14:39~14:41 UTC, 로컬):** payments Unit 6개 파일 **325 passed**. Unit 전체 27개 파일 **822 passed**(기존 817 + TXEU 순증 5). DB 32개 파일 **790 passed**(기존 778 + TX2E 순증 12, TX2E 파일 별도 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1085,3 +1110,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.23 | 2026-11-28 | §7.4 TX1·TX3·TXU 신설(Step 6 단위 3a: Tx1·Tx3 DB 트랜잭션, 실제 PostgreSQL 경합)과 실행 결과·변형 검증. 기존 시나리오 정의는 변경 없음 |
 | 1.2.24 | 2026-11-28 | §7.5 신설: 정책 변경 기록(`CANCELED` 늦은 승인 확정, PAY-16의 `EXCESS_PAYMENT` CRITICAL·dedupe 규칙) — Tx2에서 새로 검증할 대상, 구현·테스트 완료 아님. §7.1~§7.4 실행 결과와 기존 시나리오 정의는 변경 없음 |
 | 1.2.25 | 2026-11-28 | §7.6 TX2E·TXEU 신설(Step 6 단위 3b: Tx2 EXCESS 정산)과 실행 결과·변형 검증. SM의 `CANCELED` 늦은 승인 기대값을 확정 정책에 맞게 변경. §7.1~§7.5는 변경 없음 |
+| 1.2.26 | 2026-11-28 | §7.7 신설: 추가 늦은 승인(TX2E-17~28, TX2E-10 기대값 변경, TXEU 갱신)과 실행 결과·변형 검증. §7.1~§7.6 실행 기록은 변경 없음 |
