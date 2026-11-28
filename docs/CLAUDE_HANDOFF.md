@@ -1,6 +1,6 @@
 # NAZIR — CLAUDE CODE HANDOFF
 
-> 문서 버전: 1.3 · 기준일: 2026-11-27 · Claude Code 전달 및 실행 지침  
+> 문서 버전: 1.4 · 기준일: 2026-11-28 · Claude Code 전달 및 실행 지침  
 > 이전 버전 원문: docs/archive/v1.0/CLAUDE_HANDOFF, docs/archive/v1.1/CLAUDE_HANDOFF.md
 
 ## 1. 프로젝트 및 역할
@@ -28,16 +28,16 @@ NAZIR은 뮤지컬 〈나지르〉 티켓 예매 웹사이트다. 사용자는 �
 
 **브랜치별 문서가 다르면 현재 작업 브랜치의 문서를 먼저 확인하고, 다른 브랜치의 문서를 섞어 정본처럼 취급하지 않는다.** 특히 Step 5 최신 백엔드 정본과 통합 브랜치 상태는 docs/project/CURRENT_STATE.md의 브랜치 표를 따른다.
 
-## 3. 현재 개발 기준점 (2026-11-27)
+## 3. 현재 개발 기준점 (2026-11-28)
 
 | 영역 | 브랜치 | 기준점 | 상태 |
 |---|---|---|---|
 | main | main | e43d74a | Step 2 기준 |
-| 프론트·백엔드 통합 | claude/nazir-integration | 0ae34c2 | 프론트 UI + Step 4. 통합 2단계(공통 셸·정책 경로) 로컬 미커밋, Step 5 미반영 |
-| 최신 백엔드 | claude/pensive-allen-5djvof | 8b27bb345b86d0bba90da46c7ee9f8328ba6588f | Step 5 완료 보고 |
+| 프론트·백엔드 통합 | claude/nazir-integration | eb18d840c43299422b4e8dd10d931ef6cb24ceaa | 프론트 UI + Step 3·4·5 코드 통합. 로컬·원격 일치, 작업 트리 clean |
+| 최신 백엔드 | claude/pensive-allen-5djvof | 8b27bb345b86d0bba90da46c7ee9f8328ba6588f | Step 5. 통합 브랜치에 병합 완료(eb18d84) |
 | 프론트 원본 | claude/amazing-noether-2z1zrh | 6d8ea32 | 프론트 UI 기준 |
 
-통합 2단계(공통 셸·정책 경로 통일, 16개 파일)는 검증을 마쳤으나 커밋·push 승인 대기 중이다(내용: CURRENT_STATE.md §6). 다음 통합 작업은 Step 5 병합 사전 검토다. 백엔드 Step 5는 통합 브랜치에 아직 병합되지 않았다. Step 6 결제는 미착수다. 이 문서의 SHA를 작업 시작 시점의 최신 HEAD라고 가정하지 말고 GitHub에서 다시 확인한다. 위 브랜치 간 통합·병합 상태는 CURRENT_STATE.md를 기준으로 한다.
+통합 2단계(e1ab222), A3-1·A3-3 조회 연결(2d9f95d), Step 4 본인인증 프론트 연결(bd708cd), Step 5 병합(eb18d84)이 통합 브랜치에 커밋·push되었다(내용: CURRENT_STATE.md §3·§6). Step 5는 **코드 통합 완료** 상태이며 Preview DB migration은 미적용, Preview 실환경 검증은 미실시다. Step 6 결제는 이 세션에서 미착수다. 이 문서의 SHA를 작업 시작 시점의 최신 HEAD라고 가정하지 말고 GitHub에서 다시 확인한다. 위 브랜치 간 통합·병합 상태는 CURRENT_STATE.md를 기준으로 한다.
 
 ## 4. 사용자 확정 정책 [확정]
 
@@ -134,6 +134,7 @@ Inspect → Plan → Implement → Test → Review → Report → Document
 - Q-037: 취소·만료 주문 접근 세션 정책 미결정(현행은 읽기 전용 접근 유지).
 - Q-038: 정기 만료 작업 주기와 CRON_SECRET 필수화 미결정. 이전 대화 합의와 정본 문서 차이 확인 필요.
 - Neon Pooler·Vercel 인스턴스·실제 함수 실행 시간·IP 헤더 등 운영 수치와 Preview 검증 미완료.
+- Step 5 통합 후 Preview 준비: DB pool 변수 7개(staging/production 필수, 미설정 시 기동 거부), migration 2개 적용(별도 승인), Preview에서 실제 주문·좌석 점유·취소·만료 검증.
 - Toss Sandbox 및 NICE 실연동은 실제 연결·계약 상태를 확인하기 전 완료로 표시하지 않는다.
 
 ## 10. 변경 이력
@@ -143,4 +144,5 @@ Inspect → Plan → Implement → Test → Review → Report → Document
 | 1.0 | 2026-11-13 | 최초 전달 지침. 원문: docs/archive/v1.0/CLAUDE_HANDOFF |
 | 1.1 | 2026-11-14 | DECISIONS·확정 정책·설계 핵심·금지 사항·실행 순서 보강 |
 | 1.2 | 2026-11-15~16 | PROVIDERS, D-009~D-015, Provider·Webhook·비밀값·쿼터 원칙 반영 |
+| 1.4 | 2026-11-28 | 통합 브랜치 기준점 eb18d84(Step 5 병합·push 완료), 통합 후 검증 결과 위치, Step 5 Preview 준비 항목 반영 |
 | 1.3 | 2026-11-27 | CURRENT_STATE·HANDOFF를 세션 진입점으로 추가, 브랜치별 Step 5 미통합 상태, Step 6 진입 원칙, 최신 미결정·Git 작업 규칙 반영 |
