@@ -13,6 +13,7 @@ import {
 } from "../src/server/config/database-config";
 import { assertStartupDbPoolConfig } from "../src/server/config/db-pool-config";
 import { ConfigError, describeRuntimeConfig, loadRuntimeConfig } from "../src/server/config/runtime-config";
+import { assertStartupCronConfig } from "../src/server/jobs/cron-auth";
 import { SecretConfigError, assertStartupSecurityConfig } from "../src/server/lib/secrets";
 import { assertStartupRateLimitConfig } from "../src/server/rate-limit/config";
 
@@ -21,6 +22,7 @@ try {
   const summary: Record<string, unknown> = { ...describeRuntimeConfig(c) };
   assertStartupSecurityConfig(process.env, c.runtimeEnv);
   assertStartupRateLimitConfig(process.env, c.runtimeEnv);
+  assertStartupCronConfig(process.env, c.runtimeEnv);
   const db = assertRuntimeDatabaseConfig(c.runtimeEnv, process.env);
   if (db) {
     summary.database = describeDatabase(db.pooled);

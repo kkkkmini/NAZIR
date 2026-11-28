@@ -11,6 +11,7 @@ import {
 } from "./server/config/database-config";
 import { assertStartupDbPoolConfig } from "./server/config/db-pool-config";
 import { ConfigError, describeRuntimeConfig, loadRuntimeConfig } from "./server/config/runtime-config";
+import { assertStartupCronConfig } from "./server/jobs/cron-auth";
 import { SecretConfigError, assertStartupSecurityConfig } from "./server/lib/secrets";
 import { assertStartupRateLimitConfig } from "./server/rate-limit/config";
 
@@ -26,6 +27,8 @@ try {
   // Origin + CSRF keys (A-044): malformed is refused everywhere, missing is refused in staging/production.
   assertStartupSecurityConfig(process.env, config.runtimeEnv);
   assertStartupRateLimitConfig(process.env, config.runtimeEnv);
+  // Scheduled expiry job secret (Q-038, A-057): required in staging/production, not checked in local/test.
+  assertStartupCronConfig(process.env, config.runtimeEnv);
   const db = assertRuntimeDatabaseConfig(config.runtimeEnv, process.env);
   if (db) {
     console.info("[nazir] database", JSON.stringify(describeDatabase(db.pooled)));

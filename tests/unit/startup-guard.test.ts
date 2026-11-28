@@ -91,3 +91,10 @@ describe("TX-U09 server startup and the database pool limits (review M8)", () =>
     expect(r.output).not.toContain(SECRET);
   });
 });
+
+describe("JOB-U03 server startup and CRON_SECRET (Q-038, A-057)", () => {
+  it("test env without CRON_SECRET: the server starts (local/test behaviour unchanged)", async () => {
+    const r = await start({ CRON_SECRET: "" });
+    expect(r.exited).toBeNull();
+  });
+});
