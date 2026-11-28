@@ -808,6 +808,40 @@ DB `tests/contract/schema/identity-claim.test.ts`(**앱 Prisma 클라이언트�
 
 **실행 결과(2026-11-27 14:39~14:40 UTC, 로컬):** payments Unit 4개 파일 281건(state-machine 138). Unit 전체 25개 파일 **778 passed**(기존 497 + payments 281). DB 30개 파일 **724 passed**(기존 716 + LA 8). lint·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과. 이 실행에서 BOOT-05 통과.
 
+### 7.4 Step 6 단위 3a: Tx1·Tx3 DB 트랜잭션 (TX1-*, TX3-*, TXU-*) — 2026-11-28
+
+실제 PostgreSQL 16 + Prisma adapter + Step 5 실제 코드(`createOrder`·`expireOrder`·`runExpiryBatch`). 경합 순서는 별도 연결이 주체의 quota 행을 잡아 두고 경쟁자들이 그 행 잠금에 도착 순서대로 줄을 선 뒤(`pg_stat_activity`로 대기 확인) 놓는 방식으로 강제한다. "변경 없음"은 주문·결제(상태·paymentKey·시각)·hold·좌석·한도·주문/결제 로그·outbox 전체를 비교한다.
+
+| ID | 파일 | 내용 |
+|---|---|---|
+| TX1-01 | `tests/contract/schema/payment-tx1-tx3.test.ts` | 단일 좌석 성공: 결제 `CONFIRMING`·paymentKey·`confirm_started_at`, 주문 `PAYMENT_CONFIRMING`, `confirm_protected_until − confirm_started_at = 3분`(DB 비교), 시작 시각 < `hold_expires_at`, hold `CONFIRMING`, 로그 source `RETURN`, 한도·좌석·outbox 불변 |
+| TX1-02 | 같은 파일 | 4좌석이 같은 커밋에서 모두 `CONFIRMING` |
+| TX1-03 / 04 / 04b | 같은 파일 | 3개 중 hold 1개 비 `ACTIVE` → `HOLDS_NOT_ACTIVE` / 좌석 `BLOCKED` → `INCONSISTENT_STATE` / **좌석을 먼저 잠근 쓰기가 `BLOCKED`로 커밋하면 좌석 잠금을 기다린 Tx1이 그 결과를 보고 거부** — 모두 쓰기 없음 |
+| TX1-05 | 같은 파일 | 마지막 INSERT에 실패 주입 → 앞선 주문·결제·hold UPDATE 모두 롤백, 이후 재시도 성공 |
+| TX1-06 / 07 | 같은 파일 | 같은 복귀 재호출 / 다른 paymentKey로 재호출 → `PAYMENT_NOT_READY`·`NO_CHANGE`, 저장된 키 유지, 로그 추가 없음 |
+| TX1-08 / 09 | 같은 파일 | 다른 주문의 시도에 이미 저장된 키 → `PAYMENT_KEY_CONFLICT`(그 주문은 자기 키로 계속 가능) / 미커밋 소유자와의 경합은 unique index가 상대 커밋까지 기다린 뒤 23505 → 같은 거부, 쓰기 없음 |
+| TX1-10 / 11 | 같은 파일 | 같은 복귀 10건 동시 → 1건 성공·9건 `PAYMENT_NOT_READY`·로그 1건 / 키가 다른 10건 동시 → 1건 성공, 저장된 키 = 승자 |
+| TX1-12 | 같은 파일 | Tx1과 같은 좌석을 원하는 다른 구매자의 `createOrder` 동시 5회 → deadlock 없음, 상대는 `SEAT_UNAVAILABLE` |
+| TX1-13 / 14 / 15 | 같은 파일 | A-055 조작 금액(−1, +1000, 1) 먼저 → `RETURN_AMOUNT_MISMATCH`·쓰기 전혀 없음, 이어서 정상 요청이 같은 시도로 성공 / 정상 먼저 → 조작은 `PAYMENT_NOT_READY` / 만료된 주문에 조작 금액 → 만료 경로도 일으키지 않음 |
+| TX1-16 | 같은 파일 | 점유 경계: 만료 1.5초 전 → 성공(시작 시각 < 만료, DB 비교) / 만료 1ms 후 → `HOLD_EXPIRED`·`EXPIRE_ORDER` → 별도 트랜잭션의 `expireOrder`가 주문·hold `EXPIRED`, 시도 `CANCELED`(source `SYSTEM`), 한도 반환 |
+| TX1-17 | 같은 파일 | quota 잠금 뒤에서 기다리는 동안 점유 만료가 지나면 Tx1은 만료로 판정(판정 시각 = 잠금 뒤 DB 시각) |
+| TX1-18 | 같은 파일 | Tx1이 quota 행을 기다리는 동안 다른 연결이 주문·결제·좌석·hold를 `NOWAIT`로 잠글 수 있음(앞 단계만 잡음), `lock_timeout` → `DATABASE_BUSY`·주문 `PENDING` |
+| TX1-19 | 같은 파일 | 없는 참조·다른 provider·형식 오류 6종·교체된(`CANCELED`) 시도 → 거부, 쓰기 없음. 새 `READY` 시도는 성공 |
+| TX1-20 a~f | 같은 파일 | **Tx1 대 `expireOrder`**: Tx1 먼저(1시간 경과 후에도 `expireOrder`·`runExpiryBatch` 무시) → A / `expireOrder` 먼저 → B, Tx1 쓰기 없음 / 둘 다 quota에 줄 세움: Tx1 앞·유효 → A, `expireOrder` 앞·만료 → B, Tx1 앞·만료 → Tx1이 넘긴 `expireOrder`와 줄 선 `expireOrder` 중 하나만 `expired` → B / 만료 시각 주변(−200·+400ms와 −20~+20ms) 실제 동시 24회 → 매 회 A 또는 B 중 정확히 하나, 두 결과 모두 발생. A = 결제·주문·hold 전부 `CONFIRMING`·키 저장, B = 주문 `EXPIRED`·hold 전부 `EXPIRED`·시도 `CANCELED`·키 없음·한도 0 |
+| TX3-01 / 02 | 같은 파일 | 보호 기간 중 → `not_due`, 쓰기 없음 / 경과 후 → 결제 `UNKNOWN`(`unknown_since` ≥ `confirm_protected_until`, `next_requery_at` NULL), 주문 `PAYMENT_UNKNOWN`, hold `CONFIRMING`, 한도·좌석·outbox·`confirm_protected_until` 불변, 로그 source `SYSTEM` |
+| TX3-03 | 같은 파일 | 경계: `confirm_protected_until = DB 시각 + 300ms`에서 15ms 간격 호출 — 모든 `not_due`의 판정 시각 ≤ 경계(ms), 전이의 판정 시각 ≥ 경계, DB에서 `unknown_since >= confirm_protected_until`(µs) |
+| TX3-04 / 05 | 같은 파일 | 반복 호출 → `not_confirming`, 쓰기 없음 / 10건 동시 → 정확히 1건 전이, 로그 1건 |
+| TX3-06 / 07 / 07b | 같은 파일 | 1시간 지난 점유에서 Tx3·`expireOrder` 5건·`runExpiryBatch` 동시 → 만료 쪽은 모두 `not_pending`, Tx3 1회 적용, 이후 다른 구매자는 `SEAT_UNAVAILABLE` / quota에 두 순서로 줄 세움 → 같은 최종 상태 / Tx3 대기 중 뒤 단계 행이 잠기지 않음 |
+| TX3-08 | 같은 파일 | 마지막 INSERT 실패 주입 → 주문·결제 모두 롤백(부분 `UNKNOWN` 없음), 재시도 성공 |
+| TX3-09 / 10 / 11 | 같은 파일 | 결과가 이미 반영된 결제(`FAILED`·주문 `PENDING`·hold `ACTIVE` / `SUCCEEDED`·`EXCESS`·`REVIEW_REQUIRED`)에 늦은 Tx3 → `not_confirming`, 쓰기 없음 / `PENDING` 주문·없는 id·형식 오류 → 쓰기 없음 / hold 하나가 `CONFIRMING`이 아닌 모순 상태 → `inconsistent`, 보고만 |
+| TXU-* (27건) | `tests/unit/payments/tx1-tx3.test.ts` | 입력 검증(형식 12종·null, 오류 시 트랜잭션 미시작), `planningInstant` 경계 보정(ms 절단과 DB µs 비교 불일치 방지), 문장 순서 대본 검증(quota → order → payments → seats → 판정 시각 → order/payment/hold UPDATE, UPDATE 조건에 판정 시각 텍스트), 거부 9종 쓰기 0건·만료 미실행, 만료 시 두 번째 트랜잭션에서만 `expireOrder`, unique 위반 매핑, Tx3의 hold·좌석·한도·`next_requery_at`·outbox 문장 없음, 경계 동일 ms에서 DB 판정 우선, **Provider 분리**(tx 모듈은 provider 구현·외부 패키지를 import하지 않고 `fetch`·`.confirm(`·`getPaymentByKey` 호출이 없음) |
+
+**변형 검증(이번 실행, 모두 원본 복원):** 판정 시각을 `now()`로(TX1-17 실패), Tx3이 hold를 `ACTIVE`로 되돌림(TX3-02·05·06·07 실패), A-055 금액 비교 제거(TX1-13·15 실패), quota 전에 주문 잠금(TX1-18·TX3-07b 실패 — 처음 작성한 TX1-18은 이 변형을 잡지 못해 대기 중 검사로 고침), 좌석 잠금 제거(TX1-04b 실패), Tx3이 `next_requery_at` 설정(TX3-02 등 실패), Tx1 판정에 오래된 시각 사용(TX1-16·17·20e·20f 실패).
+
+**판정하지 않은 것:** 복귀 nonce(보존 미확인, API_SPEC §3.4), `checkout_expires_at`이 지난 `READY` 시도의 Tx1 처리(규칙 없음), outbox 이벤트(유형 미정의), PG confirm 호출·Tx2·재조회 일정(Q-003).
+
+**실행 결과(2026-11-28 13:30~13:31 UTC, 로컬):** payments Unit 5개 파일 **308 passed**(기존 281 + TXU 27). Unit 전체 26개 파일 **805 passed**. DB 31개 파일 **762 passed**(기존 724 + TX1·TX3 38). lint(오류 0, 기존 `catalog.test.ts` 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과. 이 실행에서 BOOT-05 통과.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1010,3 +1044,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.20 | 2026-11-27 | §7.1 리뷰 후속 IK·COPY·MID 추가와 재실행 결과, BOOT-05 간헐 실패 원인 기록. 기존 시나리오 정의는 변경 없음 |
 | 1.2.21 | 2026-11-27 | §7.2 SM-00~10 신설(Step 6 단위 2: 결제 상태 기계)과 실행 결과·변형 검증·추론 규칙. 기존 시나리오 정의는 변경 없음 |
 | 1.2.22 | 2026-11-27 | §7.3 M1·H1·LA 신설(Step 6 단위 2.1: A-055·A-056)과 실행 결과·변형 검증·남은 공백. SM-06의 금액 불일치 기대값을 A-055에 맞게 변경 |
+| 1.2.23 | 2026-11-28 | §7.4 TX1·TX3·TXU 신설(Step 6 단위 3a: Tx1·Tx3 DB 트랜잭션, 실제 PostgreSQL 경합)과 실행 결과·변형 검증. 기존 시나리오 정의는 변경 없음 |

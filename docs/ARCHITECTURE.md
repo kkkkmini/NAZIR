@@ -192,6 +192,20 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 
 `[추론]`으로 둔 규칙(사용자 결정 전 임시 기본값, fail-closed): 기대 MID가 없거나 다르면 판매하지 않음, 미매핑 필드가 있으면 판매하지 않음, KRW 외 통화는 금액 불일치로 취급. 이 세 경우와 MID 문제에는 기존 `review_cases.case_type`이 없어 `caseType = null`을 돌려준다(새 유형은 CHECK 변경 = migration, 미실시). 목록과 테스트: TEST_PLAN §7.2.
 
+**Tx1·Tx3 DB 트랜잭션 (Step 6 단위 3a, 2026-11-28).** `src/server/payments/tx1.ts`(`enterConfirm`), `tx3.ts`(`markConfirmUnknown`), 공통 잠금·스냅샷 `tx-common.ts`. 둘 다 Step 5 `runBookingTx`(READ COMMITTED, `SET LOCAL` 시간 제한, 40P01·40001·55P03 재시도, 503 `DATABASE_BUSY`) 안에서 §7 순서로 잠그고, 판정은 위 순수 함수(`planTx1`·`planTx3`)가 한다. API Route·복귀 페이지·PG confirm 호출·Tx2·재조회 worker는 이 단위에 없다.
+
+| | Tx1 `enterConfirm({provider, merchantPaymentRef, providerPaymentId, amount})` | Tx3 `markConfirmUnknown(orderId)` |
+|---|---|---|
+| 잠금 | 결제 시도 조회(무잠금) → `purchase_quotas`(Step 5 `ensureAndLockQuota`) → `orders` → 주문의 `payments`(id 순) → 주문 항목의 `session_seats`(Step 5 `lockSeatsSorted`, id 순) → `seat_holds`(UPDATE) | `purchase_quotas` → `orders` → `payments`. 좌석·hold는 잠그지도 쓰지도 않음 |
+| 판정 시각 | 모든 잠금 뒤 DB `clock_timestamp()`를 **한 번** 읽고 같은 값을 UPDATE 조건(`hold_expires_at > 판정 시각`)·`confirm_started_at`·`confirm_protected_until = 판정 시각 + 3분`에 사용. 잠금 대기 중 점유 만료가 지나면 만료로 판정(TX1-17) | 같은 방식, 조건 `confirm_protected_until <= 판정 시각`, `unknown_since = 판정 시각` |
+| 성공 | 결제 `READY → CONFIRMING`(+`provider_payment_id` 저장), 주문 `PENDING → PAYMENT_CONFIRMING`, 모든 hold `ACTIVE → CONFIRMING`, 결제·주문 상태 로그(source `RETURN`). 커밋 후에만 `confirming` 반환 — 호출자는 그 뒤에만 PG confirm을 호출할 수 있다 | 결제 `CONFIRMING → UNKNOWN`, 주문 `PAYMENT_CONFIRMING → PAYMENT_UNKNOWN`, 로그(source `SYSTEM` — PG를 조회하지 않았으므로). **hold `CONFIRMING` 유지, 한도·좌석 불변, `next_requery_at` 미설정(Q-003)** |
+| 거부 | 아무것도 쓰지 않음(`NO_CHANGE`): 입력 형식 오류(DB 접근 없음), 시도 없음, provider 불일치, `READY` 아님(중복·재전송·교체된 시도), 주문 `PENDING` 아님, **복귀 금액 불일치(A-055)**, hold 누락·비 `ACTIVE`, 좌석이 `AVAILABLE`이 아니거나 판매 소유자 있음·회차 불일치, 다른 시도에 저장된 paymentKey, 이 시도에 저장된 다른 paymentKey, 정합성 위반. 점유 만료는 `EXPIRE_ORDER`: Tx1 트랜잭션은 쓰지 않고 이어서 Step 5 `expireOrder(orderId, "SYSTEM")`를 **별도 트랜잭션**으로 실행 | `not_due`·`not_confirming`(이미 UNKNOWN·SUCCEEDED·FAILED 등)·`inconsistent`(보고만) — 아무것도 쓰지 않음 |
+| 최종 방어 | `payments_provider_payment_id_uq`(동시 Tx1의 같은 paymentKey → 23505 → `PAYMENT_KEY_CONFLICT`, 롤백), 진행 중 결제 partial unique, `orders_confirm_protected_until_ck` | 같은 CHECK |
+
+- **좌석을 잠그는 이유:** hold trigger `seat_holds_live_seat_guard`는 같은 좌석의 live → live 전이(`ACTIVE → CONFIRMING`)에서 좌석을 잠그지도 검사하지도 않는다(DATABASE §19.14). 그래서 좌석 상태 확인이 COMMIT까지 유효하려면 Tx1이 §13.2 5단계에서 좌석을 직접 잠가야 한다(TX1-04b). 같은 좌석의 다른 주문 생성과는 순환 대기가 없다(TX1-12).
+- **`expireOrder`와의 경합:** 둘 다 quota → order 순서로 잠그므로 직렬화되고, 결과는 항상 A(결제·주문·hold 모두 CONFIRMING) 또는 B(주문 EXPIRED·hold EXPIRED·시도 CANCELED·paymentKey 미저장) 중 하나다(TX1-20 a~f, 실제 동시 실행 포함). Tx3 이후에도 `expireOrder`·`runExpiryBatch`는 주문을 건드리지 않는다(TX3-06·07).
+- **outbox:** Tx1·Tx3에 대한 이벤트 유형이 정의돼 있지 않아 쓰지 않는다(새 유형 정의는 이 단위 범위 밖).
+
 ## 6. 외부 연동과 Provider Adapter [채택 / Q-008, 확정 D-009·D-010]
 
 PG(토스페이먼츠)와 본인인증(NICE아이디)은 adapter로 격리한다. 외부 응답의 중복·지연·순서 역전·timeout을 정상 예외로 처리한다. **PG·인증사 네트워크 호출을 DB 트랜잭션 안에서 수행하지 않는다.**
@@ -230,7 +244,7 @@ PG(토스페이먼츠)와 본인인증(NICE아이디)은 adapter로 격리한다
 
 - `payment`(`NormalizedApprovedPayment`): `providerPaymentId`, `merchantPaymentRef`, `approvedAmount`(`totalAmount`), `currency`, `merchantId`(`mId`, 누락·비정상이면 `unmapped` — 기대 MID 대조는 도메인 책임이며 현재 기대 MID 설정 없음), `approvedAt`, `pgTransactionId`(`lastTransactionKey`, DEPRECATED `transactionKey` 미사용), `methodType`(`CARD`/`EASY_PAY`/`DISALLOWED`), `methodRaw`(PG 라벨 원문), `cardCompany`(카드사 영문 코드), `easyPayProvider`(NAZIR 값), `unmapped`(확실히 대응할 수 없는 필드 목록 — **비어 있지 않으면 도메인은 자동 PRIMARY 확정 금지**).
 - **INDETERMINATE·REPORTED·NOT_FOUND는 실패 증거가 아니다**(D-003, A-031). 상태별 최종 처리(FAILED 확정 여부)는 복구 정책(Q-003·Q-005)과 sandbox 결과로 정한다.
-- 복구 경로: orderId 조회가 없으므로 **같은 멱등키 confirm 재시도 + 저장된 paymentKey 조회**. 따라서 Tx1은 success 복귀의 `paymentKey`를 `provider_payment_id`에 기록·커밋한 뒤 confirm을 호출해야 한다(후속 단위 요구사항).
+- 복구 경로: orderId 조회가 없으므로 **같은 멱등키 confirm 재시도 + 저장된 paymentKey 조회**. 따라서 Tx1은 success 복귀의 `paymentKey`를 `provider_payment_id`에 기록·커밋한 뒤 confirm을 호출해야 한다. **Tx1의 기록·커밋은 구현됨(Step 6 단위 3a, §5.4)** — confirm 호출 자체는 후속 단위.
 - 이전(2026-11-15) 결제창(구버전) 기준 표의 `listEnabledMethods`·`createCheckout`·`capabilities`는 결제창형에서 adapter 책임이 아니다. 결제수단 노출은 토스 어드민 설정 + 서버 허용 목록(D-012)으로 하고, 허용 목록 API는 결제 시작 단위에서 정한다.
 - 허용 목록 검증(A-030): `APPROVED` 응답의 `methodType`/`cardCompany`/`easyPayProvider`가 결제 시작 시점 허용 목록 밖이면 도메인은 자동 확정하지 않는다(`EXCESS` + review case). `methodRaw`는 PG가 보고한 결제수단 라벨 **원문**(예: 토스 `method`)이며 adapter는 정규화·마스킹 없이 그대로 반환한다. 도메인이 `DISALLOWED`를 `OTHER`로 저장하며 `payments.provider_method_raw`에 원문을 남기고(`OTHER`이면 필수), 사용자의 요청 수단은 `payments.requested_method_type`에 생성 시 기록되어 승인 때 바뀌지 않는다(A-039, DATABASE §7.1).
 
@@ -378,3 +392,4 @@ Mock은 서버 전용 모듈이며 클라이언트 번들에 포함하지 않는
 | 1.2.7 | 2026-11-27 | §1 PG 행·§5 confirm 재시도 절에 D-010 변경(결제창형) 대체 표시, §6.2 `merchantId`(mId) 반영. 설계 원칙은 변경 없음 |
 | 1.2.8 | 2026-11-27 | §5.4 신설: 결제 상태 기계의 도메인 책임(순수 함수, 전이 표·정합성·사용자 행동 보호·Tx1/Tx3/실패/승인 판정, 추론 규칙 표시). 설계 원칙은 변경 없음 |
 | 1.2.9 | 2026-11-27 | §5.4에 A-055(복귀 금액 불일치 NO_CHANGE)·A-056(늦은 승인 EXCESS + REVIEW_REQUIRED, hold 보호)과 좌석 표시·review case 영속화의 남은 공백 반영 |
+| 1.2.10 | 2026-11-28 | §5.4에 Tx1·Tx3 DB 트랜잭션(Step 6 단위 3a: 잠금 순서·판정 시각·거부 시 무변경·좌석 잠금 근거·`expireOrder` 경합) 추가, §6.2 paymentKey 선기록 요구를 구현됨으로 표기. 설계 원칙은 변경 없음 |

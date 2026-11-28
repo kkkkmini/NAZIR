@@ -1050,6 +1050,8 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 3. 실패 시: 결제 `CANCELED`(또는 금액 불일치는 `FAILED` — **A-055(2026-11-27)로 대체: 복귀 금액 불일치는 아무것도 바꾸지 않는다(`NO_CHANGE`, 결제 `READY` 유지)**) — **confirm을 호출하지 않으므로 결제 미발생**. 점유가 만료됐으면 `expireOrder` 경로로 주문 `EXPIRED`.
 4. 성공 시: hold `ACTIVE → CONFIRMING`, 주문 `PENDING → PAYMENT_CONFIRMING`, `confirm_protected_until = now + 3분`, 결제 `READY → CONFIRMING`(`confirm_started_at`, `provider_payment_id` 기록). 로그 후 **커밋**.
 
+**구현(2026-11-28, Step 6 단위 3a): §19.18.** 1단계 뒤에 주문 항목의 `session_seats`를 §13.2 5단계로 잠근다(근거 §19.18). `now`는 모든 잠금 뒤 한 번 읽은 DB `clock_timestamp()`다. 복귀 nonce는 보존 미확인이라 검증하지 않는다(API_SPEC §3.4 규칙 그대로). 결제 시작 API가 아직 없어 결제수단 허용은 `requested_method_type` CHECK(`CARD`/`EASY_PAY`)에 맡긴다.
+
 **PG confirm 호출(트랜잭션 밖):** 결제 시도별로 고정한 멱등 키(토스 `Idempotency-Key`, 15일 유효 — 원문)를 사용한다. 호출 timeout은 설정값이며 초기값 60초다[채택 A-031].
 
 **confirm timeout과 3분 보호의 관계** [채택 A-031]:
@@ -1066,7 +1068,7 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 - **실패 확정**(PG가 명확한 실패 응답) → 결제 `FAILED`. `now < hold_expires_at`이면 hold `ACTIVE` 복귀·주문 `PENDING`(새 결제 시도 가능, 만료 시각 불변), 아니면 hold `EXPIRED`·주문 `EXPIRED`·`counted_seats -= n`.
 - **불명확**(timeout, 네트워크 오류, 5xx, 판독 불가 응답) → 아무 상태도 바꾸지 않는다(`CONFIRMING` 유지). 즉시 1회 재조회를 시도할 수 있다.
 
-**Tx3 — 3분 경과(재조회 작업이 수행):** `confirm_protected_until <= now`이고 결제가 아직 `CONFIRMING`이면 결제 `UNKNOWN`(`unknown_since`, `next_requery_at`), 주문 `PAYMENT_UNKNOWN`. **hold는 `CONFIRMING` 유지 — 다른 사용자에게 재판매하지 않는다.** 3분 경과는 실패·해제의 근거가 아니다.
+**Tx3 — 3분 경과(재조회 작업이 수행):** `confirm_protected_until <= now`이고 결제가 아직 `CONFIRMING`이면 결제 `UNKNOWN`(`unknown_since`, `next_requery_at`), 주문 `PAYMENT_UNKNOWN`. **hold는 `CONFIRMING` 유지 — 다른 사용자에게 재판매하지 않는다.** 3분 경과는 실패·해제의 근거가 아니다. **구현(2026-11-28, Step 6 단위 3a, §19.18):** `unknown_since`만 기록하고 `next_requery_at`은 설정하지 않는다 — 재조회 일정(Q-003)이 미결정이고 재조회 작업도 아직 없다.
 
 **UNKNOWN 해소:** 재조회 작업이 `next_requery_at` 일정(권장 Q-003)에 따라 PG를 재조회하고 Tx2와 같은 규칙으로 반영한다. 장기화 시 경보·`review_cases(PAYMENT_UNKNOWN_PROLONGED)`·관리자 복구 절차(Q-005)로 처리한다. UNKNOWN 상태에서는 같은 주문의 새 결제를 허용하지 않는다(진행 중 결제 partial unique).
 
@@ -1395,6 +1397,8 @@ v1.2 처리: Q-004는 D-014로 확정(§5.1 partial unique 조건 확정, `UNFUL
 | 1.2.13 | 2026-11-26 | §19.16 주문 생성 트랜잭션·멱등성·접근 세션 갱신·rate limit 순서. 스키마 변경 없음 |
 | 1.2.14 | 2026-11-26 | §5.8 `owner_key_hash` 정의 정정(Q-036), §11.4 구현 표기, §19.17 만료·사전 정리·정기 작업·취소. 스키마 변경 없음 |
 | 1.2.15 | 2026-11-27 | §7.1 토스 필드 대응·§11.6 INDETERMINATE 처리 순서에 D-010 변경(결제창형, orderId 조회 불가) 대체 표시. 스키마·제약·전이 규칙은 변경 없음 |
+| 1.2.16 | 2026-11-27 | §11.6 Tx1 3단계·§12.2 `READY → FAILED`에 A-055 대체 표시, §12.1에 A-056(`PENDING → REVIEW_REQUIRED`) 행 추가 — DB 보장과 애플리케이션 책임 구분. 스키마·제약은 변경 없음 |
+| 1.2.17 | 2026-11-28 | §11.6 Tx1·Tx3 구현 표기(판정 시각·`next_requery_at` 미설정), §19.18 Tx1·Tx3 트랜잭션(잠금 순서·좌석 잠금 근거·거부 시 무변경·`expireOrder` 경합). 1.2.16 행을 이력 표로 옮김(이전 커밋에서 파일 끝에 잘못 붙어 있었음). 스키마·제약·전이 규칙은 변경 없음 |
 
 ---
 
@@ -1747,4 +1751,45 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 **취소(§11.5)** — 한 트랜잭션: 이 브라우저의 BOOKING 세션 행 → 쿼터 → 주문 → 결제 → hold(주문 생성과 같은 순서). 주체가 다르면 404. `PENDING`(미만료) → `CANCELED`(hold `RELEASED`/`USER_CANCELED`, `READY` 결제 `CANCELED`, 로그 source `API`, outbox `ORDER_CANCELED`), `PENDING`(만료) → `EXPIRED`, `CANCELED`/`EXPIRED` → 멱등 200(쓰기 없음), `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`REVIEW_REQUIRED`·모순 상태 → 409 `PAYMENT_IN_PROGRESS`, `PAID`/`UNFULFILLED`/`REFUNDED` → 409 `INVALID_STATE_TRANSITION`(환불은 Step 8 관리자 절차, PG 호출·환불 완료 표시 없음). 접근 세션은 유지한다(Q-037).
 
 **재예매** — 취소(커밋) 후 새 `Idempotency-Key`로 새 `POST /orders`. 두 트랜잭션은 독립이며 재예매 실패가 이전 주문을 되살리지 않는다(취소 응답의 `status`가 사실). 원래 키로 다시 보내면 원래 주문의 생성 응답 snapshot이 재반환된다(멱등성, TEST CN-12).
-| 1.2.16 | 2026-11-27 | §11.6 Tx1 3단계·§12.2 `READY → FAILED`에 A-055 대체 표시, §12.1에 A-056(`PENDING → REVIEW_REQUIRED`) 행 추가 — DB 보장과 애플리케이션 책임 구분. 스키마·제약은 변경 없음 |
+
+### 19.18 Step 6 단위 3a: Tx1·Tx3 트랜잭션 (2026-11-28, §11.6, D-003, A-055)
+
+코드: `src/server/payments/tx1.ts`(`enterConfirm`), `tx3.ts`(`markConfirmUnknown`), `tx-common.ts`(잠금·스냅샷·판정 시각). 판정은 `state-machine.ts`의 `planTx1`·`planTx3`. 모두 Step 5 `runBookingTx` 안에서 실행한다. Migration·스키마 변경 없음, Step 5 파일 변경 없음.
+
+**잠금 순서(§13.2)**
+
+| 단계 | Tx1 | Tx3 | 재사용 |
+|---|---|---|---|
+| 0 | `payments`를 `merchant_payment_ref`로 조회(무잠금) → 주문의 (주체, 회차) 조회(무잠금, 불변) | 주문의 (주체, 회차) 조회(무잠금) | Step 5 `lockOrder`와 같은 형태 |
+| 1 | `purchase_quotas FOR UPDATE` | 같음 | `ensureAndLockQuota`(행은 `orders_quota_fk`로 항상 존재) |
+| 2 | `orders FOR UPDATE` | 같음 | |
+| 3 | 주문의 `payments … ORDER BY id FOR UPDATE` | 같음 | Step 5 `lockPayments`와 같은 문장 형태 |
+| 5 | 주문 항목 좌석 `session_seats FOR UPDATE`(id 오름차순, 한 문장에 한 좌석) | 없음 | `lockSeatsSorted` |
+| 6 | `seat_holds` UPDATE(`ACTIVE → CONFIRMING`) | 없음 | |
+
+**판정 시각:** 모든 잠금 뒤 `SELECT clock_timestamp()`를 한 번 실행하고, 같은 문장에서 `hold_expires_at <= t`(Tx1) 또는 `confirm_protected_until <= t`(Tx3)를 PostgreSQL이 µs 정밀도로 비교한다. 이 값의 텍스트를 UPDATE 조건·`confirm_started_at`·`confirm_protected_until`(= t + 3분)·`unknown_since`에 그대로 넘긴다. 순수 함수에는 ms로 잘린 시각을 주되 DB 비교 결과와 어긋나지 않도록 보정한다(`planningInstant`). `now()`(트랜잭션 시작 시각)를 쓰지 않는 이유: 잠금 대기(최대 `lock_timeout`) 동안 점유 만료가 지나도 시작 시각으로는 만료 전으로 판정되어 Tx1이 `CONFIRMING`에 들어갈 수 있다(TX1-17이 이 경우를 재현한다). Step 5 `expireOrder`는 `now()`를 쓰지만 두 트랜잭션은 주문 행 잠금으로 직렬화되고, 늦게 실행된 쪽이 먼저 커밋된 상태를 다시 읽으므로 결과는 일관된다.
+
+**Tx1 판정과 쓰기**
+
+| 조건(잠금 뒤 읽은 행 기준) | 결과 |
+|---|---|
+| 입력 형식 오류(provider `MOCK`/`TOSS`, 참조 6~64자 규칙, paymentKey 1~200자 출력 가능 ASCII, 금액 양의 bigint) | `INVALID_INPUT`, DB 접근 없음 |
+| 시도 없음 / provider 불일치 | `PAYMENT_NOT_FOUND` / `PROVIDER_MISMATCH` |
+| 시도 `READY` 아님 → 주문 `PENDING` 아님 → 정합성 위반 → 요청 금액 ≠ 주문 총액 → **복귀 금액 ≠ 요청 금액(A-055)** → 판정 시각 ≥ `hold_expires_at` → hold 비 `ACTIVE` → 이 시도에 저장된 다른 paymentKey | `planTx1` 순서 그대로. 점유 만료만 `EXPIRE_ORDER`, 나머지는 `NO_CHANGE` |
+| 주문 항목마다 자기 hold가 정확히 하나 있는가 | 아니면 `HOLDS_NOT_ACTIVE` |
+| 좌석이 있고, 주문 회차 소속, `AVAILABLE`, `sold_order_item_id IS NULL` | 아니면 `INCONSISTENT_STATE` |
+| 같은 provider의 다른 시도가 이 paymentKey를 가짐(주문 무관) | `PAYMENT_KEY_CONFLICT` |
+| 모두 통과 | `orders`(조건 `status = 'PENDING' AND hold_expires_at > t`) → `payments`(조건 `status = 'READY' AND (provider_payment_id IS NULL OR = 새 키)`) → `seat_holds`(주문의 `ACTIVE` 전부, 계획된 id 집합과 일치 확인) → `payment_status_logs`·`order_status_logs`(source `RETURN`) |
+
+- **거부는 쓰기 0건.** `EXPIRE_ORDER`도 Tx1 트랜잭션은 아무것도 쓰지 않고 커밋한 뒤 Step 5 `expireOrder(orderId, "SYSTEM")`를 별도 트랜잭션으로 실행한다(§11.6 3단계, "한 트랜잭션은 한 주문만" 규칙과도 맞음). `READY` 시도의 취소는 `expireOrder`가 한다.
+- **조건부 UPDATE가 0행이면** 잠금 아래에서 행이 바뀐 것이므로(불가능) 예외를 던져 전체를 롤백한다. 잡아서 계속하지 않는다(25P02 규칙).
+- **동시 Tx1의 같은 paymentKey:** 사전 조회는 커밋되지 않은 다른 시도를 보지 못한다. 그 경우 `payments_provider_payment_id_uq`가 상대 커밋까지 기다린 뒤 23505를 내고, 러너가 이름으로 매핑해 `PAYMENT_KEY_CONFLICT`로 돌려준다(롤백 후라 쓰기 없음, TX1-09).
+- **outbox 없음:** 결제 확인 진입·UNKNOWN 전이에 대한 이벤트 유형이 정의돼 있지 않다.
+
+**좌석을 잠그는 근거(trigger 조사):** `seat_holds_live_seat_guard`(§19.14)는 같은 좌석의 live → live UPDATE(`ACTIVE → CONFIRMING`)에서 즉시 `RETURN NEW` 하므로 좌석을 `FOR SHARE`로 잠그지 않는다. 지연 trigger `session_seats_sold_hold_guard`는 좌석이 `SOLD`가 될 때만 동작하고 `BLOCKED`는 검사하지 않는다. 따라서 trigger만으로는 Tx1이 확인한 좌석 상태(`AVAILABLE`, 판매 소유자 없음)가 COMMIT까지 유지된다는 보장이 없다. Tx1은 §13.2 5단계에서 좌석을 `FOR UPDATE`로 잠가 이 확인을 잠금 아래의 판정으로 만든다(TX1-04b: 좌석을 먼저 잠근 쓰기가 `BLOCKED`로 커밋하면 Tx1은 그 결과를 보고 거부). 순환 대기 분석: 같은 좌석의 다른 주문 생성은 좌석 → hold INSERT 순서다. 그쪽이 좌석을 먼저 잡으면 이미 커밋된 이 주문의 live hold에 막혀 즉시 실패한다(Tx1은 아직 hold를 건드리지 않음). Tx1이 먼저 잡으면 그쪽이 기다린 뒤 live hold unique에 막힌다(TX1-12). `expireOrder`·`cancelOrder`는 좌석을 잠그지 않고 quota → order에서 직렬화된다.
+
+**Tx3:** `planTx3`가 허락할 때만(주문 `PAYMENT_CONFIRMING`, 그 주문의 유일한 `CONFIRMING` 결제, 판정 시각 ≥ `confirm_protected_until`, 정합성 위반 없음) `orders`(조건 `status = 'PAYMENT_CONFIRMING' AND confirm_protected_until <= t`) → `payments`(`UNKNOWN`, `unknown_since = t`) → 로그(source `SYSTEM`). hold·좌석·한도·`next_requery_at`·outbox는 건드리지 않는다. 이미 `UNKNOWN`/`SUCCEEDED`/`FAILED`이거나 주문이 다른 상태면 `not_confirming`(쓰기 없음). 그래서 반복·동시 호출에 멱등이고, 결과가 이미 반영된 결제를 `UNKNOWN`으로 되돌리지 않는다.
+
+**테스트:** `tests/contract/schema/payment-tx1-tx3.test.ts`(실제 PostgreSQL 16, Prisma adapter, Step 5 실제 `createOrder`·`expireOrder`·`runExpiryBatch`), `tests/unit/payments/tx1-tx3.test.ts`(문장 순서·거부 시 무쓰기·Provider 분리). 목록: TEST_PLAN §7.4.
+
+**남은 일:** 결제 시작 API(`READY` 생성, Q-011), success/fail 복귀 Route, Tx1 커밋 후 PG confirm 호출(같은 멱등 키), Tx2, Tx3을 실행할 재조회 작업과 그 일정(Q-003·Q-038). `checkout_expires_at`이 지난 `READY` 시도를 Tx1이 거부할지는 문서에 규칙이 없어 이번에 판정하지 않았다(§12.2의 "READY 정리" 작업 대상).
