@@ -285,7 +285,7 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 | 컬럼 | 타입 | 제약 / 설명 |
 |---|---|---|
 | `id` | uuid | PK |
-| `order_number` | varchar(40) | UNIQUE, NOT NULL, 예: `NZ-202611-000001` (DB sequence 기반 생성) |
+| `order_number` | varchar(40) | UNIQUE, NOT NULL, `CHECK (order_number ~ '^NZ-[0-9]{6}-[0-9]{6,}$')`, 예: `NZ-202611-000001`. `next_order_number()`가 발급(KST 월 + 전역 sequence, §19.15) [확정 Q-025]. 사람이 부르는 참조값이며 비밀값·접근 수단이 아니다 |
 | `show_session_id` | uuid | FK → `show_sessions.id`, NOT NULL |
 | `identity_subject_id` | uuid | FK → `identity_subjects.id`, NOT NULL |
 | `identity_session_id` | uuid | NOT NULL, 주문 생성에 사용된 인증 세션 |
@@ -467,7 +467,7 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 |---|---|---|
 | `id` | uuid | PK |
 | `scope` | varchar(200) | NOT NULL, **실제 경로 값 포함**: `POST /orders`, `POST /orders/{실제 orderId}/payments` |
-| `owner_key_hash` | varchar(255) | NOT NULL, `HMAC(identity_subject_id ‖ browser_binding_hash)` |
+| `owner_key_hash` | varchar(255) | NOT NULL, 도메인 분리 `SHA-256("nazir:idempotency-owner:" ‖ identity_subject_id ‖ browser_binding_hash)`. 입력은 내부 주체 UUID와 바인딩 쿠키의 SHA-256뿐(원본 DI·이름·전화·토큰 미사용, 키 없음 → 키 교체 무관) [확정 Q-036, A-054] |
 | `idempotency_key_hash` | varchar(255) | NOT NULL, 클라이언트 키의 hash |
 | `request_hash` | varchar(255) | NOT NULL, 정규화된 요청 본문 hash |
 | `resource_type` | varchar(50) | NULL 가능, `ORDER`, `PAYMENT` |
@@ -571,7 +571,7 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 | `token_hash` | varchar(255) | UNIQUE, NOT NULL |
 | `browser_binding_hash` | varchar(255) | NOT NULL |
 | `status` | varchar(20) | `ACTIVE`, `REVOKED`, `EXPIRED` |
-| `expires_at` | timestamptz | NOT NULL — BOOKING: 발급 + **고정 30분**(sliding 없음) [확정 D-015, NICE 측 제약은 미확인 Q-001], LOOKUP: 권장 10분 |
+| `expires_at` | timestamptz | NOT NULL — BOOKING: 발급 + **고정 30분**(sliding 없음) [확정 D-015, NICE 측 제약은 미확인 Q-001], LOOKUP: **고정 10분**(sliding 없음) [확정 A-052] |
 | `last_used_at` | timestamptz | NULL 가능 |
 | `revoked_at` | timestamptz | NULL 가능 |
 | `created_at` / `updated_at` | timestamptz | NOT NULL |
@@ -586,7 +586,7 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 - claim 트랜잭션도 서비스 수준에서 같은 값을 검증한다(DB가 최종 방어)
 - 인덱스 `(identity_subject_id, status)`, `(browser_binding_hash, status)`
 - 부분 unique `(browser_binding_hash, purpose) WHERE status = 'ACTIVE'`(`identity_sessions_active_binding_uq`) [A-051, migration `20261127120000_identity_claim`] — 바인딩·purpose당 ACTIVE 세션 1개
-- 응답 유실 복구(A-051): 미사용 세션의 `token_hash`만 교체(같은 행, `expires_at` 불변)
+- 응답 유실 복구(A-051, A-052): 그 인증의 세션이 ACTIVE·미만료·`last_used_at IS NULL`이고 DB `now() < created_at + 5분`일 때 `token_hash`만 교체(같은 행, `expires_at` 불변, 인증 `CONSUMED` 유지). `claim_expires_at`과 무관
 
 규칙 [채택 A-009]:
 - 요청마다 쿠키 토큰 hash와 **바인딩 쿠키 hash가 모두 일치**해야 유효하다. 다른 브라우저로 복사된 세션 쿠키는 바인딩 불일치로 거부된다.
@@ -1021,7 +1021,7 @@ Phase 1: 운영자가 **DB에 환불 요청을 먼저 기록**하고, PG 관리�
 4. `ACTIVE` hold → `EXPIRED`, 주문 → `EXPIRED`(`closed_at`), `counted_seats -= n`.
 5. 로그·outbox 삽입 후 커밋.
 
-정기 만료 작업은 권장 1분 주기로 실행한다[외부 확인 E-007]. 작업이 지연되어도 주문 생성·차단 경로가 직접 정리하므로 정합성은 유지된다.
+정기 만료 작업은 권장 1분 주기로 실행한다[외부 확인 E-007, Q-038]. 작업이 지연되어도 주문 생성·차단 경로가 직접 정리하므로 정합성은 유지된다. **구현(2026-11-26): §19.17.**
 
 ### 11.5 취소 후 재예매 [확정 D-001]
 
@@ -1225,6 +1225,7 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 | 위험 | DB 최종 방어 |
 |---|---|
 | 같은 좌석 동시 점유 | `seat_holds` partial unique `(session_seat_id) WHERE status IN ('ACTIVE','CONFIRMING')` |
+| `SOLD`·`BLOCKED` 좌석에 live hold 생성 / live hold가 남은 좌석의 `SOLD` (S2) | `seat_holds_live_seat_guard`(BEFORE ROW, 좌석 `FOR SHARE` 후 `AVAILABLE` 요구) + 지연 constraint trigger `session_seats_sold_hold_guard`(COMMIT 시 live hold 없음, READ COMMITTED 요구) [A-053 ③, §19.14] |
 | 동일인 한도 초과 | `purchase_quotas` CHECK + 행 잠금 |
 | 동일 회차 활성 주문 중복 | `orders` partial unique |
 | 진행 중 결제 중복 | `payments` partial unique |
@@ -1237,6 +1238,8 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 | 인증 세션의 주체·용도·브라우저 바인딩 불일치 | 4열 복합 FK `identity_sessions` → `identity_verifications (id, identity_subject_id, purpose, browser_binding_hash)` [A-035, A-040] |
 | 세션이 `CONSUMED` 아닌 인증을 가리킴 / `CONSUMED` 인증에 세션 없음 | 지연 constraint trigger 2개(`identity_sessions_claim_guard`, `identity_verifications_claim_guard`, 커밋 시점) [A-040] |
 | 주문 항목 변경·삭제 | `order_items` UPDATE/DELETE 차단 트리거 |
+| 상태 이력 변경·삭제, hold 물리 삭제 | `order_status_logs`·`seat_status_logs` UPDATE/DELETE 차단, `seat_holds` DELETE 차단(23001) [A-053 ⑦] |
+| 주문번호 형식 위반 / 중복 | `orders_order_number_format_ck` CHECK + `orders_order_number_uq` UNIQUE, 발급은 전역 `order_number_seq`(NO CYCLE) [Q-025, §19.15] |
 | 결제 행 삭제, 승인 금액·승인 시각 없는 `SUCCEEDED` | `payments` DELETE 차단 트리거, `SUCCEEDED` 승인 금액·승인 시각 CHECK [A-038] |
 | 감사·결제 상태 로그·환불 항목의 수정·삭제, 환불 행 삭제 | `admin_audit_logs`·`payment_status_logs`·`refund_items` UPDATE/DELETE 차단 트리거, `refunds` DELETE 차단 트리거 [A-041] |
 | 승인된 결제의 승인 증거 수정·강등 | `payments` 승인 증거 불변 트리거(`SUCCEEDED` 이후 `approved_amount`·`approved_at`·수단·PG 거래 식별값·`status` 등) [A-042] |
@@ -1382,6 +1385,11 @@ v1.2 처리: Q-004는 D-014로 확정(§5.1 partial unique 조건 확정, `UNFUL
 | 1.2.7 | 2026-11-18 | Prisma CLI 환경 가드가 `SHADOW_DATABASE_URL`도 검사(A-042 보강, §14.1): 환경 규칙(`test` ⇔ `_test`) 동일 적용, 주 DB와 같은 DB 거부, 미설정 시 기존 동작. 다른 항목 변경 없음 |
 | 1.2.8 | 2026-11-20 | Step 3: `timestamptz` 세션 시간대 해석 문제(S11) 실측(§19.5)과 앱·트랜잭션·seed 연결의 `TimeZone=UTC` 고정(§19.12). 스키마·migration·seed 데이터 변경 없음 |
 | 1.2.9 | 2026-11-21 | Neon Pooled(`DATABASE_URL`)/Direct(`DATABASE_URL_UNPOOLED`) 연결 분리와 쌍 검증(§19.12). 스키마·migration 변경 없음 |
+| 1.2.10 | 2026-11-25 | §19.11 COMMIT 시점 오류 설명 정정(제약 이름 없음, 실측), §19.13 Step 5 예약 트랜잭션 기반(러너·잠금 헬퍼·오류 분류·Pool 설정) 추가. 스키마·migration 변경 없음 |
+| 1.2.11 | 2026-11-25 | §19.14 S2 좌석·hold 불변조건 트리거와 A-041 확장(상태 이력 append-only, hold DELETE 차단), §13.3·§19.8 갱신. migration `20261128120000_seat_hold_invariants` |
+| 1.2.12 | 2026-11-26 | §19.15 주문번호 sequence·`next_order_number()`·형식 CHECK(Q-025), §5.1·§13.3 갱신. 1.2.11의 날짜 표기 정정(11-28 → 11-25) |
+| 1.2.13 | 2026-11-26 | §19.16 주문 생성 트랜잭션·멱등성·접근 세션 갱신·rate limit 순서. 스키마 변경 없음 |
+| 1.2.14 | 2026-11-26 | §5.8 `owner_key_hash` 정의 정정(Q-036), §11.4 구현 표기, §19.17 만료·사전 정리·정기 작업·취소. 스키마 변경 없음 |
 
 ---
 
@@ -1510,7 +1518,7 @@ D1~D8은 §19 초안에서 구현자가 고른 사항이었고, 사용자가 아
 | Q-022 | **해결** — `method_type`에 `OTHER` 추가, 승인된 허용 외 결제는 `SUCCEEDED`+`EXCESS`로만 기록(A-034) | §7.1, `payments_method_type_ck`·`payments_method_type_other_ck` |
 | Q-023 | **해결** — UPDATE와 DELETE 모두 차단(A-036) | §5.2, 트리거 2개 |
 | Q-024 | **해결** — 복합 FK로 DB 강제(A-035), 후속으로 브라우저 바인딩까지 확장(A-040) | §6.2·§6.3, `identity_sessions_verification_claim_fk` |
-| Q-025 | **방향 승인**(전역 sequence), 형식·세부는 Step 5 시작 전 확정 | 미구현(D8) |
+| Q-025 | **방향 승인**(전역 sequence), 형식·세부는 Step 5 시작 전 확정 | **확정·구현(2026-11-26, A-053 ②, §19.15)** |
 | Q-026 | **결정**: 현행 유지(D3) | §19.5 |
 | S3 | **해결** — 결제·주문 정합성을 DB가 보장(A-032) | §5.1·§7.1, `payments_primary_order_uq`·`payments_primary_amount_ck`·`payments_order_total_fk`·지연 trigger 2개 |
 | S4 | **해결** — 주문이 쿼터 행을 반드시 가짐(A-033) | §5.1·§5.7, `orders_quota_fk` |
@@ -1531,8 +1539,8 @@ D1~D8은 §19 초안에서 구현자가 고른 사항이었고, 사용자가 아
 - `refund_items.amount ≤ order_items.price`와 항목당 환불 1건(§7.5)은 교차 행 규칙이라 환불 트랜잭션이 검증한다. `refunds.total_amount = SUM(refund_items.amount)`(`SEAT`)와 `PAYMENT_EXCESS` 항목 없음은 DB가 COMMIT에서 검사한다(A-042) — 환불 서비스는 커밋 실패(`23514`, `refunds_seat_items_total_ck`)를 도메인 오류로 변환해야 한다.
 - `orders.total_amount = SUM(order_items.price)`와 항목 수 1~`max_seats_per_identity`는 DB가 검사하지 않는다. 결제 금액 보장(S3)은 `total_amount`가 올바르다는 전제 위에 있으므로 주문 생성 트랜잭션과 INV 테스트가 책임진다.
 - `purchase_quotas.counted_seats`가 §5.7 규칙의 파생값과 일치하는지(`QUOTA_MISMATCH` 감시)는 정기 검사.
-- **좌석 SOLD ↔ live hold, 종료 주문의 hold, 미판매 좌석의 티켓**의 교차 정합성(S2·S5)은 DB가 막지 않는다(후속 Step).
-- **보호하지 않은 원장성 테이블**(A-041의 한정 범위): `tickets`·`seat_holds`·`order_status_logs`·`seat_status_logs`·`payment_webhook_events`는 아직 삭제·수정할 수 있고, `orders`는 삭제할 수 있다(자식 행이 없는 경우). 각각 보존 정책(Q-016)·운영 절차(상태 전이·재처리)와 얽혀 있어 이번 범위에서 제외했다. 결정은 해당 테이블의 서비스가 구현되는 Step에서 한다.
+- **좌석 SOLD ↔ live hold(S2)는 2026-11-25부터 DB가 막는다**(§19.14, A-053 ③). 서비스의 `lockSeatsSorted` + `AVAILABLE` 확인은 그대로 1차 방어이자 올바른 오류(`SEAT_UNAVAILABLE`)·잠금 순서를 위한 것이고, 트리거는 우회 경로·버그·동시 변경에 대한 최종 방어다. **종료 주문의 hold, 미판매 좌석의 티켓**(S5)은 여전히 DB가 막지 않는다(Step 9).
+- **보호하지 않은 원장성 테이블**(A-041의 한정 범위, 2026-11-25 A-053 ⑦로 `order_status_logs`·`seat_status_logs`의 UPDATE/DELETE와 `seat_holds`의 DELETE를 추가 차단): `tickets`·`payment_webhook_events`는 아직 삭제·수정할 수 있고, `seat_holds`는 상태 전이를 위해 UPDATE할 수 있으며, `orders`는 삭제할 수 있다(자식 행이 없는 경우). 각각 보존 정책(Q-016)·운영 절차(상태 전이·재처리)와 얽혀 있어 이번 범위에서 제외했다. 결정은 해당 테이블의 서비스가 구현되는 Step에서 한다.
 - 승인 증거는 `SUCCEEDED` 이후 DB가 불변으로 지킨다(A-042). 따라서 **승인 값을 잘못 기록했을 때 UPDATE로 고칠 수 없다**: 승인 시 한 번에 올바른 값을 쓰는 것이 서비스의 의무이고, 정정은 별도 정정 절차(감사 로그 §9.3 + 관리자 전용 migration 권한)로만 한다. 이 절차는 Step 8에서 설계한다.
 - **인증 claim의 시간 정책**: `claim_expires_at`·`expires_at` 판단은 서비스가 Clock으로 한다. DB는 시간에 따른 상태 변경을 하지 않는다(지연 트리거는 상태 관계만 검사한다).
 - **원문 라벨의 의미 검증**: `provider_method_raw` CHECK는 9자리 이상 숫자·`@`·제어문자 같은 명백한 위험만 막는다. 라벨이 PG가 실제로 보낸 값인지, 마스킹이 충분한지는 adapter와 서비스 책임이다.
@@ -1596,7 +1604,7 @@ npm run test:db
 - Step 3 착수 전 사용자 결정 필요: 없음(D1~D8 확정). Step 5 전: Q-025 세부 형식.
 - **Step 3 구현(2026-11-22):** 공개 조회는 `src/server/catalog/public-catalog.ts`(읽기 전용, 쓰기·잠금·hold 정리 없음). 좌석은 §11.1(`seat-display.ts`), 회차는 §11.11(`sales-status.ts`)로 한 번 읽은 DB 시각 하나로 계산한다. hold 만료는 주문 `hold_expires_at`을 epoch 밀리초로 읽어 비교한다.
 - **2026-11-27 추가 실측(A-051):** constraint trigger가 COMMIT에서 올린 오류는 `DriverAdapterError.cause`에 `originalCode`(예 `23514`)만 있고 **`constraint`가 없다**(adapter-pg 7.10.1, `TABLE`/`CONSTRAINT`를 지정한 RAISE도 동일). 매핑은 SQLSTATE와 트랜잭션 문맥으로 하고 메시지를 파싱하지 않는다. 문장 시점 unique 오류에는 이름이 있다. 구현 `src/server/db/errors.ts`.
-- **Step 5 오류 매핑(S7) 참고 — 2026-11-22 실측:** interactive `$transaction`의 **COMMIT 시점** 제약 오류(지연 제약·지연 constraint trigger)는 `PrismaClientKnownRequestError`로 감싸지지 않고 **`DriverAdapterError`가 그대로** 나온다. SQLSTATE는 `error.cause.originalCode`, 제약 이름은 `error.cause.constraint`에 있다. 문장 시점 오류는 `error.meta.driverAdapterError.cause`에 있다. 두 형태를 모두 처리해야 한다(`scripts/verify-db-session.ts` 4번).
+- **Step 5 오류 매핑(S7) — 2026-11-22 기록의 정정(2026-11-25 재실측, A-051·A-053과 일치):** interactive `$transaction`의 **COMMIT 시점** 제약 오류(지연 제약·지연 constraint trigger)는 `PrismaClientKnownRequestError`로 감싸지지 않고 **`DriverAdapterError`가 그대로** 나오며, SQLSTATE는 `error.cause.originalCode`에 있다. **제약 이름(`cause.constraint`)은 없다** — 2026-11-22 기록의 "제약 이름은 `error.cause.constraint`에 있다"는 틀린 설명이었다(`orders_confirmed_payment_guard`·A-040 claim trigger 모두 실측으로 이름 없음). 문장 시점 오류는 `error.meta.driverAdapterError.cause`에 있고, **이름은 unique(23505)·FK(23503)에만 있다.** 문장 시점 CHECK(23514)·트리거(23001)도 이름이 없다. 따라서 23514·23001은 **트랜잭션 문맥**으로만 도메인 오류에 매핑한다. 메시지는 읽지 않는다(행 값이 들어 있다). 구현·전체 측정 표는 §19.13.
 
 ### 19.12 Step 3: 앱 DB 연결의 세션 시간대 고정 (S11, 2026-11-20)
 
@@ -1607,3 +1615,130 @@ npm run test:db
 - **규칙:** 앱 코드는 `SET [LOCAL] TIME ZONE`을 쓰지 않는다. `DbClock`은 epoch 밀리초로 읽어 세션 시간대와 무관하다(이중 방어).
 - **검증:** TEST_PLAN TZ-01~06. DB 기본 `timezone`을 `Asia/Seoul`로 둔 실제 PostgreSQL에서 앱 경로(`getPrisma()`·`getAppClock()`)로 확인하고, 수정을 제거하면 7개 테스트가 실패함을 확인했다(뮤테이션).
 - **남은 확인:** 트랜잭션 모드 커넥션 풀러(PgBouncer, 호스팅 공급자 pooler)가 `options` 시작 파라미터를 전달·거부·무시하는지는 미검증이다(E-007, §19.10-5). 배포 대상 DB가 정해지면 `SELECT current_setting('TimeZone')`이 `UTC`인지 실제 연결로 확인한다.
+
+### 19.13 Step 5 단위 1: 예약 트랜잭션 기반 (2026-11-25, A-053)
+
+- **러너** `src/server/booking/tx.ts` `runBookingTx`: Prisma interactive transaction, `isolationLevel: ReadCommitted`·`maxWait`·`timeout` 명시, 첫 문장에서 `set_config('lock_timeout'|'statement_timeout', …, true)`(= `SET LOCAL`, COMMIT/ROLLBACK 시 초기화 — 같은 pooled 연결에서 확인). 실패는 항상 롤백 후 분류한다. 앱 연결 `src/server/booking/app-deps.ts`.
+- **잠금 헬퍼** `src/server/booking/locks.ts`: `ensureAndLockQuota`(§11.2 1단계, `INSERT … SELECT max_seats_per_identity … ON CONFLICT (PK) DO NOTHING` + `FOR UPDATE`, 회차 없음 → `null`), `lockSeatsSorted`(uuid 오름차순으로 **좌석별 한 문장씩** `FOR UPDATE` — 순서를 쿼리 계획이 아니라 코드가 보장, 중복·빈 목록·형식 오류 거부, 소속·상태 판단은 호출자).
+- **측정한 오류 구조(Prisma 7.10.1, adapter-pg 7.10.1, pg 8.23.1, PostgreSQL 16)와 처리:**
+
+| 상황 | 형태 | 처리 |
+|---|---|---|
+| 23505 unique(문장) | P2010, `meta.driverAdapterError.cause{originalCode, constraint.index}` | 이름별 규칙, 없으면 500 |
+| 23503 FK(문장) | 위와 같음, 이름 있음 | 이름별 규칙, 없으면 500 |
+| 23514 CHECK(문장) | 위와 같음, **이름 없음** | 트랜잭션 문맥 규칙 |
+| 23514 지연 trigger(COMMIT) | **`DriverAdapterError`**, `cause.originalCode`, **이름 없음** | 트랜잭션 문맥 규칙 |
+| 23001 트리거(문장) | P2010, 이름 없음 | 트랜잭션 문맥 규칙 |
+| 40P01 deadlock / 40001 | P2010 cause | 전체 트랜잭션 재시도(최대 3회, full jitter 25→200ms), 초과 시 503 |
+| 55P03 lock_timeout | P2010 cause | 재시도, 초과 시 503 |
+| 57014 statement_timeout | P2010 cause | 503, 재시도 없음 |
+| 트랜잭션 만료(`timeout`) / Pool 고갈(`maxWait`) | **P2028**, cause 없음(둘을 메시지 없이 구분 불가) | 503, 재시도 없음 |
+| DB 접속 불가 | P1001 | 503 |
+| 오류를 잡고 같은 트랜잭션에서 계속 | 25P02 | 500(프로그래밍 오류), 재시도 없음 |
+| pg Pool `connectionTimeoutMillis` 초과 | **코드 없는 일반 `Error`** | 분류 불가 → 설정 규칙으로 트랜잭션 경로에서 발생 차단(`connectionTimeout > maxWait`) |
+
+- **Prisma `timeout`은 실행 중인 문장을 멈추지 않는다**(1초 문장이 끝난 뒤 COMMIT에서 실패). 그래서 `statement_timeout < transaction timeout`, `lock_timeout < statement_timeout`을 설정 규칙으로 강제한다.
+- **Pool 설정** `src/server/config/db-pool-config.ts`(M8): `NAZIR_DB_POOL_MAX`·`_CONNECTION_TIMEOUT_MS`·`_IDLE_TIMEOUT_MS`·`_TX_MAX_WAIT_MS`·`_TX_TIMEOUT_MS`·`_STATEMENT_TIMEOUT_MS`·`_LOCK_TIMEOUT_MS`. local/test 개발 기본값(5 / 5000 / 10000 / 2000 / 10000 / 5000 / 2000), staging/production은 전부 필수(누락 시 기동 거부, 요청 시점에도 fail-closed). 운영 수치는 **미확정**: Neon pooled 연결 한도와 Vercel 최대 인스턴스 수(E-007)를 받은 뒤 `인스턴스 수 × NAZIR_DB_POOL_MAX < 한도`로 정한다. 그 전에는 Production 준비 완료로 표시하지 않는다.
+- **로그**: 트랜잭션 이름·분류·SQLSTATE·제약 이름·시도 횟수만. 메시지·파라미터는 기록하지 않는다(TX-11: 고객 이름·전화번호가 든 CHECK 오류에서 확인).
+- **남은 일**: S2 교차 불변조건·A-041 로그 보호 migration(→ §19.14 완료), Q-025 sequence(→ §19.15 완료), 주문 생성 API는 별도 단위. Neon pooler(트랜잭션 모드)에서 `set_config(…, true)`·`FOR UPDATE`·지연 trigger 동작은 미검증(§19.10-5).
+
+### 19.14 Step 5 단위 2: 좌석·hold 불변조건(S2)과 이력 보호(A-041 확장) (2026-11-25, A-053 ③ ⑦)
+
+migration `20261128120000_seat_hold_invariants`(raw SQL, `BEGIN; … COMMIT;`). Prisma schema 변경 없음(트리거·함수는 schema.prisma에 표현되지 않음, A-019). 기존 함수·트리거와 이름 충돌 없음(새 함수 2개, 새 트리거 7개, 기존 `ledger_reject_update/delete` 재사용).
+
+**live hold의 정의**는 기존 그대로 `status IN ('ACTIVE','CONFIRMING')`(partial unique `seat_holds_active_seat_uq`, 쿼터 카운터, 관리자 차단과 같음). `seat_holds`에는 만료 시각 컬럼이 없고(만료는 `orders.hold_expires_at`, A-007), **주문 만료 시각이 지난 `ACTIVE` hold도 `expireOrder`가 `EXPIRED`로 바꾸기 전까지 live**다(§5.7, §11.2 사전 정리, SEAT-09). 트리거는 시각을 비교하지 않는다. `CONFIRMING`은 시각과 무관하게 live(D-003).
+
+| 객체 | 종류 | 규칙 |
+|---|---|---|
+| `seat_holds_live_seat_guard` → `seat_holds_check_seat_available()` | BEFORE ROW INSERT / UPDATE OF `status`, `session_seat_id` | 새 live hold(INSERT, 비 live → live, 다른 좌석으로 이동)면 좌석 행을 `FOR SHARE`로 읽고 `AVAILABLE`이 아니면 23514. live → live 같은 좌석(`ACTIVE`↔`CONFIRMING`)은 검사·잠금 없음 |
+| `session_seats_sold_hold_guard` → `session_seats_check_sold_no_live_hold()` | 지연 constraint trigger, AFTER UPDATE OF `status` WHEN `NEW.status = 'SOLD'` | COMMIT 시 최종 상태가 `SOLD`이면: 트랜잭션이 READ COMMITTED가 아니면 23514, 그 좌석에 live hold가 있으면 23514 |
+| `order_status_logs_no_update` / `_no_delete`, `seat_status_logs_no_update` / `_no_delete` | BEFORE ROW | `ledger_reject_update/delete`(23001) |
+| `seat_holds_no_delete` | BEFORE ROW DELETE | `ledger_reject_delete`(23001). 상태 UPDATE는 허용 |
+
+**왜 이렇게 했나**
+- **guard A를 BEFORE로**: 좌석 잠금을 hold 행·unique 인덱스 항목보다 먼저 잡는다. 그래서 "hold 인덱스 항목을 쥔 채 좌석을 기다리는" 역순 대기(→ 다른 hold 작성자와 deadlock)가 생기지 않는다.
+- **`FOR SHARE`**: `session_seats` UPDATE의 행 잠금과 충돌하므로 hold 생성과 `SOLD`/`BLOCKED` 전환이 좌석 행에서 직렬화된다. 먼저 잠근 쪽이 이기고 다른 쪽은 기다린 뒤 거부된다(READ COMMITTED: 갱신된 좌석을 다시 읽음 / guard B가 커밋된 hold를 봄. REPEATABLE READ 이상의 hold 작성자: 스냅샷 이후 갱신된 좌석이면 40001).
+- **guard B를 지연(COMMIT 시점)으로**: 판매 확정(Tx2, §11.7)은 좌석 `SOLD`와 hold `CONFIRMING → CONVERTED`를 한 트랜잭션에서 어느 순서로든 쓴다. 최종 상태만 의미가 있다. 함수는 현재 행을 다시 읽는다.
+- **guard B의 READ COMMITTED 요구**: COMMIT 시점 조회가 다른 트랜잭션이 커밋한 hold를 보려면 READ COMMITTED여야 한다. REPEATABLE READ 판매자는 스냅샷 이후 커밋된 hold를 보지 못해 둘 다 커밋될 수 있다(S2-M4로 재현). booking 쓰기는 이미 READ COMMITTED만 쓴다(A-029). 이 요구는 그 규칙을 DB가 `SOLD` 전환에 대해 강제하는 것이다.
+- **잠금 순서(§13.2)**: 서비스는 좌석을 `lockSeatsSorted`(`FOR UPDATE`, id 순)로 먼저 잠근 뒤 hold를 쓴다. 이미 `FOR UPDATE`로 잡은 행에 대한 트리거의 `FOR SHARE`는 추가 대기가 없다. `ACTIVE→CONFIRMING`(Tx1) 등 live → live는 트리거가 좌석을 잠그지 않으므로 기존 순서 그대로다(S2-06으로 확인). 비 live → live UPDATE는 hold 행을 잡은 뒤 좌석을 잠그지만, 상태 전이표(§12.3)상 종료 상태에서 live로 돌아가는 경로는 없다.
+- **좌석 변경 UPDATE**: hold의 `(order_item_id, order_id, session_seat_id)` 복합 FK가 불변인 `order_items`를 가리키므로 hold만 다른 좌석으로 옮기는 UPDATE는 FK가 거부한다(S2-05). guard A는 이 경우도 새 좌석을 검사하지만 DB 계약상 서비스 경로가 아니다. 이번 단위는 이 계약을 바꾸지 않았다.
+- **기존 데이터**: migration이 한 번 "AVAILABLE이 아닌 좌석의 live hold"를 검사하고, 있으면 migration 전체가 실패한다(트랜잭션).
+- **오류 코드**: 23514(이름은 지정했지만 드라이버가 전달하지 않음, §19.13) → 주문 트랜잭션 문맥에서 `SEAT_UNAVAILABLE`로 매핑. 23001 → 문맥 매핑 또는 500.
+
+**서비스와 DB의 역할**
+
+| | 서비스(Step 5 주문·Step 6 판매) | DB 트리거 |
+|---|---|---|
+| 목적 | 정상 경로의 판단·오류 메시지·잠금 순서(`lockSeatsSorted` 후 `AVAILABLE` 확인, 사전 정리 `expireOrder`) | 우회 경로·버그·동시 변경에서도 INV-9 유지(최종 방어) |
+| 실패 시 | 409 `SEAT_UNAVAILABLE`을 직접 반환 | 23514 → 러너가 문맥 규칙으로 같은 409, 규칙이 없으면 500. 트랜잭션 전체 롤백 |
+
+**보호 범위 밖(관리 작업)**: `TRUNCATE`(트리거가 실행되지 않음), 테이블 소유자·슈퍼유저의 `ALTER TABLE … DISABLE TRIGGER`·`session_replication_role = replica`, 함수 교체(`CREATE OR REPLACE FUNCTION`). 앱 DB 역할에서 이 권한을 빼는 것은 Step 10(S9, 역할 분리)이다. 일반 애플리케이션 경로(INSERT/UPDATE/DELETE)는 위 트리거가 모두 막는다.
+
+**테스트**: `tests/contract/schema/seat-hold-invariants.test.ts` 28개(S2-01~15, A41-01~07, 변이 S2-M1~M4·A41-M1). 동시성: 보유 측 선점·판매 측 선점·선점 측 롤백, 동시 시작 30회(양방향 승리를 단언), REPEATABLE READ 판매자, 정렬 잠금 다중 좌석 8건 동시 — 모두 실제 PostgreSQL 16 + Prisma adapter.
+
+### 19.15 Step 5 단위 3: 주문번호 sequence (2026-11-26, Q-025, A-053 ②)
+
+migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, Prisma schema 변경 없음).
+
+| 객체 | 정의 |
+|---|---|
+| `order_number_seq` | `AS bigint INCREMENT BY 1 MINVALUE 1 NO MAXVALUE START WITH 1 CACHE 1 NO CYCLE`. 전역 1개, 월별 초기화 없음 |
+| `next_order_number("at" timestamptz DEFAULT now()) RETURNS varchar(40)` | plpgsql, VOLATILE, SECURITY INVOKER. `'NZ-' ‖ to_char("at" AT TIME ZONE 'Asia/Seoul', 'YYYYMM') ‖ '-' ‖ 번호`. 번호는 `nextval`의 10진 문자열이며 **6자리 미만일 때만** `lpad(…, 6, '0')`(`lpad`는 더 긴 값을 잘라내므로 7자리 이상에는 쓰지 않는다). `at`이 NULL이면 22004 |
+| `orders_order_number_format_ck` | `CHECK (order_number ~ '^NZ-[0-9]{6}-[0-9]{6,}$')` |
+
+- **월**: 주어진 순간을 `Asia/Seoul` 현지 시각으로 바꾼 뒤의 연월. 세션 `TimeZone`과 무관하다(앱은 UTC로 고정). 예: `2026-11-30T15:00:00Z` = KST 12월 1일 0시 → `202612`.
+- **기본 순간 `now()`** = 트랜잭션 시작 시각 = 주문 행 `created_at` 기본값. 따라서 번호의 월은 주문 생성의 KST 월과 같다.
+- **결번 허용**: `nextval`은 롤백되지 않는다. 롤백된 주문의 번호는 다시 발급되지 않는다.
+- **자릿수**: 최대 19자리(bigint 최대) → 전체 최대 29자로 `varchar(40)` 안이다. 최대값에 도달하면 NO CYCLE이라 2200H로 실패한다(1로 돌아가지 않음).
+- **기존 데이터**: migration이 형식에 맞지 않는 기존 주문 수를 세고, 1건이라도 있으면 **번호를 바꾸지 않고** migration 전체를 실패시킨다. 개발·테스트 fixture는 `testOrderNumber()`(달 `999912`, 실제 sequence 미사용)로 바꿨다.
+- **권한**: 함수 EXECUTE는 PostgreSQL 기본값으로 PUBLIC. SECURITY INVOKER라 호출 역할은 `order_number_seq`의 USAGE(또는 UPDATE)가 필요하다. 현재 앱은 소유자 역할로 접속한다. Step 10 역할 분리(S9) 때 앱 역할에 `GRANT USAGE ON SEQUENCE order_number_seq`가 필요하다(ON-10으로 확인).
+- **앱**: `src/server/booking/order-number.ts` `nextOrderNumber(tx)` — `runBookingTx`가 넘긴 같은 트랜잭션 executor로 `SELECT next_order_number()` 한 문장을 실행한다(별도 트랜잭션 없음). 결과 형식을 한 번 더 검사한다. 주문 INSERT는 같은 트랜잭션에서 이 값을 쓴다.
+- **보안**: 번호는 순차적이라 추측할 수 있고 판매량 추정에 쓰일 수 있다. 접근 권한 판단에는 절대 쓰지 않는다(ORD-11). 주문 조회는 항상 소유자 세션·접근 세션으로 한다.
+- **계약**: `manifest.ts`의 `SEQUENCES`·`SQL_FUNCTIONS`·`CHECKS`, `contract.ts`의 `checkSequences`·`checkSqlFunctions`(`checkAll`에 포함). MIG-06 정적 검사에 `DROP SEQUENCE`를 추가했다. DRIFT-01은 이 객체들의 영향을 받지 않음을 확인했다.
+
+### 19.16 Step 5 단위 4: 주문 생성 API·멱등성 (2026-11-26, A-053 ④⑤⑥)
+
+코드: `src/server/booking/idempotency.ts`, `create-order.ts`, `order-route.ts`, `order-app-deps.ts`, `src/app/api/v1/orders/route.ts`. 스키마 변경 없음.
+
+**한 트랜잭션(READ COMMITTED, `runBookingTx`)의 문장 순서 = 잠금 순서**
+1. `identity_sessions` 행: `UPDATE … SET last_used_at = now()`(행 잠금, 바인딩 일치·ACTIVE·미만료). 이후 이 세션은 "사용됨"이라 claim 응답 유실 복구(A-052) 대상이 아니다.
+2. `idempotency_records`: `INSERT … ON CONFLICT (scope, owner_key_hash, idempotency_key_hash) DO NOTHING`, 충돌이면 그 행 `FOR UPDATE` 후 판정(만료 → 같은 행 재사용, 다른 본문 → 409, COMPLETED → 재반환). **정확한 재요청은 여기서 끝난다**(횟수 제한·쿼터·좌석 잠금 없음).
+3. 잔여 10분(DB 시각).
+4. `rate_limit_counters` 2행(`order.create.session` = 세션 ID, `order.create.subject_session` = 주체 + 회차) — 같은 트랜잭션. 동시 동일 요청은 2단계에서 기다렸다가 재반환하므로 카운터를 두 번 올리지 않는다. 롤백된 요청의 증가는 함께 롤백된다(Q-035).
+5. 판매 조건(§11.11) 조회.
+6. `purchase_quotas` 확보 + `FOR UPDATE`(§13.2 1단계).
+7. 활성 주문 조회(잠금 후 판단). 8. 한도(`counted_seats + n <= seat_limit`).
+9. `session_seats` id 순 `FOR UPDATE`(`lockSeatsSorted`) → 같은 회차·`AVAILABLE`·live hold 없음. **만료 시각이 지났지만 처리되지 않은 `ACTIVE` hold도 좌석을 막는다**(사전 정리 `expireOrder`는 다음 단위; 그 전까지 보수적으로 거부).
+10. 쓰기: 주문번호, `orders`(DB 가격 합계, `hold_expires_at = now() + 7분`, 이름·전화는 인증 행에서 복호화 후 `orders.*` 필드 AAD로 재암호화), `order_items`, `seat_holds(ACTIVE)`(S2 guard A의 좌석 `FOR SHARE`는 이미 잡은 잠금이라 대기 없음), `counted_seats += n`, `order_status_logs`(NULL → PENDING, API), `order_access_sessions`(토큰 hash만, `expires_at = LEAST(COALESCE(ends_at, starts_at) + 24h, now() + 30일)` — Q-034), `outbox_events`(`ORDER_CREATED`, `ORDER`, version 1, 개인정보 없는 payload), `idempotency_records` COMPLETED(최소 응답 snapshot).
+
+어느 단계든 실패하면 위 모든 쓰기·카운터 증가·세션 `last_used_at`이 롤백된다(TEST CO-20·21: 각 쓰기 지점과 COMMIT에서 강제 실패).
+
+**제약 위반 매핑(최종 방어)**: 23505 `seat_holds_active_seat_uq` → 409 `SEAT_UNAVAILABLE`, `orders_active_subject_session_uq` → 409 `ACTIVE_ORDER_EXISTS`. 23514·23001은 이 트랜잭션에서 매핑하지 않는다: 좌석·쿼터를 잠그고 확인한 뒤이므로 CHECK·트리거 위반은 버그다 → 500.
+
+**접근 세션과 응답 유실**: 토큰 원문은 저장하지도 DB로 보내지도 않는다(앱에서 SHA-256 후 전달). 응답이 유실되면 같은 키 재요청이 그 브라우저의 접근 세션 행(`order_id`·바인딩 일치·ACTIVE·미만료)의 `token_hash`만 새 토큰으로 바꾼다(만료 불변, 이전 토큰 무효). claim 복구(A-052)와 달리 "미사용"·"5분" 조건이 없는 이유: 재요청자는 같은 주체·같은 브라우저의 유효한 BOOKING 세션을 이미 갖고 있고, 그 세션 자체가 이 주문을 볼 수 있으므로(§11.10) 새 권한이 생기지 않는다. 한계: 세션·바인딩 쿠키를 함께 탈취한 공격자도 같은 일을 할 수 있다(어차피 그 세션으로 주문을 볼 수 있음). 다른 브라우저(바인딩)는 소유 주체가 달라 재반환받지 못한다.
+
+**멱등성 소유 주체**: 도메인 분리 SHA-256(Q-036, §5.8의 HMAC 문언과 다름). 키 hash도 SHA-256. 원문 키는 저장·로그하지 않는다. 보존 24시간, 경계 `expires_at <= now()`이면 만료.
+
+**동시성 검증(TEST §3.4)**: 같은 키 8건 → 주문 1·재반환 7·정책별 카운터 +1, 다른 주체 8명 같은 좌석 → 1건, 한 주체 5건 → 1건(나머지 `ACTIVE_ORDER_EXISTS`), 겹치는 2석 10건 → deadlock 0·전부 아니면 전무, 쿼터 행 없는 상태의 두 브라우저 동시 주문 → 1건.
+### 19.17 Step 5 단위 5: 주문 만료·사전 정리·정기 작업·취소 (2026-11-26, A-054)
+
+코드: `src/server/booking/order-lifecycle.ts`(`expireOrder`, `cancelOrder`), `create-order.ts`(사전 정리), `expiry-job.ts`·`expiry-job-route.ts`, `cancel-route.ts`, `session-lock.ts`, `src/server/jobs/cron-auth.ts`, 라우트 `POST /api/v1/orders/{orderId}/cancel`, `GET /api/v1/internal/jobs/expire-orders`. 스키마 변경 없음.
+
+**`expireOrder(orderId)` 상태 전이** — 한 트랜잭션, 잠금 순서 ①주문의 (주체, 회차)를 잠금 없이 읽음(불변) → ②`purchase_quotas FOR UPDATE` → ③`orders FOR UPDATE` 후 재확인 → ④`payments FOR UPDATE` → ⑥`seat_holds` UPDATE.
+
+| 재확인 결과 | 동작 |
+|---|---|
+| 주문 없음 / `PENDING` 아님 | 아무것도 하지 않음(`not_found` / `not_pending`) — `PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`REVIEW_REQUIRED`는 시각과 무관하게 손대지 않음 |
+| `PENDING`, `hold_expires_at > now()` | 아무것도 하지 않음(`not_due`) |
+| `PENDING`인데 결제가 `CONFIRMING`·`UNKNOWN`·`SUCCEEDED`이거나 hold가 `CONFIRMING` | 모순 상태 — 손대지 않고 보고(`needs_review`, 로그) |
+| `PENDING`, 만료 | `READY` 결제 → `CANCELED`(+`payment_status_logs`, source `SYSTEM`), `ACTIVE` hold → `EXPIRED`(`ended_at`), `counted_seats -= 실제로 끝낸 hold 수`, 주문 → `EXPIRED`(`closed_at`), `order_status_logs`(source `EXPIRY_JOB`/`SYSTEM`/`API`), outbox `ORDER_EXPIRED`(다음 version) |
+
+`READY` 결제 취소는 §11.4·§12.2의 기존 계약이다: 서버 confirm 전이므로 결제가 발생하지 않는다(A-001, 토스는 인증 후 10분 내 승인 미호출 시 만료). 외부 호출은 없다. 좌석 행(`session_seats`)은 바뀌지 않는다(점유 종료 = hold가 live에서 빠짐). 같은 주문에 두 번 이상·동시에 실행해도 두 번째는 `PENDING`이 아니므로 카운터는 한 번만 줄어든다.
+
+**사전 정리(§11.2)** — 주문 생성 메인 트랜잭션 전에, 유효한 BOOKING 세션이 있는 요청에서만: 읽기 전용 조회로 (a) 같은 주체·회차의 만료된 `PENDING` 주문, (b) 요청 좌석에 `ACTIVE` hold를 가진 만료된 `PENDING` 주문을 찾아(주문 ID 정렬, 최대 20건) 각각 `expireOrder`(source `SYSTEM`, 자기 트랜잭션)로 끝낸다. 실패는 로그 후 건너뛰며, 메인 트랜잭션은 정리를 믿지 않고 좌석·활성 주문을 잠금 후 다시 확인한다(정리 실패 시에도 여전히 보수적으로 거부).
+
+**정기 작업** — 읽기 전용 후보 조회(`PENDING` ∧ `hold_expires_at <= now()`, 오래된 순, 배치 1~500, 기본 100, 잠금 없음 → 쿼터 → 주문 순서 역전 불가, `SKIP LOCKED` 불필요) 후 주문마다 `expireOrder`(source `EXPIRY_JOB`). 주문별 오류 격리·집계, 실패 주문은 다음 실행에서 다시 대상. 로그는 건수·주문 ID·오류 코드만. 인증: `Authorization: Bearer <CRON_SECRET>`(Vercel Cron 방식, 32자 이상, 다이제스트 상수 시간 비교), 불일치 401, 비밀값 없음 503(실행하지 않음). 실행 주기·필수화는 Q-038.
+
+**취소(§11.5)** — 한 트랜잭션: 이 브라우저의 BOOKING 세션 행 → 쿼터 → 주문 → 결제 → hold(주문 생성과 같은 순서). 주체가 다르면 404. `PENDING`(미만료) → `CANCELED`(hold `RELEASED`/`USER_CANCELED`, `READY` 결제 `CANCELED`, 로그 source `API`, outbox `ORDER_CANCELED`), `PENDING`(만료) → `EXPIRED`, `CANCELED`/`EXPIRED` → 멱등 200(쓰기 없음), `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`REVIEW_REQUIRED`·모순 상태 → 409 `PAYMENT_IN_PROGRESS`, `PAID`/`UNFULFILLED`/`REFUNDED` → 409 `INVALID_STATE_TRANSITION`(환불은 Step 8 관리자 절차, PG 호출·환불 완료 표시 없음). 접근 세션은 유지한다(Q-037).
+
+**재예매** — 취소(커밋) 후 새 `Idempotency-Key`로 새 `POST /orders`. 두 트랜잭션은 독립이며 재예매 실패가 이전 주문을 되살리지 않는다(취소 응답의 `status`가 사실). 원래 키로 다시 보내면 원래 주문의 생성 응답 snapshot이 재반환된다(멱등성, TEST CN-12).

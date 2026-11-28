@@ -71,6 +71,7 @@
 | `PAYMENT_METHOD_UNAVAILABLE` | 422 | 현재 활성화되지 않은 결제수단·카드사(심사 미완료 등) [확정 D-012] |
 | `RATE_LIMITED` | 429 | 요청 제한. `details.retryAt`(ISO, DB 시각), `details.retryAfterSeconds` |
 | `RATE_LIMIT_UNAVAILABLE` | 503 | rate limit 저장소·설정 사용 불가(fail-closed, A-045). 사용자의 한도 초과와 구분 |
+| `DATABASE_BUSY` | 503 | DB가 제시간에 처리하지 못함: Pool 고갈·트랜잭션 만료(P2028), lock/statement timeout, deadlock 재시도 초과, DB 접속 불가. `details.retryAfterSeconds` + `Retry-After` [A-053 ⑧] |
 | `IDENTITY_START_FAILED` | 502 | 인증사가 시작 요청을 거부하거나 쓸 수 없는 응답 [A-049] |
 | `PROVIDER_UNAVAILABLE` | 503 | PG/인증사 장애 |
 
@@ -96,7 +97,7 @@
 
 - 좌석 선택 전 본인인증이 필수다. 인증 결과는 서버가 인증사에 재조회·검증하고, **같은 브라우저(바인딩 일치)에서의 1회 claim**으로만 인증 세션이 발급된다.
 - `BOOKING` 세션: 발급 후 **고정 30분**, 활동에 따른 연장(sliding) 없음 [확정 D-015]. 주문 생성·취소·결제·조회 가능. 같은 브라우저에서는 유효기간 안에 재인증 없이 취소 후 재예매할 수 있다. 주문 생성은 잔여 10분 이상일 때만, 세션당·주체/회차 시간당 횟수 제한 내에서만 허용한다(DATABASE §6.3). NICE 측 결과 유지 제약은 미확인(Q-001).
-- `LOOKUP` 세션: 권장 10분, 조회 전용.
+- `LOOKUP` 세션: **고정 10분**(sliding 없음) [확정 A-052], 조회 전용.
 - 모든 관객 API는 요청의 `__Host-nz_idv` hash와 `__Host-nz_bind` hash가 DB 세션과 모두 일치해야 한다. 다른 브라우저로 복사된 세션은 401 `BROWSER_BINDING_MISMATCH`.
 - 세션이 만료돼도 진행 중 주문은 인증 주체에 귀속된다. 같은 사람이 재인증하면 같은 주문을 이어갈 수 있다.
 
@@ -211,7 +212,7 @@
 - 응답: `{ "purpose": "BOOKING", "expiresAt": "…", "displayName": "홍*동" }`.
 - 실패: 다른 브라우저(바인딩 불일치) 401, 재사용(`CONSUMED`) 422 `IDENTITY_VERIFICATION_FAILED`.
 
-**구현(Step 4, 2026-11-27, A-051)** — `src/server/identity/session.ts`. 본문 없음 또는 `{}`(다른 필드 400). 순서: id 형식 400 → 바인딩 401 `BROWSER_BINDING_REQUIRED` → CSRF 403 → (트랜잭션) 없음 404 `NOT_FOUND` → 바인딩 불일치 401 `BROWSER_BINDING_MISMATCH` → `VERIFIED`가 아니거나 창 경과 422 `IDENTITY_VERIFICATION_FAILED`. 성공 200 + `Set-Cookie: __Host-nz_idv=…; Max-Age=<남은 초>; Path=/; Secure; HttpOnly; SameSite=Lax`, `no-store`. `displayName`은 첫·끝 글자만 남긴 마스킹(파기된 경우 null). 같은 브라우저의 응답 유실 재시도는 미사용 세션의 토큰만 교체(A-051 ③).
+**구현(Step 4, 2026-11-27, A-051)** — `src/server/identity/session.ts`. 본문 없음 또는 `{}`(다른 필드 400). 순서: id 형식 400 → 바인딩 401 `BROWSER_BINDING_REQUIRED` → CSRF 403 → (트랜잭션) 없음 404 `NOT_FOUND` → 바인딩 불일치 401 `BROWSER_BINDING_MISMATCH` → `VERIFIED`가 아니거나 창 경과 422 `IDENTITY_VERIFICATION_FAILED`. 성공 200 + `Set-Cookie: __Host-nz_idv=…; Max-Age=<남은 초>; Path=/; Secure; HttpOnly; SameSite=Lax`, `no-store`. `displayName`은 첫·끝 글자만 남긴 마스킹(파기된 경우 null). 같은 브라우저의 응답 유실 재시도는 미사용 세션의 토큰만 교체 — 조건: 같은 verificationId·바인딩, 그 인증의 ACTIVE·미만료·미사용 세션, 최초 claim(세션 생성) 후 5분 이내(DB 시각, `claim_expires_at`과 무관) [A-052].
 - `GET /identity-session` → 200 `{ purpose, expiresAt, displayName }` / 401 `IDENTITY_SESSION_REQUIRED`(없음·만료·폐기·형식 오류) / 401 `BROWSER_BINDING_MISMATCH`(다른 브라우저로 복사된 토큰). `last_used_at`만 갱신.
 - `DELETE /identity-session` (CSRF) → 204 + 세션 쿠키 삭제(같은 속성, `Max-Age=0`), 반복 호출도 204. 두 쿠키가 모두 맞는 세션만 폐기.
 
@@ -269,6 +270,17 @@
 }
 ```
 
+**구현(2026-11-26, DATABASE §19.16)**
+- 요청 본문은 정확히 `{sessionId, sessionSeatIds}`(그 밖의 필드·가격 필드는 400). 좌석 1~10개 형식 검사 후 회차 한도(최대 4) 초과는 422. 같은 좌석 중복은 400. 좌석 순서는 의미가 없다(정규화 후 멱등성 비교).
+- `Idempotency-Key`: UUID v4 또는 128bit 이상 base64url(22~128자). 없거나 형식 위반은 400 `IDEMPOTENCY_KEY_INVALID`.
+- 처리 순서와 오류(앞의 검사가 실패하면 뒤는 실행하지 않음): 바인딩 쿠키 401 `BROWSER_BINDING_REQUIRED` → Origin·CSRF 403 `CSRF_REJECTED` → 인증 세션 쿠키 401 `IDENTITY_SESSION_REQUIRED` → 키 400 → 본문 400 → (트랜잭션) 세션 401(`IDENTITY_SESSION_REQUIRED`·`BROWSER_BINDING_MISMATCH`)/403 `SESSION_PURPOSE_MISMATCH` → 멱등성(재반환 / 409 `IDEMPOTENCY_KEY_REUSED` / 409 `REQUEST_IN_PROGRESS`) → 잔여 10분 422 → 주문 생성 횟수 429 `ORDER_CREATION_LIMITED`(+`Retry-After`)·503 `RATE_LIMIT_UNAVAILABLE` → 회차 404 `NOT_FOUND`(없음·비공개)/422 `SALES_NOT_OPEN` → 409 `ACTIVE_ORDER_EXISTS`(`activeOrderId`) → 422 `PURCHASE_LIMIT_EXCEEDED`(`remaining`) → 409 `SEAT_UNAVAILABLE`(`unavailableSeatIds`: 판매·차단·유효 점유·다른 회차·없는 좌석). DB 혼잡은 503 `DATABASE_BUSY`(+`Retry-After`).
+- **정확한 재요청**(같은 소유 주체·같은 키·같은 본문)은 횟수 제한을 소비하지 않고, 잔여 10분·좌석 검사 없이 처음의 201 본문을 그대로 돌려준다. 같은 브라우저의 접근 세션이 유효하면 그 토큰을 새로 바꿔 쿠키로 준다(만료 시각 불변, 이전 토큰 무효). 접근 세션이 폐기·만료됐으면 본문만 준다.
+- 접근 쿠키 이름: `__Host-nz_oa_` + 주문 ID(하이픈 제외) 앞 16자. `Max-Age` = 접근 세션 만료까지(초).
+- `seatLabel`: `{구역} {열}열 {번호}번`(열이 없으면 `{구역} {번호}번`).
+- 가격·총액은 DB의 회차 좌석 가격으로 서버가 계산한다.
+
+`orderNumber`: `NZ-YYYYMM-NNNNNN` — 주문 생성 시각(DB)의 KST 연월 + 전역 일련번호(최소 6자리, 필요하면 더 길어짐, 결번 있음) [확정 Q-025]. 고객 응대용 참조값이며 **비밀값이 아니고 조회·인증 수단으로 쓰이지 않는다**(주문 조회는 세션·접근 세션으로만, ORD-11). 클라이언트는 길이를 고정하지 않는다.
+
 **Idempotency** [채택 A-010 / B5]: 레코드는 (인증 주체 + 브라우저 바인딩) 소유다.
 - 같은 소유 주체 + 같은 키 + 같은 본문: 기존 응답 재반환 + 접근 쿠키 재설정. 새 주문 없음.
 - 같은 소유 주체 + 같은 키 + 다른 본문: 409 `IDEMPOTENCY_KEY_REUSED`.
@@ -282,6 +294,16 @@
 - 결과: 주문 `CANCELED`, hold `RELEASED`, 구매 한도 복구. 이후 새 좌석으로 `POST /orders`.
 - `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`REVIEW_REQUIRED`: 409 `PAYMENT_IN_PROGRESS`.
 - 이미 `CANCELED`/`EXPIRED`: 멱등 성공(현재 상태 반환).
+
+**구현(2026-11-26, DATABASE §19.17)**
+- 검사 순서: 바인딩 쿠키 401 → Origin·CSRF 403 → 인증 세션 쿠키 401 → `orderId` 형식 400 → 본문(비어 있거나 `{}`만) 400 → (트랜잭션) 세션 401/403(LOOKUP) → 주문 없음·다른 주체 404 `NOT_FOUND` → 상태 판정.
+- 200 `{orderId, orderNumber, status}`. `status`는 `CANCELED`, 또는 점유 시간이 이미 지난 `PENDING`이었다면 `EXPIRED`.
+- `PAID`/`UNFULFILLED`/`REFUNDED`: 409 `INVALID_STATE_TRANSITION`(환불은 관리자 절차). DB 혼잡 503 `DATABASE_BUSY` + `Retry-After`.
+- 재예매는 새 `Idempotency-Key`로 `POST /orders`. 원래 키는 원래 주문의 생성 응답을 그대로 재반환한다.
+
+### 4.10 내부 작업: 점유 만료 (구현 2026-11-26)
+
+`GET /api/v1/internal/jobs/expire-orders` — 외부 공개 API가 아니다. `Authorization: Bearer <CRON_SECRET>`(32자 이상) 필수. 불일치·없음 401 `JOB_UNAUTHORIZED`, 서버에 비밀값이 없으면 503 `JOB_UNAVAILABLE`(실행하지 않음). 200 `{scanned, expired, releasedSeats, alreadyEnded, notDue, needsReview, failed}`, `no-store`. 중복·동시 호출에 안전(DATABASE §19.17). 주기는 Q-038.
 
 ### 4.6 결제 시작
 
@@ -503,3 +525,7 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 | 1.1 | 2026-11-14 | 인증 선행 흐름과 인증 세션·브라우저 바인딩·claim API, 쿠키 모델, CSRF, 외부 복귀 경로(서버 결정 returnUrl, 303), 좌석 변경 API 제거 및 주문 취소 API 추가, 주문 생성의 한도·활성 주문 오류, 결제 시작(수단 제한, 최소 잔여 시간), PG 복귀·펜싱·3분 보호·UNKNOWN 응답, webhook 재조회 기반 처리, 소유 주체 Idempotency, 관리자 권한 매트릭스·환불 3단계 API·review case action, 오류 코드 카탈로그 추가. lookup-verification API를 purpose로 통합 |
 | 1.2 | 2026-11-15 | 토스페이먼츠(결제창 API 개별 연동)·NICE아이디(통합인증) 확정 반영. 업체별 복귀 형식 표(§3.4), NICE 인증 URL·결과 요청 흐름(§4.2), 인증 세션 고정 30분·잔여 10분·주문 생성 제한과 오류 코드(§3.2, §4.4), `GET /payment-methods`와 활성 수단만 허용·토스 결제창 파라미터 대응(§4.6, D-011, D-012), 토스 success/fail 복귀와 confirm 멱등·재시도(§4.7), 웹훅 서명·eventId·10초 응답·비동기 조회(§4.9), 환불 `providerRefundId` 선택 입력과 취소 후보 제시(§5.3), `RELEASE_SEATS` → `UNFULFILLED`(§5.4), Mock 판매 금지·Secret 노출 금지(§7). 이전 원문: `docs/archive/v1.1/API_SPEC.md` |
 | 1.2.1 | 2026-11-22 | §4.3 Step 3 구현 기록(응답 형식·오류·캐시). 기존 명세는 변경 없음 |
+| 1.2.2 | 2026-11-25 | §2.1 `DATABASE_BUSY`(503) 추가(A-053). 기존 명세는 변경 없음 |
+| 1.2.3 | 2026-11-26 | §4.4 `orderNumber` 형식·의미(Q-025) 명시. 기존 명세는 변경 없음 |
+| 1.2.4 | 2026-11-26 | §4.4 주문 생성 구현 기록(검사 순서·오류·멱등 재요청·접근 쿠키). 기존 명세는 변경 없음 |
+| 1.2.5 | 2026-11-26 | §4.5 취소 구현 기록, §4.10 내부 점유 만료 작업 추가. 기존 명세는 변경 없음 |

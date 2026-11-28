@@ -30,7 +30,7 @@
 | INV-6 | 결제별 `refunded_amount` ≤ `approved_amount` |
 | INV-7 | hold·항목·티켓·환불 항목의 주문·좌석·회차 소속 일치 |
 | INV-8 | `order_items` 생성 후 변경·삭제 없음 |
-| INV-9 | `SOLD` 좌석에 live(`ACTIVE`/`CONFIRMING`) hold가 없다 *(DB 미보장 — Step 5 서비스·동시성 테스트와 정합성 검사로 확인, S2)* |
+| INV-9 | `SOLD` 좌석에 live(`ACTIVE`/`CONFIRMING`) hold가 없다 *(DB 보장 2026-11-25 — guard A/B 트리거, §3.2 S2-*, DATABASE §19.14)* |
 | INV-10 | 종료 주문(`CANCELED`/`EXPIRED`/`UNFULFILLED`/`REFUNDED`)에 live hold가 없고, 유효 티켓은 `SOLD` 좌석·소유 항목과 일치한다 *(DB 미보장 — Step 9 정합성 검사, S5)* |
 | INV-11 | `PRIMARY` 결제 ⇔ 주문의 확정 결제, 주문당 `PRIMARY` ≤ 1, `PRIMARY` 승인 금액 = 요청 금액 = 주문 총액 *(DB 보장 — 사후 확인용)* |
 | INV-12 | 주문 `total_amount` = 항목 가격 합계, 항목 수 1~`max_seats_per_identity` *(DB 미보장 — 주문 생성 트랜잭션·정합성 검사)* |
@@ -213,7 +213,7 @@ SH2·SH9·SH10·SH11·SH12는 입력 해석 규칙이라 단위 테스트가 검
 
 | 항목 | 내용 | 반영 Step | 테스트 |
 |---|---|---|---|
-| S2 | `SOLD` 좌석에 `ACTIVE`/`CONFIRMING` hold를 넣을 수 있다(DB 미보장). 주문 생성의 AVAILABLE 검사(§11.2 4단계)를 우회하는 경로가 없어야 한다. DB 방어(constraint trigger)의 가능성도 Step 5 시작 전 재검토 | Step 5 | SEAT-04·05의 `SOLD` 변형 신설, INV-9, 동시 요청 시험 |
+| S2 | `SOLD` 좌석에 `ACTIVE`/`CONFIRMING` hold를 넣을 수 있다(DB 미보장). 주문 생성의 AVAILABLE 검사(§11.2 4단계)를 우회하는 경로가 없어야 한다. DB 방어(constraint trigger)의 가능성도 Step 5 시작 전 재검토. **→ DB 방어 구현(2026-11-25, A-053 ③, §3.2)** | Step 5 | SEAT-04·05의 `SOLD` 변형 신설, INV-9, 동시 요청 시험 |
 | S5 | 종료 주문의 live hold, 미판매 좌석의 `ISSUED` 티켓 | Step 9 | INV-10 정합성 검사 + review case |
 | S7 | Prisma가 트리거 오류(`23001`)를 `P2003`으로 위장하고 제약 이름은 `meta.driverAdapterError.cause`에 있음 | Step 5 시작 전 | 오류 매핑 단위 테스트: 모든 `DB_CONSTRAINT`가 의도한 도메인 오류로 변환 |
 | S8 | MIG-06 검사기 개선: 같은 migration에서 같은 이름으로 다시 만드는 `DROP`+`ADD`(CHECK 어휘 확장)는 허용하되 진짜 제거는 계속 검출 | 별도 테스트 개선 | `findProtectedDrops` 합성 케이스 확장 |
@@ -318,6 +318,138 @@ SH2·SH9·SH10·SH11·SH12는 입력 해석 규칙이라 단위 테스트가 검
 | SEAT-14 | 결제 실패·재시도로 7분 연장 시도 | `hold_expires_at` 불변 |
 
 v1.0의 SEAT-05(A→B 변경), SEAT-06(A→B 실패), SEAT-07(A→B→A)은 좌석 변경 제거 [확정 D-001]에 따라 삭제하고 ORD-11~14(취소 후 재예매)로 대체했다.
+
+### 3.1 Step 5 단위 1: 예약 트랜잭션 기반 (TX-*, A-053)
+
+실제 PostgreSQL + Prisma adapter: `tests/contract/schema/booking-tx.test.ts`. 단위: `tests/unit/booking-tx.test.ts`, `tests/unit/startup-guard.test.ts`(TX-U09).
+
+| ID | 시나리오 | 기대 결과 |
+|---|---|---|
+| TX-01 | DB 기본 격리수준을 SERIALIZABLE로 바꾼 뒤 러너 실행 / 같은 pooled 연결에서 트랜잭션 후 설정 확인 | 트랜잭션 안은 `read committed`; `lock_timeout`·`statement_timeout`은 안에서만 설정값, 끝난 뒤 `0` |
+| TX-02 | 다른 연결이 좌석을 잠근 상태 / 재시도 사이에 잠금 해제 | 55P03 2회 후 503 `DATABASE_BUSY`(쓰기 롤백) / 재시도에서 성공 |
+| TX-03 | `pg_sleep(3)`, statement_timeout 300ms | 503, 재시도 없음, 2초 안에 종료 |
+| TX-04 | Pool max=1을 다른 트랜잭션이 점유 / 트랜잭션 `timeout` 초과 | P2028 → 503 + `retryAfterSeconds`, 이후 같은 Pool에서 새 트랜잭션 성공(연결 누수 없음) / 503, 쓰기 롤백 |
+| TX-05 | 지연 constraint trigger가 COMMIT에서 거부 | 모든 문장 수락 후 COMMIT 23514(이름 없음) → 문맥 규칙으로 매핑, 규칙 없으면 500, 주문·결제 원상태 |
+| TX-06 | 문장 시점 23505: 활성 주문 중복 / 좌석 live hold 중복 | `ACTIVE_ORDER_EXISTS` / `SEAT_UNAVAILABLE`, 같은 트랜잭션의 쿼터 행·주문 롤백 |
+| TX-07 | 두 트랜잭션이 좌석을 역순으로 잠금 | deadlock 재현, 재시도로 둘 다 성공 / 재시도 없으면 한쪽 503 |
+| TX-08 | `lockSeatsSorted` 12개 동시 실행(순서 섞음) / 반환값 | 전부 커밋, 재시도 0회 / 정렬 순서, 회차·상태 포함, 없는 id 제외 |
+| TX-09 | `ensureAndLockQuota`: 생성·snapshot 유지 / 회차 없음 / 행 없을 때 동시 2건(커밋·롤백) | `seat_limit` = 생성 당시 회차 한도, 이후 불변 / `null`·행 없음 / 두 번째가 첫 번째 종료까지 대기 후 커밋된 카운터를 읽음, 롤백이면 직접 생성 |
+| TX-10 | fn의 AppError / fn이 DB 오류를 잡고 계속 진행 | 그대로 재전파·쓰기 롤백 / 25P02 → 500, 쓰기 롤백 |
+| TX-11 | 고객 이름·전화번호가 메시지에 들어가는 CHECK 위반 | 원문 오류에는 값이 있음(전제 확인), 러너 로그·응답에는 없음, 로그 1줄(분류·SQLSTATE·제약·시도) |
+| TX-12 | 앱 연결(`getPrisma` + `bookingTxDeps`) | 환경 설정 값 적용(`lock_timeout` 반영), READ COMMITTED, 잘못된 Pool 설정은 요청 시점 fail-closed |
+| TX-U01~U08 | Pool 설정 규칙(기본값·필수·범위·순서), 측정 형태별 분류, backoff 상한, 러너 판단(재시도·503·문맥 매핑·25P02·로그), 좌석 id 정렬, `Retry-After` | |
+| TX-U09 | 서버 기동: Pool 기본값 기록 / 잘못된 값·순서 | 기동·로그(비밀값 없음) / `process.exit(1)` |
+
+**결과(2026-11-25):** unit 449 passed(396 → +53), DB 537 passed(514 → +23). TX DB 테스트는 4회 반복 실행에서 모두 통과.
+
+### 3.2 Step 5 단위 2: 좌석·hold 불변조건(S2)과 이력 보호(A-041 확장) (A-053 ③ ⑦)
+
+실제 PostgreSQL 16 + Prisma adapter(예약 트랜잭션 러너): `tests/contract/schema/seat-hold-invariants.test.ts`. 계약 매니페스트에 트리거 7개 추가(`manifest.ts`).
+
+| ID | 시나리오 | 기대 결과 |
+|---|---|---|
+| S2-01 | `AVAILABLE` 좌석에 `ACTIVE`·`CONFIRMING` hold 생성 | 성공 |
+| S2-02/03 | `SOLD`·`BLOCKED` 좌석에 live hold 생성 / 이미 종료된 hold(`RELEASED`) 생성 | 23514 → 문맥 `SEAT_UNAVAILABLE`(규칙 없으면 500), hold 없음 / 허용(live 아님) |
+| S2-04 | 종료된 hold를 `SOLD` 좌석에서 다시 `ACTIVE`로 | 거부, 원상태 |
+| S2-05 | hold의 좌석 변경 UPDATE | 복합 FK가 거부(좌석 변경은 DB 경로 아님) |
+| S2-06 | 다른 연결이 좌석을 잠근 상태에서 hold 생성 / `ACTIVE→CONFIRMING` | 트리거가 좌석 잠금을 기다림(lock timeout → 503) / 좌석 잠금과 무관하게 즉시 성공 |
+| S2-07 | hold 없는 좌석·종료 hold만 있는 좌석 `SOLD` | 성공 |
+| S2-08 | live `ACTIVE`·`CONFIRMING` hold가 있는 좌석 `SOLD` | UPDATE는 수락, COMMIT 거부(23514), 좌석·로그 롤백 |
+| S2-09 | 주문 만료 시각이 지난 `ACTIVE` hold | 여전히 live라 `SOLD` 거부, 같은 트랜잭션에서 `EXPIRED`로 바꾸면 `SOLD` 성공 |
+| S2-10 | 판매 경로: `CONFIRMING→CONVERTED` + `SOLD`(두 순서) | 성공 |
+| S2-11 | REPEATABLE READ·SERIALIZABLE에서 `SOLD` | COMMIT 거부(hold 없어도) |
+| S2-12 | REPEATABLE READ 판매자 스냅샷 이후 hold 커밋 | 판매자 거부, hold 유지 |
+| S2-13a | hold가 먼저 좌석을 잠금 | 판매자가 **대기**(pg_stat_activity로 확인) 후 COMMIT 거부, hold 유지 |
+| S2-13b | 판매자가 먼저 좌석을 잠금 | hold가 **대기** 후 거부, 주문 트랜잭션 전체 롤백 |
+| S2-13c | 먼저 잠근 쪽이 롤백(양방향) | 기다리던 쪽 성공 |
+| S2-14 | 동시 시작 30회(선행 측을 번갈아 둠) | 매회 정확히 하나만 성공, 양방향 승리가 모두 발생, 불변조건 위반 0 |
+| S2-15 | 겹치는 2석 주문 8건 동시(`lockSeatsSorted`) | deadlock·lock timeout 0, 성공 주문은 2석 모두, 좌석당 live hold ≤ 1, 항목 없는 주문 없음 |
+| A41-01~04 | `order_status_logs`·`seat_status_logs` UPDATE·DELETE | 23001(러너 문맥 매핑·원시 연결 모두), 행 불변 |
+| A41-05 | `seat_holds` DELETE | 23001, hold 유지 |
+| A41-06 | 이력 INSERT, hold 상태 UPDATE(`RELEASED`) | 성공 |
+| A41-07 | 이력이 있는 주문 DELETE | FK RESTRICT(기존) |
+| S2-M1~M4, A41-M1 | 변이: guard A 무력화 / guard A의 `FOR SHARE` 제거 / guard B 삭제 / guard B의 READ COMMITTED 검사 제거 / 이력·hold 트리거 삭제 | 각각 위 시나리오가 **위반을 재현**(테스트가 결함을 잡음을 확인) |
+
+**결과(2026-11-25):** 파일 단독 28 passed × 10회(S2-14는 회당 30라운드). 전체 DB 565 passed(537 → +28), unit 449 passed. 전체 실행에서 간헐적인 `Unhandled Errors`(57P01, 기존 Step 4 테스트 파일의 정리 순서 문제 — 이번 변경과 무관)는 별도 과제로 남김.
+
+### 3.3 Step 5 단위 3: 주문번호 sequence (ON-*, Q-025)
+
+실제 PostgreSQL 16 + Prisma adapter(예약 트랜잭션 러너): `tests/contract/schema/order-number.test.ts`. 단위: `tests/unit/order-number.test.ts`.
+
+| ID | 시나리오 | 기대 결과 |
+|---|---|---|
+| ON-01 | 새 DB에서 연속 발급 | `NZ-<KST 월>-000001`, `…-000002` |
+| ON-02 | 명시 시각 5개(11/30 14:59:59.999999Z, 15:00Z, 12/31 14:59:59Z, 15:00Z, 2/28 15:00Z) × 세션 TimeZone 4개 | 각각 202611·202612·202612·202701·202603, TimeZone 무관 |
+| ON-03 | 기본 인자: 한 트랜잭션 안 두 번 발급(사이 50ms), `next_order_number(now())`, 주문 INSERT | 월 모두 같음(트랜잭션 시작 시각), 번호 +1, 주문 `created_at`의 KST 월 = 번호의 월 |
+| ON-04 | `next_order_number(NULL)` | 22004 |
+| ON-05 | 동시 발급 200건(각자 booking 트랜잭션) / 동시 주문 INSERT 30건 | 모두 다름·형식 일치·연속 구간 1개 / 저장된 번호 = 발급된 번호 |
+| ON-06 | 번호를 써서 주문을 넣은 뒤 롤백 | 그 번호는 저장되지 않고 다시 발급되지 않음(결번), 다음 번호는 +1 |
+| ON-07 | `setval` 999998 → 999999·1000000, bigint 최대값 | 6자리 → 7자리(잘림 없음), 19자리까지, 모두 CHECK 통과·INSERT 성공 |
+| ON-08 | NO CYCLE: 최대값 이후 발급 | `pg_sequences` 속성 확인, 2200H(1로 돌아가지 않음), 러너는 일반 500 |
+| ON-09 | 형식 위반 11종(접두·자릿수·소문자·공백·끝 줄바꿈 등) / 정상 형식 | 23514(문맥 매핑), 앱 패턴도 거부 / 허용 |
+| ON-10 | 권한 | EXECUTE는 PUBLIC, sequence USAGE 없는 역할은 42501, 부여하면 발급 |
+| ON-11 | 계약 검사 / 검사기 비공허성(CYCLE·증분·volatility 변경, 삭제) / 변이: 잘라내는 `lpad`, CHECK 제거 | 위반 0 / 각각 보고 / 7자리 시나리오가 잘림을 잡음, 잘못된 번호 저장됨 |
+| ON-12 | MIG-06: 이후 migration의 `DROP FUNCTION`·`DROP SEQUENCE`·`DROP CONSTRAINT` | 3건 모두 검출 |
+| ON-U01~U02 | 앱 패턴(정상 4·거부 10), `nextOrderNumber`가 주어진 executor로 한 문장만 실행, 이상한 DB 결과 거부(값 미노출) | |
+
+**결과(2026-11-26):** 파일 단독 31 passed, unit 467 passed(449 → +18), 전체 DB 596 passed(565 → +31).
+
+### 3.4 Step 5 단위 4: 주문 생성 API·멱등성 (IDM-*, CO-*, OR-*)
+
+실제 PostgreSQL 16 + Prisma adapter: `idempotency.test.ts`(IDM-01~10), `create-order.test.ts`(CO-01~22), `orders-route.test.ts`(OR-01~09). 단위: `tests/unit/idempotency.test.ts`(IDM-U01~U03).
+
+| ID | 시나리오 | 기대 결과 | 대응 |
+|---|---|---|---|
+| IDM-01~04 | 재반환 / 다른 본문 / 다른 소유 주체 / 업무 거절 후 재요청 | 같은 응답·카운터 불변 / 409 / 별개 요청 / 기록·자원·카운터 롤백, 재평가 | ORD-02·03·05 |
+| IDM-05·06 | 같은 키 동시 10건 / 첫 요청 롤백 | 자원 1·재반환 9·**카운터 +1** / 다음 요청이 소유자, 카운터 +1 | ORD-06 |
+| IDM-07·08 | 보존 경계(`expires_at = now`는 만료) / 만료 기록 동시 인수 5건 | 같은 행 재사용, 새 24시간 / 1건만 인수 | ORD-07 |
+| IDM-09·10 | 커밋된 PROCESSING(방어) / 저장 내용 | 409 `REQUEST_IN_PROGRESS` / 키 원문·주체 ID 없음, hash만 | |
+| CO-01·02 | 단일·다중 좌석 | 모든 행(주문·항목·hold·쿼터·로그·접근 세션·outbox·멱등성), DB 가격 합계, 7분, 이름·전화 재암호화, outbox·로그에 개인정보·토큰 없음 | ORD-01, QTA-01 |
+| CO-03 | 접근 세션 만료 | 회차 종료 + 24h / 30일 상한 / `ends_at` NULL → 시작 + 24h(Q-034) | |
+| CO-04·05 | 누적 한도(3석 후 2석 → 422 remaining 1, 1석 → 성공) / 5석 / 활성 주문 | 422 / 422 remaining 4 / 409 `activeOrderId` | QTA-02~05 |
+| CO-06 | DRAFT·CLOSED 공연, PAUSED·CLOSED·CANCELED 회차, 시작 후, 판매 기간 전·후, 없는 회차 | 404 / 422 `SALES_NOT_OPEN` / 404, 쓰기 없음 | ORD-18 |
+| CO-07·08 | 잔여 10분 이상·미만 / 세션 없음·LOOKUP·다른 브라우저·만료·폐기 | 성공·422 / 401·403·401 MISMATCH·401·401 | IDV-18~22, ORD-08 |
+| CO-09 | SOLD·BLOCKED·유효 점유·**만료됐으나 미처리 점유**·다른 회차·없는 좌석 | 409 + `unavailableSeatIds`, 쓰기 없음 | SEAT-01·04·13 |
+| CO-10~13 | 재반환(접근 토큰 회전·카운터 불변) / 접근 세션 폐기 후 재반환 / 재인증 후 같은 브라우저 재반환·다른 브라우저는 새 요청 / 다른 본문 / 거절 후 재요청 | | ORD-02~05 |
+| CO-12 | 같은 키 동시 8건 | 주문 1, 재반환 7, 정책별 카운터 +1 | ORD-06 |
+| CO-14·15 | 세션 3회 초과 → 429(재반환은 한도에서도 응답) / 주체·회차 한도는 브라우저를 넘어 합산·회차별 독립 | | D-015 |
+| CO-16~19 | 다른 주체 8명 같은 좌석 / 한 주체 5건 / 겹치는 2석 10건 / 쿼터 행 없는 상태의 두 브라우저 | 1건 / 1건 / deadlock 0·전부 아니면 전무 / 1건 | SEAT-01·02·11, QTA-06·07·20 |
+| CO-20~22 | 주문·항목·hold·로그·접근 세션·outbox INSERT, 멱등성 완료 UPDATE, COMMIT 시점 실패 / 실패 후 같은 키 | 500, 흔적 0(쿼터 행·카운터·PROCESSING 포함) / 정상 처리 | 원자성 |
+| OR-01~03 | 201 계약·쿠키 속성·토큰 hash 저장 / 재반환 쿠키 갱신 / 다른 본문 | | |
+| OR-04 | 바인딩·Origin·CSRF·세션 쿠키·키·JSON·content-type·4KB·가격 필드·중복 좌석 | 401/403/400, 쓰기·카운터 0 | |
+| OR-05~07 | 429 + `Retry-After` / 좌석 잠금 대기 초과 503 `DATABASE_BUSY` + `Retry-After` / rate limit 설정 불가 503 | | |
+| OR-08·09 | 내부 실패 | 일반 500, 응답·로그에 SQL·토큰·이름·전화 없음 / 앱 배선(`orderAppDeps`)으로 실제 키·설정 사용 | |
+
+**다음 단위에서 다룸(2026-11-26, §3.5):** 사전 정리·`expireOrder`와 신규 주문의 경쟁(SEAT-03·12, ORD-15), 취소·재예매(ORD-12~14).
+
+**결과(2026-11-26):** IDM 10, CO 39, OR 21 passed(반복 실행 3회), unit 484 passed, 전체 DB 666 passed.
+
+### 3.5 Step 5 단위 5: 만료·사전 정리·정기 작업·취소 (EX-*, PC-*, JOB-*, CN-*)
+
+실제 PostgreSQL 16 + Prisma adapter: `order-expiry.test.ts`(EX), `order-precleanup.test.ts`(PC), `expiry-job.test.ts`(JOB), `order-cancel.test.ts`(CN). 단위: `tests/unit/cron-auth.test.ts`(JOB-U01).
+
+| ID | 시나리오 | 기대 결과 | 대응 |
+|---|---|---|---|
+| EX-01~03 | 정상 만료·재예매 / 만료 전 / 재실행·없는 주문 | 전이·카운터·로그·outbox v2 / 변화 없음 / 두 번째 감소 없음 | ORD-15, QTA-09 |
+| EX-04·05 | `PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`(모든 기한 경과) / 모순된 `PENDING` | 손대지 않음 / `needs_review`, 손대지 않음 | SEAT-05·06, D-003 |
+| EX-06~09 | `READY` 결제 / 동시 10건 / 다른 계산 좌석 유지 / 4석 | `CANCELED`+로그 / 만료 1회 / 이 주문 좌석만 감소 / 4개 `EXPIRED` | |
+| EX-10~12 | COMMIT 실패 / 쓰기 4곳 실패 / 쿼터 잠금 대기 | 전부 롤백 후 재실행 성공 / 전부 롤백 / 주문 행을 먼저 잠그지 않음 | 원자성, A-020 |
+| PC-01~04 | 본인 만료 주문 / 다른 주체 만료 점유 / 미만료 점유 / `PAYMENT_CONFIRMING` 점유 | 정리 후 생성 / 정리 후 좌석 확보 / 409 / 409, 손대지 않음 | SEAT-03·12 |
+| PC-05 | 정리 실패 | 추측으로 진행하지 않음(409·`ACTIVE_ORDER_EXISTS`), 이후 회복 | |
+| PC-06·07 | 만료 점유 좌석 5명 경쟁 / 사전 정리와 정기 작업 동시 | 만료 1회·신규 1건 / 만료 1회·신규 성공 | |
+| PC-08·09 | 두 점유 주문 정리 / 세션 없는 요청 | 둘 다 정리 / 정리하지 않음 | |
+| JOB-01~03 | 대상만 만료(미만료·CONFIRMING 제외) / 배치 경계·이어서 처리 / 동시 실행 4개 | | |
+| JOB-04·05 | 주문 1건 실패 / 로그 | 나머지 처리·실패 집계·다음 실행에서 처리 / 개인정보·토큰 없음 | |
+| JOB-06·07 | 라우트 인증(정답 200, 불일치·없음 401, 비밀값 없음 503 — 실행 안 함) / 쿼터 잠금 직렬화 | | |
+| CN-01·02 | 취소 효과(hold `RELEASED`·카운터·로그·outbox·`READY` 결제) / 반복 | 멱등, 두 번째 쓰기 없음 | ORD-12 |
+| CN-03 | 다른 사람·세션 없음·복사된 세션·CSRF·잘못된 id·본문·없는 주문 / LOOKUP | 404·401·401·403·400·400·404 / 403 | ORD-09·10 |
+| CN-04·05 | 점유 시간이 지난 `PENDING` / 이미 만료 | `EXPIRED` / 200 `EXPIRED`, 쓰기 없음 | |
+| CN-06·07 | `PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`REVIEW_REQUIRED` / `PAID` / 모순 상태 | 409 `PAYMENT_IN_PROGRESS` / 409 `INVALID_STATE_TRANSITION` / 409, 모두 불변 | ORD-14 |
+| CN-08·09 | 동시 취소 5건 / 취소 vs 만료 20회 | 전이 1회 / 주문마다 종료 1회·카운터 정확 | |
+| CN-10~12 | 재예매(새 키) / 재예매 실패 / 원래 키 재요청 | 새 주문, 이전 주문 `CANCELED` 유지 / 이전 주문 복구 없음 / 원래 응답 재반환 | ORD-13 |
+| CN-13·14 | 취소 중 실패 / 취소와 같은 주체의 신규 주문 10회 | 전부 롤백 / 카운터 = live hold | |
+
+**결과(2026-11-26):** EX 16, PC 9, JOB 7, CN 18 passed(각 3~5회 반복), unit 497 passed, 전체 DB 716 passed, Unhandled Errors 0.
 
 ## 4. P0 주문/세션/Idempotency
 
@@ -557,6 +689,13 @@ DB `tests/contract/schema/identity-claim.test.ts`(**앱 Prisma 클라이언트�
 | CLM-10 | 같은 claim 15회 동시 | 세션 1개, 유효 토큰 1개, 스스로 폐기 없음 |
 | CLM-11 | 같은 브라우저의 다른 인증 2건 동시 claim | ACTIVE 1개, 제약 오류 비노출 |
 | CLM-12 | BOOKING·LOOKUP 분리 | |
+| REC-01 | 복구 창 경계(세션 생성 + 4분59초 성공, 정확히 5분·5분1초 거부) | |
+| REC-02 | `claim_expires_at`과 독립(지나도 5분 안이면 복구, 반대로 claim 창이 열려도 5분 지나면 거부) | |
+| REC-03 | 복구 결과 | 같은 행·만료 불변·CONSUMED 유지·새 hash·이전 토큰 무효 |
+| REC-04 | 동시 복구 10회 | 유효 토큰 1개, 세션 1행 |
+| REC-05 | 사용된 세션 | 복구 거부, 사용 중 토큰 유지 |
+| REC-06·07 | 다른 verificationId(같은 브라우저의 이전 인증, 다른 브라우저의 인증, 세션 없는 id) | 거부, 다른 세션 토큰 불변 |
+| LKP-01 | LOOKUP 10분 고정, 사용해도 불변, `expires_at = now()`면 만료 | |
 | M7-01 | COMMIT 시점 23514 | `DriverAdapterError`, SQLSTATE만(이름 없음) 실측, 매핑; 문장 시점 23505 이름 포함 |
 | M7-02 | claim 트랜잭션이 COMMIT에서 실패 | 422, 인증 VERIFIED 유지, 새 세션 없음, 기존 세션 폐기 안 됨 |
 | M7-03 | 무관한 오류 | 500, 내부 메시지 비노출 |
@@ -570,7 +709,7 @@ DB `tests/contract/schema/identity-claim.test.ts`(**앱 Prisma 클라이언트�
 | SES-08 | 로그 | 토큰·바인딩·이름·전화 없음 |
 | M7-U01 | 오류 형태 3종, 메시지 미사용, 이름 마스킹 | |
 
-**결과(2026-11-27):** unit 396 passed, DB 506 passed. 실제 Chromium(`next start`, test 환경): bootstrap → 시작 → Mock(인물 B) → callback → claim 200(`__Host-nz_idv` HttpOnly·Secure·Lax·30분, JS 비노출) → 세션 조회 200 → 사용 후 재 claim 422 → 로그아웃 204(쿠키 삭제) → 조회 401.
+**결과(2026-11-27):** unit 396 passed, DB 506 passed → A-052 반영 후 DB 514 passed(REC·LKP 8건 추가). 실제 Chromium(`next start`, test 환경): bootstrap → 시작 → Mock(인물 B) → callback → claim 200(`__Host-nz_idv` HttpOnly·Secure·Lax·30분, JS 비노출) → 세션 조회 200 → 사용 후 재 claim 422 → 로그아웃 204(쿠키 삭제) → 조회 401.
 
 ## 7. P0 결제/티켓 [확정 D-003, D-005]
 
@@ -801,3 +940,8 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.11 | 2026-11-21 | Neon Pooled/Direct 연결 분리: DB-04(단위)·DB-05(CLI)·DB-06(앱 런타임)·DB-07(`check:config`)·SEED-06 신설, 뮤테이션 결과(§2.3). 기존 시나리오 정의는 변경 없음 |
 | 1.2.12 | 2026-11-22 | Step 3 공개 조회 API·화면: §2.5 CAT-API-01~06·CAT-UI-01·CAT-08b, 뮤테이션·수동 확인 결과, `verify:db-session` 스크립트와 PgBouncer 결과. 기존 시나리오 정의는 변경 없음 |
 | 1.2.13 | 2026-11-22 | 통합 리뷰 즉시 수정 반영: CAT-API-07(좌석 정렬), PAGE-01~06(페이지 계층·오류 경계·서버 기동) 신설, 뮤테이션·오류 경계 재시도 실측 결과. 기존 시나리오 정의는 변경 없음 |
+| 1.2.14 | 2026-11-25 | §3.1 Step 5 단위 1 TX-01~12·TX-U01~U09 신설(예약 트랜잭션 러너·잠금 헬퍼·오류 분류·Pool 설정). 기존 시나리오 정의는 변경 없음 |
+| 1.2.15 | 2026-11-25 | §3.2 S2-01~15·A41-01~07·변이 S2-M1~M4·A41-M1 신설, INV-9를 DB 보장으로 갱신, §2.2 S2 행 갱신. 기존 시나리오 정의는 변경 없음 |
+| 1.2.16 | 2026-11-26 | §3.3 ON-01~12·ON-U01~U02 신설(Q-025). 1.2.15의 날짜 표기 정정(11-28 → 11-25). 기존 시나리오 정의는 변경 없음 |
+| 1.2.17 | 2026-11-26 | §3.4 IDM·CO·OR 신설(주문 생성 API·멱등성). 기존 시나리오 정의는 변경 없음 |
+| 1.2.18 | 2026-11-26 | §3.5 EX·PC·JOB·CN 신설(만료·사전 정리·정기 작업·취소). CO-09를 사전 정리 동작에 맞게 갱신. 기존 시나리오 정의는 변경 없음 |
