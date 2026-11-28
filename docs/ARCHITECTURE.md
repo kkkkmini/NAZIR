@@ -285,7 +285,7 @@ Mock은 서버 전용 모듈이며 클라이언트 번들에 포함하지 않는
 
 | 작업 | 주기(권장) | 역할 |
 |---|---|---|
-| hold 만료 | 1분(권장, Q-038) | `PENDING` + `hold_expires_at` 경과 주문 `expireOrder`. **구현**: `GET /api/v1/internal/jobs/expire-orders`(Bearer `CRON_SECRET`), 읽기 전용 후보 조회 + 주문별 `expireOrder`(DATABASE §19.17) |
+| hold 만료 | Production 1분(확정 A-057, Pro 업그레이드 후 Schedules) · Preview 기간 한정 | `PENDING` + `hold_expires_at` 경과 주문 `expireOrder`. **구현**: `GET /api/v1/internal/jobs/expire-orders`(Bearer `CRON_SECRET`), 읽기 전용 후보 조회 + 주문별 `expireOrder`(DATABASE §19.17) |
 | 결제 확인·재조회 | 1분 | CONFIRMING 3분 경과 → UNKNOWN(Tx3), UNKNOWN 재조회, 경보 |
 | READY 정리 | 1분 | `checkout_expires_at` 경과 READY → CANCELED |
 | 인증 정리 | 5분 | 만료 인증·세션 상태 전이 |

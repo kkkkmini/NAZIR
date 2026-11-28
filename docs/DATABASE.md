@@ -1021,7 +1021,7 @@ Phase 1: 운영자가 **DB에 환불 요청을 먼저 기록**하고, PG 관리�
 4. `ACTIVE` hold → `EXPIRED`, 주문 → `EXPIRED`(`closed_at`), `counted_seats -= n`.
 5. 로그·outbox 삽입 후 커밋.
 
-정기 만료 작업은 권장 1분 주기로 실행한다[외부 확인 E-007, Q-038]. 작업이 지연되어도 주문 생성·차단 경로가 직접 정리하므로 정합성은 유지된다. **구현(2026-11-26): §19.17.**
+정기 만료 작업은 Production에서 1분 주기로 실행한다[확정 A-057(Q-038): Vercel Pro 업그레이드 후 Schedules, `requestMethod: "GET"`. Preview는 기간 한정 활성화]. 작업이 지연되어도 주문 생성·차단 경로가 직접 정리하므로 정합성은 유지된다. **구현(2026-11-26): §19.17.**
 
 ### 11.5 취소 후 재예매 [확정 D-001]
 
@@ -1737,7 +1737,7 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 
 **사전 정리(§11.2)** — 주문 생성 메인 트랜잭션 전에, 유효한 BOOKING 세션이 있는 요청에서만: 읽기 전용 조회로 (a) 같은 주체·회차의 만료된 `PENDING` 주문, (b) 요청 좌석에 `ACTIVE` hold를 가진 만료된 `PENDING` 주문을 찾아(주문 ID 정렬, 최대 20건) 각각 `expireOrder`(source `SYSTEM`, 자기 트랜잭션)로 끝낸다. 실패는 로그 후 건너뛰며, 메인 트랜잭션은 정리를 믿지 않고 좌석·활성 주문을 잠금 후 다시 확인한다(정리 실패 시에도 여전히 보수적으로 거부).
 
-**정기 작업** — 읽기 전용 후보 조회(`PENDING` ∧ `hold_expires_at <= now()`, 오래된 순, 배치 1~500, 기본 100, 잠금 없음 → 쿼터 → 주문 순서 역전 불가, `SKIP LOCKED` 불필요) 후 주문마다 `expireOrder`(source `EXPIRY_JOB`). 주문별 오류 격리·집계, 실패 주문은 다음 실행에서 다시 대상. 로그는 건수·주문 ID·오류 코드만. 인증: `Authorization: Bearer <CRON_SECRET>`(Vercel Cron 방식, 32자 이상, 다이제스트 상수 시간 비교), 불일치 401, 비밀값 없음 503(실행하지 않음). 실행 주기·필수화는 Q-038.
+**정기 작업** — 읽기 전용 후보 조회(`PENDING` ∧ `hold_expires_at <= now()`, 오래된 순, 배치 1~500, 기본 100, 잠금 없음 → 쿼터 → 주문 순서 역전 불가, `SKIP LOCKED` 불필요) 후 주문마다 `expireOrder`(source `EXPIRY_JOB`). 주문별 오류 격리·집계, 실패 주문은 다음 실행에서 다시 대상. 로그는 건수·주문 ID·오류 코드만. 인증: `Authorization: Bearer <CRON_SECRET>`(Vercel Cron 방식, 32자 이상, 다이제스트 상수 시간 비교), 불일치 401, 비밀값 없음 503(실행하지 않음). 실행 주기·`CRON_SECRET` staging/production 기동 필수는 A-057(Q-038) 확정, 기동 검사 코드는 미구현.
 
 **취소(§11.5)** — 한 트랜잭션: 이 브라우저의 BOOKING 세션 행 → 쿼터 → 주문 → 결제 → hold(주문 생성과 같은 순서). 주체가 다르면 404. `PENDING`(미만료) → `CANCELED`(hold `RELEASED`/`USER_CANCELED`, `READY` 결제 `CANCELED`, 로그 source `API`, outbox `ORDER_CANCELED`), `PENDING`(만료) → `EXPIRED`, `CANCELED`/`EXPIRED` → 멱등 200(쓰기 없음), `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`REVIEW_REQUIRED`·모순 상태 → 409 `PAYMENT_IN_PROGRESS`, `PAID`/`UNFULFILLED`/`REFUNDED` → 409 `INVALID_STATE_TRANSITION`(환불은 Step 8 관리자 절차, PG 호출·환불 완료 표시 없음). 접근 세션은 유지한다(Q-037).
 

@@ -1,6 +1,6 @@
 # NAZIR — CLAUDE CODE HANDOFF
 
-> 문서 버전: 1.4 · 기준일: 2026-11-28 · Claude Code 전달 및 실행 지침  
+> 문서 버전: 1.5 · 기준일: 2026-11-28 · Claude Code 전달 및 실행 지침  
 > 이전 버전 원문: docs/archive/v1.0/CLAUDE_HANDOFF, docs/archive/v1.1/CLAUDE_HANDOFF.md
 
 ## 1. 프로젝트 및 역할
@@ -132,7 +132,7 @@ Inspect → Plan → Implement → Test → Review → Report → Document
 - Q-011: 결제 시작 최소 잔여 Hold 시간. 60초는 권장안이며 사용자 확정 전 미결정.
 - Q-035: 실패 요청 반복 남용 방지 제한은 별도 미구현, 실판매 전 선행 과제.
 - Q-037: 취소·만료 주문 접근 세션 정책 미결정(현행은 읽기 전용 접근 유지).
-- Q-038: 정기 만료 작업 주기와 CRON_SECRET 필수화 미결정. 이전 대화 합의와 정본 문서 차이 확인 필요.
+- Q-038: **확정(A-057, 2026-11-28).** Production은 Vercel Pro 업그레이드 후 Schedules 1분·`requestMethod: "GET"`(업그레이드 전 일정 비활성), Preview는 상시 반복 미확정·검증 기간에만 `vercel schedules enable --git-branch … --for …`, `CRON_SECRET` 환경별 분리·staging/production 기동 필수, 카운터 정리는 범위 밖. 다음 구현 단계(각각 별도 승인): ① staging/production `CRON_SECRET` 기동 필수 검사(32자 이상) ② `vercel.json` `schedules` 작성(`crons`와 병행 금지) ③ Preview 기간 한정 검증. 주의: Worker 처리 로직·GET 계약·배치 100·`CONFIRMING` 제외를 바꾸지 않는다. Pro 업그레이드·Vercel 일정 활성화·환경변수 등록은 사용자 조치이며 승인 없이 수행하지 않는다.
 - Neon Pooler·Vercel 인스턴스·실제 함수 실행 시간·IP 헤더 등 운영 수치와 Preview 검증 미완료.
 - Step 5 통합 후 Preview 준비: DB pool 변수 7개(staging/production 필수, 미설정 시 기동 거부), migration 2개 적용(별도 승인), Preview에서 실제 주문·좌석 점유·취소·만료 검증.
 - Toss Sandbox 및 NICE 실연동은 실제 연결·계약 상태를 확인하기 전 완료로 표시하지 않는다.
@@ -144,5 +144,6 @@ Inspect → Plan → Implement → Test → Review → Report → Document
 | 1.0 | 2026-11-13 | 최초 전달 지침. 원문: docs/archive/v1.0/CLAUDE_HANDOFF |
 | 1.1 | 2026-11-14 | DECISIONS·확정 정책·설계 핵심·금지 사항·실행 순서 보강 |
 | 1.2 | 2026-11-15~16 | PROVIDERS, D-009~D-015, Provider·Webhook·비밀값·쿼터 원칙 반영 |
+| 1.5 | 2026-11-28 | Q-038 확정(A-057) 반영: 다음 구현 단계와 주의사항 |
 | 1.4 | 2026-11-28 | 통합 브랜치 기준점 eb18d84(Step 5 병합·push 완료), 통합 후 검증 결과 위치, Step 5 Preview 준비 항목 반영 |
 | 1.3 | 2026-11-27 | CURRENT_STATE·HANDOFF를 세션 진입점으로 추가, 브랜치별 Step 5 미통합 상태, Step 6 진입 원칙, 최신 미결정·Git 작업 규칙 반영 |

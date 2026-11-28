@@ -68,7 +68,7 @@ Step 3~5의 “구현 완료”는 코드·테스트 보고 기준이며, 운영
 | Q-011 | 결제 시작 시 최소 잔여 Hold 시간. 60초는 권장안 | 사용자 확정 전 임의 확정 금지 |
 | Q-035 | 성공한 주문만 주문 생성 rate limit에 포함. 실패 요청 반복 남용 방어는 별도 미구현 | 실판매 전 선행 과제 |
 | Q-037 | 취소·만료 주문의 접근 세션은 현행 유지(읽기 전용)로 구현, 최종 정책 미결정 | 사용자 결정 필요 |
-| Q-038 | Cron 주기 및 staging/production의 CRON_SECRET 필수화 미결정. vercel.json 미추가로 기록 | 이전 대화 합의와 저장소 정본의 차이를 재확인·문서화 |
+| Q-038 | **확정(A-057, 2026-11-28).** Production: Pro 업그레이드 후 Vercel Schedules 1분·`requestMethod: "GET"`(업그레이드 전 비활성). Preview: 상시 반복 미확정, 검증 기간에만 `vercel schedules enable --git-branch … --for …`. `CRON_SECRET` 환경별 분리·staging/production 기동 필수. `vercel.json`·기동 검사 코드 미구현 | 후속 구현(코드·`vercel.json`) 및 사용자 조치(Pro 업그레이드·환경변수) 필요. 카운터 정리는 별도 결정 |
 | M8 / DB Pool | Neon Pooler·Vercel 인스턴스 한도에 맞춘 운영 수치 미확정. staging/production은 시작 시 `NAZIR_DB_POOL_MAX`·`NAZIR_DB_CONNECTION_TIMEOUT_MS`·`NAZIR_DB_IDLE_TIMEOUT_MS`·`NAZIR_DB_STATEMENT_TIMEOUT_MS`·`NAZIR_DB_LOCK_TIMEOUT_MS`·`NAZIR_DB_TX_MAX_WAIT_MS`·`NAZIR_DB_TX_TIMEOUT_MS` 7개를 요구(미설정 시 기동 거부) | Preview 기동 전 사용자 준비 필요. 실환경 확인 전 Production 준비 완료 금지 |
 | Step 5 migration | `20261128120000_seat_hold_invariants`, `20261129120000_order_number_sequence` 2개가 통합 브랜치에 추가됨. Preview·운영 DB 미적용 | 별도 사용자 승인 후 적용 |
 | A-047 | Vercel Preview의 실제 전달 IP 헤더 검증 및 만료 카운터 정리 스케줄 미완료로 기록 | Preview 실측 필요 |
@@ -119,7 +119,9 @@ Step 5 통합(2026-11-28): 사전 점검에서 Step 5와 통합 브랜치의 공
 
 **남은 작업(각각 별도 승인):**
 - Preview DB pool 변수 7개 준비(사용자 조치).
-- Q-038 결정(정기 만료 작업 주기, staging/production `CRON_SECRET` 필수화). `vercel.json`(Cron 일정)은 아직 없다.
+- Q-038은 확정(A-057)되었으나 구현·적용은 미완료: `vercel.json` `schedules` 작성, staging/production `CRON_SECRET` 기동 필수 검사 구현(각각 별도 승인).
+- Vercel Pro 업그레이드 및 Production 일정 활성화(사용자 조치, 업그레이드 전 비활성), Production·Preview `CRON_SECRET` 등록(환경별 별도 값). Vercel 프로젝트의 실제 Production 환경변수 상태는 미확인.
+- Preview 상시 15분 반복 실행 지원 여부는 미확정(공식 문서 근거 없음). Preview 일정은 검증 기간에만 기간 한정 활성화.
 - Step 5 migration 2개를 Preview DB에 적용.
 - Preview 환경에서 실제 주문·좌석 점유·취소·만료 검증.
 - 관객 화면의 Step 5 연결(A3-3 좌석 확보·A3-4 취소)은 `GET /orders/{id}`·`my-quota` 해결이 전제.
