@@ -5,6 +5,7 @@ import { VerifyStart } from "@/components/identity/verify-start";
 import { DevNote } from "@/components/site/dev-note";
 import { nazir } from "@/content/nazir";
 import { getBookingSessions } from "@/server/booking/get-booking-sessions";
+import { devPreviewEnabled } from "@/server/dev/dev-preview";
 import { getIdentityStartMode } from "@/server/identity/identity-start-mode";
 
 export const metadata: Metadata = { title: "본인인증 | 뮤지컬 〈나지르〉 | NAZIR" };
@@ -37,6 +38,7 @@ async function VerifyLoader() {
   return (
     <div className="flex flex-col gap-6 md:gap-9">
       {mode === "dev-preview" && <DevNote>개발용 미리보기입니다. 실제 본인인증을 하지 않으며 예매 인증 세션도 발급되지 않습니다.</DevNote>}
+      {mode === "live" && devPreviewEnabled() && <DevNote>개발·테스트용 Mock 본인인증으로 진행합니다. 실제 휴대전화 본인확인이 아닙니다.</DevNote>}
       <VerifyStart mode={mode} showTitle={nazir.title} sessions={sessions.kind === "not-connected" ? null : sessions.sessions} />
     </div>
   );

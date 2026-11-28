@@ -3,6 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { IdentityStartMode } from "@/server/identity/identity-start-mode";
+import { timeFmt } from "@/components/booking/format";
+import type { ApiIdentitySession } from "@/server/api-contract/identity";
+import { asLookupSession, getIdentitySession, IdentityApiError, startVerification } from "./identity-api";
 import { saveStartedPurpose } from "./identity-purpose";
 import {
   CALLBACK_LABEL,
@@ -20,13 +23,14 @@ import {
  *   실제 연동 시 POST /identity-verifications {purpose:"LOOKUP"} 응답의 launch(인증 URL)로 같은 창에서 이동한다.
  * 이 화면은 인증 결과나 조회 권한을 판단하지 않는다.
  */
-type ViewState = "idle" | "starting" | "error-provider" | "error-rate";
+type ViewState = "idle" | "starting" | "error-provider" | "error-rate" | "error-other";
 
 const STEPS = ["휴대전화 본인확인 서비스 화면으로 이동", "본인 명의 휴대전화로 인증", "이 사이트로 돌아와 인증 결과 확인", "내 예매 목록 확인"];
 
 const NOTES = [
   "본인 명의 휴대전화로 인증해 주세요.",
   "인증을 시작한 브라우저를 닫지 말고 진행해 주세요.",
+  "인증 후 10분 동안 예매 내역을 확인할 수 있으며, 이 시간은 연장되지 않습니다.",
   "예매할 때 인증한 본인 명의 휴대전화로 인증해야 내 예매가 조회됩니다.",
   "인증을 취소하거나 인증에 실패하면 이 화면으로 돌아와 다시 인증할 수 있습니다.",
 ];
@@ -34,24 +38,61 @@ const NOTES = [
 export function LookupStart({ mode }: { mode: IdentityStartMode }) {
   const router = useRouter();
   const dev = mode === "dev-preview";
+  const live = mode === "live";
+  const active = dev || live;
   const [view, setView] = useState<ViewState>("idle");
   const [startResult, setStartResult] = useState<PreviewStartResult>("ok");
   const [callbackResult, setCallbackResult] = useState<PreviewCallbackResult>("success");
   const timer = useRef<number | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  // [임시] A4-2(내 예매 목록) 연결 전: 이미 유효한 LOOKUP 인증 세션이 있으면 다시 인증을 요구하지 않는다(서버 세션으로만 판단).
+  const [session, setSession] = useState<ApiIdentitySession | null>(null);
+  useEffect(() => {
+    if (!live) return;
+    let alive = true;
+    getIdentitySession()
+      .then((s) => alive && setSession(asLookupSession(s, Date.now())))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [live]);
+  const verified = live && session !== null; // 만료·없음은 서버가 401로 답한다(null)
 
   // 다른 화면에 다녀오면(Activity 상태 보존) 진행 중 상태를 푼다.
   useEffect(
     () => () => {
       if (timer.current !== null) window.clearTimeout(timer.current);
       timer.current = null;
+      inFlight.current = false;
       setView("idle");
     },
     [],
   );
 
+  // 실제 흐름: bootstrap → POST /identity-verifications → 서버가 준 launch.url로 같은 창에서 이동.
+  // 성공 여부는 여기서 판단하지 않는다(A7의 claim 응답으로만 정한다). 중복 클릭은 inFlight로 막는다.
+  async function startLive() {
+    inFlight.current = true;
+    try {
+      const r = await startVerification("LOOKUP");
+      saveStartedPurpose("LOOKUP");
+      window.location.assign(r.launch.url);
+    } catch (e) {
+      inFlight.current = false;
+      const code = e instanceof IdentityApiError ? e.code : "";
+      if (code === "PROVIDER_UNAVAILABLE" || code === "IDENTITY_START_FAILED") return setView("error-provider");
+      if (code === "RATE_LIMITED" || code === "RATE_LIMIT_UNAVAILABLE" || code === "REQUEST_IN_PROGRESS") return setView("error-rate");
+      setErrorMessage(e instanceof IdentityApiError ? e.message : "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+      setView("error-other");
+    }
+  }
+
   function start() {
-    if (!dev) return;
+    if (!active || inFlight.current) return;
     setView("starting");
+    if (live) return void startLive();
     saveStartedPurpose("LOOKUP");
     // [DEV] 서버 응답 대신 미리보기 선택값으로 상태를 보여준다.
     timer.current = window.setTimeout(() => {
@@ -62,16 +103,19 @@ export function LookupStart({ mode }: { mode: IdentityStartMode }) {
     }, 700);
   }
 
-  const canStart = dev && view !== "starting";
-  const label = mode === "not-ready" ? "본인인증 준비 중" : view === "starting" ? "인증 화면으로 이동 중…" : "휴대전화 본인인증";
+  const canStart = !verified && active && view !== "starting";
+  const label = verified ? "본인인증 완료" : mode === "not-ready" ? "본인인증 준비 중" : view === "starting" ? "인증 화면으로 이동 중…" : "휴대전화 본인인증";
   const error =
     view === "error-provider"
       ? "휴대전화 본인확인 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
       : view === "error-rate"
         ? "요청이 많습니다. 잠시 후 다시 시도해 주세요."
-        : null;
-  const helper =
-    mode === "not-ready"
+        : view === "error-other"
+          ? errorMessage
+          : null;
+  const helper = verified
+    ? `${session!.displayName ? session!.displayName + " 님, " : ""}본인인증이 완료되었습니다(${timeFmt.format(new Date(session!.expiresAt))}까지 유효). 내 예매 목록 화면은 준비 중입니다.`
+    : mode === "not-ready"
       ? "예매 확인 기능을 준비하고 있습니다. 준비가 끝나면 이곳에서 인증 후 내 예매를 조회할 수 있습니다."
       : "인증이 끝나면 내 예매 목록으로 이어집니다.";
 
@@ -213,7 +257,7 @@ export function LookupStart({ mode }: { mode: IdentityStartMode }) {
             </p>
           )}
           {button}
-          {mode === "not-ready" && <p className="text-xs text-char-3">{helper}</p>}
+          {(mode === "not-ready" || verified) && <p className="text-xs text-char-3" data-lookup-verified={verified || undefined}>{helper}</p>}
         </div>
       </aside>
     </div>

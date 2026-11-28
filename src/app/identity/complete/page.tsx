@@ -8,6 +8,8 @@ import { nazir } from "@/content/nazir";
 import { getBookingSessions } from "@/server/booking/get-booking-sessions";
 import { getIdentityStartMode } from "@/server/identity/identity-start-mode";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const metadata: Metadata = { title: "본인인증 확인 | 뮤지컬 〈나지르〉 | NAZIR" };
 
 /**
@@ -46,6 +48,19 @@ async function CompleteLoader({ searchParams }: { searchParams: PageProps<"/iden
         claimPurpose={purpose}
         showTitle={nazir.title}
         sessions={sessions.kind === "not-connected" ? null : sessions.sessions}
+      />
+    );
+  }
+  if (mode === "live") {
+    // vid는 claim 대상 식별자일 뿐 성공의 증거가 아니다. 형식이 틀리면 claim 없이 실패로 보인다(서버가 다시 검증).
+    const sessions = await getBookingSessions();
+    return (
+      <IdentityCompleteScreen
+        kind="live"
+        vid={vid && UUID.test(vid) ? vid : null}
+        showTitle={nazir.title}
+        sessions={sessions.kind === "not-connected" ? null : sessions.sessions}
+        devData={sessions.kind === "dev-fixture"}
       />
     );
   }

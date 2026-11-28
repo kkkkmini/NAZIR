@@ -6,6 +6,7 @@ import { SessionInfo, useSelectedSession } from "@/components/booking/session-in
 import { fullFmt } from "@/components/booking/format";
 import type { BookingSessionView } from "@/server/booking/session-types";
 import type { IdentityStartMode } from "@/server/identity/identity-start-mode";
+import { IdentityApiError, startVerification } from "./identity-api";
 import { saveStartedPurpose } from "./identity-purpose";
 import {
   CALLBACK_LABEL,
@@ -23,7 +24,7 @@ import {
  *   실제 연동 시에는 POST /identity-verifications 응답의 launch(인증 URL)로 같은 창에서 이동한다.
  * 인증 성공 여부는 이 화면이 판단하지 않는다(A7에서 서버 응답으로만 정한다).
  */
-type ViewState = "idle" | "starting" | "error-provider" | "error-rate";
+type ViewState = "idle" | "starting" | "error-provider" | "error-rate" | "error-other";
 
 const STEPS = ["휴대전화 본인확인 서비스 화면으로 이동", "본인 명의 휴대전화로 인증", "이 사이트로 돌아와 인증 결과 확인", "좌석 선택"];
 
@@ -45,6 +46,8 @@ export function VerifyStart({
 }) {
   const router = useRouter();
   const dev = mode === "dev-preview";
+  const live = mode === "live";
+  const active = dev || live;
   const session = useSelectedSession(sessions);
   const hasSession = Boolean(session);
   const [view, setView] = useState<ViewState>("idle");
@@ -52,6 +55,8 @@ export function VerifyStart({
   const [callbackResult, setCallbackResult] = useState<PreviewCallbackResult>("success");
 
   const timer = useRef<number | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const inFlight = useRef(false);
 
   // cacheComponents 환경에서는 이 화면으로 돌아올 때(A7 → "다시 인증하기", 뒤로 가기) 이전 상태가 보존된다.
   // 화면이 가려질 때 진행 중 상태를 풀어, 돌아왔을 때 버튼이 "이동 중"에 멈춰 있지 않게 한다.
@@ -59,14 +64,34 @@ export function VerifyStart({
     () => () => {
       if (timer.current !== null) window.clearTimeout(timer.current);
       timer.current = null;
+      inFlight.current = false;
       setView("idle");
     },
     [],
   );
 
+  // 실제 흐름: bootstrap → POST /identity-verifications → 서버가 준 launch.url로 같은 창에서 이동.
+  // 성공 여부는 여기서 판단하지 않는다(A7의 claim 응답으로만 정한다). 중복 클릭은 inFlight로 막는다.
+  async function startLive() {
+    inFlight.current = true;
+    try {
+      const r = await startVerification("BOOKING");
+      saveStartedPurpose("BOOKING");
+      window.location.assign(r.launch.url);
+    } catch (e) {
+      inFlight.current = false;
+      const code = e instanceof IdentityApiError ? e.code : "";
+      if (code === "PROVIDER_UNAVAILABLE" || code === "IDENTITY_START_FAILED") return setView("error-provider");
+      if (code === "RATE_LIMITED" || code === "RATE_LIMIT_UNAVAILABLE" || code === "REQUEST_IN_PROGRESS") return setView("error-rate");
+      setErrorMessage(e instanceof IdentityApiError ? e.message : "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+      setView("error-other");
+    }
+  }
+
   function start() {
-    if (!dev || !hasSession) return;
+    if (!active || !hasSession || inFlight.current) return;
     setView("starting");
+    if (live) return void startLive();
     // 실패 시 A7이 이 화면으로 되돌려 보내기 위한 표시용 값(권한 판단에 쓰지 않음).
     saveStartedPurpose("BOOKING");
     // [DEV] 서버 응답 대신 미리보기 선택값으로 상태를 보여준다.
@@ -78,14 +103,16 @@ export function VerifyStart({
     }, 700);
   }
 
-  const canStart = dev && hasSession && view !== "starting";
+  const canStart = active && hasSession && view !== "starting";
   const label = mode === "not-ready" ? "본인인증 준비 중" : view === "starting" ? "인증 화면으로 이동 중…" : "휴대전화 본인인증";
   const error =
     view === "error-provider"
       ? "휴대전화 본인확인 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
       : view === "error-rate"
         ? "요청이 많습니다. 잠시 후 다시 시도해 주세요."
-        : null;
+        : view === "error-other"
+          ? errorMessage
+          : null;
   const helper =
     mode === "not-ready"
       ? "본인인증 기능을 준비하고 있습니다. 준비가 끝나면 이곳에서 인증을 시작할 수 있습니다."

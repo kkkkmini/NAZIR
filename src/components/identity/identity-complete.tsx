@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { timeFmt } from "@/components/booking/format";
+import { claimVerification, getIdentitySession, IdentityApiError, readClaimed, rememberClaimed } from "./identity-api";
 import { useSelectedSessionId } from "@/components/booking/selected-session";
 import { SessionInfo } from "@/components/booking/session-info";
 import type { BookingSessionView } from "@/server/booking/session-types";
@@ -27,7 +29,9 @@ type Props =
       showTitle: string;
       sessions: BookingSessionView[] | null;
     }
-  | { kind: "not-ready"; showTitle: string };
+  | { kind: "not-ready"; showTitle: string }
+  /** 실제 흐름: vid로 claim → 세션 조회로 발급을 확인한 뒤에만 성공을 표시한다. vid가 없거나 형식이 틀리면 null. */
+  | { kind: "live"; vid: string | null; showTitle: string; sessions: BookingSessionView[] | null; devData: boolean };
 
 const FAILURE: Record<Exclude<PreviewCallbackResult, "success">, { title: string; body: string }> = {
   failed: { title: "본인인증에 실패했습니다", body: "인증 정보를 확인하지 못했습니다. 다시 인증해 주세요." },
@@ -52,7 +56,9 @@ const devTag = <span className="rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6re
  */
 export function IdentityCompleteScreen(props: Props) {
   const started = useStartedPurpose();
-  const purpose: IdentityPurpose | null | undefined = props.kind === "preview" && props.result === "success" ? props.claimPurpose : started;
+  const [claimed, setClaimed] = useState<IdentityPurpose | null>(null);
+  const purpose: IdentityPurpose | null | undefined =
+    props.kind === "preview" && props.result === "success" ? props.claimPurpose : props.kind === "live" && claimed ? claimed : started;
   return (
     <div className="theme-a flex flex-1 flex-col" data-purpose={purpose ?? "unknown"}>
       {purpose === "BOOKING" ? <BookingStepHeader current={2} showTitle={props.showTitle} tone="light" /> : <SiteHeader tone="light" />}
@@ -62,14 +68,128 @@ export function IdentityCompleteScreen(props: Props) {
           {props.kind === "preview" && (
             <DevNote>본인인증 결과 미리보기입니다. 실제 본인인증이 아니며 인증 세션은 발급되지 않습니다.</DevNote>
           )}
-          {purpose !== undefined && <IdentityComplete {...props} purpose={purpose} />}
+          {purpose !== undefined &&
+            (props.kind === "live" ? (
+              <LiveComplete {...props} purpose={purpose} onClaimed={setClaimed} />
+            ) : (
+              <IdentityComplete {...props} purpose={purpose} />
+            ))}
         </div>
       </main>
     </div>
   );
 }
 
-function IdentityComplete(props: Props & { purpose: IdentityPurpose | null }) {
+type LiveState =
+  | { s: "checking" }
+  | { s: "success"; purpose: IdentityPurpose; expiresAt: string; displayName: string | null }
+  | { s: "failed"; reason: "failed" | "binding-mismatch" }
+  | { s: "retryable"; message: string };
+
+/** claim 실패 코드 → 화면 상태. 서버가 취소·만료·재사용을 구분하지 않으므로(422 하나) 화면도 구분하지 않는다. */
+function toLiveFailure(e: unknown): LiveState {
+  const code = e instanceof IdentityApiError ? e.code : "";
+  if (code === "BROWSER_BINDING_MISMATCH") return { s: "failed", reason: "binding-mismatch" };
+  if (code === "IDENTITY_VERIFICATION_FAILED" || code === "NOT_FOUND" || code === "VALIDATION_FAILED") return { s: "failed", reason: "failed" };
+  return { s: "retryable", message: e instanceof IdentityApiError ? e.message : "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요." };
+}
+
+function LiveComplete(
+  props: Extract<Props, { kind: "live" }> & { purpose: IdentityPurpose | null; onClaimed: (p: IdentityPurpose) => void },
+) {
+  const { vid, showTitle, sessions, devData, purpose, onClaimed } = props;
+  const selectedId = useSelectedSessionId();
+  const [state, setState] = useState<LiveState>(vid ? { s: "checking" } : { s: "failed", reason: "failed" });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!vid) return;
+    let alive = true;
+    (async () => {
+      try {
+        // 새로고침·재방문: 이 탭에서 이미 claim한 vid면 claim을 다시 보내지 않고 서버 세션부터 확인한다.
+        const prior = readClaimed();
+        if (prior?.vid === vid && attempt === 0) {
+          const existing = await getIdentitySession();
+          if (!alive) return;
+          if (existing && existing.purpose === prior.purpose) {
+            onClaimed(existing.purpose);
+            return setState({ s: "success", purpose: existing.purpose, expiresAt: existing.expiresAt, displayName: existing.displayName });
+          }
+          // 세션이 없거나(만료·폐기) 목적이 다르면 claim을 시도한다. 이미 쓴 claim이면 서버가 실패로 답한다.
+        }
+        const claim = await claimVerification(vid, attempt > 0);
+        // 쿠키가 실제로 설정됐는지 서버 세션 조회로 확인한다. 응답 purpose가 claim과 같을 때만 성공.
+        const session = await getIdentitySession();
+        if (!alive) return;
+        if (!session || session.purpose !== claim.purpose) return setState({ s: "retryable", message: "인증 세션을 확인하지 못했습니다. 잠시 후 다시 확인해 주세요." });
+        rememberClaimed(vid, session.purpose);
+        onClaimed(session.purpose);
+        setState({ s: "success", purpose: session.purpose, expiresAt: session.expiresAt, displayName: session.displayName });
+      } catch (e) {
+        if (alive) setState(toLiveFailure(e));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [vid, attempt, onClaimed]);
+
+  if (state.s === "checking") return <Result title="본인인증 결과를 확인하고 있습니다" body="잠시만 기다려 주세요." busy />;
+
+  if (state.s === "retryable") {
+    return (
+      <Result status="error" title="본인인증 결과를 확인하지 못했습니다" body={state.message}>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <button
+            type="button"
+            className={primary}
+            data-action="retry-claim"
+            onClick={() => {
+              setState({ s: "checking" });
+              setAttempt((n) => n + 1);
+            }}
+          >
+            다시 확인하기
+          </button>
+        </div>
+      </Result>
+    );
+  }
+
+  if (state.s === "success") {
+    const name = state.displayName ? `${state.displayName} 님, ` : "";
+    const until = timeFmt.format(new Date(state.expiresAt));
+    if (state.purpose === "LOOKUP") {
+      return (
+        <Result status="success" title="본인인증이 완료되었습니다" body={`${name}${until}까지 예매 내역을 확인할 수 있습니다.`}>
+          <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm text-char-2">
+            조회 전용 인증입니다. 결제를 기다리는 예매를 결제하거나 취소하려면 예매용 본인인증이 필요합니다.
+          </p>
+          <div className="flex flex-col gap-2">
+            <Link href="/orders" className={primary + " sm:self-start"} data-action="to-orders">
+              내 예매 목록으로 이동
+            </Link>
+          </div>
+        </Result>
+      );
+    }
+    return (
+      <Result status="success" title="본인인증이 완료되었습니다" body={`${name}${until}까지 예매를 진행할 수 있으며, 이 시간은 연장되지 않습니다.`}>
+        <SessionInfo showTitle={showTitle} sessions={sessions} dev={devData} editable={false} heading="예매 정보" />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Link href={selectedId ? `/booking/seats?session=${encodeURIComponent(selectedId)}` : "/booking/seats"} className={primary} data-action="to-seats">
+            좌석 선택으로 이동
+          </Link>
+        </div>
+      </Result>
+    );
+  }
+
+  return <FailureResult f={FAILURE[state.reason]} purpose={purpose} showTitle={showTitle} sessions={sessions} dev={devData} />;
+}
+
+function IdentityComplete(props: Exclude<Props, { kind: "live" }> & { purpose: IdentityPurpose | null }) {
   const [checking, setChecking] = useState(props.kind === "preview");
   const selectedId = useSelectedSessionId();
   const { purpose } = props;
@@ -152,7 +272,22 @@ function IdentityComplete(props: Props & { purpose: IdentityPurpose | null }) {
     );
   }
 
-  const f = FAILURE[result];
+  return <FailureResult f={FAILURE[result]} purpose={purpose} showTitle={showTitle} sessions={sessions} dev />;
+}
+
+function FailureResult({
+  f,
+  purpose,
+  showTitle,
+  sessions,
+  dev,
+}: {
+  f: { title: string; body: string };
+  purpose: IdentityPurpose | null;
+  showTitle: string;
+  sessions: BookingSessionView[] | null;
+  dev?: boolean;
+}) {
   if (purpose === "LOOKUP") {
     return (
       <Result status="error" title={f.title} body={f.body}>
@@ -170,7 +305,7 @@ function IdentityComplete(props: Props & { purpose: IdentityPurpose | null }) {
   if (purpose === "BOOKING") {
     return (
       <Result status="error" title={f.title} body={f.body}>
-        <SessionInfo showTitle={showTitle} sessions={sessions} dev editable={false} heading="선택한 회차 (유지됨)" />
+        <SessionInfo showTitle={showTitle} sessions={sessions} dev={dev ?? false} editable={false} heading="선택한 회차 (유지됨)" />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Link href="/booking/verify" className={primary} data-action="retry">
             다시 인증하기
