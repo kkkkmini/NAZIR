@@ -850,6 +850,36 @@ DB `tests/contract/schema/identity-claim.test.ts`(**앱 Prisma 클라이언트�
 - **PAY-16(이미 `PAID`인 주문의 추가 승인)에 `EXCESS_PAYMENT` 공통 행 규칙 적용**(DECISIONS A-004·A-056): 추가 결제 `SUCCEEDED`/`EXCESS`, 주문 `PAID` 유지, 기존 PRIMARY 결제·티켓 불변, 추가 티켓 없음, hold 불변, 사안 `CRITICAL`·`OPEN`·`dedupe_key = payment:<paymentId>`. 같은 결제의 재통지는 open partial unique로 사안 1건. PAY-16의 기대 결과(§7 표)는 그대로이며 사안 행의 severity·dedupe 검증이 추가된다.
 - 같은 규칙이 A-056(`FAILED` 늦은 승인) 경로에도 적용된다. 요청·승인 수단 불일치(M3, A-030 (4))는 `DISALLOWED_METHOD`이며 severity가 미확정이라 검증 기준에서 제외한다.
 
+### 7.6 Step 6 단위 3b: Tx2 EXCESS 정산 (TX2E-*, TXEU-*) — 2026-11-28
+
+§7.5에 기록한 검증 대상(`CANCELED` 늦은 승인, PAY-16의 사안 행 규칙)을 이 단위에서 실행했다. 정상 판매 경로(PRIMARY·PAID·티켓)는 범위 밖이다.
+
+| ID | 파일 | 내용 |
+|---|---|---|
+| TX2E-01 | `tests/contract/schema/payment-tx2-excess.test.ts` | `PENDING` + `FAILED` 늦은 승인: 증거 전체가 한 행에, 주문 `REVIEW_REQUIRED`(`closed_at` 없음), hold `ACTIVE`, 좌석 `AVAILABLE`·소유자 없음, 티켓 0, 한도 유지, 사안 `EXCESS_PAYMENT`/`CRITICAL`/`OPEN`/`payment:<id>`·주문·결제 연결, 로그 source, outbox 불변, detail에 키 없음 |
+| TX2E-02 | 같은 파일 | `PENDING` + `CANCELED`(키 없는 교체 시도) 늦은 승인: 같은 처리, 현재 `READY` 시도 `CANCELED`(로그), 사유 `LATE_APPROVAL_AFTER_CANCEL`, 이후 Tx1 `PAYMENT_NOT_READY` |
+| TX2E-03 | 같은 파일 | MID 미확인·미매핑·PG 거래 ID 없음이어도 EXCESS 기록(H2·H3가 막지 않음), 판매·티켓 없음 |
+| TX2E-04 | 같은 파일 | PAY-16: `PAID` 주문의 추가 승인 → 추가 결제 EXCESS, 주문·`paid_at`·`closed_at`·PRIMARY 결제·티켓 2장·좌석 `SOLD`·hold `CONVERTED`·한도·주문 로그 불변, 사안 1건 |
+| TX2E-05 | 같은 파일 | `EXPIRED`(FAILED 결제)·`CANCELED`(취소로 끝난 시도) 주문: 주문·`closed_at`·hold·한도·주문 로그 불변, EXCESS + 사안 |
+| TX2E-06 | 같은 파일 | 재통지(다른 값 포함) → `already_applied`, 행·로그·사안 불변, 직접 UPDATE는 23001 |
+| TX2E-07 | 같은 파일 | 같은 승인 10건 동시 → 정산 1·`already_applied` 9, 사안·결제 로그·주문 전이 로그 각 1 |
+| TX2E-08 / 09 | 같은 파일 | 같은 dedupe 키의 `IN_PROGRESS` 사안이 있으면 재사용(행 1) / `RESOLVED` 사안은 새 `OPEN`을 막지 않음(행 2) |
+| TX2E-10 | 같은 파일 | 같은 `PENDING` 주문의 `FAILED` 결제 2건 동시 승인 3회: 매번 1건만 정산, 다른 1건은 `OUT_OF_SCOPE`(주문 `REVIEW_REQUIRED`)로 아무것도 쓰지 않음 — **정책 미결을 고정하는 테스트** |
+| TX2E-11 | 같은 파일 | 다른 주문 6건 동시 정산 |
+| TX2E-12 | 같은 파일 | 마지막 INSERT(`review_cases`)·중간 INSERT(`order_status_logs`) 실패 주입 → 주문·결제·`READY` 시도·로그·사안 모두 롤백, 재시도 성공 |
+| TX2E-13 | 같은 파일 | `expireOrder`와 quota 잠금에서 두 순서 강제 + 실제 동시 3회: 결과는 `REVIEW_REQUIRED`(hold `ACTIVE`, 한도 2) 또는 `EXPIRED` + `CLOSED_ORDER`(hold `EXPIRED`, 한도 0) 중 하나, 두 결과 모두 발생, 승인·사안은 항상 1회 |
+| TX2E-14 | 같은 파일 | `cancelOrder`: 정산 뒤 `PAYMENT_IN_PROGRESS` / 취소 뒤 정산은 `CLOSED_ORDER` |
+| TX2E-15 | 같은 파일 | 정산 뒤 1시간 지난 점유에 `runExpiryBatch`·`expireOrder` → 불변, 다른 구매자 `SEAT_UNAVAILABLE`, 좌석 `SOLD` 없음·티켓 0 |
+| TX2E-16 | 같은 파일 | 거부 시 쓰기 없음: 정상 경로(`NOT_EXCESS_PATH`), 다른 키(`WRONG_PAYMENT`), `approved_at` 없음·`DISALLOWED` 원문 없음(`UNRECORDABLE_APPROVAL`), 다른 결제의 키(`KEY_CONFLICT`), 다른 provider, 없는 참조, 형식 오류, live hold가 남은 `EXPIRED` 주문(`INCONSISTENT_STATE`) |
+| TXEU-* (13건) | `tests/unit/payments/tx2-excess.test.ts` | 입력 검증, 경로 선택 10종(A·B·C, 규칙 없는 상태 → `OUT_OF_SCOPE`, 정상 경로 → `NOT_EXCESS_PATH`), fail-closed 정책에서 SELL 불가, Provider 분리·티켓/좌석/hold/outbox 쓰기 문장 없음 |
+| SM(갱신) | `tests/unit/payments/state-machine.test.ts` | `PENDING` 주문의 `CANCELED` 시도 승인 → `REVIEW`·`REVIEW_REQUIRED`·`cancelReady`·`EXCESS_PAYMENT`(이전 "주문 유지(미결)" 테스트를 대체), EXCESS 표에서 해당 행 제거 |
+
+**변형 검증(이번 실행, 모두 원본 복원):** `CANCELED` 분기 되돌림(TX2E-02·16 실패), severity `WARN`(TX2E-01·02·04·05·13 실패), `ON CONFLICT` 제거(TX2E-08 실패), 종료 경로 정합성 검사 제거(TX2E-16 실패), `READY` 미취소(TX2E-02 실패), `REVIEW_REQUIRED` 주문을 종료 주문처럼 처리(TX2E-10 실패), dedupe 키를 주문 기준으로(TX2E-01·02·04·05·08·13 실패).
+
+**남은 공백:** 규칙이 없는 주문 상태의 늦은 승인(TX2E-10), outbox 이벤트 미기록, `pg_transaction_id` NULL 승인의 중복 방지(M4), 정상 판매 경로.
+
+**실행 결과(2026-11-28 14:25~14:26 UTC, 로컬):** payments Unit 6개 파일 **320 passed**. Unit 전체 27개 파일 **817 passed**(기존 805 − SM 표 1행 + TXEU 13). DB 32개 파일 **778 passed**(기존 762 + TX2E 16, TX2E 파일은 별도로 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과. 이 실행에서 BOOT-05 통과.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1054,3 +1084,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.22 | 2026-11-27 | §7.3 M1·H1·LA 신설(Step 6 단위 2.1: A-055·A-056)과 실행 결과·변형 검증·남은 공백. SM-06의 금액 불일치 기대값을 A-055에 맞게 변경 |
 | 1.2.23 | 2026-11-28 | §7.4 TX1·TX3·TXU 신설(Step 6 단위 3a: Tx1·Tx3 DB 트랜잭션, 실제 PostgreSQL 경합)과 실행 결과·변형 검증. 기존 시나리오 정의는 변경 없음 |
 | 1.2.24 | 2026-11-28 | §7.5 신설: 정책 변경 기록(`CANCELED` 늦은 승인 확정, PAY-16의 `EXCESS_PAYMENT` CRITICAL·dedupe 규칙) — Tx2에서 새로 검증할 대상, 구현·테스트 완료 아님. §7.1~§7.4 실행 결과와 기존 시나리오 정의는 변경 없음 |
+| 1.2.25 | 2026-11-28 | §7.6 TX2E·TXEU 신설(Step 6 단위 3b: Tx2 EXCESS 정산)과 실행 결과·변형 검증. SM의 `CANCELED` 늦은 승인 기대값을 확정 정책에 맞게 변경. §7.1~§7.5는 변경 없음 |

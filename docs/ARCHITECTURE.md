@@ -206,6 +206,18 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 - **`expireOrder`와의 경합:** 둘 다 quota → order 순서로 잠그므로 직렬화되고, 결과는 항상 A(결제·주문·hold 모두 CONFIRMING) 또는 B(주문 EXPIRED·hold EXPIRED·시도 CANCELED·paymentKey 미저장) 중 하나다(TX1-20 a~f, 실제 동시 실행 포함). Tx3 이후에도 `expireOrder`·`runExpiryBatch`는 주문을 건드리지 않는다(TX3-06·07).
 - **outbox:** Tx1·Tx3에 대한 이벤트 유형이 정의돼 있지 않아 쓰지 않는다(새 유형 정의는 이 단위 범위 밖).
 
+**Tx2 EXCESS 정산 (Step 6 단위 3b, 2026-11-28).** `src/server/payments/tx2-excess.ts` `settleExcessApproval({provider, approved, source})` — 실제 PG 승인(정규화된 `APPROVED`)이 더 이상 판매를 확정할 수 없을 때 그 사실만 기록한다. 잠금은 quota → order → 주문의 payments(id 순)이며 좌석·hold·티켓은 잠그지도 쓰지도 않는다. 판정은 `decideApproval`에 **fail-closed 정책**(허용 수단 없음, 기대 MID 없음)을 넣어 한다: EXCESS 분기는 정책을 보지 않으므로 H2가 막지 않고, 정상 경로 판정은 SELL이 될 수 없으며 여기서는 거부한다.
+
+| 경로 | 조건 | 쓰기(한 트랜잭션) |
+|---|---|---|
+| `PENDING_REVIEW` | 주문 `PENDING`, 결제 `FAILED`(A-056) 또는 `CANCELED`(별도 결정) | 결제 → `SUCCEEDED`/`EXCESS`, 주문 → `REVIEW_REQUIRED`, 같은 주문의 `READY` → `CANCELED`, hold 유지 |
+| `PAID_EXTRA` | 주문 `PAID`, 결제 `FAILED`/`CANCELED`(PAY-16) | 결제 → `SUCCEEDED`/`EXCESS`. 주문·PRIMARY 결제·티켓·좌석·hold 불변 |
+| `CLOSED_ORDER` | 주문 `EXPIRED`/`CANCELED`, 결제 `FAILED`/`CANCELED` | 결제 → `SUCCEEDED`/`EXCESS`. 주문·hold 불변 |
+| 공통 | | 승인 증거는 상태·role과 함께 **한 UPDATE**(A-042, 이전 상태 조건), 결제·주문 로그(source = 입력 `WEBHOOK`/`PG_REQUERY`/`RETURN`), `review_cases(EXCESS_PAYMENT, CRITICAL, OPEN, dedupe_key = payment:<id>)` — open partial unique를 충돌 대상으로 `ON CONFLICT DO NOTHING`, 기존 OPEN·IN_PROGRESS 사안은 재사용, `RESOLVED`는 새 OPEN을 막지 않음. 한도·좌석·티켓·outbox 쓰기 없음 |
+
+- **거부(쓰기 없음):** 이미 `SUCCEEDED`(`already_applied` — 재통지·동시 통지), 다른 결제의 승인(`WRONG_PAYMENT`), 저장할 수 없는 증거(`UNRECORDABLE_APPROVAL`), 다른 결제에 이미 있는 paymentKey·PG 거래 ID(unique → `KEY_CONFLICT`), 정합성 위반, 정상 경로(`NOT_EXCESS_PATH` — 판매 단위), **규칙이 없는 주문 상태**(`OUT_OF_SCOPE`: `REVIEW_REQUIRED`·`PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`UNFULFILLED`·`REFUNDED`, 또는 결제가 `FAILED`/`CANCELED`가 아닌 경우). 마지막 두 경우는 로그를 남긴다.
+- **outbox:** 이벤트 유형이 정의돼 있지 않아 쓰지 않는다. Sheets는 읽기 전용 mirror(Q-014)이고 worker는 P1이라 DB 정합성에는 영향이 없다. 다만 mirror는 `REVIEW_REQUIRED` 전이를 다음 이벤트 전까지 반영하지 못한다(이벤트 계약 결정 필요).
+
 ## 6. 외부 연동과 Provider Adapter [채택 / Q-008, 확정 D-009·D-010]
 
 PG(토스페이먼츠)와 본인인증(NICE아이디)은 adapter로 격리한다. 외부 응답의 중복·지연·순서 역전·timeout을 정상 예외로 처리한다. **PG·인증사 네트워크 호출을 DB 트랜잭션 안에서 수행하지 않는다.**
@@ -393,3 +405,4 @@ Mock은 서버 전용 모듈이며 클라이언트 번들에 포함하지 않는
 | 1.2.8 | 2026-11-27 | §5.4 신설: 결제 상태 기계의 도메인 책임(순수 함수, 전이 표·정합성·사용자 행동 보호·Tx1/Tx3/실패/승인 판정, 추론 규칙 표시). 설계 원칙은 변경 없음 |
 | 1.2.9 | 2026-11-27 | §5.4에 A-055(복귀 금액 불일치 NO_CHANGE)·A-056(늦은 승인 EXCESS + REVIEW_REQUIRED, hold 보호)과 좌석 표시·review case 영속화의 남은 공백 반영 |
 | 1.2.10 | 2026-11-28 | §5.4에 Tx1·Tx3 DB 트랜잭션(Step 6 단위 3a: 잠금 순서·판정 시각·거부 시 무변경·좌석 잠금 근거·`expireOrder` 경합) 추가, §6.2 paymentKey 선기록 요구를 구현됨으로 표기. 설계 원칙은 변경 없음 |
+| 1.2.11 | 2026-11-28 | §5.4에 Tx2 EXCESS 정산(Step 6 단위 3b: 세 경로·fail-closed 판정·사안 행 규칙·거부 범위·outbox 미기록 영향) 추가. 설계 원칙은 변경 없음 |

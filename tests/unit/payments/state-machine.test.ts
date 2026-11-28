@@ -470,7 +470,6 @@ describe("SM-09 approval decision (Tx2)", () => {
   });
 
   it.each<[string, OrderSnapshot, PaymentSnapshot]>([
-    ["late approval of a CANCELED attempt of a PENDING order (outside A-056)", order(), payment({ status: "CANCELED", providerPaymentId: "pk_1" })],
     ["late approval of a CANCELED payment, order EXPIRED", order({ status: "EXPIRED" }), payment({ status: "CANCELED", providerPaymentId: "pk_1" })],
     ["second approval for an order already PAID by another payment", order({ status: "PAID", confirmedPaymentId: "p0" }), payment({ status: "CONFIRMING", providerPaymentId: "pk_1" })],
     ["approval for an order already in review", order({ status: "REVIEW_REQUIRED", confirmProtectedUntil: NOW }), payment({ status: "UNKNOWN", providerPaymentId: "pk_1" })],
@@ -659,9 +658,23 @@ describe("H1 (A-056) late approval of a FAILED payment on a PENDING order", () =
     expect(d.order).toEqual({ id: "o1", from: "PENDING", to: "REVIEW_REQUIRED" });
   });
 
-  it("the policy is limited to FAILED: a CANCELED attempt of a PENDING order is NOT moved to REVIEW_REQUIRED (open item)", () => {
-    const c = payment({ status: "CANCELED", providerPaymentId: "pk_1" });
-    expect(decideApproval(order(), c, [c], holds("ACTIVE"), seats(), approved(), POLICY)).toMatchObject({ kind: "REVIEW", order: null });
+  it("CANCELED attempt of a PENDING order (separate decision 2026-11-28): same handling as A-056 — EXCESS, REVIEW_REQUIRED, holds untouched, READY canceled", () => {
+    const c = payment({ status: "CANCELED", providerPaymentId: null });
+    const r = payment({ id: "p2", merchantPaymentRef: "nzp_ref_000002" });
+    const d = decideApproval(order(), c, [c, r], holds("ACTIVE"), seats(), approved(), POLICY) as ReviewPlan;
+    expect(d).toMatchObject({
+      kind: "REVIEW",
+      reasons: ["LATE_APPROVAL_AFTER_CANCEL"],
+      caseType: "EXCESS_PAYMENT",
+      payment: { from: "CANCELED", to: "SUCCEEDED", role: "EXCESS" },
+      order: { from: "PENDING", to: "REVIEW_REQUIRED" },
+      cancelReady: ["p2"],
+    });
+    expect(checkPaymentTransition("CANCELED", "SUCCEEDED", "LATE_APPROVAL_FOUND", "EXCESS")).toEqual({ ok: true });
+    expect(checkOrderTransition("PENDING", "REVIEW_REQUIRED", "LATE_APPROVAL_REVIEW")).toEqual({ ok: true });
+    expect(d).not.toHaveProperty("holds");
+    // independent of MID / amount problems, exactly like A-056 (no sale is possible on this path)
+    expect(decideApproval(order(), c, [c], holds("ACTIVE"), seats(), approved({ approvedAmount: BigInt(1) }), { ...POLICY, expectedMerchantId: null })).toMatchObject({ kind: "REVIEW", reasons: ["LATE_APPROVAL_AFTER_CANCEL"] });
   });
 
   it("H1 is applied even if the approval itself would also need review for other reasons (amount / MID) — order still REVIEW_REQUIRED", () => {

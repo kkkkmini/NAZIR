@@ -19,6 +19,7 @@
  *         transition at all (it was DATABASE §12.2 "복귀 금액 불일치 등 명백한 위변조").
  *   A-056 (H1) a real approval found later for a FAILED payment of a PENDING order → payment SUCCEEDED/EXCESS, order
  *         REVIEW_REQUIRED, holds kept as they are (protected, never released by expiry), no ticket, operator review.
+ *   2026-11-28 (separate decision recorded in the A-056 row) the same for a CANCELED attempt of a PENDING order.
  *
  * Deliberately NOT here: Q-011 (minimum remaining hold at payment start — undecided, no threshold is hard-coded),
  * Q-003 retry schedule (next_requery_at), admin actions (REVIEW_REQUIRED → PAID/UNFULFILLED/…, refunds — Step 8).
@@ -462,7 +463,8 @@ export type ReviewReason =
   | "MERCHANT_ID_MISMATCH" //     reported MID ≠ expected                                       [추론 — no case type]
   | "UNFULFILLABLE" //            holds/seats cannot be converted                               [채택 §11.7 3]
   | "ORDER_ALREADY_SETTLED" //    order already confirmed / closed: approval is EXCESS          [채택 §11.7, §12.1]
-  | "LATE_APPROVAL_AFTER_FAILURE"; // FAILED payment of a PENDING order approved after all      [정책 A-056]
+  | "LATE_APPROVAL_AFTER_FAILURE" // FAILED payment of a PENDING order approved after all      [정책 A-056]
+  | "LATE_APPROVAL_AFTER_CANCEL"; // CANCELED attempt of a PENDING order approved after all     [정책 2026-11-28, A-056 행의 별도 결정]
 
 export interface SalePlan {
   kind: "SELL";
@@ -577,14 +579,16 @@ export function decideApproval(
   const late = payment.status === "FAILED" || payment.status === "CANCELED";
   const orderOpen = order.status === "PAYMENT_CONFIRMING" || order.status === "PAYMENT_UNKNOWN";
 
-  // A-056: a FAILED payment of a PENDING order turns out approved → EXCESS + order REVIEW_REQUIRED, holds untouched.
-  if (payment.status === "FAILED" && order.status === "PENDING" && order.confirmedPaymentId === null) {
+  // A-056 (FAILED) and the separate 2026-11-28 decision (CANCELED): a late approval of an attempt of a PENDING order →
+  // EXCESS + order REVIEW_REQUIRED, holds untouched, other READY attempts canceled.
+  if (late && order.status === "PENDING" && order.confirmedPaymentId === null) {
     if (orderPaymentInconsistencies(order, allPayments, holds).length > 0) return refuse("INCONSISTENT_STATE");
+    const reason: ReviewReason = payment.status === "FAILED" ? "LATE_APPROVAL_AFTER_FAILURE" : "LATE_APPROVAL_AFTER_CANCEL";
     return {
       kind: "REVIEW",
-      reasons: ["LATE_APPROVAL_AFTER_FAILURE"],
-      caseType: reviewCaseTypeFor(["LATE_APPROVAL_AFTER_FAILURE"]),
-      payment: { id: payment.id, from: "FAILED", to: "SUCCEEDED", role: "EXCESS" },
+      reasons: [reason],
+      caseType: reviewCaseTypeFor([reason]),
+      payment: { id: payment.id, from: payment.status, to: "SUCCEEDED", role: "EXCESS" },
       order: { id: order.id, from: "PENDING", to: "REVIEW_REQUIRED" },
       cancelReady: allPayments.filter((p) => p.id !== payment.id && p.status === "READY").map((p) => p.id),
       approvalColumns: columns,
@@ -592,7 +596,7 @@ export function decideApproval(
   }
 
   // An approval for an order that is not waiting for this payment can only be EXCESS (§11.7 last paragraph, §12.1 note).
-  // Includes CANCELED attempts of a PENDING order (outside A-056 — the order is left as it is; open item).
+  // PAID (PAY-16), closed orders, and late attempts of orders that moved on; the order is left as it is.
   if (late || !orderOpen || order.confirmedPaymentId !== null) {
     return {
       kind: "REVIEW",
@@ -656,6 +660,7 @@ export function reviewCaseTypeFor(reasons: readonly ReviewReason[]): ReviewCaseT
   if (reasons.includes("DISALLOWED_METHOD")) return "DISALLOWED_METHOD";
   // EXCESS_PAYMENT = "확정에 쓰이지 않은 승인 결제" (DATABASE §7.1 EXCESS, §11.7). A-056's late approval is exactly that
   // fact; the case type does not decide refund vs. fulfilment — the operator does. (Semantic mapping — TEST_PLAN §7.3.)
-  if (reasons.includes("ORDER_ALREADY_SETTLED") || reasons.includes("LATE_APPROVAL_AFTER_FAILURE")) return "EXCESS_PAYMENT";
+  if (reasons.includes("ORDER_ALREADY_SETTLED") || reasons.includes("LATE_APPROVAL_AFTER_FAILURE") || reasons.includes("LATE_APPROVAL_AFTER_CANCEL"))
+    return "EXCESS_PAYMENT";
   return null;
 }

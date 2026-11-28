@@ -1093,7 +1093,7 @@ PG는 서버 승인(confirm)형을 전제로 한다[외부 확인 E-002]. PG con
 
 3단계 검증이 실패하는 경우(펜싱이 정상 동작하면 발생하지 않아야 함)는 결제 `role = EXCESS`, 주문 `REVIEW_REQUIRED`, `review_cases(UNFULFILLABLE_APPROVAL, CRITICAL)`로 처리하고 자동 발권하지 않는다. 중복 webhook·복귀·재조회가 반복되어도 2단계 조건과 `tickets.order_item_id` UNIQUE, 유효 티켓 partial unique로 티켓은 한 번만 생성된다.
 
-**이미 확정된 주문에 다른 결제의 승인이 확인되면** 해당 결제는 `role = EXCESS`, `review_cases(EXCESS_PAYMENT)`로 분류하고 주문은 `PAID`를 유지한다.
+**이미 확정된 주문에 다른 결제의 승인이 확인되면** 해당 결제는 `role = EXCESS`, `review_cases(EXCESS_PAYMENT)`로 분류하고 주문은 `PAID`를 유지한다. **구현(2026-11-28, Step 6 단위 3b): §19.19** — 이 경우와 늦은 승인(A-056·`CANCELED` 별도 결정)·종료 주문의 승인. 정상 판매 경로(1~9단계)는 아직 구현되지 않았다.
 
 ### 11.8 환불 [확정 D-007 / 채택 A-014, A-015]
 
@@ -1399,6 +1399,7 @@ v1.2 처리: Q-004는 D-014로 확정(§5.1 partial unique 조건 확정, `UNFUL
 | 1.2.15 | 2026-11-27 | §7.1 토스 필드 대응·§11.6 INDETERMINATE 처리 순서에 D-010 변경(결제창형, orderId 조회 불가) 대체 표시. 스키마·제약·전이 규칙은 변경 없음 |
 | 1.2.16 | 2026-11-27 | §11.6 Tx1 3단계·§12.2 `READY → FAILED`에 A-055 대체 표시, §12.1에 A-056(`PENDING → REVIEW_REQUIRED`) 행 추가 — DB 보장과 애플리케이션 책임 구분. 스키마·제약은 변경 없음 |
 | 1.2.17 | 2026-11-28 | §11.6 Tx1·Tx3 구현 표기(판정 시각·`next_requery_at` 미설정), §19.18 Tx1·Tx3 트랜잭션(잠금 순서·좌석 잠금 근거·거부 시 무변경·`expireOrder` 경합). 1.2.16 행을 이력 표로 옮김(이전 커밋에서 파일 끝에 잘못 붙어 있었음). 스키마·제약·전이 규칙은 변경 없음 |
+| 1.2.18 | 2026-11-28 | §11.7 구현 표기, §19.19 Tx2 EXCESS 정산(제약 조사·트랜잭션·세 경로·사안 행·경합·규칙 없는 상태·outbox 미기록 근거). 스키마·제약·전이 규칙은 변경 없음 |
 
 ---
 
@@ -1793,3 +1794,32 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 **테스트:** `tests/contract/schema/payment-tx1-tx3.test.ts`(실제 PostgreSQL 16, Prisma adapter, Step 5 실제 `createOrder`·`expireOrder`·`runExpiryBatch`), `tests/unit/payments/tx1-tx3.test.ts`(문장 순서·거부 시 무쓰기·Provider 분리). 목록: TEST_PLAN §7.4.
 
 **남은 일:** 결제 시작 API(`READY` 생성, Q-011), success/fail 복귀 Route, Tx1 커밋 후 PG confirm 호출(같은 멱등 키), Tx2, Tx3을 실행할 재조회 작업과 그 일정(Q-003·Q-038). `checkout_expires_at`이 지난 `READY` 시도를 Tx1이 거부할지는 문서에 규칙이 없어 이번에 판정하지 않았다(§12.2의 "READY 정리" 작업 대상).
+
+### 19.19 Step 6 단위 3b: Tx2 EXCESS 정산 (2026-11-28, DECISIONS A-004·A-056·`CANCELED` 별도 결정)
+
+코드: `src/server/payments/tx2-excess.ts`(`settleExcessApproval`), `state-machine.ts`(`decideApproval`의 `PENDING` 주문 `CANCELED` 시도 분기와 사유 `LATE_APPROVAL_AFTER_CANCEL`). Migration·스키마 변경 없음, Step 5 파일 변경 없음.
+
+**DB 제약 조사 결과(구현 가능 근거)**
+- 결제·주문 상태 전이를 막는 trigger는 없다. 상태 CHECK·지연 trigger(`orders_confirmed_payment_guard`, `payments_primary_guard`)는 `EXCESS`·`confirmed_payment_id` 불변인 이 경로와 무관하다(PRIMARY가 생기지 않음).
+- `payments_approved_evidence_no_change`(A-042)는 **이미 `SUCCEEDED`인 행**에만 동작한다. 따라서 `FAILED`/`CANCELED → SUCCEEDED` UPDATE 자체는 허용되고, 그 뒤 증거는 바뀌지 않는다(TX2E-06).
+- `SUCCEEDED` CHECK: `role` 필수, `approved_at` 필수, `approved_amount > 0`; `OTHER`는 `EXCESS`만·원문 필수 — 모두 `approvalColumnsFor`가 맞추며, 맞출 수 없으면 `UNRECORDABLE_APPROVAL`로 쓰지 않는다. `pg_transaction_id`는 NULL 가능(M4 미결 — NULL이면 unique로 중복을 막지 못함).
+- `CANCELED` 시도는 Tx1을 거치지 않아 `provider_payment_id`가 NULL일 수 있다 → 승인의 키를 같은 UPDATE로 기록하고, 다른 결제에 이미 있으면 `payments_provider_payment_id_uq` 위반 → `KEY_CONFLICT`(롤백). `payments_provider_pg_txn_uq`도 같다.
+- `review_cases`: trigger 없음, `case_type`·`severity`·`status`·`dedupe_key` NOT NULL·CHECK, open partial unique `review_cases_open_dedupe_uq`.
+
+**트랜잭션:** 결제 조회(무잠금) → `purchase_quotas` → `orders` → 주문의 `payments`(id 순) 잠금 → hold 읽기(정합성 판정용, 잠금 없음) → `decideApproval`(fail-closed) → 경로 선택. 쓰기 순서: 주문(`PENDING`이면 조건 `status = 'PENDING'`) → 결제 승인 한 UPDATE(조건 `status = 읽은 상태`) → 결제 로그 → `READY` 시도 `CANCELED`·로그 → 주문 로그 → `review_cases` INSERT `ON CONFLICT ("case_type","dedupe_key") WHERE "status" <> 'RESOLVED' DO NOTHING`(충돌이면 기존 열린 사안 id 조회). 조건부 UPDATE가 0행이면 예외로 전체 롤백.
+
+| 경로 | 주문 | 결제 | 그 외 |
+|---|---|---|---|
+| `PENDING_REVIEW` | `PENDING → REVIEW_REQUIRED`(`closed_at` 없음) | `FAILED`/`CANCELED → SUCCEEDED`·`EXCESS` | 다른 `READY` → `CANCELED`. hold `ACTIVE` 유지, 한도 유지 |
+| `PAID_EXTRA` | `PAID` 유지 | 추가 결제 → `SUCCEEDED`·`EXCESS` | PRIMARY 결제·티켓·좌석 `SOLD`·hold `CONVERTED` 불변 |
+| `CLOSED_ORDER` | `EXPIRED`/`CANCELED` 유지 | → `SUCCEEDED`·`EXCESS` | hold·한도 불변 |
+
+사안 행: `case_type = EXCESS_PAYMENT`, `severity = CRITICAL`, `status = OPEN`, `order_id`, `payment_id`, `dedupe_key = payment:<paymentId>`, `detail` = 경로·사유·이전 결제 상태·주문 상태·승인/요청 금액·통화·수단·source(키·개인정보 없음).
+
+**경합:** 같은 결제의 동시 통지는 quota 잠금에서 직렬화되고 두 번째부터 `already_applied`(TX2E-07). `expireOrder`와는 주문 잠금으로 직렬화되어 결과는 `REVIEW_REQUIRED`(hold `ACTIVE`) 또는 `EXPIRED` + `CLOSED_ORDER` 중 하나이며 어느 쪽이든 승인은 한 번 기록된다(TX2E-13). `cancelOrder`는 정산 뒤 `PAYMENT_IN_PROGRESS`, 먼저 취소되면 `CLOSED_ORDER`(TX2E-14). 정산 뒤 `runExpiryBatch`·다른 구매자는 좌석을 해제·점유할 수 없다(TX2E-15).
+
+**규칙이 없는 경우(쓰지 않음, `OUT_OF_SCOPE`):** 주문이 `REVIEW_REQUIRED`·`PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`UNFULFILLED`·`REFUNDED`인 늦은 승인. 예: 같은 `PENDING` 주문의 `FAILED` 결제 두 건이 모두 승인되면 첫 건이 주문을 `REVIEW_REQUIRED`로 바꾸고 두 번째는 기록되지 않는다(TX2E-10) — 실제 이중 결제가 DB에 남지 않으므로 정책 결정이 필요하다. 재통지·재조회가 다시 시도하면 결정 후 기록할 수 있다.
+
+**outbox:** 쓰지 않는다(이벤트 유형 미정의). 구조적으로 필수는 아니다: 정본은 DB이고 Sheets는 읽기 전용 mirror(Q-014), worker는 P1이다. 영향은 mirror의 주문 상태 지연뿐이다.
+
+**테스트:** `tests/contract/schema/payment-tx2-excess.test.ts` 16건(실제 PostgreSQL), `tests/unit/payments/tx2-excess.test.ts` 13건. 목록: TEST_PLAN §7.6.
