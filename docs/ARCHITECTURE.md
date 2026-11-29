@@ -181,7 +181,7 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 |---|---|---|
 | `checkPaymentTransition` / `checkOrderTransition` / `checkHoldTransition` | 단일 행 전이 표(DATABASE §12.1 결제 관련 부분·§12.2 전체·§12.3). 표에 없는 전이·역할·이벤트 거부. `SUCCEEDED`는 나가는 전이 없음 | §12, A-042 |
 | `orderPaymentInconsistencies` | 문서화된 전이로 생길 수 없는 조합 탐지(예: `PENDING` + `CONFIRMING` 결제 — Step 5 `expireOrder`/`cancelOrder`의 `needs_review`와 같은 기준). 하나라도 있으면 자동 처리 금지 | §11, Step 5 코드 |
-| `canStartPayment` / `canCancelByUser` / `seatsProtected` | `PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`REVIEW_REQUIRED`에서 새 결제·취소·좌석 해제 거부(`PAYMENT_IN_PROGRESS`). 취소 판정은 Step 5 `cancelOrder`와 동일. **최소 잔여 시간(Q-011)은 판정하지 않음** | D-003, D-014, A-017 |
+| `canStartPayment` / `canCancelByUser` / `seatsProtected` | `PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`REVIEW_REQUIRED`에서 새 결제·취소·좌석 해제 거부(`PAYMENT_IN_PROGRESS`). 취소 판정은 Step 5 `cancelOrder`와 동일. **최소 잔여 시간(Q-011)은 여기서 판정하지 않음** — 결제 시작 트랜잭션의 `startHoldCheck`가 판정(아래 "결제 시작과 결제창") | D-003, D-014, A-017 |
 | `planTx1` | `PENDING` + `READY` + 모든 hold `ACTIVE` + 복귀 orderId·금액 일치 + `now < hold_expires_at`일 때만 결제·주문·hold 전이와 `confirm_protected_until = now + 3분`. 거부 시 처리는 `NO_CHANGE` 또는 `EXPIRE_ORDER`뿐이며 confirm은 호출되지 않음. **복귀 금액 불일치는 `RETURN_AMOUNT_MISMATCH` + `NO_CHANGE`**(A-055: 브라우저 값은 증거가 아님, 만료 판정보다 먼저 검사해 조작 요청이 만료 경로도 일으키지 않음). `READY → FAILED` 전이는 없음 | §11.6 Tx1, A-055 |
 | `planTx3` | 보호 시간 경과 시 결제 `UNKNOWN`·주문 `PAYMENT_UNKNOWN`만. hold는 건드리지 않음 | D-003, A-003 |
 | `planFailure` | `FAILED`는 **증거**가 있을 때만: confirm `DECLINED` 또는 조회 `ABORTED`/`EXPIRED`. timeout·NOT_FOUND·READY/AUTH_ONLY 등은 거부, 관리자 증빙은 Q-005 미결정이라 거부. 점유 남음 → `PENDING`·hold `ACTIVE`, 만료 → `EXPIRED`·hold `EXPIRED`·한도 반환 | A-031, §11.6 Tx2 |
@@ -233,6 +233,21 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 
 부분 판매·고아 티켓은 생기지 않는다: 문장 실패와 COMMIT 시점 지연 trigger 실패(PRIMARY ⇔ 확정 결제, `SOLD` 좌석의 live hold 없음) 모두 전체 롤백된다. 중복 티켓은 결제 상태 재확인(잠금 아래)과 `tickets.order_item_id` UNIQUE·좌석별 유효 티켓 partial unique가 막는다.
 
+**결제 시작과 결제창 (Step 6 unit 4, 2026-11-29 — Q-011 확정, D-016).**
+
+| 단계 | 위치 | 하는 일 | 하지 않는 일 |
+|---|---|---|---|
+| 1. 주문 확인 화면 | `/booking/order?orderId=`(DB 출처) → `loadLiveCheckout`(읽기 전용, 이 브라우저 BOOKING 세션 소유만) | 서버 값만 표시: 좌석·합계(`orders.total_amount`)·DB 마감·DB 시각·허용 수단·공개 결제창 값(`gck`, variantKey, orderName) | 잠금·쓰기·세션 갱신, 수단 선택 UI |
+| 2. 결제창 렌더 | 브라우저 `live-checkout.tsx` + SDK V2 | `loadTossPayments` → `widgets(ANONYMOUS)` → `setAmount(서버 금액)` → `renderPaymentWindow` | 금액 계산 |
+| 3. `paymentRequest` | 브라우저 → `POST /orders/{id}/payments` | 고른 수단을 보수적으로 매핑(`toss-method.ts`, 모르는 값 거부) → 시작 API → 응답 금액·orderName·clientKey가 렌더 값과 같을 때만 `requestPayment()`(Redirect) | 같은 요청 두 번(이중 클릭·결제창 버튼 재클릭 차단) |
+| 4. 시작 트랜잭션 | `start-payment.ts` `startPayment`(한 `runBookingTx`) | 세션 → 멱등 → 소유 → quota → order → payments → **판정 시각 1회** → Q-011·판매·hold 검사 → 기존 `READY` 취소·새 `READY`·로그·멱등 결과 | PG 호출(트랜잭션 안·밖 모두 없음), 점유 연장 |
+| 5. 복귀 | `GET /payments/return/toss/{success\|fail}` → 303 결과 화면 | ref → 주문 조회만 | 상태 변경, confirm, 성공 표시 |
+| 6. 결과 화면 | `/booking/orders/{id}/result`(DB 출처) | 서버 주문 상태 표시. `PENDING`이면 중립 "확인 중" | 화면이 결과 판정 |
+
+- **허용 목록 한 곳:** `RuntimeConfig.payment.methods` → `method-policy.ts`가 공개 목록(`publicPaymentMethods`), 시작 검사(`checkRequestedMethod`), Tx2 `ApprovalPolicy`(`approvalPolicyFor`: 허용 목록 + 토스 `TOSS_EXPECTED_MIDS` / Mock `mock_mid`)를 모두 만든다. 표시와 승인 판정이 어긋날 수 없다.
+- **경쟁 조건:** Q-011 판정과 쓰기가 같은 잠금 아래에 있어, 판정 뒤 다른 트랜잭션이 주문을 만료·취소·confirm 진입시킬 수 없다(모두 quota → order 순서로 대기). 같은 주문의 동시 시작은 직렬화되어 `READY`는 항상 1건(partial unique가 최종 방어).
+- **알려진 공백:** 실제 좌석 점유·주문 생성 화면은 아직 dev 전용이라(통합 브랜치 기준), 실 주문으로 이 화면에 들어오는 경로는 `POST /orders` 응답의 주문 ID로 `/booking/order?orderId=`를 여는 것뿐이다. 화면 연결은 별도 단위.
+
 ## 6. 외부 연동과 Provider Adapter [채택 / Q-008, 확정 D-009·D-010]
 
 PG(토스페이먼츠)와 본인인증(NICE아이디)은 adapter로 격리한다. 외부 응답의 중복·지연·순서 역전·timeout을 정상 예외로 처리한다. **PG·인증사 네트워크 호출을 DB 트랜잭션 안에서 수행하지 않는다.**
@@ -259,7 +274,7 @@ PG(토스페이먼츠)와 본인인증(NICE아이디)은 adapter로 격리한다
 | 위치 | 책임 |
 |---|---|
 | 브라우저(토스 SDK V2) | 공개 클라이언트 키(`gck`)로 `widgets({ customerKey: "ANONYMOUS" })` 초기화, 서버가 정한 금액으로 `setAmount`, `renderPaymentWindow({ orderName, variantKey? })`, `paymentRequest` 콜백에서 서버가 정한 `orderId`·`orderName`·successUrl·failUrl로 `requestPayment`(Redirect), `cancel` 처리. `paymentRequest`의 값은 UI 정보일 뿐 성공 증거가 아니다 |
-| 서버 결제 시작 API(후속 단위) | 금액·`orderId`(= `merchant_payment_ref`)·`orderName`·복귀 URL 결정, 브라우저에 공개 키와 이 값만 전달(시크릿 없음) |
+| 서버 결제 시작 API(Step 6 unit 4 구현, §5.4 "결제 시작과 결제창") | 금액·`orderId`(= `merchant_payment_ref`)·`orderName`·복귀 URL 결정, 브라우저에 공개 키와 이 값만 전달(시크릿 없음) |
 | 서버 PaymentProvider | PG confirm, `paymentKey` 조회, 응답 정규화, 오류 분류. 웹훅 검증·파싱은 E-012 해소 전 **포함하지 않음** |
 
 계약(`src/server/payments/providers/types.ts`):

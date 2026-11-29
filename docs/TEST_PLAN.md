@@ -981,6 +981,41 @@ DECISIONS A-042 ④·A-030 (4)·A-056 행·D-010 ④의 Unit 3d 결정을 검증
 
 **실행 결과(2026-11-29 04:47~04:48 UTC, 로컬):** payments Unit 7개 파일 **337 passed**. Unit 전체 28개 파일 **850 passed**(기존 841 + 9; 직전 실행 1회에서 BOOT-05가 알려진 간헐 실패 — base64url 마지막 문자, 별도 브랜치에서 수정됨 — 후 3회 연속 통과). DB 33개 파일 **823 passed**(기존 812 + 11; TX2S·TX2E 파일 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과.
 
+### 7.11 Step 6 unit 4: 결제 시작 API·결제창 (SP-01~16, SP-U01~12) — 2026-11-29
+
+Q-011 확정(60초, 정확히 60초 허용), D-016(결제창에서 수단 선택, `paymentRequest` 시점 시도 생성, 서버 허용 목록). DB 테스트 `tests/contract/schema/payment-start.test.ts`(실제 PostgreSQL 16, HTTP 핸들러 + Step 5 러너, 별도 연결로 잠금 대기·경합 강제), 단위 `tests/unit/payments/start-payment.test.ts`, `tests/unit/runtime-config.test.ts`(허용 목록 설정 7건 + variantKey).
+
+| ID | 시나리오 | 기대 결과 |
+|---|---|---|
+| SP-01 | 정상 시작(EASY_PAY NAVERPAY, 2석) | `READY` 1건: 요청 수단 기록, `requested_amount` = DB 총액, `checkout_expires_at` = 점유 마감, 로그 `→READY`, hold `ACTIVE` 유지. 201 응답 필드 전부(공개 `gck`, ANONYMOUS, `nzp_` ref, orderName, KRW 금액, 서버 결정 URL, variantKey). 비밀값·nonce 없음 |
+| SP-02 | DB 전 거부 11종(바인딩·CSRF 2·세션·orderId·키·금액 필드·JSON·Content-Type·1 KiB 초과·Phase 1 밖 수단) | 각 오류 코드, 상태 무변경 |
+| SP-03 | 남의 주문·없는 주문 404, 복사된 세션 401, LOOKUP 세션 `SESSION_PURPOSE_MISMATCH` | 무변경 |
+| SP-04 | 남은 점유 59초 / 61초 | 59초 422 `HOLD_TIME_INSUFFICIENT` 무변경 / 61초 201, 두 경우 모두 `hold_expires_at` 불변(연장 없음) |
+| SP-05 | 마감 경과 `PENDING`, `EXPIRED` 주문 | 422 `HOLD_EXPIRED`, 무변경 |
+| SP-06 | 61초 남은 상태에서 quota 잠금 2.5초 대기 후 판정 | 422 `HOLD_TIME_INSUFFICIENT` — 판정 시각이 잠금 **뒤** DB 시각임을 증명 |
+| SP-07 | Tx1로 `CONFIRMING` 진입한 주문에 새 시작 | 409 `PAYMENT_IN_PROGRESS`, 무변경 (Mock provider 응답: `clientKey` null) |
+| SP-08 | `CANCELED` 주문 / 판매 마감 회차 | 409 `INVALID_STATE_TRANSITION` / 422 `SALES_NOT_OPEN`, 무변경 |
+| SP-09 | 서버 설정에서 꺼진 수단 / 토스인데 client key 없음 | 422 `PAYMENT_METHOD_UNAVAILABLE` / 503 `PROVIDER_UNAVAILABLE`, 무변경 |
+| SP-10 | 같은 키 재요청 / 같은 키·다른 본문 | 같은 201 응답·시도 1건 / 409 `IDEMPOTENCY_KEY_REUSED` |
+| SP-11 | 새 키로 다시 시작 | 기존 `READY` → `CANCELED`(로그), 새 `READY`, ref 다름 |
+| SP-12 | 다른 키 8개 동시(별도 연결, quota 잠금으로 대기 후 동시 해제) | 모두 201(직렬), `READY` 정확히 1건·`CANCELED` 7건, 한도 불변 |
+| SP-13 | 같은 키 8개 동시 | 시도 1건, 나머지는 같은 응답 재반환 또는 409 `REQUEST_IN_PROGRESS` |
+| SP-14 | 시작 vs 취소(3회), 시작 대기 중 점유 만료 | 주문은 항상 `CANCELED`이고 `READY` 없음(시작이 먼저면 그 시도도 `CANCELED`, 나중이면 409) / `HOLD_EXPIRED`, 시도 없음 |
+| SP-15 | 쓰기 뒤 실패 주입(`payment_status_logs` INSERT trigger) | 500, 기존 `READY` 유지·새 시도 없음·멱등 결과 없음(전체 롤백) |
+| SP-16 | 결제 화면 읽기 모델 + 복귀 Route | 소유자만 서버 값(총액·좌석 라벨·결제창 금액·orderName·`minHoldRemainingMs` 60000, 비밀값 없음, `last_used_at` 불변), 남·세션 없음·바인딩 불일치는 미표시; 복귀 303 `/booking/orders/{id}/result?return=success`, 상태 무변경 |
+| SP-U01~02 | 본문 엄격 파싱 | CARD·EASY_PAY(TOSSPAY/NAVERPAY)만, 금액·URL·추가 필드 400, Phase 1 밖 422 |
+| SP-U03 | Q-011 경계(µs) | 59.999999초 거부, **정확히 60초 허용**, 60.000001초 허용, ≤0 만료 |
+| SP-U04~05 | Toss `orderId`·`orderName` | `nzp_` + 24자(2000개 중복 없음), 100자 제한·공백 정리 |
+| SP-U06~08 | 서버 허용 목록 | 공개 목록 `PROVIDER_WINDOW`·`UNVERIFIED`, 승인 정책과 같은 설정, Mock MID, 꺼진 수단 `UNAVAILABLE` |
+| SP-U09~10 | `paymentMethod` 매핑 | 카드·앱카드 → CARD, `card.easyPay` TOSSPAY/NAVERPAY → EASY_PAY; 다른 `method` 8종·KAKAOPAY·한글 코드·미승인 카드사·꺼진 수단·형식 오류 거부 |
+| SP-U11~12 | 복귀 Route(가짜 DB) | 303·`no-store`·`no-referrer`, paymentKey 미전달, SELECT만; 잘못된 ref → `/booking?payment=unknown`, 다른 result 404 |
+
+**변형 검증(이번 실행, 모두 원본 복원, 10건 중 9건 검출):** `>=` → `>`(SP-U03), Q-011 거부 제거(SP-04·06), `clock_timestamp()` → `now()`(트랜잭션 시작 시각; SP-06·14), 기존 `READY` 취소 생략(SP-11·12·15), 소유 사전 확인 제거(SP-03), 판매 재확인 제거(SP-08), 결제창 기한 ≠ 점유 마감(SP-01), 목적 검사 제거(SP-03), 읽기 모델의 소유 조건 제거(SP-16) — 검출. **생존 1건:** 결제 `CONFIRMING`/`UNKNOWN` 검사 제거 — 같은 조건을 주문 상태 검사(Tx1이 결제·주문을 함께 바꿈)와 `canStartPayment`가 다시 막는 중복 방어라 관찰 가능한 차이가 없다(동치 변형).
+
+**실행 결과(2026-11-29 08:3x UTC, 로컬 PostgreSQL 16):** Unit 전체 36개 파일 **925 passed**. DB 전체 34개 파일 **839 passed**(새 SP-01~16 포함). `npm run lint`(경고 1건은 기존 `catalog.test.ts`), `npm run typecheck`, `prisma validate`, `npm run build`(새 Route 3개) 통과. 클라이언트 번들에 secret key·서버 SQL·러너 문자열 없음, SDK는 클라이언트 chunk에만 있음.
+
+**남은 검증(Sandbox, SBX-00):** 실제 결제창 노출 수단·미승인 카드사 숨김·`paymentMethod` 실제 값·failUrl `orderId`. 화면 E2E(실제 SDK 결제창)는 토스 테스트 키와 브라우저가 필요해 이번 단위에서 실행하지 않았다.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1122,10 +1157,11 @@ P1 미완료는 수동 대체 수단과 사용자 승인이 있을 때만 Go 가
 
 ## 17. Sandbox 계약 테스트 — 토스 (SBX)
 
-토스 `test_ck`/`test_sk`(계약 전 발급 가능 — 원문)로 staging 또는 local에서 실행한다. 원문 미확인 동작을 여기서 확정한다(`PROVIDERS.md` §1).
+토스 결제창형 테스트 키 `test_gck`/`test_gsk`(D-010, 2026-11-27 변경 — 기동 검사는 API 개별 연동 키 `ck`/`sk`를 거부한다)로 staging 또는 local에서 실행한다. 원문 미확인 동작을 여기서 확정한다(`PROVIDERS.md` §1).
 
 | ID | 시나리오 | 확인 내용 |
 |---|---|---|
+| SBX-00 | (Step 6 unit 4 추가) 결제창형 `renderPaymentWindow` + `variantKey` → `paymentRequest` → 결제 시작 API → `requestPayment` → success/fail 복귀 | 어드민 결제 UI로 CARD·TOSSPAY·NAVERPAY만 노출되는지, 미승인 카드사를 숨길 수 있는지, `paymentRequest.paymentMethod` 실제 값(`card.easyPay`·`card.cardCompany`)과 승인 응답 `method`·`easyPay` 대응, failUrl의 `orderId` 유무 |
 | SBX-01 | 카드 결제창(DEFAULT + `cardCompany` 지정) → success → confirm | 지정 카드사만 표시, 승인 응답 필드 정규화 |
 | SBX-02 | 토스페이·네이버페이(DIRECT + `easyPay`) | `easyPay` 코드 값 확인, 응답의 간편결제 정보 정규화 |
 | SBX-03 | 같은 `Idempotency-Key`로 confirm 재요청 | 첫 응답 반환, 중복 승인 없음 |
@@ -1190,3 +1226,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.27 | 2026-11-28 | §7.8 신설(Step 6 단위 3c Checkpoint A: 기대 MID·승인 증거·사안 유형·티켓 번호·outbox)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.28 | 2026-11-28 | §7.9 신설(Step 6 단위 3c Checkpoint B: Tx2 정상 판매 TX2S-01~21)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.29 | 2026-11-29 | §7.10 신설(Step 6 단위 3d: 승인 예외 처리)과 실행 결과·변형 검증·삭제한 테스트. 기존 실행 기록은 변경 없음. 이 브랜치의 번호(1.2.23~)는 BOOT-05 브랜치의 1.2.23과 겹치므로 병합 시 재번호 필요 |
+| 1.2.30 | 2026-11-29 | §7.11 신설: Step 6 unit 4 결제 시작 API·결제창(SP-01~16 실제 PostgreSQL, SP-U01~12 단위, 변형 검증 9/10 검출·동치 1). §17 SBX 키를 결제창형 `test_gck`/`test_gsk`로 정정(이전 `test_ck`/`test_sk`는 D-010 변경 전 기록), SBX-00 추가. (이 변경 이력 번호 1.2.23 이후는 BOOT-05 수정 브랜치와 겹칠 수 있어 통합 시 재번호 필요) |

@@ -37,6 +37,7 @@
 | D-013 | **NICE아이디 승인이 늦어지면 실판매를 연기한다. Mock 인증을 실제 판매에 사용하는 것은 절대 허용하지 않는다.** (2026-11-15) | ARCH §6.5 / TEST PRV-* / §15 |
 | D-014 | **활성 주문 범위 확정(Q-004 해소):** 활성 주문 = `PENDING`, `PAYMENT_CONFIRMING`, `PAYMENT_UNKNOWN`, `REVIEW_REQUIRED`. `REVIEW_REQUIRED`는 좌석이 보호 중이거나 결제 결과가 미해결인 경우로 한정한다. 좌석 해제가 끝나고 결제 결과가 확정된 발권 불가 주문은 **`UNFULFILLED`(비활성)**로 전이하며, 남은 초과 결제 환불은 `refunds`·`review_cases`가 추적한다. 정상 `PAID` 주문의 초과 승인은 주문을 `PAID`로 유지한다. (2026-11-15) | DATABASE §5.1, §11.8, §12.1 / API §5.4 / TEST QTA-22~25 |
 | D-015 | **인증 세션:** BOOKING 세션은 발급 후 **고정 30분**, 활동에 따른 연장(sliding) 없음. 같은 브라우저에서는 유효기간 내 재인증 없이 취소 후 재예매 가능. 세션당 주문 생성 횟수와 주체·회차별 시간당 주문 생성 횟수를 제한한다(수치는 설정값, 권장 Q-013). **주문 생성 시 세션 잔여 시간이 10분(점유 7분 + 결제 보호 3분) 이상**이어야 한다. NICE 측 결과 유지 제약은 미확인(Q-001). (2026-11-15) | DATABASE §6.3 / API §3.2, §4.4 / TEST IDV-18~22 |
+| D-016 | **결제수단 선택과 허용 목록(사용자 승인 2026-11-29, Step 6 unit 4).** (1) 구매자는 결제수단을 **토스 결제창 안에서** 고른다. NAZIR 화면은 결제 진입 버튼만 두고 수단 선택 UI를 두지 않는다(D-010 결제창형). (2) 결제 시도(`READY`)는 결제창의 `paymentRequest` 시점에 결제 시작 API로 만든다 — 결제창은 서버 주문 금액으로 먼저 렌더하고, 고른 수단을 요청 수단(`requested_method_type`, A-039)으로 기록한 뒤 `requestPayment()`를 호출한다(schema 변경 없음). `paymentMethod`는 보수적으로 매핑하고 알 수 없는 값은 거부한다. (3) **서버 설정이 허용 목록의 기준**이다(`NAZIR_PAYMENT_METHODS`·`NAZIR_CARD_COMPANIES`; staging·production 필수). Phase 1 값은 `CARD`·`TOSSPAY`·`NAVERPAY`뿐이다(D-011). 같은 설정이 `GET /payment-methods`·결제 시작 검사·Tx2 승인 판정(`ApprovalPolicy`)에 쓰인다. (4) 서버는 요청 수단과 **승인된** 수단을 모두 다시 검증한다(A-030). 토스가 계약·어드민 설정상 실제로 어떤 수단을 노출하는지는 별개이며 미확인이다(`providerActivation: "UNVERIFIED"`, PROVIDERS). | API §4.6 / ARCH §5.4 / PROVIDERS §1.5 / TEST §7.11 |
 
 ### 1.1 구매 한도 계산 규칙 [확정]
 
@@ -218,7 +219,7 @@
 ### Q-011. 결제 시작 최소 잔여 점유 시간
 - **권장안:** 남은 점유 시간이 60초 미만이면 결제 시작(`POST /orders/{id}/payments`)을 거부하고 취소 후 재예매를 안내한다. PG가 결제창 유효시간 지정을 지원하면 남은 점유 시간 이하로 설정한다.
 - **근거:** 7분 경과 후 PG 인증을 마치고 돌아오면 confirm 전 검증에서 거부되어(결제 미발생) 사용자 경험이 나쁘다.
-- **상태:** 미결정.
+- **상태:** **확정(사용자 승인 2026-11-29, Step 6 unit 4).** 결제 시작 시 남은 점유가 **60초 미만이면 422 `HOLD_TIME_INSUFFICIENT`**(59초 거부, **정확히 60초 허용**). 판정은 **서버 DB 시각**(잠금을 모두 잡은 뒤 `clock_timestamp()` 1회, 마이크로초 단위)으로 하고, 판정과 쓰기를 같은 트랜잭션·같은 잠금 아래에서 해 경쟁 조건이 없다. **점유를 연장하지 않는다**(D-002). 이미 만료된 주문·마감이 지난 점유는 422 `HOLD_EXPIRED`. 결제창 유효기한(`checkout_expires_at`)은 점유 만료 시각과 같다. 60초는 결제 시작 조건이지 결제 완료 보장이 아니다. 구현: `src/server/payments/start-payment.ts`(`startHoldCheck`), API §4.6, TEST_PLAN §7.11.
 
 ### Q-012. 환불 좌석 재판매 정책
 - **권장안:** 기본값 `BLOCKED`(운영자가 확인 후 해제). 판매 재개 자동화는 운영 안정화 후 검토.
@@ -462,6 +463,7 @@
 | 1.2.27 | 2026-11-28 | A-056 행 보완: 추가 늦은 승인(주문 `REVIEW_REQUIRED`·`PAYMENT_CONFIRMING`·`PAYMENT_UNKNOWN`·`UNFULFILLED`·`REFUNDED`) → 주문 유지 + EXCESS + `EXCESS_PAYMENT`, 진행 중 결제 자체의 승인은 정상 Tx2 책임 — 사용자 승인. 새 결정 ID 없음 |
 | 1.2.28 | 2026-11-28 | 사용자 승인 반영(새 결정 ID 없음): A-042 ④(H2 `TOSS_EXPECTED_MIDS`·H3 `APPROVAL_EVIDENCE_INCOMPLETE`·M4 PG 거래 ID 필수), A-013(티켓 번호 `NZR-<UUIDv4>`), A-022(outbox `ORDER_PAID`·`ORDER_REVIEW_REQUIRED`·`ORDER_PAYMENT_EXCESS`), A-056 행의 남은 미결 갱신 |
 | 1.2.29 | 2026-11-29 | Unit 3d 사용자 승인 반영(새 결정 ID 없음): A-042 ④(MID 불일치 → EXCESS 기록 + `MERCHANT_ID_MISMATCH`, 목록 미설정은 모든 경로 무기록, 기록 불가 늦은 승인의 `PENDING` 주문 보호), A-030 (4)(`DISALLOWED_METHOD`·`AMOUNT_MISMATCH` CRITICAL), A-056 행(남은 미결 해소, `REVIEW_REQUIRED` 주문의 진행 중 결제 승인 → EXCESS), D-010 ④(기동 검사 `gck`/`gsk`, production은 E-012까지 거부) |
+| 1.2.30 | 2026-11-29 | Step 6 unit 4 사용자 결정 반영: Q-011 확정(60초, 정확히 60초 허용, DB 시각·잠금 뒤 판정, 연장 없음), D-016 신설(결제수단은 토스 결제창에서 선택·NAZIR는 진입 버튼만, `paymentRequest` 시점 결제 시도 생성, 서버 설정 허용 목록이 기준·Phase 1 CARD/TOSSPAY/NAVERPAY, 승인 수단 재검증, 토스 실제 노출 미확인). 작업 절차 예외 기록: 사용자가 `origin/claude/nazir-integration`을 이 브랜치로 병합하는 것을 이번에 한해 승인(통합 브랜치의 예매 화면을 결제창 연동 기반으로 쓰기 위함, merge 커밋 `6b7f0de`). 그 밖의 merge·force push·main/integration push 금지는 그대로 |
 | 1.2.19 | 2026-11-26 | 주문 생성 API 구현 기록(A-053 ④⑤⑥). Q-034(`ends_at` 없는 회차의 접근 세션 만료)·Q-035(거절된 요청의 주문 생성 횟수 집계)·Q-036(멱등성 소유 주체 해시) 신설. 기존 결정은 변경 없음 |
 | 1.2.18 | 2026-11-26 | Q-025 구현 기록, A-053 구현 상태 갱신(②). 1.2.17의 날짜 표기 정정(11-28 → 11-25). 결정 내용은 변경 없음 |
 | 1.2.17 | 2026-11-25 | A-053 구현 상태 갱신(③ S2 트리거, ⑦ A-041 확장). 결정 내용은 변경 없음 |

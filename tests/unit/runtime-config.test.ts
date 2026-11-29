@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadRuntimeConfig } from "@/server/config/runtime-config";
 
-const TOSS_TEST = { TOSS_CLIENT_KEY: "test_gck_abc123", TOSS_SECRET_KEY: "test_gsk_abc123", TOSS_EXPECTED_MIDS: "mid_stage_a" };
+const METHODS = { NAZIR_PAYMENT_METHODS: "CARD,TOSSPAY,NAVERPAY", NAZIR_CARD_COMPANIES: "SHINHAN" };
+const TOSS_TEST = { TOSS_CLIENT_KEY: "test_gck_abc123", TOSS_SECRET_KEY: "test_gsk_abc123", TOSS_EXPECTED_MIDS: "mid_stage_a", ...METHODS };
 const TOSS_LIVE = {
   TOSS_CLIENT_KEY: "live_gck_abc123",
   TOSS_SECRET_KEY: "live_gsk_abc123",
   TOSS_SECURITY_KEY: "sec_dummy",
   TOSS_EXPECTED_MIDS: "mid_prod_a,mid_prod_b",
+  ...METHODS,
 };
 const NICE = {
   NICE_CLIENT_ID: "nice-prod-client",
@@ -193,7 +195,7 @@ describe("H2 TOSS_EXPECTED_MIDS (user decision 2026-11-28)", () => {
 });
 
 describe("Unit 3d: Toss payment window keys (D-010) and the E-012 production gate", () => {
-  const STG = { NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", IDENTITY_PROVIDER: "nice", NICE_CLIENT_ID: "n", NICE_CLIENT_SECRET: "s", TOSS_EXPECTED_MIDS: "mid_a" };
+  const STG = { NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", IDENTITY_PROVIDER: "nice", NICE_CLIENT_ID: "n", NICE_CLIENT_SECRET: "s", TOSS_EXPECTED_MIDS: "mid_a", ...METHODS };
   it("Sandbox widget keys test_gck / test_gsk are accepted (SANDBOX), including docs-style keys with underscores", () => {
     const c = loadRuntimeConfig({ ...STG, TOSS_CLIENT_KEY: "test_gck_docs_Ovk5rk1Ew", TOSS_SECRET_KEY: "test_gsk_docs_OaPz8L5K" });
     expect(c.payment).toMatchObject({ kind: "toss", stage: "SANDBOX", toss: { keyMode: "test" } });
@@ -215,5 +217,31 @@ describe("Unit 3d: Toss payment window keys (D-010) and the E-012 production gat
     const v = violationsOf(noSec).join("\n");
     expect(v).toMatch(/requires TOSS_SECURITY_KEY/);
     expect(v).toMatch(/blocked until E-012/);
+  });
+});
+
+describe("Unit 4: server payment method allowlist (NAZIR_PAYMENT_METHODS / NAZIR_CARD_COMPANIES) and TOSS_VARIANT_KEY", () => {
+  const STG = { NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", IDENTITY_PROVIDER: "nice", NICE_CLIENT_ID: "n", NICE_CLIENT_SECRET: "s", ...TOSS_TEST };
+  it("local/test default to every Phase 1 method and no approved card issuer", () => {
+    expect(loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "local" }).payment.methods).toEqual({ enabled: ["CARD", "TOSSPAY", "NAVERPAY"], cardCompanies: [] });
+  });
+  it("explicit lists are trimmed and kept in order", () => {
+    expect(loadRuntimeConfig({ ...STG, NAZIR_PAYMENT_METHODS: " TOSSPAY , CARD ", NAZIR_CARD_COMPANIES: "KOOKMIN, SHINHAN" }).payment.methods).toEqual({ enabled: ["TOSSPAY", "CARD"], cardCompanies: ["KOOKMIN", "SHINHAN"] });
+    expect(loadRuntimeConfig({ ...STG, NAZIR_PAYMENT_METHODS: "NAVERPAY", NAZIR_CARD_COMPANIES: "" }).payment.methods.enabled).toEqual(["NAVERPAY"]);
+  });
+  it.each([
+    ["staging without NAZIR_PAYMENT_METHODS", { NAZIR_PAYMENT_METHODS: "" }, /requires NAZIR_PAYMENT_METHODS/],
+    ["a non-Phase-1 method (KAKAOPAY, D-011)", { NAZIR_PAYMENT_METHODS: "CARD,KAKAOPAY" }, /entry 2 is not a Phase 1 method/],
+    ["a duplicate method", { NAZIR_PAYMENT_METHODS: "CARD,CARD" }, /entry 2 is a duplicate/],
+    ["an empty method entry", { NAZIR_PAYMENT_METHODS: "CARD,,TOSSPAY" }, /entry 2 is empty/],
+    ["CARD enabled without approved issuers (D-012)", { NAZIR_CARD_COMPANIES: "" }, /requires NAZIR_CARD_COMPANIES/],
+    ["a malformed issuer code", { NAZIR_CARD_COMPANIES: "shinhan" }, /invalid format/],
+    ["a malformed variant key", { TOSS_VARIANT_KEY: "a b" }, /TOSS_VARIANT_KEY has an invalid format/],
+  ])("rejects %s", (_n, o, re) => {
+    expect(violationsOf({ ...STG, ...o } as Record<string, string>).join("\n")).toMatch(re);
+  });
+  it("TOSS_VARIANT_KEY is optional and public", () => {
+    expect(loadRuntimeConfig(STG).payment.toss?.variantKey).toBeNull();
+    expect(loadRuntimeConfig({ ...STG, TOSS_VARIANT_KEY: "DEFAULT_ui-1" }).payment.toss?.variantKey).toBe("DEFAULT_ui-1");
   });
 });

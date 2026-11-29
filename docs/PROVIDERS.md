@@ -193,8 +193,9 @@
 | 웹훅: 모든 이벤트에 서명 헤더, `transmission-time`이 수신 시각과 5분 넘게 차이 나면 처리하지 않을 것을 권장, **`PAYMENT_STATUS_CHANGED` 본문에는 `eventId`가 없음** | T7 | 원문 |
 | 개발자센터 테스트 상점에서 카드·토스페이·네이버페이만 노출하도록 구성할 수 있는지 | — | **미확인** |
 | 카드사 심사 미완료 카드사를 결제 UI·어드민에서 숨기거나 막을 수 있는지(D-012) | — | **미확인** |
-| 테스트 결제 UI와 라이브 결제 UI·`variantKey`의 관계 | — | **미확인** |
-| `paymentRequest`의 `paymentMethod` 실제 필드와 승인 응답 `method`·`card`·`easyPay` 필드의 대응 | — | **미확인** |
+| 테스트 결제 UI와 라이브 결제 UI·`variantKey`의 관계 | — | **미확인**. NAZIR는 `TOSS_VARIANT_KEY`(선택, `[A-Za-z0-9_-]{1,100}`)를 `renderPaymentWindow({variantKey: {paymentMethod}})`에 그대로 넘긴다(Step 6 unit 4) |
+| `paymentRequest`의 `paymentMethod` 형태(**SDK 타입 정의로 확인, 2026-11-29**): `@tosspayments/tosspayments-sdk` 2.10.0 `types/index.d.ts`의 `WidgetSelectedPaymentMethod` — `method`가 경로(`CARD`·`FOREIGN_EASY_PAY`·`TRANSFER`·`VIRTUAL_ACCOUNT`·`MOBILE_PHONE`·상품권·`BRANDPAY`·`KEYIN`·`CUSTOM` 등)이고 **간편결제와 앱카드도 `method: "CARD"`**, 간편결제사는 `card.easyPay`(영문 코드 `TOSSPAY`·`NAVERPAY`·`KAKAOPAY`…), 카드사는 `card.cardCompany`(영문 코드 `SHINHAN`…), 앱카드는 `card.useAppCardOnly`·`card.appCard`. `code`는 deprecated(어드민 노출 방식에 따라 `CARD`/`SHINHAN` 등으로 달라짐). 콜백은 `async`(Promise 반환), `paymentInfo`는 `requestPayment()`에 넘기지 않는다. `on("cancel")`은 구매자가 결제창을 닫은 뒤 호출(`destroy()`로 닫으면 호출 안 됨) | SDK 패키지 타입 정의(npm) | 패키지 원문 / **실제 Sandbox 값으로는 미확인** |
+| 위 `paymentMethod`와 **승인 응답** `method`·`card`·`easyPay` 필드의 대응(예: 결제창에서 토스페이를 고르면 승인 응답 `method`가 `간편결제`·`easyPay.provider`가 무엇인지) | — | **미확인**(SBX — Tx2가 승인 응답을 다시 검증하므로 불일치는 자동 확정되지 않음) |
 | 승인 응답 `easyPay.provider`가 한글(`토스페이`)인지 영문 코드인지 | — | **미확인**(adapter는 둘 다 허용) |
 | 승인 전(`IN_PROGRESS`)·만료 결제를 `paymentKey` 조회가 어떻게 반환하는지 | — | **미확인**(SBX-06/07) |
 
@@ -320,3 +321,4 @@
 | 1.2.2 | 2026-11-27 | §1.11 정정: `PAY_PROCESS_CANCELED`의 `orderId` 생략은 T2(결제창(구버전)) 근거이며 결제창형 적용은 미확인(Sandbox)으로 수정. 결제창형 승인 응답 `mId` 정규화(`merchantId`)와 기대 MID 설정 부재 기록 |
 | 1.2.3 | 2026-11-28 | §1.11 `mId`: 기대 MID 허용 목록 `TOSS_EXPECTED_MIDS` 확정 반영(A-042 ④). 원문 확인 내용은 변경 없음 |
 | 1.2.4 | 2026-11-29 | §1.11 보안 키 행: 결제창형 키와 웹훅 서명(E-012)을 별개로 다루는 NAZIR 적용 기록(기동 검사 반영). 원문 확인 내용은 변경 없음 |
+| 1.2.5 | 2026-11-29 | §1.11 Step 6 unit 4: SDK V2(`@tosspayments/tosspayments-sdk` 2.10.0, 정확 버전 고정) 타입 정의로 `paymentRequest`의 `paymentMethod` 형태 확인(간편결제·앱카드도 `method: "CARD"`, `card.easyPay` 영문 코드) — 이전 "간편결제 코드 문자열 미확인"(§1.5)은 결제창형 SDK 요청 쪽에 한해 해소. 승인 응답과의 대응, 어드민·variantKey로 CARD/TOSSPAY/NAVERPAY만 노출·미승인 카드사 숨김 가능 여부는 계속 미확인. SDK는 런타임에 `https://js.tosspayments.com/v2/standard`를 불러온다(현재 NAZIR에 CSP 없음 — CSP 도입 시 허용 필요) |

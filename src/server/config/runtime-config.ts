@@ -34,6 +34,23 @@ export interface TossConfig {
    * in staging/production. Values come only from configuration, never from code.
    */
   expectedMerchantIds: string[];
+  /** TOSS_VARIANT_KEY: the payment window UI (결제 UI) variant chosen in the Toss admin. Public. null = Toss default. */
+  variantKey: string | null;
+}
+
+/**
+ * Phase 1 payment methods (D-011, user decision 2026-11-29 / Unit 4). The server configuration is the source of truth for
+ * what may be shown and what an approval may be (A-030, D-012). Whether Toss actually exposes a method depends on the
+ * contract and the Toss admin "결제 UI" (variantKey) — NOT verified by this configuration.
+ */
+export const PHASE1_PAYMENT_METHODS = ["CARD", "TOSSPAY", "NAVERPAY"] as const;
+export type PaymentMethodId = (typeof PHASE1_PAYMENT_METHODS)[number];
+
+export interface PaymentMethodsConfig {
+  /** NAZIR_PAYMENT_METHODS (comma separated). local/test default: all Phase 1 methods; required in staging/production. */
+  enabled: PaymentMethodId[];
+  /** NAZIR_CARD_COMPANIES: normalised issuer codes (e.g. SHINHAN) approved for sale (D-012). Required when CARD is enabled in staging/production. */
+  cardCompanies: string[];
 }
 
 export interface NiceConfig {
@@ -45,7 +62,7 @@ export interface RuntimeConfig {
   runtimeEnv: RuntimeEnv;
   /** true when NAZIR_RUNTIME_ENV was missing/unknown and production was assumed */
   runtimeEnvAssumed: boolean;
-  payment: { kind: PaymentProviderKind; stage: ProviderStage; toss: TossConfig | null };
+  payment: { kind: PaymentProviderKind; stage: ProviderStage; toss: TossConfig | null; methods: PaymentMethodsConfig };
   identity: { kind: IdentityProviderKind; stage: ProviderStage; nice: NiceConfig | null };
   mockControlRoutesEnabled: boolean;
 }
@@ -156,7 +173,38 @@ function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): Toss
   if (mids.violations.length === 0 && mids.ids.length === 0 && (runtimeEnv === "staging" || runtimeEnv === "production")) {
     violations.push(`${runtimeEnv} requires TOSS_EXPECTED_MIDS (the Toss mId allowlist for approvals, H2)`);
   }
-  return { clientKey, secretKey, securityKey, keyMode, expectedMerchantIds: mids.ids };
+  const rawVariant = read(env, "TOSS_VARIANT_KEY") ?? null;
+  const variantKey = rawVariant !== null && /^[A-Za-z0-9_-]{1,100}$/.test(rawVariant) ? rawVariant : null;
+  if (rawVariant !== null && variantKey === null) violations.push("TOSS_VARIANT_KEY has an invalid format");
+  return { clientKey, secretKey, securityKey, keyMode, expectedMerchantIds: mids.ids, variantKey };
+}
+
+const CARD_COMPANY = /^[A-Z][A-Z0-9_]{1,29}$/;
+
+/** NAZIR_PAYMENT_METHODS / NAZIR_CARD_COMPANIES. Entries trimmed; unknown, malformed, empty or duplicate entries are violations. */
+export function parsePaymentMethods(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): PaymentMethodsConfig {
+  const list = (name: string, ok: (v: string) => string | null): string[] => {
+    const raw = env[name];
+    if (raw === undefined || raw.trim() === "") return [];
+    const out: string[] = [];
+    raw.split(",").forEach((part, i) => {
+      const v = part.trim();
+      const bad = v === "" ? "is empty" : ok(v);
+      if (bad) violations.push(`${name} entry ${i + 1} ${bad}`);
+      else if (out.includes(v)) violations.push(`${name} entry ${i + 1} is a duplicate`);
+      else out.push(v);
+    });
+    return out;
+  };
+  const strict = runtimeEnv === "staging" || runtimeEnv === "production";
+  let enabled = list("NAZIR_PAYMENT_METHODS", (v) => ((PHASE1_PAYMENT_METHODS as readonly string[]).includes(v) ? null : `is not a Phase 1 method (${PHASE1_PAYMENT_METHODS.join(", ")}; D-011)`)) as PaymentMethodId[];
+  if (enabled.length === 0) {
+    if (strict) violations.push(`${runtimeEnv} requires NAZIR_PAYMENT_METHODS (server allowlist of payment methods)`);
+    else if ((env.NAZIR_PAYMENT_METHODS ?? "").trim() === "") enabled = [...PHASE1_PAYMENT_METHODS];
+  }
+  const cardCompanies = list("NAZIR_CARD_COMPANIES", (v) => (CARD_COMPANY.test(v) ? null : "has an invalid format (normalised issuer code, e.g. SHINHAN)"));
+  if (strict && enabled.includes("CARD") && cardCompanies.length === 0) violations.push(`${runtimeEnv} requires NAZIR_CARD_COMPANIES when CARD is enabled (approved card issuers, D-012)`);
+  return { enabled, cardCompanies };
 }
 
 function parseNice(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): NiceConfig | null {
@@ -205,6 +253,8 @@ export function loadRuntimeConfig(env: Env = process.env): RuntimeConfig {
     if (paymentKind === "toss") toss = parseToss(env, runtimeEnv, violations);
   }
 
+  const methods = parsePaymentMethods(env, runtimeEnv, violations);
+
   // ---- identity ----
   let identityKind: IdentityProviderKind = "mock";
   let nice: NiceConfig | null = null;
@@ -231,7 +281,7 @@ export function loadRuntimeConfig(env: Env = process.env): RuntimeConfig {
   return {
     runtimeEnv,
     runtimeEnvAssumed: assumed,
-    payment: { kind: paymentKind, stage: paymentStage, toss },
+    payment: { kind: paymentKind, stage: paymentStage, toss, methods },
     identity: { kind: identityKind, stage: identityStage, nice },
     mockControlRoutesEnabled: runtimeEnv === "local" || runtimeEnv === "test",
   };

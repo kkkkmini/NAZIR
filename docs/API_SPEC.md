@@ -63,7 +63,7 @@
 | `PURCHASE_LIMIT_EXCEEDED` | 422 | 동일인·회차 4석 초과 [확정 D-006] |
 | `SALES_NOT_OPEN` | 422 | 판매 기간 외, 회차 판매 중지·종료 |
 | `HOLD_EXPIRED` | 422 | 점유 만료 |
-| `HOLD_TIME_INSUFFICIENT` | 422 | 결제 시작 최소 잔여 시간 미달 [권장 Q-011] |
+| `HOLD_TIME_INSUFFICIENT` | 422 | 결제 시작 최소 잔여 시간(60초) 미달 [확정 Q-011, 2026-11-29] |
 | `PAYMENT_METHOD_NOT_ALLOWED` | 422 | 허용 외 결제수단(가상계좌 등) [확정 D-005] |
 | `IDENTITY_VERIFICATION_FAILED` | 422 | 인증 실패·만료·재사용 |
 | `IDENTITY_SESSION_TIME_INSUFFICIENT` | 422 | 주문 생성 시 인증 세션 잔여 10분 미만 [확정 D-015] |
@@ -144,13 +144,13 @@
 | GET | `/shows/{showId}/sessions` | — | 회차 목록 |
 | GET | `/sessions/{sessionId}/seats` | — | 좌석·계산된 판매 상태 |
 | GET | `/sessions/{sessionId}/my-quota` | BOOKING | 남은 구매 가능 수, 활성 주문 |
-| GET | `/payment-methods` | — | 현재 활성화된 결제수단·카드사 목록(서버 설정 기준) [확정 D-012] |
+| GET | `/payment-methods` | — | 현재 활성화된 결제수단·카드사 목록(서버 설정 기준) [확정 D-012]. 선택은 결제창에서(§4.6, 2026-11-29) |
 | POST | `/orders` | BOOKING | 좌석 전체 원자적 점유 및 주문 생성 |
 | GET | `/orders/{orderId}` | 주문 접근 | 주문 상세 |
 | POST | `/orders/{orderId}/cancel` | BOOKING | 결제 전 주문 취소(재예매용) |
 | PATCH | `/orders/{orderId}/customer` | BOOKING | 이메일 변경 |
 | POST | `/orders/{orderId}/payments` | BOOKING | 결제 시도 생성 |
-| GET/POST | `/payments/return/{provider}` | 단일 사용 검증 | PG 복귀 → 승인 확인 → 303 |
+| GET/POST | `/payments/return/{provider}` | 단일 사용 검증 | PG 복귀 → 승인 확인 → 303. **현재 구현(2026-11-29): `GET /payments/return/toss/{success\|fail}` 중립 이동만(상태 변경·승인 없음, §4.7)** |
 | GET | `/orders/{orderId}/payments/{paymentId}` | 주문 접근 | 결제 상태 조회 |
 | POST | `/payments/webhook/{provider}` | PG 검증 | Webhook 수신 |
 | GET | `/orders` | BOOKING/LOOKUP | 인증 주체의 주문 목록 |
@@ -329,7 +329,48 @@
 - 응답: `{ "paymentId": "uuid", "checkout": { … provider 파라미터 … }, "checkoutExpiresAt": "…" }`. 결제창 유효기한은 점유 만료를 넘지 않는다.
 - Idempotency scope는 실제 `orderId`를 포함한다(`POST /orders/{실제 ID}/payments`).
 
+**구현(Step 6 unit 4, 2026-11-29 — 이 절의 정식 계약; 위 초안과 다르면 이 기록이 우선)** — `src/server/payments/start-payment.ts`·`start-payment-route.ts`·`method-policy.ts`, Route `src/app/api/v1/orders/[orderId]/payments/route.ts`. DECISIONS Q-011(확정)·"결제수단 선택 UX"(2026-11-29).
+
+- **호출 시점(사용자 결정 2026-11-29):** 관객은 결제수단을 **토스 결제창 안에서** 고른다(NAZIR 화면에는 진입 버튼만, 수단 선택 UI 없음). 화면은 서버 주문 금액으로 결제창을 먼저 렌더하고, 결제창의 `paymentRequest` 이벤트에서 고른 수단으로 이 API를 호출한 뒤 응답 값으로 `requestPayment()`를 호출한다. 그래서 `requested_method_type`(A-039)은 실제 선택 수단이며 schema 변경이 없다.
+- **요청 본문(엄격):** 정확히 `{"methodType":"CARD"}` 또는 `{"methodType":"EASY_PAY","easyPayProvider":"TOSSPAY"|"NAVERPAY"}`. 다른 필드(금액·URL 등)가 있으면 400 `VALIDATION_FAILED`, 1 KiB 초과·JSON 아님·`Content-Type` 불일치도 400. 형식상 수단 이름이지만 Phase 1 밖(예: `VIRTUAL_ACCOUNT`, `KAKAOPAY`)이면 422 `PAYMENT_METHOD_NOT_ALLOWED`. 서버 설정(`NAZIR_PAYMENT_METHODS`)에서 꺼진 Phase 1 수단은 422 `PAYMENT_METHOD_UNAVAILABLE`.
+- **검사 순서(DB 전):** 바인딩 쿠키(401 `BROWSER_BINDING_REQUIRED`) → Origin·CSRF(403 `CSRF_REJECTED`) → 인증 세션 쿠키(401) → `orderId` 형식(400) → `Idempotency-Key`(400 `IDEMPOTENCY_KEY_INVALID`) → 본문 → 수단 허용 목록(422) → 토스인데 client key 없음(503 `PROVIDER_UNAVAILABLE`).
+- **한 트랜잭션(READ COMMITTED, Step 5 러너):** 이 브라우저의 BOOKING 세션 행(아니면 401, LOOKUP이면 403 `SESSION_PURPOSE_MISMATCH`) → 멱등 기록(scope `POST /orders/{orderId}/payments`, 소유 주체 해시) → 소유 확인(남의 주문·없는 주문 404 `NOT_FOUND`, 잠금 전) → `purchase_quotas` → `orders` → 그 주문의 `payments`(전역 잠금 순서) → **잠금 뒤 DB 판정 시각(`clock_timestamp()`) 1회** → 쓰기.
+  - 주문 `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`REVIEW_REQUIRED` 또는 `CONFIRMING`/`UNKNOWN` 시도 → 409 `PAYMENT_IN_PROGRESS`. `EXPIRED` 또는 마감 시각 경과 → 422 `HOLD_EXPIRED`. 그 밖의 비-`PENDING`(`CANCELED`·`PAID` 등) → 409 `INVALID_STATE_TRANSITION`.
+  - **Q-011:** 남은 점유(마이크로초, DB 시각 기준) < 60초 → 422 `HOLD_TIME_INSUFFICIENT`. **정확히 60초는 허용.** 점유를 연장하지 않는다.
+  - 판매 재확인(공연 `PUBLISHED`·회차 `ON_SALE`·판매 기간·`starts_at > now()`) 실패 → 422 `SALES_NOT_OPEN`. hold·항목 불일치 → 409 `INVALID_STATE_TRANSITION`.
+  - 쓰기: 기존 `READY` → `CANCELED`(+ 로그 `READY>CANCELED`), 새 `READY`(`provider` `TOSS`/`MOCK`, `requested_method_type`·`method_type` = 선택 수단, `requested_amount = orders.total_amount`, `merchant_payment_ref = nzp_` + 144bit base64url 24자 = 토스 `orderId`, `checkout_expires_at = hold_expires_at`, `return_nonce_hash` 난수 해시), 결제 로그(`→READY`, source `API`), 멱등 결과. 거부는 아무것도 쓰지 않는다.
+  - 같은 주문의 동시 시작은 quota/주문 잠금으로 직렬화되고, 진행 중 결제 partial unique(`payments_in_progress_order_uq`) 위반은 409 `PAYMENT_IN_PROGRESS`로 바꾼다. 같은 키 재요청은 같은 응답(201) 재반환, 같은 키·다른 본문은 409 `IDEMPOTENCY_KEY_REUSED`, 같은 키 동시 처리 중은 409 `REQUEST_IN_PROGRESS`.
+- **응답 201** (`Cache-Control: no-store`, **비밀값 없음**):
+  ```json
+  {
+    "paymentId": "uuid", "orderId": "uuid", "status": "READY",
+    "checkout": {
+      "provider": "TOSS", "clientKey": "test_gck_… (공개 키, Mock이면 null)", "customerKey": "ANONYMOUS",
+      "orderId": "nzp_… (= merchant_payment_ref, NAZIR 주문 ID 아님)", "orderName": "<공연명> <n>매 (최대 100자)",
+      "amount": { "currency": "KRW", "value": 150000 },
+      "successUrl": "<NAZIR_APP_ORIGIN>/api/v1/payments/return/toss/success",
+      "failUrl": "<NAZIR_APP_ORIGIN>/api/v1/payments/return/toss/fail",
+      "variantKey": "TOSS_VARIANT_KEY 또는 null"
+    },
+    "checkoutExpiresAt": "= holdExpiresAt", "holdExpiresAt": "…", "serverNow": "DB 판정 시각"
+  }
+  ```
+  Secret key·보안 키·`return_nonce` 원문은 응답·로그에 없다. 화면은 응답의 `amount`·`orderName`·`clientKey`가 결제창 렌더 값과 다르면 결제를 요청하지 않는다.
+- **결제창 파라미터(토스 SDK V2 `@tosspayments/tosspayments-sdk` 2.10.0, 패키지 타입 정의 기준):** `loadTossPayments(clientKey)` → `widgets({customerKey: ANONYMOUS})` → `setAmount({currency:"KRW", value})` → `renderPaymentWindow({orderName, variantKey?: {paymentMethod}})` → `on("paymentRequest", async ({paymentMethod}) => …)` → `widgets.requestPayment({orderId, orderName, successUrl, failUrl})`(Redirect 방식). `on("cancel")`은 구매자가 결제창을 닫은 경우. 위 초안의 `flowMode`/`cardCompany` 지정은 결제창형 위젯 흐름에서 쓰지 않는다(노출 수단은 토스 어드민 "결제 UI"·variantKey가 정한다 — **실제 노출 범위 미확인**, PROVIDERS).
+- **`paymentMethod` → 요청 본문 매핑(보수적, `src/components/order/toss-method.ts`):** `method: "CARD"`이고 `card.easyPay`가 없으면 `CARD`(앱카드 포함, `card.cardCompany`가 있으면 승인 카드사 목록 안이어야 함), `card.easyPay`가 `TOSSPAY`/`NAVERPAY`면 `EASY_PAY`. 그 밖의 `method`(TRANSFER·VIRTUAL_ACCOUNT·MOBILE_PHONE·FOREIGN_EASY_PAY·BRANDPAY·KEYIN·CUSTOM·상품권 등)·다른 간편결제·형식 오류는 API를 호출하지 않고 거부한다. 서버가 요청 수단을, Tx2가 **승인된** 수단·카드사·간편결제사를 다시 검증한다(A-030).
+
+**`GET /payment-methods` 구현(2026-11-29)** — `src/app/api/v1/payment-methods/route.ts`. 공개, `no-store`, 개인정보·비밀값 없음. 응답:
+```json
+{ "selection": "PROVIDER_WINDOW", "providerActivation": "UNVERIFIED",
+  "methods": [ { "id": "CARD", "methodType": "CARD", "label": "신용·체크카드", "cardCompanies": ["SHINHAN"] },
+               { "id": "TOSSPAY", "methodType": "EASY_PAY", "easyPayProvider": "TOSSPAY", "label": "토스페이" },
+               { "id": "NAVERPAY", "methodType": "EASY_PAY", "easyPayProvider": "NAVERPAY", "label": "네이버페이" } ] }
+```
+`methods`는 **서버 허용 목록**(`NAZIR_PAYMENT_METHODS`·`NAZIR_CARD_COMPANIES`, Tx2 승인 판정과 같은 설정)이다. 토스가 계약·어드민 설정상 실제로 각 수단을 노출·활성화하는지는 검증하지 않았다는 뜻으로 `providerActivation: "UNVERIFIED"`를 둔다. 설정이 잘못되면 500(설정 오류, 목록 없음).
+
 ### 4.7 PG 복귀 및 승인 확인 [확정 D-003 / 채택 A-001~A-003]
+
+**현재 구현(Step 6 unit 4, 2026-11-29) — 기반만:** `GET /api/v1/payments/return/toss/{success|fail}`(`src/server/payments/return-route.ts`)는 **아무 상태도 바꾸지 않고**, PG를 호출하지 않으며, 결제 성공을 표시하지 않는다. `orderId`(= `merchant_payment_ref`, 형식 `nzp_` + 24자)로 주문만 찾아 303 `/booking/orders/{orderId}/result?return=success|fail`로 보낸다(`Cache-Control: no-store`, `Referrer-Policy: no-referrer`). query의 `paymentKey`·`amount`·`code`·`message`는 전달·기록·신뢰하지 않는다. 형식이 틀리거나 없는 참조는 303 `/booking?payment=unknown`, 그 밖의 `{result}`는 404. 결과 화면은 주문이 `PENDING`이면 중립 문구("결제 결과를 확인하고 있습니다", success 복귀면 "다시 결제하지 마세요")만 보인다. 아래 1~5(승인 확인·Tx1·confirm·Tx2)는 Unit 5에서 구현한다. **그때까지 success 복귀의 인증은 승인되지 않으므로 토스 쪽 10분 승인 기한이 지나면 결제가 발생하지 않는다.**
 
 `GET /payments/return/toss/success?paymentKey=…&orderId=…&amount=…` · `GET /payments/return/toss/fail?code=…&message=…&orderId=…` — 쿠키 미사용(토스가 붙이는 파라미터는 원문 PROVIDERS §1.2; failUrl의 정확한 파라미터 이름은 sandbox 확인).
 
@@ -529,3 +570,4 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 | 1.2.3 | 2026-11-26 | §4.4 `orderNumber` 형식·의미(Q-025) 명시. 기존 명세는 변경 없음 |
 | 1.2.4 | 2026-11-26 | §4.4 주문 생성 구현 기록(검사 순서·오류·멱등 재요청·접근 쿠키). 기존 명세는 변경 없음 |
 | 1.2.5 | 2026-11-26 | §4.5 취소 구현 기록, §4.10 내부 점유 만료 작업 추가. 기존 명세는 변경 없음 |
+| 1.2.6 | 2026-11-29 | Step 6 unit 4: §4.6 결제 시작 구현 기록을 정식 계약으로(결제창 `paymentRequest` 시점 호출, 엄격 본문, 검사·잠금 순서, Q-011 60초 확정·정확히 60초 허용·DB 시각, 201 응답 필드, 토스 SDK V2 호출 순서·`paymentMethod` 매핑), `GET /payment-methods` 응답(`selection`·`providerActivation: UNVERIFIED`), §4.7 복귀 Route 기반(상태 변경 없음·중립 303), §4.0 표 주석. 초안의 `flowMode`/`cardCompany` 지정은 결제창형 위젯 흐름에서 쓰지 않음 |
