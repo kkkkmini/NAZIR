@@ -19,7 +19,7 @@ Scope: Unit 1–3, mock-only. Base: `f2105eb825641f37b8ae4858e8c950903ebfb664`. 
 
 ## Verification
 
-- Source-only local TypeScript strict compile and standalone Node smoke checks performed for the first three implementation commits (no repo dependencies/PG locally). 12/12 smoke checks passed; the six source files matched the Git blob hashes before final hardening.
+- Earlier local smoke claims are not independently reproducible in this session; the verified GitHub Actions results below supersede them.
 - Repo Vitest unit + PostgreSQL contract tests authored in `tests/unit/outbox` and `tests/contract/schema/outbox-*.test.ts`. Coverage includes actual Step 5 create + Step 6 confirmSale, retry isolation, concurrent claim, lease recovery, stale ack, review atomicity/dedupe, and replay.
 - Full repository check/db CI and final hardening verification must be recorded against the exact branch SHA; no CI result is claimed here.
 - CI is triggered only at meaningful milestone pushes; avoid changing shared workflow or pushing per small commit.
@@ -35,3 +35,13 @@ Run 46266796285: check passed, db 843 passed / 7 failed. Six failures traced to 
 ## M2 implementation checkpoint
 
 Read-only Sheets Values client and provisional logical column decoder, comparison, event-time history reconstruction, and DB consistency inspection implemented. No live Sheets write adapter or credentials configured. Pending/DEAD histories are deferred rather than interpreted as missing rows. Incomplete histories must block orphan classification at the eventual orchestration layer. Quota and seat findings open existing CRITICAL review types; order totals and production MOCK counts are diagnostics only pending matching review case types (PRV-06 incomplete). No schema or producer changes. Full CI pending at this checkpoint.
+
+## Second CI result
+
+Run 46267798263, SHA 9a27e1a01f087ce80121887f1cc7ab5ac0188b5f: check and db both success. Unit 952 passed (40 files), PostgreSQL 852 passed (38 files). Includes M1 fixes and M2 read/compare/history/consistency modules. No production provider checks.
+
+## M3 implementation checkpoint
+
+- operations.ts provides unwired GET job handlers using existing cron authorization. Production delivery is deliberately disabled. Mirror audit compares before/after DB histories and reports counts only; incomplete or changed snapshots defer classification. This is not cross-system atomicity.
+- pg-reconciliation.ts defines a provisional normalized daily report contract and read-only exact-key/ref DB lookup, detects approval and refund mismatches; no actual provider report retrieval or case persistence. Existing PaymentProvider key lookup alone cannot detect approvals absent from DB. Daily-report completeness/window, merchant scoping, refund evidence and review-case mapping require Step 6/8 coordination before activation. Cumulative canceled amount is a signal, not refund-level proof.
+- No public route, scheduler, deployment config, producer or shared schema changes. Unit tests authored; new code requires CI.
