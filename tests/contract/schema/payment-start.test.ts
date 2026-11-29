@@ -434,7 +434,7 @@ describe("checkout read model and return hand-off", () => {
     const ret = await handleTossReturn(
       new Request(`${ORIGIN}/api/v1/payments/return/toss/success?paymentType=NORMAL&orderId=${st.body.checkout.orderId}&paymentKey=pk_x&amount=${c.total}`),
       { result: "success" },
-      { appOrigin: () => ORIGIN, tx: () => fx.txDeps() },
+      { appOrigin: () => ORIGIN, tx: () => fx.txDeps(), flow: () => null },
     );
     expect(ret.status).toBe(303);
     expect(ret.headers.get("location")).toBe(`${ORIGIN}/booking/orders/${c.orderId}/result?return=success`);

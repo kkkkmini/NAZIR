@@ -246,6 +246,7 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 
 - **허용 목록 한 곳:** `RuntimeConfig.payment.methods` → `method-policy.ts`가 공개 목록(`publicPaymentMethods`), 시작 검사(`checkRequestedMethod`), Tx2 `ApprovalPolicy`(`approvalPolicyFor`: 허용 목록 + 토스 `TOSS_EXPECTED_MIDS` / Mock `mock_mid`)를 모두 만든다. 표시와 승인 판정이 어긋날 수 없다.
 - **경쟁 조건:** Q-011 판정과 쓰기가 같은 잠금 아래에 있어, 판정 뒤 다른 트랜잭션이 주문을 만료·취소·confirm 진입시킬 수 없다(모두 quota → order 순서로 대기). 같은 주문의 동시 시작은 직렬화되어 `READY`는 항상 1건(partial unique가 최종 방어).
+- **Unit 5(2026-11-29) 연결:** 5단계 복귀가 `confirm-flow.ts` `processSuccessReturn`으로 바뀌었다 — Tx1 COMMIT 뒤 트랜잭션 밖 `TossPaymentProvider.confirm`(`providers/toss.ts`: gsk Basic 인증, 고정 base URL, `redirect: "error"`, AbortSignal timeout 1회) → `applyApproval` / `settleProvenFailure`(`tx2-failure.ts`, `planFailure` 적용, 마감 경과 시 Step 5 `expireOrder`) / 무변경. 예외(PG 승인 뒤 DB 실패 등)도 무변경으로 남겨 복구(Unit 6, `getPaymentByKey`)가 찾게 한다. 6단계 결과 화면은 DB 상태를 표시하고 `GET /orders/{id}/payments/{paymentId}`(Tx3 hook 포함)를 polling한다. **Unit 6 연결 지점:** `PAYMENT_UNKNOWN`(및 보호 경과 `PAYMENT_CONFIRMING`) 결제를 `next_requery_at` 기준으로 골라 `getPaymentByKey` → APPROVED는 `applyApproval(source PG_REQUERY)`, REPORTED ABORTED/EXPIRED는 `settleProvenFailure(PROVIDER_REPORTED)`, 그 밖은 무변경; 같은 멱등 키 confirm 재시도는 `confirmIdempotencyKey(paymentId)`.
 - **알려진 공백:** 실제 좌석 점유·주문 생성 화면은 아직 dev 전용이라(통합 브랜치 기준), 실 주문으로 이 화면에 들어오는 경로는 `POST /orders` 응답의 주문 ID로 `/booking/order?orderId=`를 여는 것뿐이다. 화면 연결은 별도 단위.
 
 ## 6. 외부 연동과 Provider Adapter [채택 / Q-008, 확정 D-009·D-010]

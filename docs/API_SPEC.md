@@ -117,7 +117,7 @@
 | 경로 | 업체가 붙이는 값 | 메서드 | 서버 검증 |
 |---|---|---|---|
 | 토스 successUrl | `paymentKey`, `orderId`, `amount`(항상) | 리다이렉트(GET) | `orderId`=`merchant_payment_ref`로 결제 시도를 찾고 단일 사용 여부·`amount` 대조 후 Tx1 |
-| 토스 failUrl | 에러 코드·메시지 | 리다이렉트(GET) | 결제 시도를 `FAILED`/`CANCELED`로, 주문은 점유 남으면 `PENDING` 유지 |
+| 토스 failUrl | 에러 코드·메시지 | 리다이렉트(GET) | ~~결제 시도를 `FAILED`/`CANCELED`로~~ **(2026-11-29 Step 6 unit 5, 사용자 지시) failUrl은 실패 증거가 아니므로 아무것도 쓰지 않는다** — `READY` 유지, 주문 `PENDING` 유지, 점유 연장 없음. `READY`는 새 결제 시작(교체) 또는 점유 만료가 정리한다 |
 | NICE return_url | `web_transaction_id` | GET(기본) 또는 POST(`method_type`) | 저장한 `request_no`·`transaction_id`와 함께 결과 요청 API 호출 → 복호화·무결성 검증 |
 
 - 서버가 successUrl·return_url에 직접 붙인 query(nonce)가 업체 리다이렉트 후에도 보존되는지는 **미확인**이다. 따라서 결제 복귀의 단일 사용 검증은 128bit 이상 난수로 만든 `merchant_payment_ref`(토스 `orderId`, 6~64자 규칙 준수)와 결제 시도 상태로 수행하고, nonce 보존이 sandbox에서 확인되면 추가 검증으로 쓴다. NICE 복귀는 `web_transaction_id`가 저장된 거래와 맞는지 결과 요청으로 확인한다.
@@ -370,7 +370,14 @@
 
 ### 4.7 PG 복귀 및 승인 확인 [확정 D-003 / 채택 A-001~A-003]
 
-**현재 구현(Step 6 unit 4, 2026-11-29) — 기반만:** `GET /api/v1/payments/return/toss/{success|fail}`(`src/server/payments/return-route.ts`)는 **아무 상태도 바꾸지 않고**, PG를 호출하지 않으며, 결제 성공을 표시하지 않는다. `orderId`(= `merchant_payment_ref`, 형식 `nzp_` + 24자)로 주문만 찾아 303 `/booking/orders/{orderId}/result?return=success|fail`로 보낸다(`Cache-Control: no-store`, `Referrer-Policy: no-referrer`). query의 `paymentKey`·`amount`·`code`·`message`는 전달·기록·신뢰하지 않는다. 형식이 틀리거나 없는 참조는 303 `/booking?payment=unknown`, 그 밖의 `{result}`는 404. 결과 화면은 주문이 `PENDING`이면 중립 문구("결제 결과를 확인하고 있습니다", success 복귀면 "다시 결제하지 마세요")만 보인다. 아래 1~5(승인 확인·Tx1·confirm·Tx2)는 Unit 5에서 구현한다. **그때까지 success 복귀의 인증은 승인되지 않으므로 토스 쪽 10분 승인 기한이 지나면 결제가 발생하지 않는다.**
+**구현(Step 6 unit 5, 2026-11-29) — 아래 "기반만" 문단을 대체한다.** `src/server/payments/return-route.ts`·`confirm-flow.ts`·`tx2-failure.ts`·`providers/toss.ts`.
+- **success:** `paymentKey`(인쇄 가능 ASCII 1~200자)·`orderId`(`nzp_` + 24자)·`amount`(양의 정수) 형식 검사 → Tx1(`enterConfirm`, A-055: 금액 불일치는 무변경) → **COMMIT** → 트랜잭션·잠금 없이 `POST /v1/payments/confirm`(DB 금액, 저장된 `merchant_payment_ref`·`paymentKey`, 결제 시도별 고정 `Idempotency-Key = nazir-confirm-<paymentId>`, timeout `TOSS_CONFIRM_TIMEOUT_MS` 기본 60초, 요청 안 재시도 없음) → APPROVED: `applyApproval`(정상 판매 또는 Unit 3b~3d 검토·EXCESS) / DECLINED(문서화된 거절 코드만): `planFailure` — 결제 `FAILED`·주문 `PENDING`·hold `ACTIVE`, 점유 마감이 지났으면 이어서 Step 5 `expireOrder`(→ `EXPIRED`) / INDETERMINATE(timeout·연결 오류·5xx·429·미분류 4xx·해석 불가·응답 불일치)·기록 실패: **아무것도 쓰지 않음**(결제 `CONFIRMING`·좌석 보호·새 결제 차단). → 303 `/booking/orders/{orderId}/result?return=success`.
+- **중복 복귀(새로고침·두 번째 탭·응답 유실):** 이미 `CONFIRMING`이고 같은 `paymentKey`·같은 금액·보호 시간 안이면 같은 멱등 키로 confirm을 다시 호출한다(A-031 — PG는 첫 응답을 돌려준다). 판매 후·보호 시간 경과 후·다른 `paymentKey`는 PG를 호출하지 않는다. 같은 `paymentKey`가 다른 시도에 있으면 거부(`PAYMENT_KEY_CONFLICT`).
+- **fail:** 상태 변경 없음(위 §3.4 표). 303 `…/result?return=fail`(참조가 없거나 형식이 틀리면 `/booking?payment=unknown`).
+- query 값(`paymentKey`·`amount`·`code`·`message`)은 redirect URL·로그·응답에 넣지 않는다. 토스가 설정되지 않은 환경(Mock)에서는 success도 처리하지 않고 이동만 한다.
+- Route `maxDuration = 90`(confirm 60초 + DB 처리). **호스팅 함수 한도로 수용 가능한지는 E-007 미확인** — 안 되면 §4.7 5번(작업 분리)을 적용해야 한다.
+
+**이전 기록(Step 6 unit 4, 2026-11-29) — 기반만:** `GET /api/v1/payments/return/toss/{success|fail}`(`src/server/payments/return-route.ts`)는 **아무 상태도 바꾸지 않고**, PG를 호출하지 않으며, 결제 성공을 표시하지 않는다. `orderId`(= `merchant_payment_ref`, 형식 `nzp_` + 24자)로 주문만 찾아 303 `/booking/orders/{orderId}/result?return=success|fail`로 보낸다(`Cache-Control: no-store`, `Referrer-Policy: no-referrer`). query의 `paymentKey`·`amount`·`code`·`message`는 전달·기록·신뢰하지 않는다. 형식이 틀리거나 없는 참조는 303 `/booking?payment=unknown`, 그 밖의 `{result}`는 404. 결과 화면은 주문이 `PENDING`이면 중립 문구("결제 결과를 확인하고 있습니다", success 복귀면 "다시 결제하지 마세요")만 보인다. 아래 1~5(승인 확인·Tx1·confirm·Tx2)는 Unit 5에서 구현한다. **그때까지 success 복귀의 인증은 승인되지 않으므로 토스 쪽 10분 승인 기한이 지나면 결제가 발생하지 않는다.**
 
 `GET /payments/return/toss/success?paymentKey=…&orderId=…&amount=…` · `GET /payments/return/toss/fail?code=…&message=…&orderId=…` — 쿠키 미사용(토스가 붙이는 파라미터는 원문 PROVIDERS §1.2; failUrl의 정확한 파라미터 이름은 sandbox 확인).
 
@@ -402,6 +409,13 @@
 ```
 
 `CONFIRMING`/`UNKNOWN`이면 서버가 PG 재조회를 트리거할 수 있다(결제당 최소 간격 적용, rate limit). 응답에 PG 원문을 포함하지 않는다.
+
+**구현(Step 6 unit 5, 2026-11-29)** — `src/server/payments/payment-status.ts`, Route `src/app/api/v1/orders/[orderId]/payments/[paymentId]/route.ts`.
+- 200 `{paymentId, orderId, status(결제), orderStatus(주문), holdExpiresAt, serverNow, message}`(`no-store`, `no-referrer`). `message`는 주문 상태별 고정 문구. `paymentKey`·`merchant_payment_ref`·승인 원문·실패 코드·개인정보 없음.
+- 자격(주문 접근의 부분집합, fail closed): 바인딩 쿠키 + 이 브라우저의 ACTIVE·미만료 BOOKING/LOOKUP 인증 세션, 주문과 같은 주체, 결제가 그 주문의 것. **주문 접근 세션(주문 쿠키)은 아직 받지 않는다** — Step 7의 공유 접근 모듈(미병합, `docs/STEP7_HANDOFF.md`)로 통합 시 교체. 세션 `last_used_at`은 갱신하지 않는다(읽기 전용).
+- 오류: 바인딩·세션 없음 401, 복사된 세션 401 `BROWSER_BINDING_MISMATCH`, ID 형식 400, 다른 주체·다른 주문의 결제 404.
+- PG 재조회는 하지 않는다(Unit 6). 대신 주문이 `PAYMENT_CONFIRMING`이고 3분 보호가 끝났으면 기존 Tx3(`markConfirmUnknown`, 멱등)를 실행한 뒤 답한다 → `PAYMENT_UNKNOWN`(좌석 보호 유지).
+- 결과 화면(`/booking/orders/{id}/result`, DB 출처)은 주문 상태를 그대로 표시하고 `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`이면 이 API를 polling해 주문 상태가 바뀌면 다시 그린다.
 
 ### 4.9 Webhook [채택 A-016, A-027 / H4]
 
@@ -571,3 +585,4 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 | 1.2.4 | 2026-11-26 | §4.4 주문 생성 구현 기록(검사 순서·오류·멱등 재요청·접근 쿠키). 기존 명세는 변경 없음 |
 | 1.2.5 | 2026-11-26 | §4.5 취소 구현 기록, §4.10 내부 점유 만료 작업 추가. 기존 명세는 변경 없음 |
 | 1.2.6 | 2026-11-29 | Step 6 unit 4: §4.6 결제 시작 구현 기록을 정식 계약으로(결제창 `paymentRequest` 시점 호출, 엄격 본문, 검사·잠금 순서, Q-011 60초 확정·정확히 60초 허용·DB 시각, 201 응답 필드, 토스 SDK V2 호출 순서·`paymentMethod` 매핑), `GET /payment-methods` 응답(`selection`·`providerActivation: UNVERIFIED`), §4.7 복귀 Route 기반(상태 변경 없음·중립 303), §4.0 표 주석. 초안의 `flowMode`/`cardCompany` 지정은 결제창형 위젯 흐름에서 쓰지 않음 |
+| 1.2.7 | 2026-11-29 | Step 6 unit 5: §4.7 복귀 처리 구현(Tx1 → COMMIT → 트랜잭션 밖 confirm → Tx2/실패 확정/보호, 중복 복귀 재개, `maxDuration` 90·E-007 미확인), §3.4 failUrl은 상태 변경 없음(사용자 지시, 이전 "FAILED/CANCELED로" 대체), §4.8 결제 상태 조회 구현(주문 접근 부분집합, Tx3 hook) |

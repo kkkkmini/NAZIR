@@ -129,6 +129,7 @@ describe("Toss return route (neutral hand-off, no state change)", () => {
   function deps(rows: Record<string, string>, seen: string[] = []) {
     return {
       appOrigin: () => ORIGIN,
+      flow: () => null,
       tx: () => ({
         startTx: async <T,>(fn: (tx: unknown) => Promise<T>) =>
           fn({

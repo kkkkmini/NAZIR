@@ -322,3 +322,4 @@
 | 1.2.3 | 2026-11-28 | §1.11 `mId`: 기대 MID 허용 목록 `TOSS_EXPECTED_MIDS` 확정 반영(A-042 ④). 원문 확인 내용은 변경 없음 |
 | 1.2.4 | 2026-11-29 | §1.11 보안 키 행: 결제창형 키와 웹훅 서명(E-012)을 별개로 다루는 NAZIR 적용 기록(기동 검사 반영). 원문 확인 내용은 변경 없음 |
 | 1.2.5 | 2026-11-29 | §1.11 Step 6 unit 4: SDK V2(`@tosspayments/tosspayments-sdk` 2.10.0, 정확 버전 고정) 타입 정의로 `paymentRequest`의 `paymentMethod` 형태 확인(간편결제·앱카드도 `method: "CARD"`, `card.easyPay` 영문 코드) — 이전 "간편결제 코드 문자열 미확인"(§1.5)은 결제창형 SDK 요청 쪽에 한해 해소. 승인 응답과의 대응, 어드민·variantKey로 CARD/TOSSPAY/NAVERPAY만 노출·미승인 카드사 숨김 가능 여부는 계속 미확인. SDK는 런타임에 `https://js.tosspayments.com/v2/standard`를 불러온다(현재 NAZIR에 CSP 없음 — CSP 도입 시 허용 필요) |
+| 1.2.6 | 2026-11-29 | Step 6 unit 5: 토스 HTTP adapter(`providers/toss.ts`) 구현 — 사용 엔드포인트는 `POST /v1/payments/confirm`·`GET /v1/payments/{paymentKey}`뿐(gsk로 불가한 orderId 조회 미사용), 응답 분류는 기존 매핑 그대로. 실제 Sandbox 응답으로는 아직 확인하지 않음(SBX) |

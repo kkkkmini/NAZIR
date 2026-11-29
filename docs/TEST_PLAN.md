@@ -1016,6 +1016,22 @@ Q-011 확정(60초, 정확히 60초 허용), D-016(결제창에서 수단 선택
 
 **남은 검증(Sandbox, SBX-00):** 실제 결제창 노출 수단·미승인 카드사 숨김·`paymentMethod` 실제 값·failUrl `orderId`. 화면 E2E(실제 SDK 결제창)는 토스 테스트 키와 브라우저가 필요해 이번 단위에서 실행하지 않았다.
 
+### 7.12 Step 6 unit 5: PG confirm 연결 (TP-01~12, CF-01~18, RT-01~08, PS-01~04) — 2026-11-29
+
+**검증 기준: Mock PaymentProvider(장애 주입)와 stub fetch(토스 문서 응답 형태).** 실제 토스 Sandbox 호출은 하지 않았다(SBX-00~ 미실행).
+
+| 파일 | 범위 |
+|---|---|
+| `tests/unit/payments/toss-provider.test.ts` TP-01~12 | 요청(고정 base URL, gsk Basic 인증, 고정 멱등 키, DB 값), paymentKey 조회만(orderId 조회 없음), gsk 외 키·잘못된 timeout 거부(오류에 키 없음), 거절 코드만 DECLINED, 이미 처리·미분류·401·해석 불가 4xx는 INDETERMINATE, 5xx·429·연결 오류·timeout INDETERMINATE, 다른 paymentKey/orderId·비 DONE 200 INDETERMINATE, 과대 응답, 잘못된 입력은 네트워크 전 예외 |
+| `tests/contract/schema/payment-confirm.test.ts` CF-01~18 | 정상 판매(PRIMARY·PAID·SOLD·CONVERTED·티켓·`ORDER_PAID`, confirm 1회·DB 금액·고정 키), 판매 후 재복귀 무변경·PG 미호출, 동시 복귀 4건(별도 연결) → 판매 1건·PG 승인 1회, 금액·MID·수단 불일치 → EXCESS·`REVIEW_REQUIRED`·사안, 거절 → `FAILED`·`PENDING`·hold `ACTIVE`·마감 불변·새 결제 가능, 마감 뒤 거절 → `EXPIRED`·hold `EXPIRED`·한도 반환, 실패 Tx의 비증거·다른 키·다른 provider·미진입 거부, INDETERMINATE 5종 → 보호 유지·만료 작업이 해제 안 함·새 결제 409, 승인 후 응답 유실 → 다음 복귀가 같은 키로 판매, Tx1 뒤 중단 → 보호 안 재개 / 보호 경과 뒤 PG 미호출·Tx3 UNKNOWN, 승인 뒤 Tx2 실패(티켓 trigger) → 부분 기록 없음·`CONFIRMING`·재복귀 판매, PG 호출 중 quota·주문·결제·hold 잠금 없음(NOWAIT), 브라우저 금액 변조 무변경, 다른 paymentKey·다른 시도의 키 거부, 없는 참조·형식 오류, 늦은 승인 EXCESS, 거절·승인 동시 경합 → 한 가지 일관된 결과 |
+| `tests/contract/schema/payment-return.test.ts` RT-01~08, PS-01~04 | 복귀 Route 전체(실제 토스 adapter + stub fetch): 판매·303·redirect/로그에 키 없음, 새로고침 PG 재호출 없음, 형식 오류·금액 변조 무변경, fail URL 무변경(진행 중 결제 포함), 토스 거절 → PENDING, 5xx·미분류 4xx·네트워크 오류 → CONFIRMING, 다른 paymentKey의 200 비승인, 토스 미설정 환경 무처리, timeout 뒤 같은 키 재복귀 판매; 상태 API 필드·비노출, 타인·다른 주문 404, 쿠키 없음·복사 세션 401, LOOKUP 허용·만료 거부, 보호 경과 시 Tx3 → `PAYMENT_UNKNOWN` |
+
+**변형 검증(이번 실행, 모두 원본 복원, 14건 중 13건 검출):** 호출마다 다른 멱등 키, INDETERMINATE를 거절로 처리, 재개가 보호 시간 무시, 재개가 paymentKey 무시, 재개 제거, 실패 Tx가 다른 키 허용, 마감 뒤 만료 생략, 거절 시 점유 연장, fail URL이 시도 취소, 상태 API 주체 조건 제거, 바인딩 검사 제거, adapter timeout 미적용, 4xx 전부 거절 — 검출. **생존 1건(동치):** confirm에 브라우저 금액 전달 — Tx1과 재개 검사가 DB 금액과 다른 값을 모두 거부하므로 도달 가능한 실행에서 두 값이 항상 같다.
+
+**실행 결과(2026-11-29, 로컬 PostgreSQL 16):** Unit 37개 파일 938 passed, DB 36개 파일 873 passed, lint(기존 경고 1), typecheck, prisma validate 통과. build·번들 검사 결과는 커밋 기록 참조.
+
+**미실행:** 토스 Sandbox(실제 confirm·조회 응답, 승인 응답 `method`/`easyPay` 대응, `mId` 값, 결제창 노출 수단), 호스팅 함수 시간 한도(E-007), 실제 브라우저 결제창 E2E.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1227,3 +1243,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.28 | 2026-11-28 | §7.9 신설(Step 6 단위 3c Checkpoint B: Tx2 정상 판매 TX2S-01~21)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.29 | 2026-11-29 | §7.10 신설(Step 6 단위 3d: 승인 예외 처리)과 실행 결과·변형 검증·삭제한 테스트. 기존 실행 기록은 변경 없음. 이 브랜치의 번호(1.2.23~)는 BOOT-05 브랜치의 1.2.23과 겹치므로 병합 시 재번호 필요 |
 | 1.2.30 | 2026-11-29 | §7.11 신설: Step 6 unit 4 결제 시작 API·결제창(SP-01~16 실제 PostgreSQL, SP-U01~12 단위, 변형 검증 9/10 검출·동치 1). §17 SBX 키를 결제창형 `test_gck`/`test_gsk`로 정정(이전 `test_ck`/`test_sk`는 D-010 변경 전 기록), SBX-00 추가. (이 변경 이력 번호 1.2.23 이후는 BOOT-05 수정 브랜치와 겹칠 수 있어 통합 시 재번호 필요) |
+| 1.2.31 | 2026-11-29 | §7.12 신설: Step 6 unit 5 PG confirm 연결(TP-01~12, CF-01~18, RT-01~08, PS-01~04, 변형 13/14·동치 1). Mock·stub 기준, Sandbox 미실행 |
