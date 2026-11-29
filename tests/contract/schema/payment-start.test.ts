@@ -99,8 +99,8 @@ describe("startPayment", () => {
         orderName: "테스트 공연 2매",
         amount: { value: Number(ord.total_amount), currency: "KRW" },
         variantKey: DEV_PAYMENT_METHOD_CONFIG.easyPay!.variantKey,
-        successUrl: `${ORIGIN}/payments/return/toss/success`,
-        failUrl: `${ORIGIN}/payments/return/toss/fail`,
+        successUrl: `${ORIGIN}/payments/return/mock/success`,
+        failUrl: `${ORIGIN}/payments/return/mock/fail`,
       },
     });
   });
@@ -271,7 +271,7 @@ describe("POST /api/v1/orders/{orderId}/payments (HTTP layer)", () => {
     expect(a.status).toBe(201);
     expect(a.headers.get("cache-control")).toBe("no-store");
     const body = await a.json();
-    expect(body.checkout).toMatchObject({ customerKey: "ANONYMOUS", successUrl: `${ORIGIN}/payments/return/toss/success` });
+    expect(body.checkout).toMatchObject({ customerKey: "ANONYMOUS", successUrl: `${ORIGIN}/payments/return/mock/success` });
     const b = await call(o.orderId, { binding: o.p.binding, token: o.p.token, csrf, key });
     expect(await b.json()).toEqual(body);
   });

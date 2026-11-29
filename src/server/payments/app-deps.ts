@@ -6,6 +6,12 @@ import { bookingTxDeps } from "../booking/app-deps";
 import { nazir } from "@/content/nazir";
 import { parsePaymentMethodConfig, type PaymentMethodConfig } from "./method-config";
 import type { StartRouteDeps } from "./start-route";
+import type { ReturnRouteDeps } from "./return-route";
+import type { StatusRouteDeps } from "./status-route";
+import { getAppClock } from "../db/app-clock";
+import { MOCK_MERCHANT_ID, MockPaymentProvider } from "./providers/mock";
+import { TossPaymentProvider } from "./providers/toss";
+import type { PaymentProvider } from "./providers/types";
 
 let cached: PaymentMethodConfig | null = null;
 
@@ -35,3 +41,32 @@ export const startAppDeps: StartRouteDeps = {
     };
   },
 };
+
+let provider: PaymentProvider | null = null;
+
+/**
+ * The provider of this process. Toss: the configured 결제창형 secret key (server only). Mock (local/test only — the Mock
+ * constructor refuses any other environment): one in-memory instance per process, so its ledger survives requests.
+ */
+export function getPaymentProvider(): PaymentProvider {
+  if (provider) return provider;
+  const rc = getRuntimeConfig();
+  provider = rc.payment.kind === "toss" && rc.payment.toss ? new TossPaymentProvider({ secretKey: rc.payment.toss.secretKey }) : new MockPaymentProvider(rc.runtimeEnv, getAppClock());
+  return provider;
+}
+
+/** H2 merchant-id allowlist: TOSS_EXPECTED_MIDS for Toss (required in staging/production), the Mock's fixed id otherwise. */
+function expectedMerchantIds(): string[] {
+  const rc = getRuntimeConfig();
+  return rc.payment.kind === "toss" && rc.payment.toss ? [...rc.payment.toss.expectedMerchantIds] : [MOCK_MERCHANT_ID];
+}
+
+/** Wiring of /payments/return/{provider}/success|fail. */
+export const returnAppDeps: ReturnRouteDeps = {
+  appOrigin: () => getSecurityConfig().appOrigin,
+  provider: () => (getRuntimeConfig().payment.kind === "toss" ? "TOSS" : "MOCK"),
+  flow: () => ({ tx: bookingTxDeps(), provider: getPaymentProvider(), policy: { expectedMerchantIds: expectedMerchantIds() } }),
+};
+
+/** Wiring of GET /api/v1/orders/{orderId}/payments/{paymentId}. */
+export const statusAppDeps: StatusRouteDeps = { tx: bookingTxDeps };

@@ -1,0 +1,315 @@
+/**
+ * PR-01~ (Step 6 1차-B) — PG return routes, confirm wiring and the payment status API against a REAL PostgreSQL, with
+ * the Mock provider (Mock E2E: create order → start payment → simulated payment window → success / fail return → status).
+ * No real PG is called.
+ */
+import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
+import { PrismaClient } from "../../../src/generated/prisma/client";
+import { idempotencyKeyHash } from "../../../src/server/booking/idempotency";
+import { loadDbPoolConfig } from "../../../src/server/config/db-pool-config";
+import { buildPgPoolConfig } from "../../../src/server/db/pg-adapter";
+import { BINDING_COOKIE, IDENTITY_SESSION_COOKIE } from "../../../src/server/lib/cookies";
+import { FixedClock } from "../../../src/server/lib/clock";
+import { sha256Hex } from "../../../src/server/lib/crypto/hmac";
+import { DEV_PAYMENT_METHOD_CONFIG } from "../../../src/server/payments/method-config";
+import { MOCK_MERCHANT_ID, MockPaymentProvider } from "../../../src/server/payments/providers/mock";
+import type { PaymentProvider } from "../../../src/server/payments/providers/types";
+import { confirmIdempotencyKey, type ReturnFlowDeps } from "../../../src/server/payments/return-flow";
+import { handlePaymentReturn, type ReturnRouteDeps } from "../../../src/server/payments/return-route";
+import { startPayment } from "../../../src/server/payments/start-payment";
+import { handlePaymentStatus } from "../../../src/server/payments/status-route";
+import { bookingFixtures, type BookingPerson } from "./helpers/booking";
+import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from "./helpers/pg";
+
+const server = resolveTestServer();
+let db: TestDb;
+let prisma: PrismaClient;
+let fx: ReturnType<typeof bookingFixtures>;
+beforeAll(async () => {
+  db = await cloneTestDb(server, inject("templateDb"));
+  prisma = new PrismaClient({ adapter: new PrismaPg(buildPgPoolConfig(db.url, "DATABASE_URL", { ...loadDbPoolConfig({}, "test"), poolMax: 20 })) });
+  fx = bookingFixtures(db, () => prisma);
+});
+afterAll(async () => {
+  await prisma.$disconnect();
+  await destroyTestDb(db);
+});
+afterEach(() => vi.restoreAllMocks());
+
+const ORIGIN = "https://nazir.example.invalid";
+const clock = new FixedClock("2026-12-01T03:00:00Z");
+/** ONE Mock for the file: its PG transaction ids are counters, and payments_provider_pg_txn_uq spans the whole DB. */
+const sharedMock = new MockPaymentProvider("test", clock);
+
+beforeEach(() => {
+  sharedMock.control.confirmCalls = 0;
+  expect(sharedMock.control.pendingFaults()).toBe(0);
+});
+
+function world(provider: PaymentProvider = sharedMock, mids = [MOCK_MERCHANT_ID]) {
+  const flow: ReturnFlowDeps = { tx: fx.txDeps(), provider, policy: { expectedMerchantIds: mids } };
+  const routes: ReturnRouteDeps = { appOrigin: () => ORIGIN, provider: () => "MOCK", flow: () => flow };
+  return { provider, flow, routes };
+}
+
+async function started(seats = 1, method: "CARD" | "EASY_PAY" = "CARD") {
+  const w = await fx.world();
+  const p = await fx.person();
+  const r = await fx.createFor(p, w, w.seats.slice(0, seats));
+  const orderId = r.body.orderId as string;
+  const s = await startPayment(
+    { tx: fx.txDeps(), methods: DEV_PAYMENT_METHOD_CONFIG, provider: "MOCK", clientKey: "mock_client_key", appOrigin: ORIGIN, orderName: (n) => `테스트 ${n}매` },
+    { orderId, method, sessionTokenHash: sha256Hex(p.token), bindingHash: sha256Hex(p.binding), idempotencyKeyHash: idempotencyKeyHash(randomUUID()) },
+  );
+  return { p, orderId, paymentId: s.body.paymentId, ref: s.body.checkout.orderId, amount: s.body.checkout.amount.value, checkout: s.body.checkout };
+}
+
+const CARD = { methodType: "CARD" as const, methodRaw: "카드", cardCompany: "SHINHAN" };
+async function authorize(mock: MockPaymentProvider, o: { ref: string; amount: number }, key = `mock_pk_${randomUUID()}`, method: Parameters<MockPaymentProvider["control"]["authorize"]>[0]["method"] = CARD) {
+  await mock.control.authorize({ providerPaymentId: key, merchantPaymentRef: o.ref, amount: BigInt(o.amount), method });
+  return key;
+}
+
+const cookie = (p: BookingPerson, withSession = false) => `${BINDING_COOKIE}=${p.binding}${withSession ? `; ${IDENTITY_SESSION_COOKIE}=${p.token}` : ""}`;
+function successReq(q: Record<string, string>, cookieHeader?: string, method = "GET") {
+  const qs = new URLSearchParams(q).toString();
+  return new Request(`${ORIGIN}/payments/return/mock/success?${qs}`, { method, headers: cookieHeader ? { cookie: cookieHeader } : {} });
+}
+const failReq = (q: Record<string, string>, cookieHeader?: string) =>
+  new Request(`${ORIGIN}/payments/return/mock/fail?${new URLSearchParams(q).toString()}`, { headers: cookieHeader ? { cookie: cookieHeader } : {} });
+
+const row = async (paymentId: string) =>
+  (await fx.q<Record<string, any>>(`SELECT p.status, p.role, p.provider_payment_id, o.status AS order_status FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.id = $1`, [paymentId]))[0]; // eslint-disable-line @typescript-eslint/no-explicit-any
+const resultUrl = (o: { orderId: string; paymentId: string }) => `${ORIGIN}/booking/orders/${o.orderId}/result?paymentId=${o.paymentId}`;
+const INVALID = `${ORIGIN}/booking?paymentReturn=invalid`;
+
+describe("success return → Tx1 → confirm → Tx2 (Mock E2E)", () => {
+  it("PR-01 approved card payment: 303 to the result page, order PAID, tickets issued, the PG approved once with the attempt's fixed key", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started(2);
+    expect(o.checkout.successUrl).toBe(`${ORIGIN}/payments/return/mock/success`);
+    const key = await authorize(mock, o);
+    const spy = vi.spyOn(mock, "confirm");
+    const res = await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }, cookie(o.p)), "mock", "success", w.routes);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(resultUrl(o));
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.get("location")).not.toContain(key);
+    expect(await row(o.paymentId)).toMatchObject({ status: "SUCCEEDED", role: "PRIMARY", provider_payment_id: key, order_status: "PAID" });
+    expect((await fx.q(`SELECT count(*)::int AS n FROM tickets t JOIN order_items i ON i.id = t.order_item_id WHERE i.order_id = $1`, [o.orderId]))[0].n).toBe(2);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toMatchObject({ idempotencyKey: confirmIdempotencyKey(o.paymentId), amount: BigInt(o.amount), merchantPaymentRef: o.ref });
+    expect(mock.control.pgState(key)).toBe("DONE");
+  });
+
+  it("PR-02 no binding cookie (mobile app switch) → still processed (A-058)", async () => {
+    const w = world();
+    const o = await started();
+    const key = await authorize(w.provider as MockPaymentProvider, o);
+    const res = await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    expect(res.headers.get("location")).toBe(resultUrl(o));
+    expect((await row(o.paymentId)).order_status).toBe("PAID");
+  });
+
+  it("PR-03 binding cookie of ANOTHER browser → refused before Tx1: nothing written, no confirm", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const other = await fx.person();
+    const key = await authorize(mock, o);
+    const res = await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }, cookie(other)), "mock", "success", w.routes);
+    expect(res.headers.get("location")).toBe(INVALID);
+    expect(await row(o.paymentId)).toMatchObject({ status: "READY", provider_payment_id: null, order_status: "PENDING" });
+    expect(mock.control.confirmCalls).toBe(0);
+  });
+
+  it("PR-04 returned amount ≠ server amount (A-055) → NO_CHANGE, no confirm, result page", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const key = await authorize(mock, o);
+    const res = await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount - 1) }), "mock", "success", w.routes);
+    expect(res.headers.get("location")).toBe(resultUrl(o));
+    expect(await row(o.paymentId)).toMatchObject({ status: "READY", order_status: "PENDING" });
+    expect(mock.control.confirmCalls).toBe(0);
+  });
+
+  it("PR-05 malformed / missing / repeated parameters, unknown ref, wrong provider path → generic page, no DB write, no confirm", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const key = await authorize(mock, o);
+    const cases: [Request, string][] = [
+      [successReq({ orderId: o.ref, amount: String(o.amount) }), "mock"],
+      [successReq({ paymentKey: key, orderId: o.ref, amount: "1e3" }), "mock"],
+      [successReq({ paymentKey: key, orderId: o.ref, amount: "-5" }), "mock"],
+      [successReq({ paymentKey: key, orderId: "bad ref!", amount: String(o.amount) }), "mock"],
+      [successReq({ paymentKey: key, orderId: `nzp_${"A".repeat(32)}`, amount: String(o.amount) }), "mock"],
+      [new Request(`${ORIGIN}/payments/return/mock/success?paymentKey=${key}&orderId=${o.ref}&orderId=${o.ref}&amount=${o.amount}`), "mock"],
+      [successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "toss"],
+      [successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "evil"],
+    ];
+    for (const [req, seg] of cases) expect((await handlePaymentReturn(req, seg, "success", w.routes)).headers.get("location")).toBe(INVALID);
+    expect(await row(o.paymentId)).toMatchObject({ status: "READY", order_status: "PENDING" });
+    expect(mock.control.confirmCalls).toBe(0);
+  });
+
+  it("PR-06 declined → payment FAILED, order back to PENDING with the holds, a new attempt may start", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const key = await authorize(mock, o);
+    mock.control.queueConfirm({ kind: "decline", code: "REJECT_CARD_COMPANY" });
+    const res = await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    expect(res.headers.get("location")).toBe(resultUrl(o));
+    expect(await row(o.paymentId)).toMatchObject({ status: "FAILED", order_status: "PENDING" });
+    expect((await fx.state(o.orderId)).holds).toEqual(["ACTIVE"]);
+  });
+
+  it.each([["transport_error"], ["timeout_unprocessed"], ["server_error"], ["processing"], ["rate_limited"], ["lost_response"]] as const)(
+    "PR-07 indeterminate confirm (%s) → stays CONFIRMING (seats protected, never failed); a replayed return does not confirm again",
+    async (fault) => {
+      const w = world();
+      const mock = w.provider as MockPaymentProvider;
+      const o = await started();
+      const key = await authorize(mock, o);
+      mock.control.queueConfirm({ kind: fault });
+      const q = { paymentKey: key, orderId: o.ref, amount: String(o.amount) };
+      expect((await handlePaymentReturn(successReq(q), "mock", "success", w.routes)).headers.get("location")).toBe(resultUrl(o));
+      expect(await row(o.paymentId)).toMatchObject({ status: "CONFIRMING", order_status: "PAYMENT_CONFIRMING" });
+      expect((await fx.state(o.orderId)).holds).toEqual(["CONFIRMING"]);
+      expect((await handlePaymentReturn(successReq(q), "mock", "success", w.routes)).headers.get("location")).toBe(resultUrl(o));
+      expect(mock.control.confirmCalls).toBe(1);
+    },
+  );
+
+  it("PR-08 two concurrent returns of the same payment → one Tx1 wins, the PG is confirmed exactly once, order PAID", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const key = await authorize(mock, o);
+    const q = { paymentKey: key, orderId: o.ref, amount: String(o.amount) };
+    const rs = await Promise.all([1, 2, 3].map(() => handlePaymentReturn(successReq(q), "mock", "success", w.routes)));
+    for (const r of rs) expect(r.headers.get("location")).toBe(resultUrl(o));
+    expect(mock.control.confirmCalls).toBe(1);
+    expect((await row(o.paymentId)).order_status).toBe("PAID");
+  });
+
+  it("PR-09 approval with a method outside the start-time snapshot (A-030) → never sold: REVIEW_REQUIRED + EXCESS", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const key = await authorize(mock, o, undefined, { methodType: "DISALLOWED", methodRaw: "가상계좌" });
+    await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    expect(await row(o.paymentId)).toMatchObject({ status: "SUCCEEDED", role: "EXCESS", order_status: "REVIEW_REQUIRED" });
+    expect((await fx.q(`SELECT count(*)::int AS n FROM tickets t JOIN order_items i ON i.id = t.order_item_id WHERE i.order_id = $1`, [o.orderId]))[0].n).toBe(0);
+  });
+
+  it("PR-10 MID allowlist does not contain the approval's mId (H2) → nothing sold, stays CONFIRMING", async () => {
+    const w = world(undefined, ["some_other_mid"]);
+    const o = await started();
+    const key = await authorize(w.provider as MockPaymentProvider, o);
+    await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    expect(await row(o.paymentId)).toMatchObject({ status: "CONFIRMING", order_status: "PAYMENT_CONFIRMING" });
+  });
+
+  it("PR-11 the provider throws after Tx1 → stays CONFIRMING (protected), result page, no failure", async () => {
+    const bad: PaymentProvider = { name: "MOCK", confirm: async () => { throw new Error("boom"); }, getPaymentByKey: async () => ({ kind: "NOT_FOUND" }) };
+    const w = world(bad);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const o = await started();
+    const res = await handlePaymentReturn(successReq({ paymentKey: "mock_pk_x1", orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    expect(res.headers.get("location")).toBe(resultUrl(o));
+    expect(await row(o.paymentId)).toMatchObject({ status: "CONFIRMING", order_status: "PAYMENT_CONFIRMING" });
+  });
+
+  it("PR-12 hold already expired at return → no confirm, order EXPIRED", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const key = await authorize(mock, o);
+    await fx.makeDue(o.orderId);
+    const res = await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    expect(res.headers.get("location")).toBe(resultUrl(o));
+    expect(mock.control.confirmCalls).toBe(0);
+    expect((await row(o.paymentId)).order_status).toBe("EXPIRED");
+  });
+
+  it("PR-13 form POST return is accepted like GET", async () => {
+    const w = world();
+    const o = await started();
+    const key = await authorize(w.provider as MockPaymentProvider, o);
+    const req = new Request(`${ORIGIN}/payments/return/mock/success`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }).toString(),
+    });
+    expect((await handlePaymentReturn(req, "mock", "success", w.routes)).headers.get("location")).toBe(resultUrl(o));
+    expect((await row(o.paymentId)).order_status).toBe("PAID");
+  });
+});
+
+describe("fail return", () => {
+  it("PR-20 READY attempt → CANCELED (nothing charged), order stays PENDING with its holds; the code is logged as a token only", async () => {
+    const w = world();
+    const o = await started();
+    const res = await handlePaymentReturn(failReq({ code: "PAY_PROCESS_CANCELED", message: "<script>사용자 취소</script>", orderId: o.ref }, cookie(o.p)), "mock", "fail", w.routes);
+    expect(res.headers.get("location")).toBe(resultUrl(o));
+    expect(await row(o.paymentId)).toMatchObject({ status: "CANCELED", order_status: "PENDING" });
+    expect((await fx.state(o.orderId)).holds).toEqual(["ACTIVE"]);
+    const logs = await fx.q(`SELECT note FROM payment_status_logs WHERE payment_id = $1 AND to_status = 'CANCELED'`, [o.paymentId]);
+    expect(logs).toEqual([{ note: "fail return: PAY_PROCESS_CANCELED" }]);
+    const odd = await started();
+    await handlePaymentReturn(failReq({ code: "<b>x</b>", orderId: odd.ref }), "mock", "fail", w.routes);
+    expect((await fx.q(`SELECT note FROM payment_status_logs WHERE payment_id = $1 AND to_status = 'CANCELED'`, [odd.paymentId]))[0].note).toBe("fail return: UNCLASSIFIED");
+  });
+
+  it("PR-21 a fail return never touches an attempt already in confirm (CONFIRMING / SUCCEEDED) or another browser's order", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const key = await authorize(mock, o);
+    await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    await handlePaymentReturn(failReq({ code: "PAY_PROCESS_CANCELED", orderId: o.ref }), "mock", "fail", w.routes);
+    expect(await row(o.paymentId)).toMatchObject({ status: "SUCCEEDED", order_status: "PAID" });
+    const o2 = await started();
+    const other = await fx.person();
+    expect((await handlePaymentReturn(failReq({ code: "X", orderId: o2.ref }, cookie(other)), "mock", "fail", w.routes)).headers.get("location")).toBe(INVALID);
+    expect((await row(o2.paymentId)).status).toBe("READY");
+  });
+});
+
+describe("GET /orders/{orderId}/payments/{paymentId}", () => {
+  const get = (o: { orderId: string; paymentId: string }, cookieHeader?: string) =>
+    handlePaymentStatus(new Request(`${ORIGIN}/api/v1/orders/${o.orderId}/payments/${o.paymentId}`, { headers: cookieHeader ? { cookie: cookieHeader } : {} }), o, { tx: () => fx.txDeps() });
+
+  it("PR-30 owner session: status + order status + buyer message, no PG data, no-store; follows the flow to PAID", async () => {
+    const w = world();
+    const o = await started();
+    let res = await get(o, cookie(o.p, true));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ paymentId: o.paymentId, status: "READY", orderStatus: "PENDING", message: expect.any(String) });
+    const key = await authorize(w.provider as MockPaymentProvider, o);
+    await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    res = await get(o, cookie(o.p, true));
+    const body = await res.json();
+    expect(body).toMatchObject({ status: "SUCCEEDED", orderStatus: "PAID", message: "결제가 완료되었습니다." });
+    expect(JSON.stringify(body)).not.toContain(key);
+  });
+
+  it("PR-31 access: no cookie 401, other browser 401 BROWSER_BINDING_MISMATCH, other subject / other order / bad id 404", async () => {
+    const o = await started();
+    const o2 = await started();
+    expect((await get(o)).status).toBe(401);
+    const other = await fx.person();
+    expect((await get(o, `${BINDING_COOKIE}=${other.binding}; ${IDENTITY_SESSION_COOKIE}=${o.p.token}`)).status).toBe(401);
+    expect((await get(o, cookie(other, true))).status).toBe(404);
+    expect((await get({ orderId: o.orderId, paymentId: o2.paymentId }, cookie(o.p, true))).status).toBe(404);
+    expect((await get({ orderId: o.orderId, paymentId: "not-a-uuid" }, cookie(o.p, true))).status).toBe(404);
+  });
+});

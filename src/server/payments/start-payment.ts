@@ -159,8 +159,8 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
       orderName: deps.orderName(holds.length),
       amount: { value: amount, currency: "KRW" },
       variantKey: method.variantKey,
-      successUrl: `${deps.appOrigin}/payments/return/toss/success`,
-      failUrl: `${deps.appOrigin}/payments/return/toss/fail`,
+      successUrl: `${deps.appOrigin}/payments/return/${deps.provider.toLowerCase()}/success`,
+      failUrl: `${deps.appOrigin}/payments/return/${deps.provider.toLowerCase()}/fail`,
     },
   };
   await completeIdempotency(tx, idem.recordId, { resourceType: "PAYMENT", resourceId: p.id, responseStatus: 201, responseBody });
