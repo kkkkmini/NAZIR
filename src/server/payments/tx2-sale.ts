@@ -41,7 +41,7 @@ import {
   orderReviewRequiredPayload,
   type ReviewCaseRef,
 } from "./records";
-import { decideApproval, evidenceGaps, type ApprovalPolicy, type EvidenceGap, type ReviewReason, type SeatSnapshot } from "./state-machine";
+import { decideApproval, evidenceGaps, orderPaymentInconsistencies, type ApprovalPolicy, type EvidenceGap, type ReviewReason, type SeatSnapshot } from "./state-machine";
 import { settleExcessApproval, validExcessInput, type ExcessApprovalInput, type ExcessOutcome } from "./tx2-excess";
 import { lockOrderForPayment, lockOrderPayments, readOrderHolds } from "./tx-common";
 
@@ -56,7 +56,7 @@ export type SaleRefusal =
   | "MERCHANT_ID_UNVERIFIED" //  H2 fail-closed (detail: unconfigured | mismatch)
   | "INCONSISTENT_STATE"
   | "KEY_CONFLICT"
-  | "POLICY_UNDECIDED"; //       in-flight payment of an order outside PAYMENT_CONFIRMING / PAYMENT_UNKNOWN
+  | "POLICY_UNDECIDED"; //       in-flight payment of an order outside PAYMENT_CONFIRMING / PAYMENT_UNKNOWN / REVIEW_REQUIRED
 
 export type SaleOutcome =
   | { kind: "sold"; orderId: string; paymentId: string; tickets: { id: string; ticketNumber: string; orderItemId: string }[] }
@@ -91,6 +91,8 @@ async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): 
   if (!payment) return refused("INCONSISTENT_STATE", ctx);
   if (payment.provider !== input.provider) return refused("PROVIDER_MISMATCH", ctx);
   if (payment.status === "FAILED" || payment.status === "CANCELED") return { kind: "excess_path" };
+  // Unit 3d: an in-flight payment of an order already in review is recorded as EXCESS by the excess settlement.
+  if ((payment.status === "CONFIRMING" || payment.status === "UNKNOWN") && order.status === "REVIEW_REQUIRED") return { kind: "excess_path" };
 
   // Seats (step 5) before holds (step 6); every item of the order, id order.
   const items = await tx<{ id: string; session_seat_id: string }>(`SELECT "id", "session_seat_id" FROM "order_items" WHERE "order_id" = $1::uuid ORDER BY "id"`, [order.id]);
@@ -119,9 +121,11 @@ async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): 
     return refused(d.reason, { ...ctx, detail: d.detail });
   }
   if (d.kind === "REVIEW" && d.order === null) {
-    // An in-flight payment of an order that is not waiting for it (e.g. REVIEW_REQUIRED after another late approval).
-    console.error(`[payment-tx2-sale] approval not recorded: POLICY_UNDECIDED order=${order.id} status=${order.status} payment=${payment.id}`);
-    return refused("POLICY_UNDECIDED", ctx);
+    // An in-flight payment of an order that is neither waiting for it nor in review (PENDING, PAID, closed, …): the
+    // documented transitions cannot produce this — classified explicitly, nothing written.
+    const reason = orderPaymentInconsistencies(order, payments, holds).length > 0 ? "INCONSISTENT_STATE" : "POLICY_UNDECIDED";
+    console.error(`[payment-tx2-sale] approval not recorded: ${reason} order=${order.id} status=${order.status} payment=${payment.id}`);
+    return refused(reason, ctx);
   }
 
   const c = d.approvalColumns;
@@ -207,7 +211,10 @@ async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): 
   return { kind: "sold", orderId: order.id, paymentId: payment.id, tickets };
 }
 
-/** Normal Tx2 only. A FAILED / CANCELED payment is reported as refused PAYMENT_STATE_NOT_APPROVABLE — use applyApproval. */
+/**
+ * Normal Tx2 only. A FAILED / CANCELED payment, or an in-flight payment of a REVIEW_REQUIRED order, is reported as refused
+ * PAYMENT_STATE_NOT_APPROVABLE ("excess_path") — use applyApproval.
+ */
 export async function confirmSale(deps: BookingTxDeps, input: SaleInput, policy: ApprovalPolicy): Promise<SaleOutcome> {
   const r = await run(deps, input, policy);
   return r.kind === "excess_path" ? refused("PAYMENT_STATE_NOT_APPROVABLE", { detail: "excess_path" }) : r;
@@ -233,5 +240,5 @@ async function run(deps: BookingTxDeps, input: SaleInput, policy: ApprovalPolicy
  */
 export async function applyApproval(deps: BookingTxDeps, input: SaleInput, policy: ApprovalPolicy): Promise<SaleOutcome | ExcessOutcome> {
   const r = await run(deps, input, policy);
-  return r.kind === "excess_path" ? settleExcessApproval(deps, input) : r;
+  return r.kind === "excess_path" ? settleExcessApproval(deps, input, policy) : r;
 }

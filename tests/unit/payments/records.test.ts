@@ -64,28 +64,14 @@ describe("outbox contract", () => {
 });
 
 describe("review case severity", () => {
-  it("a type without a decided severity writes nothing and reports SEVERITY_UNDECIDED (M3 / amount)", async () => {
-    let called = 0;
-    const tx = async <T,>() => {
-      called++;
-      return [] as T[];
-    };
-    for (const type of ["DISALLOWED_METHOD", "AMOUNT_MISMATCH"] as const)
-      expect(await openPaymentReviewCase(tx, { type, orderId: "o", paymentId: "p", detail: {} })).toEqual({ type, id: null, created: false, skipped: "SEVERITY_UNDECIDED" });
-    expect(called).toBe(0);
-  });
-  it("decided types are written CRITICAL / OPEN / payment:<id>", async () => {
+  it("every payment case type is written CRITICAL / OPEN / payment:<id> (Unit 3d: no type is skipped)", async () => {
     const calls: unknown[][] = [];
     const tx = async <T,>(_sql: string, params: unknown[]) => {
       calls.push(params);
       return [{ id: "rc1" }] as T[];
     };
-    for (const type of ["EXCESS_PAYMENT", "APPROVAL_EVIDENCE_INCOMPLETE", "UNFULFILLABLE_APPROVAL"] as const)
-      expect(await openPaymentReviewCase(tx, { type, orderId: "o", paymentId: "p9", detail: {} })).toEqual({ type, id: "rc1", created: true });
-    expect(calls.map((c) => [c[0], c[1], c[4]])).toEqual([
-      ["EXCESS_PAYMENT", "CRITICAL", "payment:p9"],
-      ["APPROVAL_EVIDENCE_INCOMPLETE", "CRITICAL", "payment:p9"],
-      ["UNFULFILLABLE_APPROVAL", "CRITICAL", "payment:p9"],
-    ]);
+    const types = ["EXCESS_PAYMENT", "APPROVAL_EVIDENCE_INCOMPLETE", "UNFULFILLABLE_APPROVAL", "AMOUNT_MISMATCH", "DISALLOWED_METHOD", "MERCHANT_ID_MISMATCH"] as const;
+    for (const type of types) expect(await openPaymentReviewCase(tx, { type, orderId: "o", paymentId: "p9", detail: {} })).toEqual({ type, id: "rc1", created: true });
+    expect(calls.map((c) => [c[0], c[1], c[4]])).toEqual(types.map((t) => [t, "CRITICAL", "payment:p9"]));
   });
 });

@@ -658,7 +658,7 @@ model AdminAuditLog {
 
 model ReviewCase {
   id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  caseType          String    @map("case_type") @db.VarChar(40) // CHECK: 14 values (DATABASE.md §10.1; APPROVAL_EVIDENCE_INCOMPLETE added 2026-11-28)
+  caseType          String    @map("case_type") @db.VarChar(40) // CHECK: 15 values (DATABASE.md §10.1; APPROVAL_EVIDENCE_INCOMPLETE added 2026-11-28, MERCHANT_ID_MISMATCH 2026-11-29)
   severity          String    @db.VarChar(10) // CHECK: INFO | WARN | CRITICAL
   status            String    @db.VarChar(20) // CHECK: OPEN | IN_PROGRESS | RESOLVED
   orderId           String?   @map("order_id") @db.Uuid

@@ -29,6 +29,8 @@ const order = (o: Partial<OrderSnapshot> = {}): OrderSnapshot => ({ id: "o1", st
 const payment = (o: Partial<PaymentSnapshot> = {}): PaymentSnapshot => ({ id: "p1", status: "FAILED", role: null, merchantPaymentRef: "nzp_ref_000001", providerPaymentId: "pk_1", requestedAmount: BigInt(100000), requestedMethodType: "CARD", ...o });
 const holds = (status: HoldSnapshot["status"], n = 1): HoldSnapshot[] => Array.from({ length: n }, (_, k) => ({ id: `h${k}`, orderItemId: `i${k}`, sessionSeatId: `s${k}`, status }));
 const FAIL_CLOSED = { allowList: { card: false, cardCompanies: [], easyPayProviders: [] }, expectedMerchantIds: [] };
+/** No allowed method, the default approval's mId listed: excess branches only depend on the allowlist. */
+const EXCESS_POLICY = { allowList: { card: false, cardCompanies: [], easyPayProviders: [] }, expectedMerchantIds: ["mid"] };
 
 describe("validExcessInput", () => {
   it("accepts the documented shape and rejects malformed ones", () => {
@@ -47,7 +49,7 @@ describe("validExcessInput", () => {
 });
 
 describe("excessPathOf — only the approved paths are written", () => {
-  const plan = (o: OrderSnapshot, p: PaymentSnapshot, h: HoldSnapshot[]) => decideApproval(o, p, [p], h, [], approved({ providerPaymentId: p.providerPaymentId ?? "pk_1" }), FAIL_CLOSED) as ReviewPlan;
+  const plan = (o: OrderSnapshot, p: PaymentSnapshot, h: HoldSnapshot[]) => decideApproval(o, p, [p], h, [], approved({ providerPaymentId: p.providerPaymentId ?? "pk_1" }), EXCESS_POLICY) as ReviewPlan;
   it.each([
     ["FAILED, PENDING → A", order(), payment(), holds("ACTIVE"), "PENDING_REVIEW"],
     ["CANCELED, PENDING → A", order(), payment({ status: "CANCELED", providerPaymentId: null }), holds("ACTIVE"), "PENDING_REVIEW"],
@@ -61,10 +63,12 @@ describe("excessPathOf — only the approved paths are written", () => {
     ["FAILED, UNFULFILLED → additional", order({ status: "UNFULFILLED" }), payment(), holds("RELEASED"), "ADDITIONAL_EXCESS"],
     ["CANCELED, REFUNDED → additional", order({ status: "REFUNDED" }), payment({ status: "CANCELED", providerPaymentId: null }), holds("RELEASED"), "ADDITIONAL_EXCESS"],
     ["CONFIRMING payment, PAID order (inconsistent) → never the excess path", order({ status: "PAID", confirmedPaymentId: "p0" }), payment({ status: "CONFIRMING" }), holds("CONVERTED"), "NOT_EXCESS_PATH"],
-    ["UNKNOWN payment of a REVIEW_REQUIRED order → normal path, not excess", order({ status: "REVIEW_REQUIRED" }), payment({ status: "UNKNOWN" }), holds("CONFIRMING"), "NOT_EXCESS_PATH"],
+    ["UNKNOWN payment of a REVIEW_REQUIRED order → REVIEW_IN_FLIGHT (Unit 3d)", order({ status: "REVIEW_REQUIRED" }), payment({ status: "UNKNOWN" }), holds("CONFIRMING"), "REVIEW_IN_FLIGHT"],
+    ["CONFIRMING payment of a REVIEW_REQUIRED order → REVIEW_IN_FLIGHT (Unit 3d)", order({ status: "REVIEW_REQUIRED" }), payment({ status: "CONFIRMING" }), holds("CONFIRMING"), "REVIEW_IN_FLIGHT"],
+    ["UNKNOWN payment of an EXPIRED order (inconsistent) → never the excess path", order({ status: "EXPIRED" }), payment({ status: "UNKNOWN" }), holds("EXPIRED"), "NOT_EXCESS_PATH"],
   ] as const)("%s", (_n, o, p, h, expected) => {
     const d = plan(o, p, h);
-    expect(d.kind).toBe("REVIEW"); // FAIL_CLOSED: never SELL
+    expect(d.kind).toBe("REVIEW"); // excess branches never SELL
     expect(excessPathOf(d, o.status, p.status)).toBe(expected);
   });
 

@@ -942,7 +942,7 @@ Phase 1: 운영자가 **DB에 환불 요청을 먼저 기록**하고, PG 관리�
 | `resolved_at` | timestamptz | NULL 가능 |
 | `created_at` / `updated_at` | timestamptz | NOT NULL |
 
-`case_type`: `PAYMENT_UNKNOWN_PROLONGED`, `EXCESS_PAYMENT`, `AMOUNT_MISMATCH`, `DISALLOWED_METHOD`, `UNFULFILLABLE_APPROVAL`, `REFUND_VERIFICATION_PENDING`, `REFUND_UNRECORDED`, `REFUND_MISMATCH`, `WEBHOOK_UNMATCHED`, `WEBHOOK_FAILED`, `QUOTA_MISMATCH`, `SEAT_OWNERSHIP_MISMATCH`, `OUTBOX_DEAD`, `APPROVAL_EVIDENCE_INCOMPLETE`(2026-11-28 추가, migration `20261130120000`, DECISIONS A-042 ④).
+`case_type`: `PAYMENT_UNKNOWN_PROLONGED`, `EXCESS_PAYMENT`, `AMOUNT_MISMATCH`, `DISALLOWED_METHOD`, `UNFULFILLABLE_APPROVAL`, `REFUND_VERIFICATION_PENDING`, `REFUND_UNRECORDED`, `REFUND_MISMATCH`, `WEBHOOK_UNMATCHED`, `WEBHOOK_FAILED`, `QUOTA_MISMATCH`, `SEAT_OWNERSHIP_MISMATCH`, `OUTBOX_DEAD`, `APPROVAL_EVIDENCE_INCOMPLETE`(2026-11-28 추가, migration `20261130120000`, DECISIONS A-042 ④), `MERCHANT_ID_MISMATCH`(2026-11-29 추가, migration `20261201120000`). 결제 도메인 사안(`EXCESS_PAYMENT`·`APPROVAL_EVIDENCE_INCOMPLETE`·`UNFULFILLABLE_APPROVAL`·`AMOUNT_MISMATCH`·`DISALLOWED_METHOD`·`MERCHANT_ID_MISMATCH`)은 모두 severity `CRITICAL`, `status = OPEN`, `dedupe_key = payment:<paymentId>`.
 
 제약: `UNIQUE (case_type, dedupe_key) WHERE status <> 'RESOLVED'` — 같은 사안의 중복 open 방지. 관리자 해결 action은 API_SPEC §5.4의 열거된 목록만 허용한다.
 
@@ -1403,6 +1403,7 @@ v1.2 처리: Q-004는 D-014로 확정(§5.1 partial unique 조건 확정, `UNFUL
 | 1.2.19 | 2026-11-28 | §11.7·§19.19 보완: `ADDITIONAL_EXCESS`(추가 늦은 승인, 주문 유지)와 정합성 근거, 진행 중 결제 승인의 정상 경로 책임. 스키마·제약·전이 규칙은 변경 없음 |
 | 1.2.20 | 2026-11-28 | §10.1 `APPROVAL_EVIDENCE_INCOMPLETE` 추가(migration `20261130120000`), §19.20 Checkpoint A(기대 MID·증거 코드·사안 severity 규칙·outbox·티켓 번호·S8 검사기). 상태 전이 규칙은 변경 없음 |
 | 1.2.21 | 2026-11-28 | §11.7 구현 표기, §19.21 Tx2 정상 판매(잠금·쓰기 순서·좌석 잠금 근거·DB 최종 방어·멱등·경합·남은 일). 스키마·제약은 변경 없음 |
+| 1.2.22 | 2026-11-29 | §10.1 `MERCHANT_ID_MISMATCH`·결제 사안 severity, §19.20 severity 문장 대체 표시, §19.22 Unit 3d(MID 3분류, 기록 불가 승인의 `PENDING` 보호, `REVIEW_IN_FLIGHT`, outbox 중복 없음). 상태 전이 표는 변경 없음 |
 
 ---
 
@@ -1838,7 +1839,7 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 **승인 증거(H3·M4):** `evidenceGaps(approved)`가 고정 코드(`approvedAt:missing`, `pgTransactionId:missing`, `merchantId:missing`, `method:unrecordable`, `<필드>:unknown_value|invalid_format`, 알 수 없는 필드는 `other:…`)만 만든다. 사안 detail에는 이 코드와 `recorded`·경로·상태만 들어간다.
 - 기록 불가(`approvalColumnsFor` = null: `approvedAt` 없음, `OTHER`인데 원문 없음): `SUCCEEDED` UPDATE를 시도하지 않는다. EXCESS 함수는 `APPROVAL_EVIDENCE_INCOMPLETE` 사안만 쓰고 결제·주문·hold·outbox는 그대로 둔다(`evidence_incomplete`).
 - 기록 가능하지만 누락이 있음: 정상 경로는 판매하지 않고 `EVIDENCE_INCOMPLETE` 사유로 검토 경로(Checkpoint B). EXCESS 경로는 기존 기록에 더해 `APPROVAL_EVIDENCE_INCOMPLETE` 사안을 추가한다.
-- 요청·승인 수단 불일치(M3): 사유 `METHOD_MISMATCH` → 사안 유형 `DISALLOWED_METHOD`. 이 유형과 `AMOUNT_MISMATCH`는 severity가 정해지지 않아 사안 행을 쓰지 않는다(`REVIEW_CASE_SEVERITY` = null, `openPaymentReviewCase`가 `SEVERITY_UNDECIDED`로 보고). 승인 증거와 주문 전이는 기록한다.
+- 요청·승인 수단 불일치(M3): 사유 `METHOD_MISMATCH` → 사안 유형 `DISALLOWED_METHOD`. 이 유형과 `AMOUNT_MISMATCH`는 severity가 정해지지 않아 사안 행을 쓰지 않는다(`REVIEW_CASE_SEVERITY` = null, `openPaymentReviewCase`가 `SEVERITY_UNDECIDED`로 보고). 승인 증거와 주문 전이는 기록한다. **[Unit 3d(2026-11-29)로 대체: 둘 다 CRITICAL, 사안 행을 항상 쓴다 — §19.22]**
 
 **공통 쓰기(`src/server/payments/records.ts`):** `openPaymentReviewCase`(open partial unique 충돌 대상 `ON CONFLICT DO NOTHING`, 열린 사안 재사용), `appendOrderEvent`(Step 5와 같은 `COALESCE(max(aggregate_version),0)+1`, 주문 잠금 아래), payload 함수, `newTicketNumber`(`NZR-` + `randomUUID()`, 형식 재검사).
 
@@ -1859,3 +1860,27 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 **멱등·경합:** 같은 승인의 반복(복귀·웹훅·재조회)은 quota 잠금에서 직렬화되고 두 번째부터 `already_applied`(TX2S-03·04). 같은 주문의 두 결제 시도(진행 중 시도 판매 + 오래된 `FAILED` 시도의 승인)는 하나만 PRIMARY, 다른 하나는 EXCESS(`ADDITIONAL_EXCESS` 또는 `PAID_EXTRA`)(TX2S-05). `expireOrder`·`cancelOrder`·`runExpiryBatch`는 `PAYMENT_CONFIRMING`/`PAID` 주문을 건드리지 않고(TX2S-16), Tx3와는 어느 순서든 PAID로 끝난다(TX2S-17).
 
 **남은 일:** PG confirm 호출(Tx1 커밋 후, 같은 멱등 키)과 그 결과의 Tx2 연결, 결제 시작 API(허용 목록·`READY` 생성, Q-011), 복귀 Route, 재조회 작업(Q-003·Q-038), 웹훅(E-012), 토스 Sandbox(SBX-*). `REVIEW_REQUIRED` 주문에 남은 진행 중 결제의 승인, `AMOUNT_MISMATCH`·`DISALLOWED_METHOD` severity, MID 불일치 승인의 기록 방식은 미결.
+
+### 19.22 Step 6 단위 3d: 승인 예외 처리 (2026-11-29, DECISIONS A-042 ④·A-030 (4)·A-056 행·D-010 ④)
+
+**Migration `20261201120000_merchant_id_mismatch_case`**(raw SQL, 트랜잭션): `review_cases_case_type_ck`를 같은 이름으로 다시 만들어 `MERCHANT_ID_MISMATCH` 추가(15개, 목록 확장만). `REVIEW_CASE_TYPE` 상수·`schema.prisma` 주석 갱신, MIG-03b가 일치를 검사한다.
+
+**사안 severity:** `REVIEW_CASE_SEVERITY`는 결제 도메인 6개 유형 모두 `CRITICAL`이고 `openPaymentReviewCase`는 더 이상 행을 생략하지 않는다. 사유가 여러 개면 유형마다 한 행씩(유형별로 열린 사안 partial unique가 따로 적용된다).
+
+**MID(`decideApproval`):** ① 허용 목록이 비면 모든 경로에서 `REFUSE MERCHANT_ID_UNVERIFIED`(쓰기 없음, 정상·EXCESS·기록 불가 모두 — 설정 오류). staging·production은 기동 검사가 막는다. ② `mId` 없음·판독 불가는 증거 누락(H3). ③ `mId`가 있으나 목록 밖이면 사유 `MERCHANT_ID_MISMATCH`를 모든 분기에 더한다: 정상 경로는 판매 대신 EXCESS·`REVIEW_REQUIRED`, `PENDING` 주문의 늦은 승인은 A-056 처리, 종료·검토 주문은 결제만 EXCESS. 사안 detail은 `{reportedMerchantId, reason: "not_in_allowlist", path}`(허용 목록 값·원본 응답 없음). EXCESS 함수(`settleExcessApproval`)도 이제 호출자의 정책을 받는다(`applyApproval`이 넘김).
+
+**기록 불가 승인(`approvalColumnsFor` = null):** 결제 행은 바꾸지 않는다(A-038·A-039 CHECK, A-042).
+
+| 결제 / 주문 | 쓰기 |
+|---|---|
+| `FAILED`/`CANCELED` / `PENDING`(정합) | 주문 `PENDING → REVIEW_REQUIRED`, 같은 주문의 `READY` → `CANCELED`(+ 로그), 주문 로그, `APPROVAL_EVIDENCE_INCOMPLETE`(detail `orderProtected: true`), MID 불일치면 `MERCHANT_ID_MISMATCH`, `ORDER_REVIEW_REQUIRED`. `ORDER_PAYMENT_EXCESS`는 쓰지 않는다 |
+| 그 밖의 모든 조합(진행 중 결제 포함) | 사안만. 주문·hold·좌석·티켓·로그·outbox 불변 |
+| `FAILED`/`CANCELED` / `PENDING`(정합 위반) | 거부(쓰기 없음) |
+
+좌석 보호 근거: Step 5 `expireOrder`·`runExpiryBatch`·주문 생성 사전 정리·`cancelOrder`는 `PENDING`만 끝낸다. 주문이 `REVIEW_REQUIRED`가 되면 hold는 `ACTIVE`로 남고, 유효 hold partial unique가 재점유를 막는다(TX2E-29). 나중에 재조회로 완전한 증거가 오면 결제가 `FAILED`이고 주문이 `REVIEW_REQUIRED`이므로 `ADDITIONAL_EXCESS`로 기록된다.
+
+**`REVIEW_IN_FLIGHT`(새 EXCESS 경로):** 주문 `REVIEW_REQUIRED` + 결제 자체가 `CONFIRMING`/`UNKNOWN` + 기록 가능한 승인 → 결제 `SUCCEEDED`/`EXCESS`(한 UPDATE), `EXCESS_PAYMENT`(+ MID 불일치·증거 누락 사안), `ORDER_PAYMENT_EXCESS`. 주문 행 전체·`confirmed_payment_id`·다른 결제·좌석·hold·티켓·한도·환불 불변, `ORDER_REVIEW_REQUIRED` 재발행 없음. `confirmSale`은 이 조합을 판매하지 않고 넘기며(`PAYMENT_STATE_NOT_APPROVABLE`/`excess_path`), `applyApproval`이 EXCESS 정산으로 보낸다. `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN` 주문의 진행 중 결제는 계속 정상 판매 경로다. 그 밖의 주문 상태(`PENDING`·`PAID`·종료)의 진행 중 결제는 정합성 위반으로 분류해 거부한다.
+
+**outbox:** 새 상태 변경만 이벤트를 만든다. 재통지는 결제가 이미 `SUCCEEDED`(멱등 no-op)이거나 주문이 이미 `REVIEW_REQUIRED`(사안 재사용만)라 이벤트가 중복되지 않는다(TX2E-34, TX2S-22·23).
+
+**테스트:** TEST_PLAN §7.10.

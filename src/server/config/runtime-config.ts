@@ -7,6 +7,10 @@
  * - Mock providers (payment and identity) are allowed only in local/test (A-024).
  *   Staging and production reject them; production rejection is absolute (D-013).
  * - Toss live keys are allowed only in production.
+ * - Toss keys are the 결제창형 (payment window, SDK V2 widgets) pair test_gck/test_gsk or live_gck/live_gsk (D-010 as
+ *   changed 2026-11-27). API individual integration keys (ck/sk) are rejected: they belong to another product.
+ * - Production Toss payments stay fail-closed until E-012 (webhook signature key for 결제창형 MIDs) is verified — a
+ *   separate question from the keys above (Unit 3d). TOSS_SECURITY_KEY is still required in production.
  *
  * This module is pure (no I/O) so it can be unit-tested and reused by the
  * startup hook (src/instrumentation.ts) and the `check:config` script.
@@ -75,11 +79,17 @@ export function resolveRuntimeEnv(env: Env): { runtimeEnv: RuntimeEnv; assumed: 
   return { runtimeEnv: "production", assumed: true };
 }
 
-const TOSS_CLIENT_KEY = /^(test|live)_ck_[A-Za-z0-9]+$/;
-const TOSS_SECRET_KEY = /^(test|live)_sk_[A-Za-z0-9]+$/;
+/** 결제창형 (payment window) keys — D-010 (2026-11-27): client gck / secret gsk, same test|live prefix. */
+const TOSS_CLIENT_KEY = /^(test|live)_gck_[A-Za-z0-9_]+$/;
+const TOSS_SECRET_KEY = /^(test|live)_gsk_[A-Za-z0-9_]+$/;
+/** API individual integration keys: not used with the payment window flow (D-010). */
+const TOSS_API_KEY = /^(test|live)_(ck|sk)_/;
 
-/** Payment widget keys (gck/gsk) cannot call the orderId lookup API, so D-010 forbids them. */
-const TOSS_WIDGET_KEY = /^(test|live)_g(ck|sk)_/;
+/**
+ * E-012: whether the webhook signature key for 결제창형 MIDs has been verified. Until it is, production Toss payments
+ * are refused at startup (no unsigned-webhook fallback exists). Changing this is a decision, not a configuration.
+ */
+export const E012_WEBHOOK_SIGNATURE_VERIFIED = false;
 
 /** Same shape the Toss mapper accepts for a reported `mId` (src/server/payments/providers/toss-mapping.ts). */
 const MERCHANT_ID = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -111,16 +121,16 @@ function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): Toss
     violations.push("PAYMENT_PROVIDER=toss requires TOSS_CLIENT_KEY and TOSS_SECRET_KEY");
     return null;
   }
-  if (TOSS_WIDGET_KEY.test(clientKey) || TOSS_WIDGET_KEY.test(secretKey)) {
+  if (TOSS_API_KEY.test(clientKey) || TOSS_API_KEY.test(secretKey)) {
     violations.push(
-      "Toss widget keys (gck/gsk) are not allowed: D-010 requires API individual integration keys (ck/sk)",
+      "Toss API individual integration keys (ck/sk) are not allowed: D-010 uses the payment window (결제창형) keys gck/gsk",
     );
     return null;
   }
   const c = TOSS_CLIENT_KEY.exec(clientKey);
   const s = TOSS_SECRET_KEY.exec(secretKey);
   if (!c || !s) {
-    violations.push("TOSS_CLIENT_KEY/TOSS_SECRET_KEY must look like test_ck_…/test_sk_… or live_ck_…/live_sk_…");
+    violations.push("TOSS_CLIENT_KEY/TOSS_SECRET_KEY must look like test_gck_…/test_gsk_… or live_gck_…/live_gsk_…");
     return null;
   }
   if (c[1] !== s[1]) {
@@ -137,6 +147,9 @@ function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): Toss
   }
   if (runtimeEnv === "production" && !securityKey) {
     violations.push("production requires TOSS_SECURITY_KEY (webhook signature verification)");
+  }
+  if (runtimeEnv === "production" && !E012_WEBHOOK_SIGNATURE_VERIFIED) {
+    violations.push("production Toss payments are blocked until E-012 (webhook signature key for 결제창형 MIDs) is verified");
   }
   const mids = parseExpectedMerchantIds(env.TOSS_EXPECTED_MIDS);
   violations.push(...mids.violations);

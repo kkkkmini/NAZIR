@@ -4,8 +4,8 @@
  * calls a provider.
  *
  * Review case rows (DECISIONS A-056 common row rule, H3): status OPEN, dedupe_key `payment:<paymentId>`, order_id and
- * payment_id set, severity from REVIEW_CASE_SEVERITY — a type without a decided severity is NOT written (the caller
- * reports it as skipped). Duplicates of an open case are prevented by review_cases_open_dedupe_uq: an OPEN /
+ * payment_id set, severity from REVIEW_CASE_SEVERITY (CRITICAL for every payment case type, Unit 3d). Duplicates of an
+ * open case are prevented by review_cases_open_dedupe_uq: an OPEN /
  * IN_PROGRESS case of the same type and payment is reused, a RESOLVED one does not block a new OPEN case.
  *
  * Outbox (user decision 2026-11-28): aggregate ORDER, the next aggregate_version of that order (read and written under
@@ -21,10 +21,8 @@ import { REVIEW_CASE_SEVERITY, type ReviewCaseType } from "./state-machine";
 
 export interface ReviewCaseRef {
   type: ReviewCaseType;
-  /** null when the type's severity is undecided and no row was written. */
-  id: string | null;
+  id: string;
   created: boolean;
-  skipped?: "SEVERITY_UNDECIDED";
 }
 
 export async function openPaymentReviewCase(
@@ -32,7 +30,6 @@ export async function openPaymentReviewCase(
   c: { type: ReviewCaseType; orderId: string; paymentId: string; detail: Record<string, unknown> },
 ): Promise<ReviewCaseRef> {
   const severity = REVIEW_CASE_SEVERITY[c.type];
-  if (severity === null) return { type: c.type, id: null, created: false, skipped: "SEVERITY_UNDECIDED" };
   const dedupe = `payment:${c.paymentId}`;
   const [created] = await tx<{ id: string }>(
     `INSERT INTO "review_cases" ("case_type", "severity", "status", "order_id", "payment_id", "dedupe_key", "detail")

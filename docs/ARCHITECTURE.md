@@ -213,6 +213,7 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 | `PENDING_REVIEW` | 주문 `PENDING`, 결제 `FAILED`(A-056) 또는 `CANCELED`(별도 결정) | 결제 → `SUCCEEDED`/`EXCESS`, 주문 → `REVIEW_REQUIRED`, 같은 주문의 `READY` → `CANCELED`, hold 유지 |
 | `PAID_EXTRA` | 주문 `PAID`, 결제 `FAILED`/`CANCELED`(PAY-16) | 결제 → `SUCCEEDED`/`EXCESS`. 주문·PRIMARY 결제·티켓·좌석·hold 불변 |
 | `CLOSED_ORDER` | 주문 `EXPIRED`/`CANCELED`, 결제 `FAILED`/`CANCELED` | 결제 → `SUCCEEDED`/`EXCESS`. 주문·hold 불변 |
+| `REVIEW_IN_FLIGHT`(Unit 3d, 2026-11-29) | 주문 `REVIEW_REQUIRED`, 결제 자체가 `CONFIRMING`/`UNKNOWN` | 결제 → `SUCCEEDED`/`EXCESS`. 주문·확정 결제·다른 결제·좌석·hold·티켓·한도·환불 불변, `ORDER_PAYMENT_EXCESS`만 |
 | `ADDITIONAL_EXCESS`(2026-11-28 보완) | 주문 `REVIEW_REQUIRED`/`PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`UNFULFILLED`/`REFUNDED`, 결제 `FAILED`/`CANCELED` | 결제 → `SUCCEEDED`/`EXCESS`. 주문(상태·시각)·다른 결제(PRIMARY·`CONFIRMING`·`UNKNOWN`)·티켓·좌석·hold·한도·환불 불변 |
 | 공통 | | 승인 증거는 상태·role과 함께 **한 UPDATE**(A-042, 이전 상태 조건), 결제·주문 로그(source = 입력 `WEBHOOK`/`PG_REQUERY`/`RETURN`), `review_cases(EXCESS_PAYMENT, CRITICAL, OPEN, dedupe_key = payment:<id>)` — open partial unique를 충돌 대상으로 `ON CONFLICT DO NOTHING`, 기존 OPEN·IN_PROGRESS 사안은 재사용, `RESOLVED`는 새 OPEN을 막지 않음. 한도·좌석·티켓·outbox 쓰기 없음 |
 
@@ -224,9 +225,10 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 | 판정 | 쓰기(한 트랜잭션, 잠금 quota → order → payments → session_seats(id 순) → seat_holds → tickets) |
 |---|---|
 | SELL — 결제 `CONFIRMING`/`UNKNOWN`, 주문 `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`, 확정 결제 없음, 금액 3중 일치·KRW, `mId` 허용 목록 일치, 허용 수단 = 요청 수단, 증거 완전(`approvedAt`·PG 거래 ID·`mId`·미매핑 없음), hold 전부 `CONFIRMING`, 좌석 전부 이 회차·`AVAILABLE`·소유자 없음 | 좌석 `SOLD`(`sold_order_item_id`), hold `CONVERTED`, 결제 `SUCCEEDED`/`PRIMARY`(증거 한 UPDATE, A-042), 주문 `PAID`(`confirmed_payment_id`·`paid_at`·`closed_at`), 항목마다 티켓 1장(`NZR-<UUIDv4>`), 주문·결제·좌석 로그, `ORDER_PAID`. 한도 불변 |
-| REVIEW — 위 조건 중 하나라도 실패(금액·수단·M3·증거·좌석) | 결제 `SUCCEEDED`/`EXCESS`, 주문 `REVIEW_REQUIRED`, hold `CONFIRMING` 유지, 좌석·티켓 없음, severity가 정해진 유형의 사안(`UNFULFILLABLE_APPROVAL`·`APPROVAL_EVIDENCE_INCOMPLETE`), `ORDER_PAYMENT_EXCESS` + `ORDER_REVIEW_REQUIRED` |
-| 기록 불가 증거 | `APPROVAL_EVIDENCE_INCOMPLETE` 사안만(보호 상태 유지) |
-| 쓰기 없음 | MID 목록 없음·불일치, 다른 결제의 승인, 정합성 위반, 키 충돌, 주문이 다른 상태인 진행 중 결제(`POLICY_UNDECIDED`, 예: `REVIEW_REQUIRED` 주문의 `UNKNOWN` 결제) |
+| REVIEW — 위 조건 중 하나라도 실패(금액·수단·M3·**MID 불일치**(Unit 3d)·증거·좌석) | 결제 `SUCCEEDED`/`EXCESS`, 주문 `REVIEW_REQUIRED`, hold `CONFIRMING` 유지, 좌석·티켓 없음, 해당 사안 전부(Unit 3d부터 모두 CRITICAL: `UNFULFILLABLE_APPROVAL`·`AMOUNT_MISMATCH`·`DISALLOWED_METHOD`·`MERCHANT_ID_MISMATCH`·`APPROVAL_EVIDENCE_INCOMPLETE`), `ORDER_PAYMENT_EXCESS` + `ORDER_REVIEW_REQUIRED` |
+| 기록 불가 증거 | `APPROVAL_EVIDENCE_INCOMPLETE` 사안만(보호 상태 유지). `FAILED`/`CANCELED` 결제 + `PENDING` 주문이면 EXCESS 정산이 주문을 `REVIEW_REQUIRED`로 바꿔 좌석을 보호(Unit 3d) |
+| 쓰기 없음 | MID 허용 목록 없음(설정 오류, 모든 경로), 다른 결제의 승인, 정합성 위반(문서화된 전이로 생길 수 없는 주문 상태의 진행 중 결제 포함), 키 충돌 |
+| EXCESS 정산으로 넘김 | 결제 `FAILED`/`CANCELED`, 또는 주문 `REVIEW_REQUIRED`의 진행 중 결제(Unit 3d `REVIEW_IN_FLIGHT`) |
 | 멱등 | 이미 `SUCCEEDED` → `already_applied` |
 
 부분 판매·고아 티켓은 생기지 않는다: 문장 실패와 COMMIT 시점 지연 trigger 실패(PRIMARY ⇔ 확정 결제, `SOLD` 좌석의 live hold 없음) 모두 전체 롤백된다. 중복 티켓은 결제 상태 재확인(잠금 아래)과 `tickets.order_item_id` UNIQUE·좌석별 유효 티켓 partial unique가 막는다.
@@ -292,8 +294,8 @@ Mock은 서버 전용 모듈이며 클라이언트 번들에 포함하지 않는
 | 단계 | PG | 본인인증 | 허용 환경 |
 |---|---|---|---|
 | `MOCK` | 서버 내부 시뮬레이터(§6.3) | 서버 내부 시뮬레이터(§6.3) | local, test(CI) |
-| `SANDBOX` | 토스 테스트 키(`test_ck`/`test_sk`, 계약 전 발급 가능 — 원문) | NICE: 별도 무료 테스트 환경이 없음(원문) → 계약·과금 시작 후 실제 인증으로만 가능. 스테이징 사용 규칙은 Q-019 | local, staging |
-| `LIVE` | 토스 라이브 키(`live_ck`/`live_sk`) | NICE 운영 client(등록된 Outbound IP) | production만 |
+| `SANDBOX` | 토스 결제창형 테스트 키(`test_gck`/`test_gsk`, D-010 — 2026-11-29 기동 검사 반영; API 개별 연동 `ck`/`sk`는 거부) | NICE: 별도 무료 테스트 환경이 없음(원문) → 계약·과금 시작 후 실제 인증으로만 가능. 스테이징 사용 규칙은 Q-019 | local, staging |
+| `LIVE` | 토스 결제창형 라이브 키(`live_gck`/`live_gsk`) — **E-012 확인 전까지 production Toss 기동 거부** | NICE 운영 client(등록된 Outbound IP) | production만 |
 
 **서버 시작 단계 검사(fail-closed):**
 1. 실행 환경 값(`local`/`test`/`staging`/`production`)을 명시 설정으로 읽는다. **값이 없거나 알 수 없으면 production으로 간주**한다.
@@ -422,3 +424,4 @@ Mock은 서버 전용 모듈이며 클라이언트 번들에 포함하지 않는
 | 1.2.12 | 2026-11-28 | §5.4 Tx2 EXCESS에 `ADDITIONAL_EXCESS` 경로(추가 늦은 승인, 주문 유지)와 진행 중 결제 승인의 정상 경로 책임 명시. 설계 원칙은 변경 없음 |
 | 1.2.13 | 2026-11-28 | §5.4·§6.2: 기대 MID 허용 목록(`TOSS_EXPECTED_MIDS`)·증거 누락 사안·수단 불일치·사안 severity 규칙·outbox(Step 6 단위 3c Checkpoint A). 설계 원칙은 변경 없음 |
 | 1.2.14 | 2026-11-28 | §5.4 Tx2 정상 판매(Step 6 단위 3c Checkpoint B: 판정표·잠금 순서·원자성·멱등, `applyApproval`), EXCESS outbox 문단 대체 표시. 설계 원칙은 변경 없음 |
+| 1.2.15 | 2026-11-29 | §5.4 Unit 3d(MID 불일치 검토, 사안 전부 CRITICAL, 기록 불가 승인의 `PENDING` 보호, `REVIEW_IN_FLIGHT`, 판매/EXCESS 경계), §6.5 키 표를 결제창형 `gck`/`gsk`와 E-012 production 차단으로 정정. 설계 원칙은 변경 없음 |

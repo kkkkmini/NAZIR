@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadRuntimeConfig } from "@/server/config/runtime-config";
 
-const TOSS_TEST = { TOSS_CLIENT_KEY: "test_ck_abc123", TOSS_SECRET_KEY: "test_sk_abc123", TOSS_EXPECTED_MIDS: "mid_stage_a" };
+const TOSS_TEST = { TOSS_CLIENT_KEY: "test_gck_abc123", TOSS_SECRET_KEY: "test_gsk_abc123", TOSS_EXPECTED_MIDS: "mid_stage_a" };
 const TOSS_LIVE = {
-  TOSS_CLIENT_KEY: "live_ck_abc123",
-  TOSS_SECRET_KEY: "live_sk_abc123",
+  TOSS_CLIENT_KEY: "live_gck_abc123",
+  TOSS_SECRET_KEY: "live_gsk_abc123",
   TOSS_SECURITY_KEY: "sec_dummy",
   TOSS_EXPECTED_MIDS: "mid_prod_a,mid_prod_b",
 };
@@ -32,12 +32,8 @@ function violationsOf(env: Record<string, string>): string[] {
 }
 
 describe("provider stage guard (ARCHITECTURE §6.5)", () => {
-  it("accepts a correct production configuration as LIVE/LIVE", () => {
-    const c = loadRuntimeConfig(PROD_OK);
-    expect(c.runtimeEnv).toBe("production");
-    expect(c.payment.stage).toBe("LIVE");
-    expect(c.identity.stage).toBe("LIVE");
-    expect(c.mockControlRoutesEnabled).toBe(false);
+  it("Unit 3d / E-012: an otherwise correct production Toss configuration is refused until the webhook signature key is verified", () => {
+    expect(violationsOf(PROD_OK)).toEqual(["production Toss payments are blocked until E-012 (webhook signature key for 결제창형 MIDs) is verified"]);
   });
 
   it("PRV-01: missing NAZIR_RUNTIME_ENV is treated as production and rejects Mock", () => {
@@ -68,13 +64,13 @@ describe("provider stage guard (ARCHITECTURE §6.5)", () => {
   });
 
   it("PRV-03: mismatched Toss key set fails", () => {
-    const v = violationsOf({ ...PROD_OK, TOSS_SECRET_KEY: "test_sk_abc123" });
+    const v = violationsOf({ ...PROD_OK, TOSS_SECRET_KEY: "test_gsk_abc123" });
     expect(v.join("\n")).toMatch(/same key set/);
   });
 
-  it("PRV-03: Toss widget keys (gck/gsk) are rejected (D-010)", () => {
-    const v = violationsOf({ ...PROD_OK, TOSS_CLIENT_KEY: "live_gck_abc", TOSS_SECRET_KEY: "live_gsk_abc" });
-    expect(v.join("\n")).toMatch(/widget keys/);
+  it("PRV-03: API individual integration keys (ck/sk) are rejected for the payment window flow (D-010)", () => {
+    const v = violationsOf({ ...PROD_OK, TOSS_CLIENT_KEY: "live_ck_abc", TOSS_SECRET_KEY: "live_sk_abc" });
+    expect(v.join("\n")).toMatch(/API individual integration keys \(ck\/sk\) are not allowed/);
   });
 
   it("PRV-03: production without Toss security key fails", () => {
@@ -125,7 +121,7 @@ describe("provider stage guard (ARCHITECTURE §6.5)", () => {
   it("PRV-05: Mock control routes are enabled only in local/test", () => {
     expect(loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "local" }).mockControlRoutesEnabled).toBe(true);
     expect(loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "test" }).mockControlRoutesEnabled).toBe(true);
-    expect(loadRuntimeConfig(PROD_OK).mockControlRoutesEnabled).toBe(false);
+    expect(loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", IDENTITY_PROVIDER: "nice", ...TOSS_TEST, NICE_CLIENT_ID: "n", NICE_CLIENT_SECRET: "s" }).mockControlRoutesEnabled).toBe(false);
   });
 
   it("PRV-07: production with NICE settings missing fails", () => {
@@ -151,7 +147,7 @@ describe("provider stage guard (ARCHITECTURE §6.5)", () => {
 
   it("error messages never contain secret values", () => {
     try {
-      loadRuntimeConfig({ ...PROD_OK, TOSS_SECRET_KEY: "test_sk_SUPERSECRET" });
+      loadRuntimeConfig({ ...PROD_OK, TOSS_SECRET_KEY: "test_gsk_SUPERSECRET" });
     } catch (e) {
       expect(String((e as Error).message)).not.toContain("SUPERSECRET");
     }
@@ -174,7 +170,8 @@ describe("H2 TOSS_EXPECTED_MIDS (user decision 2026-11-28)", () => {
   });
 
   it("several ids are accepted, trimmed, order kept", () => {
-    expect(loadRuntimeConfig({ ...PROD_OK, TOSS_EXPECTED_MIDS: " mid_a , mid.b-2 " }).payment.toss?.expectedMerchantIds).toEqual(["mid_a", "mid.b-2"]);
+    const STG = { NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", IDENTITY_PROVIDER: "nice", ...TOSS_TEST, NICE_CLIENT_ID: "n", NICE_CLIENT_SECRET: "s" };
+    expect(loadRuntimeConfig({ ...STG, TOSS_EXPECTED_MIDS: " mid_a , mid.b-2 " }).payment.toss?.expectedMerchantIds).toEqual(["mid_a", "mid.b-2"]);
   });
 
   it.each([
@@ -190,7 +187,33 @@ describe("H2 TOSS_EXPECTED_MIDS (user decision 2026-11-28)", () => {
   });
 
   it("local / test with Toss: optional; an empty allowlist simply means nothing can be sold (fail-closed at sale time)", () => {
-    const c = loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "local", PAYMENT_PROVIDER: "toss", TOSS_CLIENT_KEY: "test_ck_x", TOSS_SECRET_KEY: "test_sk_x" });
+    const c = loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "local", PAYMENT_PROVIDER: "toss", TOSS_CLIENT_KEY: "test_gck_x", TOSS_SECRET_KEY: "test_gsk_x" });
     expect(c.payment.toss?.expectedMerchantIds).toEqual([]);
+  });
+});
+
+describe("Unit 3d: Toss payment window keys (D-010) and the E-012 production gate", () => {
+  const STG = { NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", IDENTITY_PROVIDER: "nice", NICE_CLIENT_ID: "n", NICE_CLIENT_SECRET: "s", TOSS_EXPECTED_MIDS: "mid_a" };
+  it("Sandbox widget keys test_gck / test_gsk are accepted (SANDBOX), including docs-style keys with underscores", () => {
+    const c = loadRuntimeConfig({ ...STG, TOSS_CLIENT_KEY: "test_gck_docs_Ovk5rk1Ew", TOSS_SECRET_KEY: "test_gsk_docs_OaPz8L5K" });
+    expect(c.payment).toMatchObject({ kind: "toss", stage: "SANDBOX", toss: { keyMode: "test" } });
+  });
+  it.each([
+    ["ck/sk pair", "test_ck_a", "test_sk_a", /API individual integration keys/],
+    ["gck with sk", "test_gck_a", "test_sk_a", /API individual integration keys/],
+    ["ck with gsk", "test_ck_a", "test_gsk_a", /API individual integration keys/],
+    ["test client with live secret", "test_gck_a", "live_gsk_a", /same key set/],
+    ["secret in the client slot", "test_gsk_a", "test_gck_a", /must look like/],
+    ["unknown shape", "gck_a", "gsk_a", /must look like/],
+  ])("rejects %s", (_n, ck, sk, re) => {
+    expect(violationsOf({ ...STG, TOSS_CLIENT_KEY: ck, TOSS_SECRET_KEY: sk }).join("\n")).toMatch(re);
+  });
+  it("live widget keys are production-only, and production is still refused (E-012) — TOSS_SECURITY_KEY stays required", () => {
+    expect(violationsOf({ ...STG, TOSS_CLIENT_KEY: "live_gck_a", TOSS_SECRET_KEY: "live_gsk_a" }).join("\n")).toMatch(/only allowed in production/);
+    const noSec: Record<string, string> = { ...PROD_OK };
+    delete noSec.TOSS_SECURITY_KEY;
+    const v = violationsOf(noSec).join("\n");
+    expect(v).toMatch(/requires TOSS_SECURITY_KEY/);
+    expect(v).toMatch(/blocked until E-012/);
   });
 });

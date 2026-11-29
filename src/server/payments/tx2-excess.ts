@@ -13,20 +13,25 @@
  *                                              its other payments (PRIMARY, CONFIRMING, UNKNOWN), tickets, seats, holds,
  *                                              quota and refunds are untouched — e.g. the second late approval of an order
  *                                              that the first one already moved to REVIEW_REQUIRED
+ *   REVIEW_IN_FLIGHT REVIEW_REQUIRED + the payment itself CONFIRMING / UNKNOWN (Unit 3d): payment → SUCCEEDED/EXCESS;
+ *                                              order, confirmed payment, other payments, seats, holds, tickets, quota,
+ *                                              refunds untouched
  *   + every path:  review_cases(EXCESS_PAYMENT, CRITICAL, OPEN, dedupe_key = payment:<paymentId>, order_id, payment_id),
- *                  + review_cases(APPROVAL_EVIDENCE_INCOMPLETE, same rule) when the evidence has gaps (H3 / M4),
- *                  payment / order status logs, outbox ORDER_PAYMENT_EXCESS (+ ORDER_REVIEW_REQUIRED when the order moved)
- *                  (unit 3c). No seat, ticket or quota write.
- *   evidence that cannot be recorded at all (no approvedAt, unrecordable method; H3): only an APPROVAL_EVIDENCE_INCOMPLETE
- *                  case — payment, order and holds unchanged, no outbox.
+ *                  + MERCHANT_ID_MISMATCH when the reported mId is not in the allowlist (Unit 3d),
+ *                  + APPROVAL_EVIDENCE_INCOMPLETE when the evidence has gaps (H3 / M4),
+ *                  payment / order status logs, outbox ORDER_PAYMENT_EXCESS (+ ORDER_REVIEW_REQUIRED when the order moved).
+ *                  No seat, ticket or quota write.
+ *   evidence that cannot be recorded at all (no approvedAt, OTHER without raw label; H3 / Unit 3d): never SUCCEEDED.
+ *                  FAILED/CANCELED payment of a PENDING order → order REVIEW_REQUIRED (holds protected from expiry),
+ *                  READY attempts CANCELED, logs, APPROVAL_EVIDENCE_INCOMPLETE, ORDER_REVIEW_REQUIRED (no
+ *                  ORDER_PAYMENT_EXCESS — nothing was recorded as EXCESS). Any other order: the case only.
  *
- * Out of this unit (refused, nothing written, logged): the normal sale and every approval of a payment that is itself
- * CONFIRMING / UNKNOWN (NOT_EXCESS_PATH — the later Tx2 sale unit; H2 / H3 / M3 / M4 / ticket number undecided), and
- * anything this classification does not know (OUT_OF_SCOPE, fail-closed default). Inconsistent rows are refused.
+ * Refused (nothing written, logged): an empty MID allowlist (configuration error, every path), the approval of an
+ * in-flight payment of an order waiting for it (NOT_EXCESS_PATH — the normal Tx2 in tx2-sale.ts), anything this
+ * classification does not know (OUT_OF_SCOPE), and inconsistent rows.
  *
- * The decision itself is `decideApproval` with a FAIL-CLOSED policy (no allowed method, no expected MID): the excess
- * branches do not look at the policy (the MID question H2 cannot block them), and a normal-path decision can never come
- * out as SELL — it is refused here anyway.
+ * The decision is `decideApproval` with the caller's policy. Only the merchant id allowlist matters on the excess
+ * branches; a normal-path decision (SELL / REVIEW with an order transition) is never written here.
  *
  * Approval evidence (A-042): status, role and every evidence column in ONE UPDATE (`approvalColumnsFor`), guarded by the
  * payment's previous status. A second notification finds the payment SUCCEEDED (ALREADY_APPLIED) and writes nothing;
@@ -55,7 +60,7 @@ export interface ExcessApprovalInput {
   source: ExcessSource;
 }
 
-export type ExcessPath = "PENDING_REVIEW" | "PAID_EXTRA" | "CLOSED_ORDER" | "ADDITIONAL_EXCESS";
+export type ExcessPath = "PENDING_REVIEW" | "PAID_EXTRA" | "CLOSED_ORDER" | "ADDITIONAL_EXCESS" | "REVIEW_IN_FLIGHT";
 
 export type ExcessRefusal =
   | "INVALID_INPUT"
@@ -64,6 +69,7 @@ export type ExcessRefusal =
   | "WRONG_PAYMENT" //          the approval names another payment key / reference
   | "UNRECORDABLE_APPROVAL" //  the DB cannot store this evidence (A-038 / A-039) — escalate, never write partially
   | "PAYMENT_STATE_NOT_APPROVABLE"
+  | "MERCHANT_ID_UNVERIFIED" // the merchant id allowlist is not configured — configuration error, nothing written
   | "INCONSISTENT_STATE"
   | "KEY_CONFLICT" //           payment key or PG transaction id already recorded on another payment (unique index)
   | "NOT_EXCESS_PATH" //        approval of a CONFIRMING / UNKNOWN payment itself — the sale unit, not this one
@@ -82,13 +88,14 @@ export type ExcessOutcome =
       reviewCases: ReviewCaseRef[];
       canceledReady: string[];
     }
-  /** H3: the approval cannot be recorded (no approvedAt, method unrecordable): only the case is written, nothing else. */
-  | { kind: "evidence_incomplete"; orderId: string; paymentId: string; gaps: EvidenceGap[]; reviewCase: ReviewCaseRef }
+  /**
+   * H3: the approval cannot be recorded (no approvedAt, method unrecordable). `protected`: a PENDING order was moved to
+   * REVIEW_REQUIRED so its holds cannot expire (Unit 3d); otherwise only the case(s) were written.
+   */
+  | { kind: "evidence_incomplete"; orderId: string; paymentId: string; gaps: EvidenceGap[]; reviewCase: ReviewCaseRef; reviewCases: ReviewCaseRef[]; protected: boolean; canceledReady: string[] }
   | { kind: "already_applied"; orderId: string; paymentId: string }
   | { kind: "refused"; reason: ExcessRefusal; orderId: string | null; paymentId: string | null; orderStatus: string | null; paymentStatus: string | null };
 
-/** No method allowed, no expected MID: the excess branches ignore it, and no normal decision can become a sale. */
-const FAIL_CLOSED: ApprovalPolicy = { allowList: { card: false, cardCompanies: [], easyPayProviders: [] }, expectedMerchantIds: [] };
 const PROVIDERS: readonly PaymentProviderName[] = ["MOCK", "TOSS"];
 const SOURCES: readonly ExcessSource[] = ["WEBHOOK", "PG_REQUERY", "RETURN"];
 
@@ -116,8 +123,8 @@ const ADDITIONAL_ORDER_STATUSES: readonly string[] = ["REVIEW_REQUIRED", "PAYMEN
 export function excessPathOf(plan: ReviewPlan, orderStatus: string, paymentStatus: string): ExcessPath | "NOT_EXCESS_PATH" | "OUT_OF_SCOPE" {
   if (plan.reasons.includes("LATE_APPROVAL_AFTER_FAILURE") || plan.reasons.includes("LATE_APPROVAL_AFTER_CANCEL")) return "PENDING_REVIEW";
   if (!plan.reasons.includes("ORDER_ALREADY_SETTLED")) return "NOT_EXCESS_PATH";
-  // The approval of a payment that is itself in flight belongs to the normal Tx2 path, whatever the order says.
-  if (paymentStatus === "CONFIRMING" || paymentStatus === "UNKNOWN") return "NOT_EXCESS_PATH";
+  // An in-flight payment is the normal Tx2's, except when its order already went to review (Unit 3d).
+  if (paymentStatus === "CONFIRMING" || paymentStatus === "UNKNOWN") return orderStatus === "REVIEW_REQUIRED" ? "REVIEW_IN_FLIGHT" : "NOT_EXCESS_PATH";
   if (paymentStatus !== "FAILED" && paymentStatus !== "CANCELED") return "OUT_OF_SCOPE";
   if (orderStatus === "PAID") return "PAID_EXTRA";
   if (orderStatus === "EXPIRED" || orderStatus === "CANCELED") return "CLOSED_ORDER";
@@ -136,7 +143,10 @@ function refused(reason: ExcessRefusal, ctx: Partial<Omit<Refused, "kind" | "rea
   return { kind: "refused", reason, orderId: ctx.orderId ?? null, paymentId: ctx.paymentId ?? null, orderStatus: ctx.orderStatus ?? null, paymentStatus: ctx.paymentStatus ?? null };
 }
 
-async function body(tx: SqlExecutor, input: ExcessApprovalInput): Promise<ExcessOutcome> {
+const midMismatchOf = (a: NormalizedApprovedPayment, policy: ApprovalPolicy) => a.merchantId !== null && policy.expectedMerchantIds.length > 0 && !policy.expectedMerchantIds.includes(a.merchantId);
+const midDetail = (a: NormalizedApprovedPayment) => ({ reportedMerchantId: a.merchantId, reason: "not_in_allowlist" });
+
+async function body(tx: SqlExecutor, input: ExcessApprovalInput, policy: ApprovalPolicy): Promise<ExcessOutcome> {
   const a = input.approved;
   const [found] = await tx<{ id: string; order_id: string }>(`SELECT "id", "order_id" FROM "payments" WHERE "merchant_payment_ref" = $1`, [a.merchantPaymentRef]);
   if (!found) return refused("PAYMENT_NOT_FOUND");
@@ -148,30 +158,19 @@ async function body(tx: SqlExecutor, input: ExcessApprovalInput): Promise<Excess
   const ctx = { orderId: order.id, paymentId: found.id, orderStatus: order.status, paymentStatus: payment?.status ?? null };
   if (!payment) return refused("INCONSISTENT_STATE", ctx);
   if (payment.provider !== input.provider) return refused("PROVIDER_MISMATCH", ctx);
-  // The approval of a payment that is itself in flight belongs to the normal Tx2 path (tx2-sale.ts), whatever the order.
-  if (payment.status === "CONFIRMING" || payment.status === "UNKNOWN") {
+  // The approval of an in-flight payment is the normal Tx2's (tx2-sale.ts) — unless its order is already REVIEW_REQUIRED.
+  if ((payment.status === "CONFIRMING" || payment.status === "UNKNOWN") && order.status !== "REVIEW_REQUIRED") {
     console.error(`[payment-tx2-excess] approval not recorded: NOT_EXCESS_PATH order=${order.id} payment=${payment.id}`);
     return refused("NOT_EXCESS_PATH", ctx);
   }
   const holds = await readOrderHolds(tx, order.id);
 
-  const d = decideApproval(order, payment, payments, holds, [], a, FAIL_CLOSED);
+  const d = decideApproval(order, payment, payments, holds, [], a, policy);
   if (d.kind === "REFUSE") {
     if (d.reason === "ALREADY_APPLIED") return { kind: "already_applied", orderId: order.id, paymentId: payment.id };
-    if (d.reason === "UNRECORDABLE_APPROVAL") {
-      // H3: SUCCEEDED would violate the DB CHECKs / A-042 → the payment, order and holds stay as they are; the fact
-      // that a real but unrecordable approval exists is written as a case in this transaction.
-      const gaps = evidenceGaps(a);
-      const reviewCase = await openPaymentReviewCase(tx, {
-        type: "APPROVAL_EVIDENCE_INCOMPLETE",
-        orderId: order.id,
-        paymentId: payment.id,
-        detail: { gaps, recorded: false, paymentStatus: payment.status, orderStatus: order.status },
-      });
-      return { kind: "evidence_incomplete", orderId: order.id, paymentId: payment.id, gaps, reviewCase };
-    }
-    // MERCHANT_ID_UNVERIFIED only comes from the normal path (in-flight payments never reach this point)
-    return refused(d.reason === "MERCHANT_ID_UNVERIFIED" ? "NOT_EXCESS_PATH" : d.reason, ctx);
+    if (d.reason === "UNRECORDABLE_APPROVAL") return unrecordable(tx, input, policy, locked.orderNumber, order, payments, holds, ctx);
+    if (d.reason === "MERCHANT_ID_UNVERIFIED") console.error(`[payment-tx2-excess] approval not recorded: merchant id allowlist not configured order=${order.id}`);
+    return refused(d.reason, ctx);
   }
   if (d.kind === "SELL") return refused("NOT_EXCESS_PATH", ctx); // unreachable with FAIL_CLOSED; never sold here
   const path = excessPathOf(d, order.status, payment.status);
@@ -238,6 +237,8 @@ async function body(tx: SqlExecutor, input: ExcessApprovalInput): Promise<Excess
     },
   });
   const reviewCases = [excessCase];
+  if (d.caseTypes.includes("MERCHANT_ID_MISMATCH"))
+    reviewCases.push(await openPaymentReviewCase(tx, { type: "MERCHANT_ID_MISMATCH", orderId: order.id, paymentId: payment.id, detail: { ...midDetail(a), path } }));
   const gaps = evidenceGaps(a);
   if (gaps.length > 0)
     reviewCases.push(await openPaymentReviewCase(tx, { type: "APPROVAL_EVIDENCE_INCOMPLETE", orderId: order.id, paymentId: payment.id, detail: { gaps, recorded: true, path } }));
@@ -259,15 +260,67 @@ async function body(tx: SqlExecutor, input: ExcessApprovalInput): Promise<Excess
 }
 
 /**
+ * An approval that cannot be stored as SUCCEEDED (A-038 / A-039 / A-042): the payment row is never touched.
+ * FAILED/CANCELED attempt of a PENDING order → the order is moved to REVIEW_REQUIRED so Step 5 expiry (PENDING only)
+ * cannot release its holds, other READY attempts are CANCELED, logs + case + ORDER_REVIEW_REQUIRED. Otherwise: case only.
+ */
+async function unrecordable(
+  tx: SqlExecutor,
+  input: ExcessApprovalInput,
+  policy: ApprovalPolicy,
+  orderNumber: string,
+  order: Awaited<ReturnType<typeof lockOrderForPayment>> extends infer L ? (L extends { snapshot: infer S } ? S : never) : never,
+  payments: Awaited<ReturnType<typeof lockOrderPayments>>,
+  holds: Awaited<ReturnType<typeof readOrderHolds>>,
+  ctx: { orderId: string; paymentId: string; orderStatus: string; paymentStatus: string | null },
+): Promise<ExcessOutcome> {
+  const a = input.approved;
+  const payment = payments.find((p) => p.id === ctx.paymentId)!;
+  const gaps = evidenceGaps(a);
+  const protect = (payment.status === "FAILED" || payment.status === "CANCELED") && order.status === "PENDING" && order.confirmedPaymentId === null;
+  const canceledReady: string[] = [];
+  if (protect) {
+    if (orderPaymentInconsistencies(order, payments, holds).length > 0) {
+      console.error(`[payment-tx2-excess] order left untouched: inconsistent state order=${order.id}`);
+      return refused("INCONSISTENT_STATE", ctx);
+    }
+    const [o] = await tx<{ id: string }>(`UPDATE "orders" SET "status" = 'REVIEW_REQUIRED', "updated_at" = now() WHERE "id" = $1::uuid AND "status" = 'PENDING' RETURNING "id"`, [order.id]);
+    if (!o) throw new Error("tx2-excess: order precondition lost under lock");
+    for (const r of payments.filter((p) => p.id !== payment.id && p.status === "READY")) {
+      const c = await tx<{ id: string }>(`UPDATE "payments" SET "status" = 'CANCELED', "canceled_at" = now(), "updated_at" = now() WHERE "id" = $1::uuid AND "status" = 'READY' RETURNING "id"`, [r.id]);
+      if (c.length !== 1) throw new Error("tx2-excess: READY attempt changed under lock");
+      await tx(`INSERT INTO "payment_status_logs" ("payment_id", "from_status", "to_status", "source", "note") VALUES ($1::uuid, 'READY', 'CANCELED', $2, 'order moved to review: unrecordable late approval of another attempt')`, [r.id, input.source]);
+      canceledReady.push(r.id);
+    }
+    await tx(`INSERT INTO "order_status_logs" ("order_id", "from_status", "to_status", "source", "note") VALUES ($1::uuid, 'PENDING', 'REVIEW_REQUIRED', $2, $3)`, [
+      order.id,
+      input.source,
+      `unrecordable late approval of a ${payment.status} payment`,
+    ]);
+  }
+  const reviewCases: ReviewCaseRef[] = [
+    await openPaymentReviewCase(tx, {
+      type: "APPROVAL_EVIDENCE_INCOMPLETE",
+      orderId: order.id,
+      paymentId: payment.id,
+      detail: { gaps, recorded: false, paymentStatus: payment.status, orderStatus: protect ? "REVIEW_REQUIRED" : order.status, orderProtected: protect },
+    }),
+  ];
+  if (midMismatchOf(a, policy)) reviewCases.push(await openPaymentReviewCase(tx, { type: "MERCHANT_ID_MISMATCH", orderId: order.id, paymentId: payment.id, detail: { ...midDetail(a), recorded: false } }));
+  if (protect) await appendOrderEvent(tx, order.id, "ORDER_REVIEW_REQUIRED", orderReviewRequiredPayload({ orderNumber, caseTypes: reviewCases.map((r) => r.type) }));
+  return { kind: "evidence_incomplete", orderId: order.id, paymentId: payment.id, gaps, reviewCase: reviewCases[0], reviewCases, protected: protect, canceledReady };
+}
+
+/**
  * Records one approved-but-not-sellable payment. Idempotent and safe to run concurrently (callers serialise on the
  * quota / order / payment locks; the second finds the payment SUCCEEDED). Never sells, never issues a ticket.
  */
-export async function settleExcessApproval(deps: BookingTxDeps, input: ExcessApprovalInput): Promise<ExcessOutcome> {
+export async function settleExcessApproval(deps: BookingTxDeps, input: ExcessApprovalInput, policy: ApprovalPolicy): Promise<ExcessOutcome> {
   if (!validExcessInput(input)) return refused("INVALID_INPUT");
   try {
     return await runBookingTx(deps, {
       name: "payment.tx2.excess",
-      fn: (tx) => body(tx, input),
+      fn: (tx) => body(tx, input, policy),
       constraints: { unique: { payments_provider_payment_id_uq: () => new KeyConflict(), payments_provider_pg_txn_uq: () => new KeyConflict() } },
     });
   } catch (e) {

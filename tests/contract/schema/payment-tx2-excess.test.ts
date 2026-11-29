@@ -13,6 +13,7 @@ import { loadDbPoolConfig } from "../../../src/server/config/db-pool-config";
 import { buildPgPoolConfig } from "../../../src/server/db/pg-adapter";
 import { sha256Hex } from "../../../src/server/lib/crypto/hmac";
 import type { NormalizedApprovedPayment } from "../../../src/server/payments/providers/types";
+import type { ApprovalPolicy } from "../../../src/server/payments/state-machine";
 import { enterConfirm } from "../../../src/server/payments/tx1";
 import { markConfirmUnknown } from "../../../src/server/payments/tx3";
 import { settleExcessApproval, type ExcessApprovalInput } from "../../../src/server/payments/tx2-excess";
@@ -76,7 +77,10 @@ function approved(pay: Row, o: Partial<NormalizedApprovedPayment> = {}): Normali
     ...o,
   };
 }
-const settle = (a: NormalizedApprovedPayment, source: ExcessApprovalInput["source"] = "PG_REQUERY", deps = fx.txDeps()) => settleExcessApproval(deps, { provider: "MOCK", approved: a, source });
+/** Injected merchant id allowlist (test value, not a real MID). The default approval's mId is listed. */
+const EXCESS_POLICY: ApprovalPolicy = { allowList: { card: false, cardCompanies: [], easyPayProviders: [] }, expectedMerchantIds: ["unverified_mid"] };
+const settle = (a: NormalizedApprovedPayment, source: ExcessApprovalInput["source"] = "PG_REQUERY", deps = fx.txDeps(), policy = EXCESS_POLICY) =>
+  settleExcessApproval(deps, { provider: "MOCK", approved: a, source }, policy);
 
 /** Everything this unit may (or must not) touch for one order. */
 async function full(orderId: string) {
@@ -476,22 +480,13 @@ describe("TX2E concurrency, atomicity and Step 5", () => {
     const before = await full(o.orderId);
     expect(await settle(approved(f, { providerPaymentId: key() }))).toMatchObject({ kind: "refused", reason: "WRONG_PAYMENT" });
     expect(await settle(approved(c, { providerPaymentId: k }))).toMatchObject({ kind: "refused", reason: "KEY_CONFLICT" }); // key already on n's payment
-    expect(await settleExcessApproval(fx.txDeps(), { provider: "TOSS", approved: approved(f), source: "WEBHOOK" })).toMatchObject({ kind: "refused", reason: "PROVIDER_MISMATCH" });
+    expect(await settleExcessApproval(fx.txDeps(), { provider: "TOSS", approved: approved(f), source: "WEBHOOK" }, EXCESS_POLICY)).toMatchObject({ kind: "refused", reason: "PROVIDER_MISMATCH" });
     expect(await settle(approved(f, { merchantPaymentRef: `ref_${randomUUID()}` }))).toMatchObject({ kind: "refused", reason: "PAYMENT_NOT_FOUND" });
     expect(await settle(approved(f, { approvedAmount: BigInt(0) }))).toMatchObject({ kind: "refused", reason: "INVALID_INPUT" });
-    expect(await settleExcessApproval(fx.txDeps(), { provider: "MOCK", approved: approved(f), source: "ADMIN" as "WEBHOOK" })).toMatchObject({ kind: "refused", reason: "INVALID_INPUT" });
+    expect(await settleExcessApproval(fx.txDeps(), { provider: "MOCK", approved: approved(f), source: "ADMIN" as "WEBHOOK" }, EXCESS_POLICY)).toMatchObject({ kind: "refused", reason: "INVALID_INPUT" });
     expect(await full(o.orderId)).toEqual(before);
 
-    // H3 (unit 3c): evidence that cannot be recorded → only an APPROVAL_EVIDENCE_INCOMPLETE case; payment, order, holds,
-    // logs and outbox unchanged (repeated notifications reuse the open case)
-    for (const bad of [approved(f, { approvedAt: null, unmapped: [{ field: "approvedAt", reason: "invalid_format" }] }), approved(f, { methodType: "DISALLOWED", methodRaw: null })]) {
-      expect(await settle(bad)).toMatchObject({ kind: "evidence_incomplete", paymentId: f.id, reviewCase: { type: "APPROVAL_EVIDENCE_INCOMPLETE" } });
-    }
-    const after = await full(o.orderId);
-    expect({ ...after, cases: undefined }).toEqual({ ...before, cases: undefined });
-    expect(after.cases).toEqual([{ ...caseOf(o.orderId, f.id), type: "APPROVAL_EVIDENCE_INCOMPLETE" }]);
-    const [d] = await fx.q(`SELECT detail FROM review_cases WHERE payment_id = $1`, [f.id]);
-    expect(d.detail).toEqual({ gaps: ["approvedAt:invalid_format"], recorded: false, paymentStatus: "FAILED", orderStatus: "PENDING" });
+    // unrecordable evidence: Unit 3d protects a PENDING order — see TX2E-29 / TX2E-30
 
     // an EXPIRED order that still has a live hold (inconsistent) is reported, not settled
     const x = await pending(1);
@@ -763,19 +758,13 @@ describe("TX2E additional late approvals (ADDITIONAL_EXCESS, 2026-11-28)", () =>
     const b = await full(r.orderId);
     expect(await settle(approved({ ...cur, provider_payment_id: r.currentKey }))).toMatchObject({ kind: "refused", reason: "NOT_EXCESS_PATH", paymentStatus: "CONFIRMING" });
     expect(await full(r.orderId)).toEqual(b);
-    // REVIEW_REQUIRED order still holding an UNKNOWN payment (allowed by the consistency rules, e.g. an escalated
-    // PAYMENT_UNKNOWN): the UNKNOWN payment's own approval is the normal path, never EXCESS here
+    // REVIEW_REQUIRED order still holding an UNKNOWN payment: Unit 3d records its own approval as EXCESS (TX2E-31);
+    // the older FAILED attempt of the same order is still additional EXCESS
     const u = await confirmingWithOld(1);
     await fx.q(`UPDATE orders SET confirm_protected_until = clock_timestamp() - interval '1 millisecond' WHERE id = $1`, [u.orderId]);
     await markConfirmUnknown(fx.txDeps(), u.orderId);
     await fx.q(`UPDATE orders SET status = 'REVIEW_REQUIRED' WHERE id = $1`, [u.orderId]);
-    const unk = await paymentRow(u.currentId);
-    const ub = await full(u.orderId);
-    expect(await settle(approved({ ...unk, provider_payment_id: u.currentKey }))).toMatchObject({ kind: "refused", reason: "NOT_EXCESS_PATH", paymentStatus: "UNKNOWN", orderStatus: "REVIEW_REQUIRED" });
-    expect(await full(u.orderId)).toEqual(ub);
-    // ...while the older FAILED attempt of the same order is still recorded as additional EXCESS
     expect(await settle(approved(u.old))).toMatchObject({ kind: "settled", path: "ADDITIONAL_EXCESS" });
-    expect(await paymentRow(u.currentId)).toEqual(unk);
     // REVIEW_REQUIRED order with a READY attempt (impossible through the documented paths) → refused
     const x = await reviewWithSecond(1);
     await fx.q(`UPDATE payments SET status = 'CANCELED', canceled_at = now() WHERE id = $1`, [x.f2.id]);
@@ -789,5 +778,235 @@ describe("TX2E additional late approvals (ADDITIONAL_EXCESS, 2026-11-28)", () =>
     const yb = await full(y.orderId);
     expect(await settle(approved(y.old))).toMatchObject({ kind: "refused", reason: "INCONSISTENT_STATE" });
     expect(await full(y.orderId)).toEqual(yb);
+  });
+});
+
+describe("TX2E Unit 3d — MID mismatch, unrecordable late approvals, in-flight payments of orders in review", () => {
+  const byType = (xs: Row[] | null) => [...(xs ?? [])].sort((a, b) => String(a.type).localeCompare(String(b.type)));
+  const caseRow = async (paymentId: string, type: string) => (await fx.q(`SELECT severity, status, dedupe_key, order_id, payment_id, detail FROM review_cases WHERE payment_id = $1 AND case_type = $2`, [paymentId, type]))[0];
+
+  it("TX2E-29 unrecordable late approval (approvedAt unreadable) of a FAILED attempt on a PENDING order: payment untouched, order REVIEW_REQUIRED, READY attempt CANCELED, logs, case, ORDER_REVIEW_REQUIRED only — and Step 5 can no longer release or resell the seats", async () => {
+    const o = await pending(2);
+    const f = await failedPayment(o);
+    const ready = await mkPayment(db, o.orderId, { requested_amount: o.total });
+    const before = await full(o.orderId);
+    const pb = await paymentRow(f.id);
+    const bad = approved(f, { approvedAt: null, unmapped: [{ field: "approvedAt", reason: "invalid_format" }] });
+    expect(await settle(bad, "WEBHOOK")).toMatchObject({ kind: "evidence_incomplete", protected: true, canceledReady: [ready.id], gaps: ["approvedAt:invalid_format"], reviewCase: { type: "APPROVAL_EVIDENCE_INCOMPLETE", created: true } });
+    expect(await paymentRow(f.id)).toEqual(pb); // never SUCCEEDED (A-038 / A-042)
+    const s = await full(o.orderId);
+    expect(s).toMatchObject({ status: "REVIEW_REQUIRED", closed_at: null, holds: ["ACTIVE", "ACTIVE"], counted: 2, tickets: null });
+    expect(s.payments.map((p: Row) => p.status)).toEqual(["FAILED", "CANCELED"]);
+    expect(s.order_logs).toEqual([...before.order_logs, "PENDING>REVIEW_REQUIRED:WEBHOOK"]);
+    expect(s.payment_logs).toEqual(["READY>CANCELED:WEBHOOK"]);
+    expect(s.outbox).toEqual([...before.outbox, `ORDER_REVIEW_REQUIRED:${before.outbox.length + 1}`]); // no ORDER_PAYMENT_EXCESS
+    expect(s.cases).toEqual([{ ...caseOf(o.orderId, f.id), type: "APPROVAL_EVIDENCE_INCOMPLETE" }]);
+    expect((await caseRow(f.id, "APPROVAL_EVIDENCE_INCOMPLETE")).detail).toEqual({ gaps: ["approvedAt:invalid_format"], recorded: false, paymentStatus: "FAILED", orderStatus: "REVIEW_REQUIRED", orderProtected: true });
+    // protection: long after hold_expires_at, Step 5 leaves the order alone and nobody else can take the seats
+    await fx.makeDue(o.orderId, 60 * 60_000);
+    expect(await expireOrder(fx.txDeps(), o.orderId)).toEqual({ kind: "not_pending", orderId: o.orderId, status: "REVIEW_REQUIRED" });
+    while ((await runExpiryBatch(fx.txDeps(), 500)).scanned > 0);
+    quiet();
+    for (const seat of o.seats) await expect(fx.createFor(await fx.person(), o.w, [seat])).rejects.toMatchObject({ code: "SEAT_UNAVAILABLE" });
+    await expect(cancelAs(o)).rejects.toMatchObject({ code: "PAYMENT_IN_PROGRESS" });
+    expect(await full(o.orderId)).toMatchObject({ status: "REVIEW_REQUIRED", holds: ["ACTIVE", "ACTIVE"], counted: 2, tickets: null });
+    // later, a requery with complete evidence records the approval (order already in review → ADDITIONAL_EXCESS)
+    expect(await settle(approved(f), "PG_REQUERY")).toMatchObject({ kind: "settled", path: "ADDITIONAL_EXCESS" });
+    expect(await paymentRow(f.id)).toMatchObject({ status: "SUCCEEDED", role: "EXCESS" });
+    expect(byType((await full(o.orderId)).cases).map((c: Row) => c.type)).toEqual(["APPROVAL_EVIDENCE_INCOMPLETE", "EXCESS_PAYMENT"]);
+  });
+
+  it("TX2E-30 unrecordable approvals elsewhere write ONLY the case: CANCELED attempt of a PAID order, OTHER without raw label on an EXPIRED order, in-flight payment of a REVIEW_REQUIRED order", async () => {
+    const paid = await paidOrder(1);
+    const extra = await canceledPayment(paid);
+    const e = await pending(1);
+    const ef = await failedPayment(e);
+    await fx.makeDue(e.orderId);
+    await expireOrder(fx.txDeps(), e.orderId);
+    const r = await confirmingWithOld(1);
+    await fx.q(`UPDATE orders SET status = 'REVIEW_REQUIRED' WHERE id = $1`, [r.orderId]);
+    const cur = await paymentRow(r.currentId);
+    for (const [orderId, a, pid] of [
+      [paid.orderId, approved(extra, { approvedAt: null }), extra.id],
+      [e.orderId, approved(ef, { methodType: "DISALLOWED", methodRaw: null }), ef.id],
+      [r.orderId, approved({ ...cur, provider_payment_id: r.currentKey }, { approvedAt: null }), r.currentId],
+    ] as const) {
+      const before = await full(orderId);
+      const pb = await paymentRow(pid);
+      const ob = await orderRow(orderId);
+      expect(await settle(a)).toMatchObject({ kind: "evidence_incomplete", protected: false, canceledReady: [] });
+      expect(await paymentRow(pid)).toEqual(pb);
+      expect(await orderRow(orderId)).toEqual(ob);
+      const s = await full(orderId);
+      expect({ ...s, cases: undefined }).toEqual({ ...before, cases: undefined }); // no log, no outbox, no hold / seat / ticket change
+      expect(s.cases.filter((c: Row) => c.payment === pid)).toEqual([{ ...caseOf(orderId, pid), type: "APPROVAL_EVIDENCE_INCOMPLETE" }]);
+    }
+  });
+
+  it("TX2E-31 REVIEW_REQUIRED order + its UNKNOWN or CONFIRMING payment approved: SUCCEEDED/EXCESS; order row, holds, seats, tickets, quota, refunds and the other payments untouched; EXCESS_PAYMENT + one ORDER_PAYMENT_EXCESS (no ORDER_REVIEW_REQUIRED)", async () => {
+    for (const unknown of [true, false]) {
+      const r = await confirmingWithOld(2);
+      if (unknown) {
+        await fx.q(`UPDATE orders SET confirm_protected_until = clock_timestamp() - interval '1 millisecond' WHERE id = $1`, [r.orderId]);
+        expect((await markConfirmUnknown(fx.txDeps(), r.orderId)).kind).toBe("unknown");
+      }
+      // an earlier late approval moved the order to review: here the older FAILED attempt
+      expect(await settle(approved(r.old))).toMatchObject({ path: "ADDITIONAL_EXCESS" });
+      await fx.q(`UPDATE orders SET status = 'REVIEW_REQUIRED' WHERE id = $1`, [r.orderId]); // the review decision for that approval
+      const cur = await paymentRow(r.currentId);
+      const before = await full(r.orderId);
+      const ob = await orderRow(r.orderId);
+      const oldRow = await paymentRow(r.old.id);
+      const a = approved({ ...cur, provider_payment_id: r.currentKey });
+      expect(await settle(a, "PG_REQUERY")).toMatchObject({ kind: "settled", path: "REVIEW_IN_FLIGHT", paymentId: r.currentId, canceledReady: [] });
+      expectExcess(await paymentRow(r.currentId), a);
+      expect(await orderRow(r.orderId)).toEqual(ob);
+      expect(await paymentRow(r.old.id)).toEqual(oldRow);
+      const s = await full(r.orderId);
+      expectUntouched(before, s, r.currentId);
+      expect(s).toMatchObject({ status: "REVIEW_REQUIRED", confirmed_payment_id: null, holds: ["CONFIRMING", "CONFIRMING"], counted: 2, tickets: null });
+      expect(s.cases.filter((c: Row) => c.payment === r.currentId)).toEqual([caseOf(r.orderId, r.currentId)]);
+      expect(s.payment_logs.at(-1)).toBe(`${unknown ? "UNKNOWN" : "CONFIRMING"}>SUCCEEDED:PG_REQUERY`);
+      expect(await refundsOf(r.orderId)).toEqual([]);
+    }
+  });
+
+  it("TX2E-32 MID mismatch on a late approval of a PENDING order: EXCESS, REVIEW_REQUIRED, holds protected, READY canceled, EXCESS_PAYMENT + MERCHANT_ID_MISMATCH (CRITICAL, reported mId only)", async () => {
+    const o = await pending(2);
+    const f = await failedPayment(o);
+    const ready = await mkPayment(db, o.orderId, { requested_amount: o.total });
+    const a = approved(f, { merchantId: "foreign_mid" });
+    const r = await settle(a);
+    expect(r).toMatchObject({ kind: "settled", path: "PENDING_REVIEW", canceledReady: [ready.id] });
+    expectExcess(await paymentRow(f.id), a);
+    const s = await full(o.orderId);
+    expect(s).toMatchObject({ status: "REVIEW_REQUIRED", holds: ["ACTIVE", "ACTIVE"], tickets: null, counted: 2 });
+    expect(byType(s.cases)).toEqual(byType([caseOf(o.orderId, f.id), { ...caseOf(o.orderId, f.id), type: "MERCHANT_ID_MISMATCH" }]));
+    expect((await caseRow(f.id, "MERCHANT_ID_MISMATCH")).detail).toEqual({ reportedMerchantId: "foreign_mid", reason: "not_in_allowlist", path: "PENDING_REVIEW" });
+    await fx.makeDue(o.orderId, 60 * 60_000);
+    expect((await expireOrder(fx.txDeps(), o.orderId)).kind).toBe("not_pending");
+    const [ev] = await fx.q(`SELECT payload FROM outbox_events WHERE aggregate_id = $1 AND event_type = 'ORDER_REVIEW_REQUIRED'`, [o.orderId]);
+    expect([...ev.payload.caseTypes].sort()).toEqual(["EXCESS_PAYMENT", "MERCHANT_ID_MISMATCH"]);
+  });
+
+  it("TX2E-33 MID mismatch on settled / review orders (PAID, EXPIRED, REVIEW_REQUIRED): only the payment becomes EXCESS; both cases; order, tickets, seats, holds unchanged; no extra ticket", async () => {
+    const paid = await paidOrder(1);
+    const p1 = await failedPayment(paid);
+    const e = await pending(1);
+    const p2 = await failedPayment(e);
+    await fx.makeDue(e.orderId);
+    await expireOrder(fx.txDeps(), e.orderId);
+    const rv = await reviewWithSecond(1);
+    for (const [orderId, pay] of [
+      [paid.orderId, p1],
+      [e.orderId, p2],
+      [rv.orderId, rv.f2],
+    ] as const) {
+      const before = await full(orderId);
+      const ob = await orderRow(orderId);
+      expect(await settle(approved(pay, { merchantId: "foreign_mid" }))).toMatchObject({ kind: "settled" });
+      expect(await orderRow(orderId)).toEqual(ob);
+      const s = await full(orderId);
+      expectUntouched(before, s, pay.id);
+      expect(s.cases.filter((c: Row) => c.payment === pay.id).map((c: Row) => c.type).sort()).toEqual(["EXCESS_PAYMENT", "MERCHANT_ID_MISMATCH"]);
+    }
+  });
+
+  it("TX2E-34 repeated notifications (6 concurrent) of a REVIEW_IN_FLIGHT approval and of an unrecordable PENDING approval: one write each — one case, one log, one event", async () => {
+    const r = await confirmingWithOld(1);
+    await fx.q(`UPDATE orders SET status = 'REVIEW_REQUIRED' WHERE id = $1`, [r.orderId]);
+    const cur = await paymentRow(r.currentId);
+    const a = approved({ ...cur, provider_payment_id: r.currentKey });
+    const before = await full(r.orderId);
+    const res = await Promise.all(Array.from({ length: 6 }, (_, k) => settle(a, k % 2 ? "WEBHOOK" : "PG_REQUERY")));
+    expect(res.filter((x) => x.kind === "settled")).toHaveLength(1);
+    expect(res.filter((x) => x.kind === "already_applied")).toHaveLength(5);
+    const s = await full(r.orderId);
+    expect(s.outbox).toEqual([...before.outbox, `ORDER_PAYMENT_EXCESS:${before.outbox.length + 1}`]);
+    expect(s.cases.filter((c: Row) => c.payment === r.currentId)).toHaveLength(1);
+
+    const o = await pending(1);
+    const f = await failedPayment(o);
+    const bad = approved(f, { approvedAt: null });
+    const ob = await full(o.orderId);
+    const res2 = await Promise.all(Array.from({ length: 6 }, () => settle(bad)));
+    expect(res2.filter((x) => x.kind === "evidence_incomplete" && x.protected)).toHaveLength(1);
+    expect(res2.filter((x) => x.kind === "evidence_incomplete" && !x.protected)).toHaveLength(5); // the rest find the order already in review
+    const s2 = await full(o.orderId);
+    expect(s2.order_logs.filter((l: string | null) => l?.startsWith("PENDING>REVIEW_REQUIRED"))).toHaveLength(1);
+    expect(s2.outbox).toEqual([...ob.outbox, `ORDER_REVIEW_REQUIRED:${ob.outbox.length + 1}`]);
+    expect(s2.cases).toHaveLength(1);
+  });
+
+  it("TX2E-35 a failing case INSERT or outbox INSERT rolls back the protection (order, READY cancel, logs) and the in-flight EXCESS record; retries then succeed", async () => {
+    quiet();
+    for (const table of ["review_cases", "outbox_events"]) {
+      const o = await pending(1);
+      const f = await failedPayment(o);
+      const ready = await mkPayment(db, o.orderId, { requested_amount: o.total });
+      const before = await full(o.orderId);
+      await withFailingInsert(table, async () => {
+        await expect(settle(approved(f, { approvedAt: null }))).rejects.toThrow();
+      });
+      expect(await full(o.orderId)).toEqual(before);
+      expect((await paymentRow(ready.id)).status).toBe("READY");
+      expect(await settle(approved(f, { approvedAt: null }))).toMatchObject({ protected: true });
+
+      const r = await confirmingWithOld(1);
+      await fx.q(`UPDATE orders SET status = 'REVIEW_REQUIRED' WHERE id = $1`, [r.orderId]);
+      const cur = await paymentRow(r.currentId);
+      const rb = await full(r.orderId);
+      await withFailingInsert(table, async () => {
+        await expect(settle(approved({ ...cur, provider_payment_id: r.currentKey }))).rejects.toThrow();
+      });
+      expect(await full(r.orderId)).toEqual(rb);
+      expect(await paymentRow(r.currentId)).toEqual(cur);
+    }
+  });
+
+  it("TX2E-36 unrecordable late approval vs expireOrder on a due PENDING order, both arrival orders on the quota lock (two real connections) and truly concurrent: REVIEW_REQUIRED with holds ACTIVE, or EXPIRED with the case only — never a released seat AND a review order", async () => {
+    quiet();
+    const seen = new Set<string>();
+    for (const mode of ["tx2-first", "expire-first", "concurrent", "concurrent"]) {
+      const o = await pending(1);
+      const f = await failedPayment(o);
+      await fx.makeDue(o.orderId);
+      const bad = approved(f, { approvedAt: null });
+      let res: unknown[];
+      if (mode === "concurrent") res = await Promise.all([settle(bad), expireOrder(fx.txDeps(), o.orderId)]);
+      else {
+        const release = await holdQuota(o);
+        const first = mode === "tx2-first" ? settle(bad) : expireOrder(fx.txDeps(), o.orderId);
+        await untilWaiters(1);
+        const second = mode === "tx2-first" ? expireOrder(fx.txDeps(), o.orderId) : settle(bad);
+        await untilWaiters(2);
+        await release();
+        res = await Promise.all([first, second]);
+      }
+      const s = await full(o.orderId);
+      expect(s.cases).toEqual([{ ...caseOf(o.orderId, f.id), type: "APPROVAL_EVIDENCE_INCOMPLETE" }]);
+      expect((await paymentRow(f.id)).status).toBe("FAILED");
+      if (s.status === "REVIEW_REQUIRED") {
+        expect(s).toMatchObject({ holds: ["ACTIVE"], counted: 1 });
+        expect(res).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "evidence_incomplete", protected: true }), expect.objectContaining({ kind: "not_pending" })]));
+      } else {
+        expect(s).toMatchObject({ status: "EXPIRED", holds: ["EXPIRED"], counted: 0 });
+        expect(res).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "evidence_incomplete", protected: false }), expect.objectContaining({ kind: "expired" })]));
+      }
+      if (mode === "tx2-first") expect(s.status).toBe("REVIEW_REQUIRED");
+      if (mode === "expire-first") expect(s.status).toBe("EXPIRED");
+      seen.add(s.status);
+    }
+    expect(seen).toEqual(new Set(["REVIEW_REQUIRED", "EXPIRED"]));
+  });
+
+  it("TX2E-37 DB last line of defence: SUCCEEDED without approved_at (A-038) and OTHER without the raw label (A-039) are refused by CHECK, whatever the code does", async () => {
+    const o = await pending(1);
+    const f = await failedPayment(o);
+    await expect(db.query(`UPDATE payments SET status = 'SUCCEEDED', role = 'EXCESS', approved_amount = requested_amount WHERE id = $1`, [f.id])).rejects.toMatchObject({ code: "23514" });
+    await expect(db.query(`UPDATE payments SET status = 'SUCCEEDED', role = 'EXCESS', approved_amount = requested_amount, approved_at = now(), method_type = 'OTHER' WHERE id = $1`, [f.id])).rejects.toMatchObject({ code: "23514" });
+    await expect(db.query(`INSERT INTO review_cases (case_type, severity, status, dedupe_key) VALUES ('MERCHANT_ID_MISMATCH', 'CRITICAL', 'OPEN', $1)`, [`payment:${randomUUID()}`])).resolves.toBeDefined();
+    await expect(db.query(`INSERT INTO review_cases (case_type, severity, status, dedupe_key) VALUES ('MERCHANT_ID_MISMATCHX', 'CRITICAL', 'OPEN', 'x')`)).rejects.toMatchObject({ code: "23514" });
+    expect((await paymentRow(f.id)).status).toBe("FAILED");
   });
 });

@@ -954,6 +954,33 @@ DECISIONS A-042 ④(H2·H3·M4)·A-013(티켓 번호)·A-022(outbox)의 계약�
 
 **실행 결과(2026-11-29 01:56~01:58 UTC, 로컬):** payments Unit 7개 파일 **336 passed**. Unit 전체 28개 파일 **841 passed**(기존 839 + 2). DB 33개 파일 **812 passed**(기존 791 + TX2S 21; TX2S 파일 별도 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과.
 
+### 7.10 Step 6 단위 3d: 승인 예외 처리 (TX2E-29~37, TX2S-22~23, 단위 갱신) — 2026-11-29
+
+DECISIONS A-042 ④·A-030 (4)·A-056 행·D-010 ④의 Unit 3d 결정을 검증한다. §7.6~§7.9의 실행 기록은 당시 결과로 남긴다(TX2S-08·09·11, TX2E-16·28의 당시 기대값 — severity 미정 사안 생략, MID 불일치 무기록, `POLICY_UNDECIDED`/`NOT_EXCESS_PATH`, 기록 불가 승인의 사안만 처리 — 은 이번에 새 정책으로 바뀌었다).
+
+| ID | 내용 |
+|---|---|
+| TX2E-29 | 기록 불가(`approvedAt` 판독 불가) 늦은 승인 + `PENDING` 주문: 결제 행 불변, 주문 `REVIEW_REQUIRED`, `READY` 시도 `CANCELED`·로그, 주문 로그, `APPROVAL_EVIDENCE_INCOMPLETE`(`orderProtected`), `ORDER_REVIEW_REQUIRED`만(`ORDER_PAYMENT_EXCESS` 없음). 1시간 지난 점유에 `expireOrder`·`runExpiryBatch`·다른 구매자 주문·`cancelOrder` → 해제·재판매 불가. 이후 완전한 증거 → `ADDITIONAL_EXCESS` |
+| TX2E-30 | 기록 불가 승인의 나머지 조합(`PAID` 주문의 `CANCELED` 시도, `EXPIRED` 주문의 `OTHER` 원문 없음, `REVIEW_REQUIRED` 주문의 진행 중 결제) → 사안만, 결제·주문 행·로그·outbox·hold·좌석·티켓 불변 |
+| TX2E-31 | `REVIEW_REQUIRED` 주문 + 자기 `UNKNOWN`/`CONFIRMING` 결제 승인 → `REVIEW_IN_FLIGHT`: EXCESS·증거 한 행, 주문 행·다른 결제·hold·좌석·티켓·한도·환불 불변, `EXCESS_PAYMENT`, `ORDER_PAYMENT_EXCESS` 1건 |
+| TX2E-32 | MID 불일치 늦은 승인 + `PENDING` → EXCESS·`REVIEW_REQUIRED`·hold 보호(만료 무시)·`READY` 취소, `EXCESS_PAYMENT` + `MERCHANT_ID_MISMATCH`(detail = 보고된 mId) |
+| TX2E-33 | MID 불일치 + `PAID`·`EXPIRED`·`REVIEW_REQUIRED` 주문 → 결제만 EXCESS, 두 사안, 주문·티켓·좌석·hold 불변 |
+| TX2E-34 | `REVIEW_IN_FLIGHT` 승인 6건 동시 → 정산 1·멱등 5, 이벤트 1; 기록 불가 승인 6건 동시 → 보호 1·사안 재사용 5, 주문 전이 로그 1·이벤트 1·사안 1 |
+| TX2E-35 | 사안·outbox INSERT 실패 주입 → 보호 전이(주문·`READY` 취소·로그)와 `REVIEW_IN_FLIGHT` 기록 모두 롤백, 재시도 성공 |
+| TX2E-36 | 기록 불가 승인과 `expireOrder`를 실제 연결 두 개로 두 순서 강제 + 실제 동시: `REVIEW_REQUIRED`(hold `ACTIVE`) 또는 `EXPIRED`(사안만) — 두 결과 모두 발생, 결제는 항상 `FAILED` |
+| TX2E-37 | DB 최종 방어: `approved_at` 없는 `SUCCEEDED`·원문 없는 `OTHER` → 23514, 새 사안 유형 CHECK 허용·오타 거부 |
+| TX2S-22 | 정상 경로 MID 불일치 → EXCESS·`REVIEW_REQUIRED`·hold `CONFIRMING`·좌석·티켓 없음·`MERCHANT_ID_MISMATCH`, 재통지 무변경; 금액 불일치와 겹치면 두 사안 |
+| TX2S-23 | 같은 MID 불일치 승인을 실제 연결 두 개로 → review 1·멱등 1, 사안 1·이벤트 2 |
+| TX2S-08·09·11(갱신) | 금액·수단 사안 CRITICAL로 기록 / 목록 미설정은 기록 불가 승인도 거부 / `REVIEW_REQUIRED`+`UNKNOWN`은 `confirmSale`이 넘기고 `applyApproval`이 EXCESS 기록 |
+| TX2E-16·28(갱신) | 기록 불가 승인은 TX2E-29·30으로 이동 / `REVIEW_REQUIRED`의 `UNKNOWN` 결제는 TX2E-31 |
+| 단위 | `state-machine.test.ts`(H2 3분류 — 모든 경로의 목록 미설정 거부, `mId` 누락 = 증거, 불일치 = EXCESS 검토·늦은 승인·종료 주문; severity 6종 CRITICAL; 사안 유형 우선순위), `tx2-excess.test.ts`(`REVIEW_IN_FLIGHT` 분류, 다른 상태의 진행 중 결제는 EXCESS 아님), `records.test.ts`(6종 모두 기록), `runtime-config.test.ts`(+3: `test_gck`/`test_gsk` 허용, `ck`/`sk`·혼합·접두사 불일치·자리 바뀜 거부, `live` 키는 production 전용, production은 E-012로 거부·`TOSS_SECURITY_KEY` 요구 유지) |
+
+**변형 검증(이번 실행, 모두 원본 복원, 10/10 검출):** MID 불일치 미검출, 기록 불가 `PENDING` 미보호, `REVIEW_IN_FLIGHT` 미분류, `AMOUNT_MISMATCH` 사안 생략, 빈 목록 허용, 보호 경로의 `ORDER_PAYMENT_EXCESS` 발행, 보호 경로의 `READY` 미취소, 판매가 `REVIEW_REQUIRED` 진행 중 결제를 넘기지 않음, `ck`/`sk` 허용, E-012 production 차단 제거.
+
+**삭제한 테스트:** `runtime-config.test.ts`의 "올바른 production 구성을 LIVE/LIVE로 수용"은 E-012 차단으로 성립하지 않아 삭제하고, "그 구성의 위반은 E-012 하나뿐"으로 바꿨다(다른 production 규칙이 모두 통과함을 같은 테스트가 보인다).
+
+**실행 결과(2026-11-29 04:47~04:48 UTC, 로컬):** payments Unit 7개 파일 **337 passed**. Unit 전체 28개 파일 **850 passed**(기존 841 + 9; 직전 실행 1회에서 BOOT-05가 알려진 간헐 실패 — base64url 마지막 문자, 별도 브랜치에서 수정됨 — 후 3회 연속 통과). DB 33개 파일 **823 passed**(기존 812 + 11; TX2S·TX2E 파일 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1162,3 +1189,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.26 | 2026-11-28 | §7.7 신설: 추가 늦은 승인(TX2E-17~28, TX2E-10 기대값 변경, TXEU 갱신)과 실행 결과·변형 검증. §7.1~§7.6 실행 기록은 변경 없음 |
 | 1.2.27 | 2026-11-28 | §7.8 신설(Step 6 단위 3c Checkpoint A: 기대 MID·승인 증거·사안 유형·티켓 번호·outbox)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.28 | 2026-11-28 | §7.9 신설(Step 6 단위 3c Checkpoint B: Tx2 정상 판매 TX2S-01~21)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
+| 1.2.29 | 2026-11-29 | §7.10 신설(Step 6 단위 3d: 승인 예외 처리)과 실행 결과·변형 검증·삭제한 테스트. 기존 실행 기록은 변경 없음. 이 브랜치의 번호(1.2.23~)는 BOOT-05 브랜치의 1.2.23과 겹치므로 병합 시 재번호 필요 |

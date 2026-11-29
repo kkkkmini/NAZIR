@@ -446,16 +446,28 @@ describe("SM-09 approval decision (Tx2)", () => {
     expect(reviewCaseTypesFor(["METHOD_MISMATCH", "EVIDENCE_INCOMPLETE", "AMOUNT_MISMATCH"])).toEqual(["AMOUNT_MISMATCH", "DISALLOWED_METHOD", "APPROVAL_EVIDENCE_INCOMPLETE"]);
   });
 
-  it("H2: no allowlist configured or a mId outside it → REFUSE MERCHANT_ID_UNVERIFIED (fail-closed, nothing written); a listed mId sells", () => {
+  it("H2 / Unit 3d: no allowlist → REFUSE on every path; mId missing → evidence gap; mId not listed → EXCESS review with MERCHANT_ID_MISMATCH (never SELL); a listed mId sells", () => {
     const c = confirming();
-    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved(), { ...POLICY, expectedMerchantIds: [] })).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED", detail: "unconfigured" });
-    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved({ merchantId: "someone_else" }), POLICY)).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED", detail: "mismatch" });
-    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved({ merchantId: "NAZIR_MID" }), POLICY)).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED" }); // exact match, case-sensitive
+    const f = payment({ status: "FAILED", providerPaymentId: "pk_1" });
+    const none = { ...POLICY, expectedMerchantIds: [] };
+    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved(), none)).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED", detail: "unconfigured" });
+    expect(decideApproval(order(), f, [f], holds("ACTIVE"), seats(), approved(), none)).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED", detail: "unconfigured" });
+    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved({ approvedAt: null }), none)).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED" }); // before anything else is written
+    for (const mid of ["someone_else", "NAZIR_MID" /* exact, case-sensitive */]) {
+      const d = decideApproval(c.o, c.p, c.all, c.h, seats(), approved({ merchantId: mid }), POLICY) as ReviewPlan;
+      expect(d).toMatchObject({ kind: "REVIEW", reasons: ["MERCHANT_ID_MISMATCH"], caseTypes: ["MERCHANT_ID_MISMATCH"], payment: { role: "EXCESS" }, order: { to: "REVIEW_REQUIRED" } });
+    }
+    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved({ merchantId: null, unmapped: [{ field: "merchantId", reason: "missing" }] }), POLICY)).toMatchObject({ kind: "REVIEW", reasons: ["EVIDENCE_INCOMPLETE"], caseTypes: ["APPROVAL_EVIDENCE_INCOMPLETE"] });
+    expect(decideApproval(order(), f, [f], holds("ACTIVE"), seats(), approved({ merchantId: "someone_else" }), POLICY)).toMatchObject({
+      kind: "REVIEW",
+      reasons: ["LATE_APPROVAL_AFTER_FAILURE", "MERCHANT_ID_MISMATCH"],
+      caseTypes: ["MERCHANT_ID_MISMATCH", "EXCESS_PAYMENT"],
+      order: { to: "REVIEW_REQUIRED" },
+    });
+    const paid = order({ status: "PAID", confirmedPaymentId: "p0" });
+    expect(decideApproval(paid, f, [f], holds("CONVERTED"), seats(), approved({ merchantId: "someone_else" }), POLICY)).toMatchObject({ kind: "REVIEW", reasons: ["ORDER_ALREADY_SETTLED", "MERCHANT_ID_MISMATCH"], order: null });
     const multi = { ...POLICY, expectedMerchantIds: ["other_mid", POLICY.expectedMerchantIds[0]] };
     expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved(), multi).kind).toBe("SELL");
-    // the excess branches do not depend on the MID configuration
-    const f = payment({ status: "FAILED", providerPaymentId: "pk_1" });
-    expect(decideApproval(order(), f, [f], holds("ACTIVE"), seats(), approved(), { ...POLICY, expectedMerchantIds: [] })).toMatchObject({ kind: "REVIEW", reasons: ["LATE_APPROVAL_AFTER_FAILURE"] });
   });
 
   it("H3 / M4: evidenceGaps gives fixed codes only (no values)", () => {
@@ -465,8 +477,24 @@ describe("SM-09 approval decision (Tx2)", () => {
     expect(evidenceGaps(approved({ methodType: "DISALLOWED", methodRaw: null }))).toEqual(["method:unrecordable"]);
   });
 
-  it("REVIEW_CASE_SEVERITY: decided types only (M3 / AMOUNT_MISMATCH severity is undecided)", () => {
-    expect(REVIEW_CASE_SEVERITY).toEqual({ EXCESS_PAYMENT: "CRITICAL", APPROVAL_EVIDENCE_INCOMPLETE: "CRITICAL", UNFULFILLABLE_APPROVAL: "CRITICAL", AMOUNT_MISMATCH: null, DISALLOWED_METHOD: null });
+  it("REVIEW_CASE_SEVERITY: every payment case type is CRITICAL (Unit 3d)", () => {
+    expect(REVIEW_CASE_SEVERITY).toEqual({
+      EXCESS_PAYMENT: "CRITICAL",
+      APPROVAL_EVIDENCE_INCOMPLETE: "CRITICAL",
+      UNFULFILLABLE_APPROVAL: "CRITICAL",
+      AMOUNT_MISMATCH: "CRITICAL",
+      DISALLOWED_METHOD: "CRITICAL",
+      MERCHANT_ID_MISMATCH: "CRITICAL",
+    });
+    expect(reviewCaseTypesFor(["METHOD_MISMATCH"])).toEqual(["DISALLOWED_METHOD"]);
+    expect(reviewCaseTypesFor(["UNFULFILLABLE", "AMOUNT_MISMATCH", "METHOD_MISMATCH", "MERCHANT_ID_MISMATCH", "EVIDENCE_INCOMPLETE", "ORDER_ALREADY_SETTLED"])).toEqual([
+      "UNFULFILLABLE_APPROVAL",
+      "AMOUNT_MISMATCH",
+      "DISALLOWED_METHOD",
+      "MERCHANT_ID_MISMATCH",
+      "APPROVAL_EVIDENCE_INCOMPLETE",
+      "EXCESS_PAYMENT",
+    ]);
   });
 
   it("an approval for another payment is never recorded on this one", () => {
@@ -702,12 +730,12 @@ describe("H1 (A-056) late approval of a FAILED payment on a PENDING order", () =
     expect(checkOrderTransition("PENDING", "REVIEW_REQUIRED", "LATE_APPROVAL_REVIEW")).toEqual({ ok: true });
     expect(d).not.toHaveProperty("holds");
     // independent of MID / amount problems, exactly like A-056 (no sale is possible on this path)
-    expect(decideApproval(order(), c, [c], holds("ACTIVE"), seats(), approved({ approvedAmount: BigInt(1) }), { ...POLICY, expectedMerchantIds: [] })).toMatchObject({ kind: "REVIEW", reasons: ["LATE_APPROVAL_AFTER_CANCEL"] });
+    expect(decideApproval(order(), c, [c], holds("ACTIVE"), seats(), approved({ approvedAmount: BigInt(1), merchantId: "someone_else" }), POLICY)).toMatchObject({ kind: "REVIEW", reasons: ["LATE_APPROVAL_AFTER_CANCEL", "MERCHANT_ID_MISMATCH"] });
   });
 
   it("H1 is applied even if the approval itself would also need review for other reasons (amount / MID) — order still REVIEW_REQUIRED", () => {
     const f = failed();
-    const d = decideApproval(order(), f, [f], holds("ACTIVE"), seats(), approved({ approvedAmount: BigInt(1) }), { ...POLICY, expectedMerchantIds: [] }) as ReviewPlan;
+    const d = decideApproval(order(), f, [f], holds("ACTIVE"), seats(), approved({ approvedAmount: BigInt(1), merchantId: "someone_else" }), POLICY) as ReviewPlan;
     expect(d).toMatchObject({ kind: "REVIEW", order: { to: "REVIEW_REQUIRED" }, payment: { role: "EXCESS" } });
   });
 
