@@ -12,7 +12,7 @@ import { sha256Hex } from "../../../src/server/lib/crypto/hmac";
 import { enterConfirm } from "../../../src/server/payments/tx1";
 import { confirmSale } from "../../../src/server/payments/tx2-sale";
 import { bookingFixtures, testRing, type BookingPerson } from "./helpers/booking";
-import { mkPayment } from "./helpers/fixtures";
+import { mkOrder, mkPayment } from "./helpers/fixtures";
 import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from "./helpers/pg";
 
 const server = resolveTestServer();
@@ -104,7 +104,7 @@ describe("audience order reads on PostgreSQL", () => {
     const b = await order();
     await fx.q("UPDATE identity_sessions SET expires_at=now()-interval '1 second' WHERE id=$1", [a.p.sessionId]);
     const c = readCredentials(cookies(a.p) + "; " + a.accessCookie, a.id);
-    expect((await getOrder(deps(), c, a.id)).orderId).toBe(a.id);
+    expect(await getOrder(deps(), c, a.id)).toMatchObject({ orderId: a.id, canPay: false, canCancel: false, viewer: { purpose: "ORDER_ACCESS" } });
     await expect(listOrders(deps(), c, 1)).rejects.toMatchObject({ code: "IDENTITY_SESSION_REQUIRED" });
     await expect(getOrder(deps(), c, b.id)).rejects.toMatchObject({ code: "IDENTITY_SESSION_REQUIRED" });
   });
@@ -157,6 +157,23 @@ describe("audience order reads on PostgreSQL", () => {
     await expect(listOrders(deps(), creds(a.p), 1)).rejects.toMatchObject({ code: "IDENTITY_SESSION_REQUIRED" });
   });
 
+  it("paginates own history deterministically without another subject's orders", async () => {
+    const a = await order();
+    const ref = { subjectId: a.p.subjectId, identitySessionId: a.p.sessionId, sessionId: a.w.sessionId };
+    const expected: string[] = [a.id];
+    for (let i = 0; i < 50; i++) {
+      const o = await mkOrder(db, ref, { status: "CANCELED", closed_at: new Date(), created_at: new Date(Date.now() - (i + 1) * 60000) });
+      expected.push(o.id as string);
+    }
+    await order();
+    const first = await listOrders(deps(), creds(a.p), 1);
+    const second = await listOrders(deps(), creds(a.p), 2);
+    expect(first.hasMore).toBe(true);
+    expect(first.orders.map(o => o.orderId)).toEqual(expected.slice(0, 50));
+    expect(second.hasMore).toBe(false);
+    expect(second.orders.map(o => o.orderId)).toEqual(expected.slice(50));
+  });
+
   it("returns issued tickets only after the real Step 6 sale transition", async () => {
     const a = await order();
     const pay = await mkPayment(db, a.id, { requested_amount: 210000 });
@@ -183,5 +200,15 @@ describe("audience order reads on PostgreSQL", () => {
     expect(JSON.stringify(result)).not.toContain("홍길동");
     expect(result.confirmation?.items.every(i => i.ticketStatus === "ISSUED" && !!i.ticketNumber)).toBe(true);
     expect(JSON.stringify(result)).not.toContain(key);
+
+    // Read-model fixture only: simulate the ticket state after a partial refund.
+    // Step 8 owns the actual refund transaction, its ledger and seat release.
+    const voided = result.confirmation!.items[0];
+    await fx.q("UPDATE tickets SET status='VOID',voided_at=now() WHERE ticket_number=$1", [voided.ticketNumber]);
+    const partial = await getConfirmation(deps(), creds(a.p), a.id, () => piiKeys);
+    expect(partial.confirmation?.items).toHaveLength(1);
+    expect(partial.confirmation?.items[0].ticketNumber).not.toBe(voided.ticketNumber);
+    expect(partial.confirmation?.totalAmount).toBe(210000);
+    expect(partial.confirmation?.validTicketAmount).toBe(210000 - voided.price);
   });
 });
