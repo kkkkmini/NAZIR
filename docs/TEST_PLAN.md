@@ -913,7 +913,7 @@ DECISIONS A-042 ④(H2·H3·M4)·A-013(티켓 번호)·A-022(outbox)의 계약�
 |---|---|---|
 | H2 설정 | `tests/unit/runtime-config.test.ts`(+5) | staging·production + Toss에서 `TOSS_EXPECTED_MIDS` 없음·빈 값·공백 → 기동 거부, 여러 MID·공백 제거·순서 유지, 빈 항목·끝 쉼표·형식 오류·64자 초과·중복 거부(값은 메시지에 나오지 않음), local·test는 선택(빈 목록 = 판매 불가) |
 | H2·H3·M4·M3 판정 | `tests/unit/payments/state-machine.test.ts`(갱신·+3) | 목록 없음 → `REFUSE MERCHANT_ID_UNVERIFIED`(unconfigured), 목록 밖 `mId`·대소문자 다름 → mismatch, 여러 MID 중 일치 → SELL, EXCESS 분기는 MID 설정과 무관. PG 거래 ID 없음(어댑터가 표시하지 않아도)·`mId` 없음 → `EVIDENCE_INCOMPLETE`/`APPROVAL_EVIDENCE_INCOMPLETE`, 카드사 미매핑 → `DISALLOWED_METHOD`+`EVIDENCE_INCOMPLETE`, 카드 요청·간편결제 승인 → `METHOD_MISMATCH`/`DISALLOWED_METHOD`, `evidenceGaps` 고정 코드, `REVIEW_CASE_SEVERITY`(결정된 유형만 CRITICAL) |
-| 공통 쓰기 | `tests/unit/payments/records.test.ts`(신규 7) | 티켓 번호 40자·UUIDv4·소문자·2000회 고유, 다른 형식 거부, 이벤트 유형 3종, payload 필드(개인정보·키·PG ID 없음), `appendOrderEvent`의 `ORDER`·다음 버전·미정의 유형 거부, severity 미정 유형은 쓰기 없음(`SEVERITY_UNDECIDED`), 결정 유형은 CRITICAL·`payment:<id>` |
+| 공통 쓰기 | `tests/unit/payments/records.test.ts`(신규 7) | 티켓 번호 40자·UUIDv4·소문자·2000회 고유, 다른 형식 거부, 이벤트 유형 3종, payload 필드(개인정보·키·PG ID 없음), `appendOrderEvent`의 `ORDER`·다음 버전·미정의 유형 거부, (2026-11-29 A-058 ⑤ 이후 모든 결제 사안 유형이 CRITICAL — `DISALLOWED_METHOD`·`AMOUNT_MISMATCH` 포함; `SEVERITY_UNDECIDED` 경로는 남아 있으나 해당 유형 없음), 결정 유형은 CRITICAL·`payment:<id>` |
 | EXCESS 경로 | `tests/contract/schema/payment-tx2-excess.test.ts`(갱신) | 기록 가능한 누락 → `EXCESS_PAYMENT` + `APPROVAL_EVIDENCE_INCOMPLETE`(detail 고정 코드), 기록 불가(`approvedAt` 판독 불가·`OTHER` 원문 없음) → 사안만(결제·주문·hold·로그·outbox 불변, 재통지는 사안 재사용), outbox 순서 `ORDER_CREATED:1` → `ORDER_PAYMENT_EXCESS:2` → `ORDER_REVIEW_REQUIRED:3`, PAY-16·추가 승인은 `ORDER_PAYMENT_EXCESS` 1건(주문 상태 재공지 없음), payload 내용 |
 | Migration·계약 | `tests/contract/schema/migrations.test.ts`(+1), MIG-03b | 새 CHECK 값과 상수 일치(MIG-03b), 전체 migration 적용·DRIFT 없음, S8 검사기: 같은 이름 재추가만 허용(앞에 재추가·다른 이름·주석·재추가 없음은 검출) |
 
@@ -934,10 +934,10 @@ DECISIONS A-042 ④(H2·H3·M4)·A-013(티켓 번호)·A-022(outbox)의 계약�
 | TX2S-05 | 같은 주문의 진행 중 시도 판매와 오래된 `FAILED` 시도 승인 동시 3회 → PRIMARY 1·EXCESS 1, 티켓 = 좌석 수, `EXCESS_PAYMENT` 사안 |
 | TX2S-06 | 3좌석 중 1좌석 `BLOCKED` → 부분 판매 없음: EXCESS·`REVIEW_REQUIRED`·hold `CONFIRMING`·`UNFULFILLABLE_APPROVAL` CRITICAL·outbox 2건 |
 | TX2S-07 | PG 거래 ID 없음 / `mId` 없음 → `APPROVAL_EVIDENCE_INCOMPLETE`(고정 코드), 판매·티켓 없음 |
-| TX2S-08 | 금액 불일치·M3 수단 불일치·허용 외 카드사 → EXCESS·`REVIEW_REQUIRED`, 사안 행 없음(severity 미정, `SEVERITY_UNDECIDED`로 보고) |
+| TX2S-08 | 금액 불일치·M3 수단 불일치·허용 외 카드사 → EXCESS·`REVIEW_REQUIRED`, 사안 행 CRITICAL·OPEN·`payment:<id>`로 기록(A-058 ⑤, 2026-11-29 갱신) |
 | TX2S-09 | H2: 목록 없음·불일치 → 거부, 쓰기 없음; 이후 올바른 MID는 판매 |
 | TX2S-10 | H3 기록 불가(`approvedAt` 판독 불가) → 사안만, 보호 상태·outbox 불변, 재통지는 사안 재사용, Tx3 동작, 이후 완전한 승인은 판매 |
-| TX2S-11 | `REVIEW_REQUIRED` 주문의 `UNKNOWN` 결제 승인 → `POLICY_UNDECIDED`, 쓰기 없음(`applyApproval`도 같음) |
+| TX2S-11 | `REVIEW_REQUIRED` 주문의 `UNKNOWN` 결제 승인 → `applyApproval`은 추가 EXCESS(`ADDITIONAL_EXCESS`, `EXCESS_PAYMENT` CRITICAL, 주문·hold·좌석 불변), `confirmSale` 단독은 쓰기 없음(A-058 ④, 2026-11-29 갱신) |
 | TX2S-12 | 다른 키·다른 provider·없는 참조·형식 오류·다른 판매에 쓰인 PG 거래 ID(`KEY_CONFLICT`) → 쓰기 없음 |
 | TX2S-13 | 티켓·outbox·좌석 로그 INSERT 실패 주입 → 판매 전체 롤백, 재시도 판매 |
 | TX2S-14 | COMMIT 시점 지연 trigger 실패 주입 → 전체 롤백(티켓·`SOLD` 없음), 재시도 판매 |
@@ -950,9 +950,22 @@ DECISIONS A-042 ④(H2·H3·M4)·A-013(티켓 번호)·A-022(outbox)의 계약�
 | TX2S-21 | 좌석을 먼저 잡은 쓰기가 `BLOCKED`로 커밋 → 판매는 좌석 잠금 대기 후 그 결과로 `UNFULFILLABLE` 검토, 부분 판매 없음 |
 | 단위 | `tests/unit/payments/tx2-excess.test.ts`(+2) — `tx2-sale.ts`·`records.ts` Provider 분리 |
 
-**변형 검증(이번 실행, 모두 원본 복원, 9/9 검출):** 좌석 잠금 제거(처음에는 미검출 → TX2S-21 추가 후 검출), hold 미전환(COMMIT 시 guard B로 전부 실패), PRIMARY 대신 EXCESS, 티켓 1장 누락, `ORDER_PAID` 누락, 검토 경로에서 hold 변경, `POLICY_UNDECIDED` 경로가 EXCESS를 씀, 기록 불가 승인의 사안 미기록, MID 검사 우회.
+**변형 검증(이번 실행, 모두 원본 복원, 9/9 검출):** 좌석 잠금 제거(처음에는 미검출 → TX2S-21 추가 후 검출), hold 미전환(COMMIT 시 guard B로 전부 실패), PRIMARY 대신 EXCESS, 티켓 1장 누락, `ORDER_PAID` 누락, 검토 경로에서 hold 변경, `REVIEW_REQUIRED` 진행 중 결제 경로가 주문·hold를 바꿈, 기록 불가 승인의 사안 미기록, MID 검사 우회.
 
 **실행 결과(2026-11-29 01:56~01:58 UTC, 로컬):** payments Unit 7개 파일 **336 passed**. Unit 전체 28개 파일 **841 passed**(기존 839 + 2). DB 33개 파일 **812 passed**(기존 791 + TX2S 21; TX2S 파일 별도 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과.
+
+### 7.10 Step 6 1차-A: 실패 반영·결제수단 설정·결제 시작·허용 목록 스냅샷 — 2026-11-29
+
+실제 PostgreSQL(로컬 격리 `nazir_test`에서 테스트별 임시 DB), 실제 createOrder → 결제 시작 → Tx1 → Tx2. 실제 Toss 호출·키 없음(adapter는 fetch 주입).
+
+| ID | 파일 | 시나리오 |
+|---|---|---|
+| PFAIL-01~08 | `payment-failure.test.ts` | DECLINED·점유 남음 → 결제 FAILED·주문 PENDING·hold ACTIVE·한도 불변 / 점유 지남 → EXPIRED·한도 복구·`ORDER_EXPIRED` / 증거 아님·관리자 증빙 거부 / 멱등 / 동시 실행 1회 / Step 5 만료와의 관계 / 실패 코드 토큰화 |
+| PS-01~14, PS-API-01~02 | `payment-start.test.ts` | READY 생성(서버 금액·192bit ref·`checkout_expires_at`·nonce hash) / 멱등 재요청·키 재사용 409 / 같은 키 동시 6건 / READY 교체 / 다른 키 동시 5건 → READY 1 / CONFIRMING 충돌 409 / Tx1 수용 / 89초 거부·91초 허용 / 점유 만료·취소 주문 / 소유자·LOOKUP·만료 세션·다른 브라우저 / 미제공 수단 422 / Step 5 취소·만료 / 교체된 시도의 재반환은 Tx1 거부 / HTTP 검사 순서·no-store |
+| PSN-01~09 | `payment-policy-snapshot.test.ts` | 스냅샷 저장·불변(NULL 포함) / CHECK가 잘못된 형식 거부 / 시작 후 비활성화돼도 시작 시점 정책 / 시작 후 활성화 소급 없음 / 시점별 정책 유지 / 멱등 재요청 스냅샷 유지 / NULL 스냅샷 fail-closed 검토 / EXCESS 경로 무관 / REVIEW 경로 정합 |
+| 단위 | `toss-provider`, `method-config`, `start-route`, `policy-snapshot`, `records`, `state-machine`, `tx2-excess`, `runtime-config`, `startup-guard` | Toss 요청 형식·Basic 인증·고정 멱등 키·timeout / 결제수단 변수 누락·오류·모순 조합 / 본문 검증·ref 형식·90초 경계(89.999·90·91초) / 스냅샷 형식·판독 / D4·D5 / `gck`·`gsk`만 허용 / 형식 오류 기동 거부 |
+
+TX2S-08·TX2S-11은 A-058 ④⑤에 따라 기대값을 갱신했다(§7.9 표 참조). **Sandbox 전용 검증(미실행):** 실제 Toss 응답 형식·거절 코드, confirm 재요청 멱등, IN_PROGRESS·EXPIRED·ABORTED 조회, 결제 UI 유형 제한, successUrl nonce 보존(SBX-10).
 
 ## 8. P0 Webhook
 
@@ -1162,3 +1175,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.26 | 2026-11-28 | §7.7 신설: 추가 늦은 승인(TX2E-17~28, TX2E-10 기대값 변경, TXEU 갱신)과 실행 결과·변형 검증. §7.1~§7.6 실행 기록은 변경 없음 |
 | 1.2.27 | 2026-11-28 | §7.8 신설(Step 6 단위 3c Checkpoint A: 기대 MID·승인 증거·사안 유형·티켓 번호·outbox)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.28 | 2026-11-28 | §7.9 신설(Step 6 단위 3c Checkpoint B: Tx2 정상 판매 TX2S-01~21)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
+| 1.2.29 | 2026-11-29 | §7.10 신설(Step 6 1차-A: PFAIL·PS·PSN·단위 테스트, Sandbox 전용 항목 구분) |

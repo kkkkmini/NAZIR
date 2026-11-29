@@ -632,6 +632,7 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 | `refunded_amount` | bigint | NOT NULL, 기본 0, 완료된 환불 누적액 |
 | `currency` | char(3) | NOT NULL, 기본 `KRW` |
 | `return_nonce_hash` | varchar(255) | NOT NULL, 서버가 생성한 단일 사용 값. successUrl query 보존이 확인되면(TEST SBX-10) 추가 검증에 사용. 1차 검증은 `merchant_payment_ref` + 결제 상태 `READY`(API §3.4) |
+| `method_policy_snapshot` | jsonb | NULL 가능. 결제 시작 시점의 결제수단 허용 목록 스냅샷(A-030 / A-058, migration `20261201120000_payment_method_policy_snapshot`). 형식 v1 `{"v":1,"card":bool,"cardCompanies":[…],"easyPayProviders":[…]}`(키 정확히 4개, CHECK `payments_method_policy_snapshot_ck` — 키·JSON 형식, 값 어휘는 애플리케이션 검증). 결제 시작 트랜잭션의 INSERT에서만 설정, 이후 **불변**(트리거 `payments_method_policy_snapshot_no_change`, NULL 포함, SQLSTATE `23001`). 이 컬럼 이전 행은 NULL — 과거 정책을 backfill하지 않는다 |
 | `checkout_expires_at` | timestamptz | NOT NULL, 결제창 유효 기한(≤ 주문 `hold_expires_at`) |
 | `confirm_started_at` | timestamptz | NULL 가능 |
 | `unknown_since` | timestamptz | NULL 가능 |
@@ -676,6 +677,7 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 - `CHECK (provider_method_raw IS NULL OR (btrim(provider_method_raw) <> '' AND provider_method_raw !~ '[0-9]{9,}' AND provider_method_raw !~ '@' AND provider_method_raw !~ '[[:cntrl:]]'))` (`payments_provider_method_raw_ck`) — 원문 라벨이 카드번호·계좌번호·전화번호(9자리 이상 숫자)·이메일(`@`)·제어문자를 담지 못하게 하는 **최소 방어**다. 의미 있는 검열이 아니라 사고 방지용이며, 저장 전 마스킹은 adapter 책임이다 [채택 A-039]
 - `CHECK (status = 'SUCCEEDED' OR method_type = requested_method_type)` (`payments_unapproved_method_matches_request_ck`) — **`method_type`이 요청 수단과 달라지는 것은 PG 승인(`SUCCEEDED`)을 확인한 뒤에만 허용한다.** `READY`·`CONFIRMING`·`UNKNOWN`·`FAILED`·`CANCELED`에서는 두 값이 같아야 하며, 생성 시 서버가 `paymentCreationMethodColumns()`로 두 컬럼을 같은 값으로 쓰고 승인 UPDATE만 `method_type`을 PG가 보고한 값으로 바꾼다. 이전에는 `requested_method_type = CARD`·`method_type = EASY_PAY`인 `READY` 결제가 DB에 들어갈 수 있었다. `SUCCEEDED`에서는 `CARD→CARD`, `CARD→EASY_PAY`, `CARD→OTHER`, `EASY_PAY→OTHER` 등 PG 결과대로 기록할 수 있다. 세 컬럼(`status`, `method_type`, `requested_method_type`)이 모두 NOT NULL이라 NULL 때문에 검사가 통과하는 경우가 없다 [채택 A-039]
 - **`requested_method_type` 불변(행 트리거 `payments_requested_method_no_change`, BEFORE UPDATE OF `requested_method_type`, 값이 바뀔 때만)**: 값이 바뀌는 UPDATE는 SQLSTATE `23001`로 거부한다. 같은 값으로의 UPDATE는 통과한다. 허용되는 수단 전이: `CARD→CARD`, `EASY_PAY→EASY_PAY`(PG가 같은 수단으로 승인), `CARD→OTHER`, `EASY_PAY→OTHER`(`method_type`만 바뀌고 요청값은 유지). 그 밖의 전이는 기존 `payments_method_type_other_ck`와 상태 전이 규칙이 다룬다 [채택 A-039]
+- **`method_policy_snapshot` 불변(행 트리거 `payments_method_policy_snapshot_no_change`, BEFORE UPDATE OF `method_policy_snapshot`, 값이 바뀔 때만)** [A-058]: 결제 시작 시 쓴 허용 목록 스냅샷(또는 이전 행의 NULL)은 바꿀 수 없다(SQLSTATE `23001`). 같은 값 UPDATE는 통과한다.
 - **승인 증거 불변(행 트리거 `payments_approved_evidence_no_change`, AFTER UPDATE, `WHEN OLD.status = 'SUCCEEDED'`, 함수 `payments_reject_approved_evidence_change`)** [채택 A-042]: `SUCCEEDED`가 된 결제는 `PRIMARY`·`EXCESS` 모두 아래 승인 증거 컬럼을 바꿀 수 없고(`SUCCEEDED`에서 벗어나는 `FAILED`/`CANCELED` 강등 포함) SQLSTATE `23001`(제약 이름 `payments_approved_evidence_immutable`)로 거부된다. 승인 증거는 `SUCCEEDED`로 만드는 **그 UPDATE 한 번**에 모두 쓴다(§11.7). 값이 같은 UPDATE(`SET approved_amount = approved_amount`)는 변경이 아니므로 통과한다. 트리거는 AFTER라 CHECK·FK가 먼저 판정하므로 도메인 규칙 위반은 계속 그 제약 이름으로 보고된다. 컬럼 분류:
 
 | 분류 | 컬럼 | `SUCCEEDED` 이후 UPDATE |
@@ -700,7 +702,7 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 
 "주문별 확정 결제 1건"은 `orders.confirmed_payment_id`(UNIQUE + 복합 FK)로 보장한다. status 기반 partial unique는 사용하지 않는다(중복 승인 이력을 보존해야 하므로).
 
-PG가 confirm 결과로 허용되지 않은 결제수단(가상계좌 등), 허용 목록 밖 카드사·간편결제사를 보고하면 확정하지 않고 `role = EXCESS` + `review_cases(DISALLOWED_METHOD)`로 처리한다 [채택 A-030]. 허용 목록은 결제 시작 시점의 설정을 기준으로 한다. **승인된 사실은 결제 원장에 그대로 남긴다** [채택 A-034]: 수단 자체가 허용 외이면 `method_type = OTHER`, 허용 외 카드사·간편결제사는 `card_company`·`easy_pay_provider`에 PG가 보고한 값을 정규화해 저장한다(이 두 컬럼에는 허용 값 CHECK를 두지 않는다 — D4). **사용자가 요청한 수단은 `requested_method_type`에, PG가 보고한 수단 라벨 원문은 `provider_method_raw`에 남긴다**(`method_type = OTHER`이면 원문 필수) [채택 A-039]. `review_cases.detail`(`{requested, reported}`)은 운영자 화면용 요약으로 유지하되 원장의 진실은 결제 행이다. adapter가 반환하는 정규화 값 `DISALLOWED`(ARCHITECTURE §6)는 도메인 계층에서 `OTHER`로 저장한다.
+PG가 confirm 결과로 허용되지 않은 결제수단(가상계좌 등), 허용 목록 밖 카드사·간편결제사를 보고하면 확정하지 않고 `role = EXCESS` + `review_cases(DISALLOWED_METHOD)`로 처리한다 [채택 A-030]. 허용 목록은 결제 시작 시점의 설정을 기준으로 한다 — **구현(2026-11-29, A-058): 결제 시도의 `method_policy_snapshot`만 사용, 현재 설정으로 fallback하지 않음. 스냅샷 NULL(이전 행)·판독 불가는 빈 허용 목록(fail-closed) → `EXCESS` + `REVIEW_REQUIRED` + `DISALLOWED_METHOD`(CRITICAL, 사안 detail `policySnapshot: missing|invalid`).** **승인된 사실은 결제 원장에 그대로 남긴다** [채택 A-034]: 수단 자체가 허용 외이면 `method_type = OTHER`, 허용 외 카드사·간편결제사는 `card_company`·`easy_pay_provider`에 PG가 보고한 값을 정규화해 저장한다(이 두 컬럼에는 허용 값 CHECK를 두지 않는다 — D4). **사용자가 요청한 수단은 `requested_method_type`에, PG가 보고한 수단 라벨 원문은 `provider_method_raw`에 남긴다**(`method_type = OTHER`이면 원문 필수) [채택 A-039]. `review_cases.detail`(`{requested, reported}`)은 운영자 화면용 요약으로 유지하되 원장의 진실은 결제 행이다. adapter가 반환하는 정규화 값 `DISALLOWED`(ARCHITECTURE §6)는 도메인 계층에서 `OTHER`로 저장한다.
 
 **토스페이먼츠 필드 대응** [확정 D-010, 원문 PROVIDERS §1]:
 
@@ -1403,6 +1405,7 @@ v1.2 처리: Q-004는 D-014로 확정(§5.1 partial unique 조건 확정, `UNFUL
 | 1.2.19 | 2026-11-28 | §11.7·§19.19 보완: `ADDITIONAL_EXCESS`(추가 늦은 승인, 주문 유지)와 정합성 근거, 진행 중 결제 승인의 정상 경로 책임. 스키마·제약·전이 규칙은 변경 없음 |
 | 1.2.20 | 2026-11-28 | §10.1 `APPROVAL_EVIDENCE_INCOMPLETE` 추가(migration `20261130120000`), §19.20 Checkpoint A(기대 MID·증거 코드·사안 severity 규칙·outbox·티켓 번호·S8 검사기). 상태 전이 규칙은 변경 없음 |
 | 1.2.21 | 2026-11-28 | §11.7 구현 표기, §19.21 Tx2 정상 판매(잠금·쓰기 순서·좌석 잠금 근거·DB 최종 방어·멱등·경합·남은 일). 스키마·제약은 변경 없음 |
+| 1.2.22 | 2026-11-29 | `payments.method_policy_snapshot` 추가(A-030 / A-058: 결제 시작 시점 허용 목록 스냅샷, v1 형식 CHECK, 불변 트리거, NULL backfill 없음, Tx2 fail-closed 판독) — migration `20261201120000` |
 
 ---
 
@@ -1838,7 +1841,7 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 **승인 증거(H3·M4):** `evidenceGaps(approved)`가 고정 코드(`approvedAt:missing`, `pgTransactionId:missing`, `merchantId:missing`, `method:unrecordable`, `<필드>:unknown_value|invalid_format`, 알 수 없는 필드는 `other:…`)만 만든다. 사안 detail에는 이 코드와 `recorded`·경로·상태만 들어간다.
 - 기록 불가(`approvalColumnsFor` = null: `approvedAt` 없음, `OTHER`인데 원문 없음): `SUCCEEDED` UPDATE를 시도하지 않는다. EXCESS 함수는 `APPROVAL_EVIDENCE_INCOMPLETE` 사안만 쓰고 결제·주문·hold·outbox는 그대로 둔다(`evidence_incomplete`).
 - 기록 가능하지만 누락이 있음: 정상 경로는 판매하지 않고 `EVIDENCE_INCOMPLETE` 사유로 검토 경로(Checkpoint B). EXCESS 경로는 기존 기록에 더해 `APPROVAL_EVIDENCE_INCOMPLETE` 사안을 추가한다.
-- 요청·승인 수단 불일치(M3): 사유 `METHOD_MISMATCH` → 사안 유형 `DISALLOWED_METHOD`. 이 유형과 `AMOUNT_MISMATCH`는 severity가 정해지지 않아 사안 행을 쓰지 않는다(`REVIEW_CASE_SEVERITY` = null, `openPaymentReviewCase`가 `SEVERITY_UNDECIDED`로 보고). 승인 증거와 주문 전이는 기록한다.
+- 요청·승인 수단 불일치(M3): 사유 `METHOD_MISMATCH` → 사안 유형 `DISALLOWED_METHOD`. 이 유형과 `AMOUNT_MISMATCH`의 사안 행은 **CRITICAL**로 기록한다(A-058 ⑤, 2026-11-29 — 이전에는 severity 미정으로 쓰지 않았다). 승인 증거와 주문 전이는 기록한다.
 
 **공통 쓰기(`src/server/payments/records.ts`):** `openPaymentReviewCase`(open partial unique 충돌 대상 `ON CONFLICT DO NOTHING`, 열린 사안 재사용), `appendOrderEvent`(Step 5와 같은 `COALESCE(max(aggregate_version),0)+1`, 주문 잠금 아래), payload 함수, `newTicketNumber`(`NZR-` + `randomUUID()`, 형식 재검사).
 

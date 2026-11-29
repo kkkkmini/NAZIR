@@ -144,12 +144,12 @@
 | GET | `/shows/{showId}/sessions` | — | 회차 목록 |
 | GET | `/sessions/{sessionId}/seats` | — | 좌석·계산된 판매 상태 |
 | GET | `/sessions/{sessionId}/my-quota` | BOOKING | 남은 구매 가능 수, 활성 주문 |
-| GET | `/payment-methods` | — | 현재 활성화된 결제수단·카드사 목록(서버 설정 기준) [확정 D-012] |
+| GET | `/payment-methods` | — | 현재 활성화된 결제수단·카드사 목록(서버 설정 기준) [확정 D-012, 구현 §4.6] |
 | POST | `/orders` | BOOKING | 좌석 전체 원자적 점유 및 주문 생성 |
 | GET | `/orders/{orderId}` | 주문 접근 | 주문 상세 |
 | POST | `/orders/{orderId}/cancel` | BOOKING | 결제 전 주문 취소(재예매용) |
 | PATCH | `/orders/{orderId}/customer` | BOOKING | 이메일 변경 |
-| POST | `/orders/{orderId}/payments` | BOOKING | 결제 시도 생성 |
+| POST | `/orders/{orderId}/payments` | BOOKING | 결제 시도 생성 [구현 §4.6] |
 | GET/POST | `/payments/return/{provider}` | 단일 사용 검증 | PG 복귀 → 승인 확인 → 303 |
 | GET | `/orders/{orderId}/payments/{paymentId}` | 주문 접근 | 결제 상태 조회 |
 | POST | `/payments/webhook/{provider}` | PG 검증 | Webhook 수신 |
@@ -305,30 +305,48 @@
 
 `GET /api/v1/internal/jobs/expire-orders` — 외부 공개 API가 아니다. `Authorization: Bearer <CRON_SECRET>`(32자 이상) 필수. 불일치·없음 401 `JOB_UNAUTHORIZED`, 서버에 비밀값이 없으면 503 `JOB_UNAVAILABLE`(실행하지 않음). 200 `{scanned, expired, releasedSeats, alreadyEnded, notDue, needsReview, failed}`, `no-store`. 중복·동시 호출에 안전(DATABASE §19.17). 주기는 A-057(Q-038 확정): Production은 Vercel Pro 업그레이드 후 Schedules 1분·`requestMethod: "GET"`, Preview는 검증 기간에만 기간 한정 활성화. staging/production은 `CRON_SECRET`(32자 이상) 없으면 기동 거부.
 
-### 4.6 결제 시작
+### 4.6 결제 시작 [구현 2026-11-29, Step 6 1차-A — A-058]
 
-`POST /orders/{orderId}/payments` — BOOKING 세션, CSRF, `Idempotency-Key` 필수.
+**결제수단 목록:** `GET /payment-methods` — 공개(쿠키 없음), `no-store`. 단일 결제수단 설정(A-058 ⑥)에서 **활성화된 수단만** 반환한다(D-012). `variantKey`는 여기서 노출하지 않는다.
+```json
+{ "methods": [ { "methodType": "CARD", "cardCompanies": ["SHINHAN", "KOOKMIN"] }, { "methodType": "EASY_PAY", "easyPayProviders": ["TOSSPAY", "NAVERPAY"] } ] }
+```
+설정 오류면 500(아무 수단도 제공하지 않음).
+
+**결제 시작:** `POST /orders/{orderId}/payments` — 브라우저 바인딩 쿠키, Origin + CSRF, BOOKING 인증 세션, **`Idempotency-Key`** 필수. 검사 순서(실패 시 쓰기 없음): 바인딩(401 `BROWSER_BINDING_REQUIRED`) → CSRF(403) → 세션 쿠키(401) → `Idempotency-Key`(400 `IDEMPOTENCY_KEY_INVALID`) → `orderId` 형식(400) → 본문.
 
 ```json
 { "methodType": "CARD" }
 ```
-또는
-```json
-{ "methodType": "EASY_PAY", "easyPayProvider": "TOSSPAY" }
-```
-
-- `methodType`: `CARD` 또는 `EASY_PAY`. Phase 1 `easyPayProvider`는 `TOSSPAY`, `NAVERPAY`(NAZIR 내부 값) [확정 D-011]. 카카오페이는 추후 검토(Q-017), 페이코·가상계좌 등 그 외 수단은 422 `PAYMENT_METHOD_NOT_ALLOWED` [확정 D-005, D-011].
-- **활성화된 수단만 허용** [확정 D-012]: 서버 설정상 비활성(심사 미완료 등) 수단은 422 `PAYMENT_METHOD_UNAVAILABLE`. 관객 화면은 `GET /payment-methods` 결과만 노출한다.
-  ```json
-  { "methods": [ { "methodType": "CARD", "cardCompanies": ["…승인 완료 카드사…"] }, { "methodType": "EASY_PAY", "easyPayProvider": "TOSSPAY" } ] }
-  ```
-- **토스 결제창 파라미터 대응(adapter 내부, 원문 PROVIDERS §1.5):** 카드는 `method: "CARD"` + `flowMode: "DEFAULT"` + 활성 카드사만 `cardCompany`로 지정(통합결제창에 지정 카드사만 표시). 간편결제는 `method: "CARD"` + `flowMode: "DIRECT"` + `easyPay` 코드(코드 문자열 **미확인**). 통합결제창에서 간편결제 노출을 숨길 수 있는지는 **미확인**(Q-021)이므로, 승인 응답의 수단·카드사·간편결제사를 허용 목록으로 다시 검증해 벗어나면 자동 확정하지 않는다(A-030).
-  - **[정정 필요 — D-010 변경(2026-11-27)]** 위 파라미터(`flowMode`·`cardCompany`)는 이전 D-010(결제창 API 개별 연동) 기준이다. 현행 D-010은 결제창형 결제(SDK V2 `widgets()`·`gck`/`gsk`, `customerKey: "ANONYMOUS"`, 수단 노출은 토스 결제 어드민·`variantKey`)이며 `checkout` 응답 형식은 결제 시작 API 구현 시 확정한다. **결제 시작 API는 미구현.**
+- 본문은 **정확히 `methodType` 하나**(`CARD` 또는 `EASY_PAY`). 다른 키(금액·URL 등)나 형식 오류는 400 `VALIDATION_FAILED`, 그 밖의 수단 값은 422 `PAYMENT_METHOD_NOT_ALLOWED`. 간편결제사는 고르지 않는다 — 토스 간편결제 전용 결제 UI 안에서 선택되며, 승인 후 허용 목록으로 검증한다(A-058 ⑥, A-030).
+- 설정상 제공하지 않는 수단: 422 `PAYMENT_METHOD_UNAVAILABLE`.
+- 다른 사람의 주문·없는 주문: 404 `NOT_FOUND`(존재 여부 비공개). LOOKUP 세션: 403 `SESSION_PURPOSE_MISMATCH`.
+- 조건: 주문 `PENDING`, 모든 hold `ACTIVE`, **남은 점유 시간(DB 시각) ≥ 90초**(A-058 ① — 미달 422 `HOLD_TIME_INSUFFICIENT`, `details.remainingSeconds`), 점유 만료면 422 `HOLD_EXPIRED`, 종료된 주문은 409 `INVALID_STATE_TRANSITION`. `CONFIRMING`/`UNKNOWN` 결제가 있거나 주문이 결제 확인·검토 중이면 409 `PAYMENT_IN_PROGRESS`.
+- 기존 `READY` 결제는 같은 트랜잭션에서 `CANCELED` 후 새 `READY` 생성(A-001 — confirm 전이므로 결제 미발생; 열려 있던 이전 결제창으로 돌아와도 Tx1이 `PAYMENT_NOT_READY`로 거부).
 - 금액은 서버가 `orders.total_amount`로 결정한다. 클라이언트 금액·`returnUrl`을 받지 않는다.
-- 조건: 주문 `PENDING`, 판매 상태 재확인, 남은 점유 시간 ≥ 최소 기준(권장 60초, Q-011) — 미달 시 422 `HOLD_TIME_INSUFFICIENT`.
-- 기존 `READY` 결제가 있으면 같은 트랜잭션에서 `CANCELED` 후 새 `READY` 생성(서버 confirm 전이므로 결제 미발생 — A-001). `CONFIRMING`/`UNKNOWN` 결제가 있으면 409 `PAYMENT_IN_PROGRESS`.
-- 응답: `{ "paymentId": "uuid", "checkout": { … provider 파라미터 … }, "checkoutExpiresAt": "…" }`. 결제창 유효기한은 점유 만료를 넘지 않는다.
-- Idempotency scope는 실제 `orderId`를 포함한다(`POST /orders/{실제 ID}/payments`).
+- 새 결제 시도에는 **그 시점의 결제수단 허용 목록 스냅샷**(`payments.method_policy_snapshot`)을 함께 저장한다. 이후 승인 판정은 이 스냅샷 기준이며 설정이 바뀌어도 소급하지 않는다(A-030 / A-058). 응답에는 포함하지 않는다.
+- 멱등성: scope `POST /orders/{실제 orderId}/payments`, 소유 주체 = 인증 주체 + 브라우저 바인딩. 같은 키·같은 본문은 저장된 응답을 그대로 재반환(새 결제 시도 없음), 같은 키·다른 본문은 409 `IDEMPOTENCY_KEY_REUSED`.
+- 응답 201(`no-store`):
+```json
+{
+  "paymentId": "uuid",
+  "checkoutExpiresAt": "2026-11-29T12:07:00.000Z",
+  "checkout": {
+    "provider": "TOSS",
+    "clientKey": "test_gck_…",
+    "customerKey": "ANONYMOUS",
+    "orderId": "nzp_<base64url 32자>",
+    "orderName": "뮤지컬 〈나지르〉 2매",
+    "amount": { "value": 110000, "currency": "KRW" },
+    "variantKey": "<수단 유형별 결제 UI>",
+    "successUrl": "https://<app>/payments/return/toss/success",
+    "failUrl": "https://<app>/payments/return/toss/fail"
+  }
+}
+```
+  `checkoutExpiresAt` = `hold_expires_at`(결제창 유효기한은 점유 만료를 넘지 않는다). `orderId`(= `merchant_payment_ref`)는 192bit 암호학적 난수. 브라우저는 SDK V2 `widgets({ customerKey })` → `setAmount(amount)` → `renderPaymentWindow({ orderName, variantKey })` → `requestPayment({ orderId, orderName, successUrl, failUrl })`(Redirect)로 결제창을 연다(D-010, PROVIDERS §1.11).
+- 복귀 nonce: 서버는 단일 사용 nonce의 hash를 `return_nonce_hash`에 저장하지만, **successUrl에 아직 싣지 않는다** — 업체 리다이렉트 후 query 보존이 미확인(TEST SBX-10)이고, 멱등성 응답 스냅샷에 원문이 저장되는 것을 피하기 위해서다(§3.4).
+- **미구현:** 결제 시작 rate limit(§2 표의 "결제 시작"), Mock provider용 결제창(local/test에서는 `provider: "MOCK"` 응답만).
 
 ### 4.7 PG 복귀 및 승인 확인 [확정 D-003 / 채택 A-001~A-003]
 
@@ -532,3 +550,4 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 | 1.2.3 | 2026-11-26 | §4.4 `orderNumber` 형식·의미(Q-025) 명시. 기존 명세는 변경 없음 |
 | 1.2.4 | 2026-11-26 | §4.4 주문 생성 구현 기록(검사 순서·오류·멱등 재요청·접근 쿠키). 기존 명세는 변경 없음 |
 | 1.2.5 | 2026-11-26 | §4.5 취소 구현 기록, §4.10 내부 점유 만료 작업 추가. 기존 명세는 변경 없음 |
+| 1.2.6 | 2026-11-29 | §4.6 결제 시작·결제수단 목록 구현 계약(A-058): 본문 `methodType`만, 90초, 멱등성, checkout 응답, 허용 목록 스냅샷 저장, nonce 미전달. §4.7·§4.9 D-010·A-055·E-012 표시 |

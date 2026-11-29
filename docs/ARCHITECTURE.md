@@ -226,7 +226,7 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 | SELL — 결제 `CONFIRMING`/`UNKNOWN`, 주문 `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`, 확정 결제 없음, 금액 3중 일치·KRW, `mId` 허용 목록 일치, 허용 수단 = 요청 수단, 증거 완전(`approvedAt`·PG 거래 ID·`mId`·미매핑 없음), hold 전부 `CONFIRMING`, 좌석 전부 이 회차·`AVAILABLE`·소유자 없음 | 좌석 `SOLD`(`sold_order_item_id`), hold `CONVERTED`, 결제 `SUCCEEDED`/`PRIMARY`(증거 한 UPDATE, A-042), 주문 `PAID`(`confirmed_payment_id`·`paid_at`·`closed_at`), 항목마다 티켓 1장(`NZR-<UUIDv4>`), 주문·결제·좌석 로그, `ORDER_PAID`. 한도 불변 |
 | REVIEW — 위 조건 중 하나라도 실패(금액·수단·M3·증거·좌석) | 결제 `SUCCEEDED`/`EXCESS`, 주문 `REVIEW_REQUIRED`, hold `CONFIRMING` 유지, 좌석·티켓 없음, severity가 정해진 유형의 사안(`UNFULFILLABLE_APPROVAL`·`APPROVAL_EVIDENCE_INCOMPLETE`), `ORDER_PAYMENT_EXCESS` + `ORDER_REVIEW_REQUIRED` |
 | 기록 불가 증거 | `APPROVAL_EVIDENCE_INCOMPLETE` 사안만(보호 상태 유지) |
-| 쓰기 없음 | MID 목록 없음·불일치, 다른 결제의 승인, 정합성 위반, 키 충돌, 주문이 다른 상태인 진행 중 결제(`POLICY_UNDECIDED`, 예: `REVIEW_REQUIRED` 주문의 `UNKNOWN` 결제) |
+| 쓰기 없음 | MID 목록 없음·불일치, 다른 결제의 승인, 정합성 위반, 키 충돌, 주문이 다른 상태인 진행 중 결제(`POLICY_UNDECIDED`). 단 `REVIEW_REQUIRED` 주문의 진행 중 결제는 `applyApproval`이 추가 EXCESS로 기록(A-058 ④) |
 | 멱등 | 이미 `SUCCEEDED` → `already_applied` |
 
 부분 판매·고아 티켓은 생기지 않는다: 문장 실패와 COMMIT 시점 지연 trigger 실패(PRIMARY ⇔ 확정 결제, `SOLD` 좌석의 live hold 없음) 모두 전체 롤백된다. 중복 티켓은 결제 상태 재확인(잠금 아래)과 `tickets.order_item_id` UNIQUE·좌석별 유효 티켓 partial unique가 막는다.
@@ -271,7 +271,7 @@ PG(토스페이먼츠)와 본인인증(NICE아이디)은 adapter로 격리한다
 - **INDETERMINATE·REPORTED·NOT_FOUND는 실패 증거가 아니다**(D-003, A-031). 상태별 최종 처리(FAILED 확정 여부)는 복구 정책(Q-003·Q-005)과 sandbox 결과로 정한다.
 - 복구 경로: orderId 조회가 없으므로 **같은 멱등키 confirm 재시도 + 저장된 paymentKey 조회**. 따라서 Tx1은 success 복귀의 `paymentKey`를 `provider_payment_id`에 기록·커밋한 뒤 confirm을 호출해야 한다. **Tx1의 기록·커밋은 구현됨(Step 6 단위 3a, §5.4)** — confirm 호출 자체는 후속 단위.
 - 이전(2026-11-15) 결제창(구버전) 기준 표의 `listEnabledMethods`·`createCheckout`·`capabilities`는 결제창형에서 adapter 책임이 아니다. 결제수단 노출은 토스 어드민 설정 + 서버 허용 목록(D-012)으로 하고, 허용 목록 API는 결제 시작 단위에서 정한다.
-- 허용 목록 검증(A-030): `APPROVED` 응답의 `methodType`/`cardCompany`/`easyPayProvider`가 결제 시작 시점 허용 목록 밖이면 도메인은 자동 확정하지 않는다(`EXCESS` + review case). `methodRaw`는 PG가 보고한 결제수단 라벨 **원문**(예: 토스 `method`)이며 adapter는 정규화·마스킹 없이 그대로 반환한다. 도메인이 `DISALLOWED`를 `OTHER`로 저장하며 `payments.provider_method_raw`에 원문을 남기고(`OTHER`이면 필수), 사용자의 요청 수단은 `payments.requested_method_type`에 생성 시 기록되어 승인 때 바뀌지 않는다(A-039, DATABASE §7.1).
+- 허용 목록 검증(A-030; **구현 A-058 — 결제 시도의 `method_policy_snapshot`만 사용, 현재 설정 fallback 없음, 누락·판독 불가는 빈 목록으로 검토 처리**): `APPROVED` 응답의 `methodType`/`cardCompany`/`easyPayProvider`가 결제 시작 시점 허용 목록 밖이면 도메인은 자동 확정하지 않는다(`EXCESS` + review case). `methodRaw`는 PG가 보고한 결제수단 라벨 **원문**(예: 토스 `method`)이며 adapter는 정규화·마스킹 없이 그대로 반환한다. 도메인이 `DISALLOWED`를 `OTHER`로 저장하며 `payments.provider_method_raw`에 원문을 남기고(`OTHER`이면 필수), 사용자의 요청 수단은 `payments.requested_method_type`에 생성 시 기록되어 승인 때 바뀌지 않는다(A-039, DATABASE §7.1).
 
 ### 6.3 Mock adapter (테스트 Provider 범위)
 
@@ -422,3 +422,4 @@ Mock은 서버 전용 모듈이며 클라이언트 번들에 포함하지 않는
 | 1.2.12 | 2026-11-28 | §5.4 Tx2 EXCESS에 `ADDITIONAL_EXCESS` 경로(추가 늦은 승인, 주문 유지)와 진행 중 결제 승인의 정상 경로 책임 명시. 설계 원칙은 변경 없음 |
 | 1.2.13 | 2026-11-28 | §5.4·§6.2: 기대 MID 허용 목록(`TOSS_EXPECTED_MIDS`)·증거 누락 사안·수단 불일치·사안 severity 규칙·outbox(Step 6 단위 3c Checkpoint A). 설계 원칙은 변경 없음 |
 | 1.2.14 | 2026-11-28 | §5.4 Tx2 정상 판매(Step 6 단위 3c Checkpoint B: 판정표·잠금 순서·원자성·멱등, `applyApproval`), EXCESS outbox 문단 대체 표시. 설계 원칙은 변경 없음 |
+| 1.2.15 | 2026-11-29 | §6.2 허용 목록 검증: 결제 시작 시점 스냅샷(`payments.method_policy_snapshot`, A-058) 기준으로 구현 |
