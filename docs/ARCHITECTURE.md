@@ -217,7 +217,19 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 | 공통 | | 승인 증거는 상태·role과 함께 **한 UPDATE**(A-042, 이전 상태 조건), 결제·주문 로그(source = 입력 `WEBHOOK`/`PG_REQUERY`/`RETURN`), `review_cases(EXCESS_PAYMENT, CRITICAL, OPEN, dedupe_key = payment:<id>)` — open partial unique를 충돌 대상으로 `ON CONFLICT DO NOTHING`, 기존 OPEN·IN_PROGRESS 사안은 재사용, `RESOLVED`는 새 OPEN을 막지 않음. 한도·좌석·티켓·outbox 쓰기 없음 |
 
 - **거부(쓰기 없음):** 이미 `SUCCEEDED`(`already_applied` — 재통지·동시 통지), 다른 결제의 승인(`WRONG_PAYMENT`), 저장할 수 없는 증거(`UNRECORDABLE_APPROVAL`), 다른 결제에 이미 있는 paymentKey·PG 거래 ID(unique → `KEY_CONFLICT`), 정합성 위반, 정상 경로와 **`CONFIRMING`/`UNKNOWN` 결제 자체의 승인**(`NOT_EXCESS_PATH` — 판매 단위, 주문 상태와 무관), 분류에 없는 조합(`OUT_OF_SCOPE`, fail-closed 기본값). 마지막 두 경우는 로그를 남긴다. 2026-11-28 보완 전에는 `ADDITIONAL_EXCESS`의 주문 상태들이 `OUT_OF_SCOPE`였다.
-- **outbox:** 이벤트 유형이 정의돼 있지 않아 쓰지 않는다. Sheets는 읽기 전용 mirror(Q-014)이고 worker는 P1이라 DB 정합성에는 영향이 없다. 다만 mirror는 `REVIEW_REQUIRED` 전이를 다음 이벤트 전까지 반영하지 못한다(이벤트 계약 결정 필요).
+- **outbox:** 이벤트 유형이 정의돼 있지 않아 쓰지 않는다. Sheets는 읽기 전용 mirror(Q-014)이고 worker는 P1이라 DB 정합성에는 영향이 없다. 다만 mirror는 `REVIEW_REQUIRED` 전이를 다음 이벤트 전까지 반영하지 못한다(이벤트 계약 결정 필요). **[2026-11-28 대체 — 단위 3c]** 이벤트 계약 확정(DECISIONS A-022): EXCESS 경로는 `ORDER_PAYMENT_EXCESS`(+ 주문이 바뀌면 `ORDER_REVIEW_REQUIRED`)를 쓴다.
+
+**Tx2 정상 판매 (Step 6 단위 3c Checkpoint B, 2026-11-28).** `src/server/payments/tx2-sale.ts` — `confirmSale(deps, {provider, approved, source}, policy)`, 단일 진입점 `applyApproval`(결제가 `FAILED`/`CANCELED`이면 EXCESS 정산으로 넘김). 정책(`ApprovalPolicy`: 허용 수단, `expectedMerchantIds`)은 호출자가 주입한다 — 결제 시작 API·설정 연결은 후속 단위.
+
+| 판정 | 쓰기(한 트랜잭션, 잠금 quota → order → payments → session_seats(id 순) → seat_holds → tickets) |
+|---|---|
+| SELL — 결제 `CONFIRMING`/`UNKNOWN`, 주문 `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`, 확정 결제 없음, 금액 3중 일치·KRW, `mId` 허용 목록 일치, 허용 수단 = 요청 수단, 증거 완전(`approvedAt`·PG 거래 ID·`mId`·미매핑 없음), hold 전부 `CONFIRMING`, 좌석 전부 이 회차·`AVAILABLE`·소유자 없음 | 좌석 `SOLD`(`sold_order_item_id`), hold `CONVERTED`, 결제 `SUCCEEDED`/`PRIMARY`(증거 한 UPDATE, A-042), 주문 `PAID`(`confirmed_payment_id`·`paid_at`·`closed_at`), 항목마다 티켓 1장(`NZR-<UUIDv4>`), 주문·결제·좌석 로그, `ORDER_PAID`. 한도 불변 |
+| REVIEW — 위 조건 중 하나라도 실패(금액·수단·M3·증거·좌석) | 결제 `SUCCEEDED`/`EXCESS`, 주문 `REVIEW_REQUIRED`, hold `CONFIRMING` 유지, 좌석·티켓 없음, severity가 정해진 유형의 사안(`UNFULFILLABLE_APPROVAL`·`APPROVAL_EVIDENCE_INCOMPLETE`), `ORDER_PAYMENT_EXCESS` + `ORDER_REVIEW_REQUIRED` |
+| 기록 불가 증거 | `APPROVAL_EVIDENCE_INCOMPLETE` 사안만(보호 상태 유지) |
+| 쓰기 없음 | MID 목록 없음·불일치, 다른 결제의 승인, 정합성 위반, 키 충돌, 주문이 다른 상태인 진행 중 결제(`POLICY_UNDECIDED`, 예: `REVIEW_REQUIRED` 주문의 `UNKNOWN` 결제) |
+| 멱등 | 이미 `SUCCEEDED` → `already_applied` |
+
+부분 판매·고아 티켓은 생기지 않는다: 문장 실패와 COMMIT 시점 지연 trigger 실패(PRIMARY ⇔ 확정 결제, `SOLD` 좌석의 live hold 없음) 모두 전체 롤백된다. 중복 티켓은 결제 상태 재확인(잠금 아래)과 `tickets.order_item_id` UNIQUE·좌석별 유효 티켓 partial unique가 막는다.
 
 ## 6. 외부 연동과 Provider Adapter [채택 / Q-008, 확정 D-009·D-010]
 
@@ -409,3 +421,4 @@ Mock은 서버 전용 모듈이며 클라이언트 번들에 포함하지 않는
 | 1.2.11 | 2026-11-28 | §5.4에 Tx2 EXCESS 정산(Step 6 단위 3b: 세 경로·fail-closed 판정·사안 행 규칙·거부 범위·outbox 미기록 영향) 추가. 설계 원칙은 변경 없음 |
 | 1.2.12 | 2026-11-28 | §5.4 Tx2 EXCESS에 `ADDITIONAL_EXCESS` 경로(추가 늦은 승인, 주문 유지)와 진행 중 결제 승인의 정상 경로 책임 명시. 설계 원칙은 변경 없음 |
 | 1.2.13 | 2026-11-28 | §5.4·§6.2: 기대 MID 허용 목록(`TOSS_EXPECTED_MIDS`)·증거 누락 사안·수단 불일치·사안 severity 규칙·outbox(Step 6 단위 3c Checkpoint A). 설계 원칙은 변경 없음 |
+| 1.2.14 | 2026-11-28 | §5.4 Tx2 정상 판매(Step 6 단위 3c Checkpoint B: 판정표·잠금 순서·원자성·멱등, `applyApproval`), EXCESS outbox 문단 대체 표시. 설계 원칙은 변경 없음 |

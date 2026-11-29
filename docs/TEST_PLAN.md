@@ -921,6 +921,39 @@ DECISIONS A-042 ④(H2·H3·M4)·A-013(티켓 번호)·A-022(outbox)의 계약�
 
 **실행 결과(2026-11-29 01:47~01:48 UTC, 로컬):** payments Unit 7개 파일 **334 passed**. Unit 전체 28개 파일 **839 passed**(기존 822 + 순증 17). DB 32개 파일 **791 passed**(기존 790 + S8 1; TX2E 파일 별도 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과.
 
+### 7.9 Step 6 단위 3c Checkpoint B: Tx2 정상 판매 (TX2S-01~21) — 2026-11-28
+
+`tests/contract/schema/payment-tx2-sale.test.ts`(실제 PostgreSQL, 실제 createOrder → Tx1 → (Tx3), Step 5 실제 만료·취소). MID 허용 목록은 테스트에서 주입(실제 MID 없음).
+
+| ID | 내용 |
+|---|---|
+| TX2S-01 | 단일 좌석 판매: 좌석 `SOLD`·소유자 = 항목, hold `CONVERTED`, 결제 `PRIMARY`·증거 전체, 주문 `PAID`·`confirmed_payment_id`·`paid_at`·`closed_at`, 티켓 1장(`NZR-<UUIDv4>`, `ISSUED`, 좌석 소유자와 일치), 주문·결제·좌석 로그, `ORDER_PAID`(payload), 한도 유지, 사안 없음 |
+| TX2S-02 | 4좌석 한 커밋 판매, `PAYMENT_UNKNOWN`(Tx3 이후) 판매 |
+| TX2S-03 | 같은 승인 10건 동시(복귀·웹훅·재조회) → 판매 1·`already_applied` 9, 티켓 = 좌석 수, `ORDER_PAID` 1, 이후 재호출도 무변경 |
+| TX2S-04 | 복귀와 재조회를 실제 연결 두 개가 quota 잠금에서 대기 후 해제 → 판매 1·멱등 1 |
+| TX2S-05 | 같은 주문의 진행 중 시도 판매와 오래된 `FAILED` 시도 승인 동시 3회 → PRIMARY 1·EXCESS 1, 티켓 = 좌석 수, `EXCESS_PAYMENT` 사안 |
+| TX2S-06 | 3좌석 중 1좌석 `BLOCKED` → 부분 판매 없음: EXCESS·`REVIEW_REQUIRED`·hold `CONFIRMING`·`UNFULFILLABLE_APPROVAL` CRITICAL·outbox 2건 |
+| TX2S-07 | PG 거래 ID 없음 / `mId` 없음 → `APPROVAL_EVIDENCE_INCOMPLETE`(고정 코드), 판매·티켓 없음 |
+| TX2S-08 | 금액 불일치·M3 수단 불일치·허용 외 카드사 → EXCESS·`REVIEW_REQUIRED`, 사안 행 없음(severity 미정, `SEVERITY_UNDECIDED`로 보고) |
+| TX2S-09 | H2: 목록 없음·불일치 → 거부, 쓰기 없음; 이후 올바른 MID는 판매 |
+| TX2S-10 | H3 기록 불가(`approvedAt` 판독 불가) → 사안만, 보호 상태·outbox 불변, 재통지는 사안 재사용, Tx3 동작, 이후 완전한 승인은 판매 |
+| TX2S-11 | `REVIEW_REQUIRED` 주문의 `UNKNOWN` 결제 승인 → `POLICY_UNDECIDED`, 쓰기 없음(`applyApproval`도 같음) |
+| TX2S-12 | 다른 키·다른 provider·없는 참조·형식 오류·다른 판매에 쓰인 PG 거래 ID(`KEY_CONFLICT`) → 쓰기 없음 |
+| TX2S-13 | 티켓·outbox·좌석 로그 INSERT 실패 주입 → 판매 전체 롤백, 재시도 판매 |
+| TX2S-14 | COMMIT 시점 지연 trigger 실패 주입 → 전체 롤백(티켓·`SOLD` 없음), 재시도 판매 |
+| TX2S-15 | 실제 지연·partial unique 방어 유지: 판매 후 두 번째 PRIMARY 23505, `SOLD` 좌석의 hold 되살리기 23514 |
+| TX2S-16 | 1시간 지난 점유에서 판매와 `expireOrder`×2·`cancelOrder`·`runExpiryBatch` 동시 → Step 5 무변경, 판매 완료, 이후에도 `PAID` |
+| TX2S-17 | 보호 기간 경과 후 판매와 Tx3 동시 4회 → 항상 `PAID`·티켓 1장 |
+| TX2S-18 | `applyApproval`: `FAILED` 결제 → EXCESS 정산(회귀 없음), `CONFIRMING` → 판매 |
+| TX2S-19 | 기존 사안 `OPEN`/`IN_PROGRESS` 재사용, `RESOLVED`는 새 사안 |
+| TX2S-20 | 판매가 quota에서 대기하는 동안 주문·결제·좌석·hold 행 잠금 없음 |
+| TX2S-21 | 좌석을 먼저 잡은 쓰기가 `BLOCKED`로 커밋 → 판매는 좌석 잠금 대기 후 그 결과로 `UNFULFILLABLE` 검토, 부분 판매 없음 |
+| 단위 | `tests/unit/payments/tx2-excess.test.ts`(+2) — `tx2-sale.ts`·`records.ts` Provider 분리 |
+
+**변형 검증(이번 실행, 모두 원본 복원, 9/9 검출):** 좌석 잠금 제거(처음에는 미검출 → TX2S-21 추가 후 검출), hold 미전환(COMMIT 시 guard B로 전부 실패), PRIMARY 대신 EXCESS, 티켓 1장 누락, `ORDER_PAID` 누락, 검토 경로에서 hold 변경, `POLICY_UNDECIDED` 경로가 EXCESS를 씀, 기록 불가 승인의 사안 미기록, MID 검사 우회.
+
+**실행 결과(2026-11-29 01:56~01:58 UTC, 로컬):** payments Unit 7개 파일 **336 passed**. Unit 전체 28개 파일 **841 passed**(기존 839 + 2). DB 33개 파일 **812 passed**(기존 791 + TX2S 21; TX2S 파일 별도 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1128,3 +1161,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.25 | 2026-11-28 | §7.6 TX2E·TXEU 신설(Step 6 단위 3b: Tx2 EXCESS 정산)과 실행 결과·변형 검증. SM의 `CANCELED` 늦은 승인 기대값을 확정 정책에 맞게 변경. §7.1~§7.5는 변경 없음 |
 | 1.2.26 | 2026-11-28 | §7.7 신설: 추가 늦은 승인(TX2E-17~28, TX2E-10 기대값 변경, TXEU 갱신)과 실행 결과·변형 검증. §7.1~§7.6 실행 기록은 변경 없음 |
 | 1.2.27 | 2026-11-28 | §7.8 신설(Step 6 단위 3c Checkpoint A: 기대 MID·승인 증거·사안 유형·티켓 번호·outbox)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
+| 1.2.28 | 2026-11-28 | §7.9 신설(Step 6 단위 3c Checkpoint B: Tx2 정상 판매 TX2S-01~21)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |

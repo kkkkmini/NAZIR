@@ -77,6 +77,17 @@ describe("excessPathOf — only the approved paths are written", () => {
   });
 });
 
+describe("provider separation (unit 3c: sale and shared records too)", () => {
+  it.each(["tx2-sale.ts", "records.ts"])("%s imports no provider implementation and makes no network call", (file) => {
+    const src = readFileSync(new URL(`../../../src/server/payments/${file}`, import.meta.url), "utf8");
+    const imports = [...src.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+    expect(imports.filter((p) => /providers\/(mock|toss)/.test(p))).toEqual([]);
+    expect(imports.every((p) => p.startsWith(".") || p === "node:crypto")).toBe(true);
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    expect(code).not.toMatch(/\bfetch\s*\(|\.confirm\s*\(|getPaymentByKey/);
+  });
+});
+
 describe("provider separation", () => {
   it("the module imports no provider implementation and makes no network call", () => {
     const src = readFileSync(new URL("../../../src/server/payments/tx2-excess.ts", import.meta.url), "utf8");
