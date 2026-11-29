@@ -75,11 +75,16 @@ export function resolveRuntimeEnv(env: Env): { runtimeEnv: RuntimeEnv; assumed: 
   return { runtimeEnv: "production", assumed: true };
 }
 
-const TOSS_CLIENT_KEY = /^(test|live)_ck_[A-Za-z0-9]+$/;
-const TOSS_SECRET_KEY = /^(test|live)_sk_[A-Za-z0-9]+$/;
+/**
+ * D-010 (changed 2026-11-27, user approval): NAZIR uses Toss 결제창형 결제 (SDK V2 `widgets()`), whose keys are
+ * `test_gck`/`test_gsk` and `live_gck`/`live_gsk`. The API individual integration keys (`ck`/`sk`) belong to the
+ * previous product and are refused: the browser SDK this project uses does not work with them.
+ */
+const TOSS_CLIENT_KEY = /^(test|live)_gck_[A-Za-z0-9]+$/;
+const TOSS_SECRET_KEY = /^(test|live)_gsk_[A-Za-z0-9]+$/;
 
-/** Payment widget keys (gck/gsk) cannot call the orderId lookup API, so D-010 forbids them. */
-const TOSS_WIDGET_KEY = /^(test|live)_g(ck|sk)_/;
+/** API individual integration keys (previous D-010): no longer the product NAZIR integrates. */
+const TOSS_API_KEY = /^(test|live)_(ck|sk)_/;
 
 /** Same shape the Toss mapper accepts for a reported `mId` (src/server/payments/providers/toss-mapping.ts). */
 const MERCHANT_ID = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -111,16 +116,14 @@ function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): Toss
     violations.push("PAYMENT_PROVIDER=toss requires TOSS_CLIENT_KEY and TOSS_SECRET_KEY");
     return null;
   }
-  if (TOSS_WIDGET_KEY.test(clientKey) || TOSS_WIDGET_KEY.test(secretKey)) {
-    violations.push(
-      "Toss widget keys (gck/gsk) are not allowed: D-010 requires API individual integration keys (ck/sk)",
-    );
+  if (TOSS_API_KEY.test(clientKey) || TOSS_API_KEY.test(secretKey)) {
+    violations.push("Toss API individual integration keys (ck/sk) are not allowed: D-010 requires 결제창형 keys (gck/gsk)");
     return null;
   }
   const c = TOSS_CLIENT_KEY.exec(clientKey);
   const s = TOSS_SECRET_KEY.exec(secretKey);
   if (!c || !s) {
-    violations.push("TOSS_CLIENT_KEY/TOSS_SECRET_KEY must look like test_ck_…/test_sk_… or live_ck_…/live_sk_…");
+    violations.push("TOSS_CLIENT_KEY/TOSS_SECRET_KEY must look like test_gck_…/test_gsk_… or live_gck_…/live_gsk_…");
     return null;
   }
   if (c[1] !== s[1]) {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadRuntimeConfig } from "@/server/config/runtime-config";
 
-const TOSS_TEST = { TOSS_CLIENT_KEY: "test_ck_abc123", TOSS_SECRET_KEY: "test_sk_abc123", TOSS_EXPECTED_MIDS: "mid_stage_a" };
+const TOSS_TEST = { TOSS_CLIENT_KEY: "test_gck_abc123", TOSS_SECRET_KEY: "test_gsk_abc123", TOSS_EXPECTED_MIDS: "mid_stage_a" };
 const TOSS_LIVE = {
-  TOSS_CLIENT_KEY: "live_ck_abc123",
-  TOSS_SECRET_KEY: "live_sk_abc123",
+  TOSS_CLIENT_KEY: "live_gck_abc123",
+  TOSS_SECRET_KEY: "live_gsk_abc123",
   TOSS_SECURITY_KEY: "sec_dummy",
   TOSS_EXPECTED_MIDS: "mid_prod_a,mid_prod_b",
 };
@@ -68,13 +68,14 @@ describe("provider stage guard (ARCHITECTURE §6.5)", () => {
   });
 
   it("PRV-03: mismatched Toss key set fails", () => {
-    const v = violationsOf({ ...PROD_OK, TOSS_SECRET_KEY: "test_sk_abc123" });
+    const v = violationsOf({ ...PROD_OK, TOSS_SECRET_KEY: "test_gsk_abc123" });
     expect(v.join("\n")).toMatch(/same key set/);
   });
 
-  it("PRV-03: Toss widget keys (gck/gsk) are rejected (D-010)", () => {
-    const v = violationsOf({ ...PROD_OK, TOSS_CLIENT_KEY: "live_gck_abc", TOSS_SECRET_KEY: "live_gsk_abc" });
-    expect(v.join("\n")).toMatch(/widget keys/);
+  it("PRV-03: Toss API individual integration keys (ck/sk) are rejected — D-010 now requires 결제창형 gck/gsk", () => {
+    const v = violationsOf({ ...PROD_OK, TOSS_CLIENT_KEY: "live_ck_abc", TOSS_SECRET_KEY: "live_sk_abc" });
+    expect(v.join("\n")).toMatch(/ck\/sk\) are not allowed/);
+    expect(violationsOf({ ...PROD_OK, TOSS_CLIENT_KEY: "live_gck_abc" }).join("\n")).not.toMatch(/not allowed/);
   });
 
   it("PRV-03: production without Toss security key fails", () => {
@@ -151,7 +152,7 @@ describe("provider stage guard (ARCHITECTURE §6.5)", () => {
 
   it("error messages never contain secret values", () => {
     try {
-      loadRuntimeConfig({ ...PROD_OK, TOSS_SECRET_KEY: "test_sk_SUPERSECRET" });
+      loadRuntimeConfig({ ...PROD_OK, TOSS_SECRET_KEY: "test_gsk_SUPERSECRET" });
     } catch (e) {
       expect(String((e as Error).message)).not.toContain("SUPERSECRET");
     }
@@ -190,7 +191,7 @@ describe("H2 TOSS_EXPECTED_MIDS (user decision 2026-11-28)", () => {
   });
 
   it("local / test with Toss: optional; an empty allowlist simply means nothing can be sold (fail-closed at sale time)", () => {
-    const c = loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "local", PAYMENT_PROVIDER: "toss", TOSS_CLIENT_KEY: "test_ck_x", TOSS_SECRET_KEY: "test_sk_x" });
+    const c = loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "local", PAYMENT_PROVIDER: "toss", TOSS_CLIENT_KEY: "test_gck_x", TOSS_SECRET_KEY: "test_gsk_x" });
     expect(c.payment.toss?.expectedMerchantIds).toEqual([]);
   });
 });

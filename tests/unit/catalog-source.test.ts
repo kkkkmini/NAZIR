@@ -37,7 +37,7 @@ describe("catalogSource", () => {
     expect(await sourceWith({ NAZIR_RUNTIME_ENV: "local", PAYMENT_PROVIDER: "mock", IDENTITY_PROVIDER: "mock", DATABASE_URL: DB, NAZIR_CATALOG_SOURCE: "fixture" })).toEqual({ kind: "dev-fixture" });
   });
 
-  const STAGING = { NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", TOSS_CLIENT_KEY: "test_ck_x", TOSS_SECRET_KEY: "test_sk_x", TOSS_EXPECTED_MIDS: "test_mid_fake", IDENTITY_PROVIDER: "nice", NICE_CLIENT_ID: "x", NICE_CLIENT_SECRET: "x" };
+  const STAGING = { NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", TOSS_CLIENT_KEY: "test_gck_x", TOSS_SECRET_KEY: "test_gsk_x", TOSS_EXPECTED_MIDS: "test_mid_fake", IDENTITY_PROVIDER: "nice", NICE_CLIENT_ID: "x", NICE_CLIENT_SECRET: "x" };
 
   it("staging/production: database or nothing, never the fixture, and the opt-in is ignored", async () => {
     expect(await sourceWith({ ...STAGING, DATABASE_URL: DB })).toEqual({ kind: "db", testData: false });
