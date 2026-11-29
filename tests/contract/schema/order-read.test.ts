@@ -11,7 +11,7 @@ import { getOrder, getConfirmation, listOrders } from "../../../src/server/booki
 import { sha256Hex } from "../../../src/server/lib/crypto/hmac";
 import { enterConfirm } from "../../../src/server/payments/tx1";
 import { confirmSale } from "../../../src/server/payments/tx2-sale";
-import { bookingFixtures, type BookingPerson } from "./helpers/booking";
+import { bookingFixtures, testRing, type BookingPerson } from "./helpers/booking";
 import { mkPayment } from "./helpers/fixtures";
 import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from "./helpers/pg";
 
@@ -19,10 +19,11 @@ const server = resolveTestServer();
 let db: TestDb;
 let prisma: PrismaClient;
 let fx: ReturnType<typeof bookingFixtures>;
+const piiKeys = testRing("PII");
 beforeAll(async () => {
   db = await cloneTestDb(server, inject("templateDb"));
   prisma = new PrismaClient({ adapter: new PrismaPg(buildPgPoolConfig(db.url, "DATABASE_URL", loadDbPoolConfig({}, "test"))) });
-  fx = bookingFixtures(db, () => prisma);
+  fx = bookingFixtures(db, () => prisma, piiKeys);
 });
 afterAll(async () => {
   await prisma.$disconnect();
@@ -62,6 +63,8 @@ describe("audience order reads on PostgreSQL", () => {
     const list = await listOrders(deps(), creds(a.p), 1);
     expect(list.orders.map(o => o.orderId)).toEqual([a.id]);
     expect(list.hasMore).toBe(false);
+    expect(list.viewer.purpose).toBe("BOOKING");
+    expect(list.orders[0]).toMatchObject({ canPay: true, canCancel: true });
     const detail = await getOrder(deps(), creds(a.p), a.id);
     expect(detail).toMatchObject({ orderId: a.id, status: "PENDING", totalAmount: 210000, currency: "KRW", sessionId: a.w.sessionId });
     expect(detail.items.map(i => ({ sessionSeatId: i.sessionSeatId, seatLabel: i.seatLabel, price: i.price }))).toEqual(a.r.body.items);
@@ -74,7 +77,7 @@ describe("audience order reads on PostgreSQL", () => {
     const a = await order();
     const c = await lookup(a.p.subjectId);
     expect((await listOrders(deps(), c, 1)).orders.map(o => o.orderId)).toEqual([a.id]);
-    expect((await getOrder(deps(), c, a.id)).orderId).toBe(a.id);
+    expect(await getOrder(deps(), c, a.id)).toMatchObject({ orderId: a.id, canPay: false, canCancel: false, viewer: { purpose: "LOOKUP" } });
   });
 
   it("does not disclose another subject's order or nonexistent order", async () => {
@@ -133,6 +136,27 @@ describe("audience order reads on PostgreSQL", () => {
     expect(denied.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("disables payment for a short or expired hold and checks empty-list clock", async () => {
+    const a = await order();
+    await fx.q("UPDATE orders SET hold_expires_at=now()+interval '30 seconds' WHERE id=$1", [a.id]);
+    expect(await getOrder(deps(), creds(a.p), a.id)).toMatchObject({ canPay: false, canCancel: true });
+    await fx.makeDue(a.id);
+    expect(await getOrder(deps(), creds(a.p), a.id)).toMatchObject({ status: "PENDING", canPay: false, canCancel: false });
+    const empty = await listOrders(deps(), creds(await fx.person()), 1);
+    expect(empty.orders).toEqual([]);
+    expect(Number.isFinite(Date.parse(empty.serverNow!))).toBe(true);
+  });
+
+  it("rejects revoked identity sessions and hides payment/cancel for protected orders", async () => {
+    const a = await order();
+    const pay = await mkPayment(db, a.id, { requested_amount: 210000 });
+    expect((await enterConfirm(deps(), { provider: "MOCK", merchantPaymentRef: pay.merchant_payment_ref as string,
+      providerPaymentId: "pk_" + randomUUID().replace(/-/g, ""), amount: BigInt(210000) })).kind).toBe("confirming");
+    expect(await getOrder(deps(), creds(a.p), a.id)).toMatchObject({ canPay: false, canCancel: false, latestPayment: { paymentId: pay.id, status: "CONFIRMING" } });
+    await fx.q("UPDATE identity_sessions SET status='REVOKED',revoked_at=now() WHERE id=$1", [a.p.sessionId]);
+    await expect(listOrders(deps(), creds(a.p), 1)).rejects.toMatchObject({ code: "IDENTITY_SESSION_REQUIRED" });
+  });
+
   it("returns issued tickets only after the real Step 6 sale transition", async () => {
     const a = await order();
     const pay = await mkPayment(db, a.id, { requested_amount: 210000 });
@@ -147,10 +171,16 @@ describe("audience order reads on PostgreSQL", () => {
         pgTransactionId: "txn_" + randomUUID().replace(/-/g, ""), methodType: "CARD",
         methodRaw: "카드", cardCompany: "SHINHAN", easyPayProvider: null, unmapped: [] },
     }, { allowList: { card: true, cardCompanies: ["SHINHAN"], easyPayProviders: [] }, expectedMerchantIds: ["test_mid_read"] });
-    const result = await getConfirmation(deps(), creds(a.p), a.id);
+    const result = await getConfirmation(deps(), creds(a.p), a.id, () => piiKeys);
     expect(result.status).toBe("PAID");
     expect(result.confirmation?.items).toHaveLength(2);
     expect(result.confirmation?.validTicketAmount).toBe(210000);
+    expect(result.confirmation?.customer).toEqual({ nameMasked: "홍*동", phoneLast4: "5678" });
+    expect(result.confirmation?.payment).toMatchObject({ methodLabel: "신용·체크카드" });
+    expect(result.confirmation?.latestPayment).toEqual({ paymentId: pay.id, status: "SUCCEEDED" });
+    expect(result.confirmation).toMatchObject({ canPay: false, canCancel: false });
+    expect(JSON.stringify(result)).not.toContain("01012345678");
+    expect(JSON.stringify(result)).not.toContain("홍길동");
     expect(result.confirmation?.items.every(i => i.ticketStatus === "ISSUED" && !!i.ticketNumber)).toBe(true);
     expect(JSON.stringify(result)).not.toContain(key);
   });

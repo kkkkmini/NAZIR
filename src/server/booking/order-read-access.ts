@@ -35,32 +35,38 @@ const required = () => new AppError("IDENTITY_SESSION_REQUIRED", "본인인증�
 const notFound = () => new AppError("NOT_FOUND", "주문을 찾을 수 없습니다.");
 const mismatch = () => new AppError("BROWSER_BINDING_MISMATCH", "인증을 시작한 브라우저에서만 진행할 수 있습니다.");
 
-export async function requireOrderListSubject(tx: SqlExecutor, c: ReadCredentials): Promise<string> {
+export type ReadPurpose = "BOOKING" | "LOOKUP" | "ORDER_ACCESS";
+
+export async function requireOrderListSession(tx: SqlExecutor, c: ReadCredentials) {
   if (!c.identityHash) throw required();
   const s = await lockBookingSession(tx, c.identityHash, c.bindingHash);
   if (s.purpose !== "BOOKING" && s.purpose !== "LOOKUP") throw new AppError("SESSION_PURPOSE_MISMATCH", "본인인증이 필요합니다.");
-  return s.identity_subject_id;
+  return { subject: s.identity_subject_id, purpose: s.purpose as "BOOKING" | "LOOKUP" };
+}
+
+export async function requireOrderListSubject(tx: SqlExecutor, c: ReadCredentials): Promise<string> {
+  return (await requireOrderListSession(tx, c)).subject;
 }
 
 /** A valid credential for either permitted route suffices. A mismatched token never grants access. */
-export async function requireOrderReadAccess(tx: SqlExecutor, c: ReadCredentials, rawOrderId: string): Promise<void> {
+export async function requireOrderReadAccess(tx: SqlExecutor, c: ReadCredentials, rawOrderId: string): Promise<ReadPurpose> {
   const orderId = normalizeOrderId(rawOrderId);
   let identityError: AppError | null = null;
   let validIdentity = false;
   if (c.identityHash) {
-    let subject: string | undefined;
+    let session: Awaited<ReturnType<typeof requireOrderListSession>> | undefined;
     try {
-      subject = await requireOrderListSubject(tx, c);
+      session = await requireOrderListSession(tx, c);
     } catch (e) {
       if (!(e instanceof AppError) || !["IDENTITY_SESSION_REQUIRED", "BROWSER_BINDING_MISMATCH", "SESSION_PURPOSE_MISMATCH"].includes(e.code)) throw e;
       identityError = e;
     }
-    if (subject) {
+    if (session) {
       validIdentity = true;
       const rows = await tx<{ id: string }>(
-        "SELECT id FROM orders WHERE id = $1::uuid AND identity_subject_id = $2::uuid", [orderId, subject],
+        "SELECT id FROM orders WHERE id = $1::uuid AND identity_subject_id = $2::uuid", [orderId, session.subject],
       );
-      if (rows.length === 1) return;
+      if (rows.length === 1) return session.purpose;
     }
   }
   if (c.accessHash) {
@@ -70,7 +76,7 @@ export async function requireOrderReadAccess(tx: SqlExecutor, c: ReadCredentials
       "AND scope = 'CONFIRMATION_VIEW' AND status = 'ACTIVE' AND expires_at > now() RETURNING id",
       [orderId, c.accessHash, c.bindingHash],
     );
-    if (rows.length === 1) return;
+    if (rows.length === 1) return "ORDER_ACCESS";
     const copied = await tx<{ id: string }>(
       "SELECT id FROM order_access_sessions WHERE order_id = $1::uuid AND token_hash = $2 " +
       "AND scope = 'CONFIRMATION_VIEW' AND status = 'ACTIVE' AND expires_at > now() AND browser_binding_hash <> $3",

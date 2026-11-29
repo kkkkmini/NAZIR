@@ -43,7 +43,7 @@ describe("order read access", () => {
   });
   it("allows subject-owned order", async () => {
     const { tx, calls } = scripted([session], [{ id: order }]);
-    await expect(requireOrderReadAccess(tx, c, order)).resolves.toBeUndefined();
+    await expect(requireOrderReadAccess(tx, c, order)).resolves.toBe("LOOKUP");
     expect(calls[1].params).toEqual([order, subject]);
   });
   it("does not expose another subject's order", async () => {
@@ -52,7 +52,7 @@ describe("order read access", () => {
   });
   it("allows order-bound access without identity session", async () => {
     const { tx, calls } = scripted([{ id: "access-session" }]);
-    await expect(requireOrderReadAccess(tx, { ...c, identityHash: null }, order)).resolves.toBeUndefined();
+    await expect(requireOrderReadAccess(tx, { ...c, identityHash: null }, order)).resolves.toBe("ORDER_ACCESS");
     expect(calls[0].params).toEqual([order, c.accessHash, c.bindingHash]);
     expect(calls[0].sql).toContain("expires_at > now()");
     expect(calls[0].sql).toContain("status = 'ACTIVE'");
@@ -67,7 +67,7 @@ describe("order read access", () => {
   });
   it("allows valid order access after identity expires", async () => {
     const { tx } = scripted([], [{ n: 0 }], [{ id: "access-session" }]);
-    await expect(requireOrderReadAccess(tx, c, order)).resolves.toBeUndefined();
+    await expect(requireOrderReadAccess(tx, c, order)).resolves.toBe("ORDER_ACCESS");
   });
   it("does not swallow database errors", async () => {
     const tx: SqlExecutor = async () => { throw new Error("db down"); };

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { confirmationView, parsePage, type OrderView } from "@/server/booking/order-read";
+import { confirmationView, parsePage, maskedCustomer, type OrderView } from "@/server/booking/order-read";
+import { encryptPii } from "@/server/lib/crypto/pii";
+import { parseKeyring } from "@/server/lib/secrets";
+import { randomBytes } from "node:crypto";
 import { handleOrderRead } from "@/server/booking/order-read-route";
 
 const order: OrderView = {
@@ -52,4 +55,14 @@ describe("order read HTTP preconditions", () => {
     expect(r.status).toBe(400);
     expect((await r.json()).error.code).toBe("VALIDATION_FAILED");
   });
+});
+
+describe("masked confirmation customer", () => {
+  const keys = parseKeyring({ P_KEYS: "v1:" + randomBytes(32).toString("base64url"), P_KEY_CURRENT: "v1" }, "P", [])!;
+  const name = encryptPii(keys, "orders.customer_name", "홍길동");
+  const phone = encryptPii(keys, "orders.customer_phone", "01012345678");
+  it("returns only masked name and four phone digits", () => expect(maskedCustomer(() => keys, name, phone)).toEqual({ nameMasked: "홍*동", phoneLast4: "5678" }));
+  it("does not expose erased values", () => expect(maskedCustomer(() => keys, null, phone)).toBeNull());
+  it("does not expose invalid ciphertext", () => expect(maskedCustomer(() => keys, "raw name", phone)).toBeNull());
+  it("returns null when key unavailable", () => expect(maskedCustomer(() => { throw new Error("missing"); }, name, phone)).toBeNull());
 });
