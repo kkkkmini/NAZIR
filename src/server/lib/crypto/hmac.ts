@@ -28,6 +28,8 @@ export function verifyVersioned(ring: Keyring, purpose: string, message: string,
   const key = ring.keys.get(m[1]);
   if (!key) return false;
   const given = Buffer.from(m[2], "base64url");
+  // Node accepts non-zero unused trailing bits; reject alternate encodings of the same MAC.
+  if (given.toString("base64url") !== m[2]) return false;
   const expected = mac(key, purpose, message);
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
