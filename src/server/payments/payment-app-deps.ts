@@ -8,6 +8,9 @@ import type { ReturnRouteDeps } from "./return-route";
 import type { ConfirmFlowDeps } from "./confirm-flow";
 import { approvalPolicyFor } from "./method-policy";
 import { TossPaymentProvider } from "./providers/toss";
+import type { RecoveryDeps } from "./recovery";
+import { loadRecoveryConfig } from "./recovery-config";
+import type { RecoveryJobDeps } from "./recovery-route";
 
 /** Application wiring of the payment start API, resolved per request (fail closed: invalid config throws). */
 export function startPaymentDeps(): StartPaymentDeps {
@@ -37,3 +40,17 @@ export function tossConfirmFlowDeps(): ConfirmFlowDeps | null {
 }
 
 export const returnAppDeps: ReturnRouteDeps = { appOrigin: () => getSecurityConfig().appOrigin, tx: bookingTxDeps, flow: tossConfirmFlowDeps };
+
+/** Recovery worker wiring. Toss → the real adapter; any other provider → no PG query (only the Tx3 sweep runs). */
+export function recoveryDeps(): RecoveryDeps {
+  const rc = getRuntimeConfig();
+  const toss = rc.payment.kind === "toss" ? rc.payment.toss : null;
+  return {
+    tx: bookingTxDeps(),
+    provider: toss ? new TossPaymentProvider({ secretKey: toss.secretKey, confirmTimeoutMs: toss.confirmTimeoutMs }) : null,
+    policy: approvalPolicyFor(rc),
+    config: loadRecoveryConfig(process.env),
+  };
+}
+
+export const recoveryJobAppDeps: RecoveryJobDeps = { cronSecret: () => process.env.CRON_SECRET, recovery: recoveryDeps };
