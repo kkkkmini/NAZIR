@@ -348,7 +348,15 @@
 - 복귀 nonce: 서버는 단일 사용 nonce의 hash를 `return_nonce_hash`에 저장하지만, **successUrl에 아직 싣지 않는다** — 업체 리다이렉트 후 query 보존이 미확인(TEST SBX-10)이고, 멱등성 응답 스냅샷에 원문이 저장되는 것을 피하기 위해서다(§3.4).
 - **미구현:** 결제 시작 rate limit(§2 표의 "결제 시작"), Mock provider용 결제창(local/test에서는 `provider: "MOCK"` 응답만).
 
-### 4.7 PG 복귀 및 승인 확인 [확정 D-003 / 채택 A-001~A-003]
+### 4.7 PG 복귀 및 승인 확인 [확정 D-003 / 채택 A-001~A-003, 구현 2026-11-29 Step 6 1차-B]
+
+**구현(`src/server/payments/return-flow.ts`, `return-route.ts`, `src/app/payments/return/[provider]/{success,fail}/route.ts`):**
+- 경로는 `/payments/return/{toss|mock}/{success|fail}`, GET과 form POST 모두 수용. 결제 시작 응답의 `successUrl`/`failUrl`은 **설정된 provider의 경로**(`toss` 또는 `mock`)다. 다른 provider 경로·형식 오류·중복 파라미터·알 수 없는 `orderId`는 DB 변경·confirm 없이 303 `/booking?paymentReturn=invalid`.
+- 바인딩(A-058): `__Host-nz_bind` 쿠키가 있으면 주문의 인증 세션 바인딩과 같아야 한다(불일치 → 변경 없음·confirm 없음·위 안내 페이지). 쿠키가 없으면 진행.
+- 성공 복귀: Tx1 → (커밋 후) confirm(서버 금액, 결제 시도 고정 키 `nazir-confirm-{paymentId}` — A-058 ②) → `APPROVED` Tx2(`applyApproval`, 스냅샷 판정) / `DECLINED` 실패 처리(`applyPaymentFailure`, 점유 남으면 `PENDING`) / `INDETERMINATE`·예외 → `CONFIRMING` 유지(요청 안에서 재전송하지 않음 — Q-003 미확정). Tx2가 거부(MID 불일치 등)해도 `CONFIRMING` 유지.
+- 실패 복귀: `READY` 시도만 `CANCELED`(confirm 미호출·청구 없음), 주문 `PENDING`·hold 유지. `code`는 `[A-Z0-9_]` 토큰일 때만 상태 로그 note에 기록(아니면 `UNCLASSIFIED`), `message`는 저장하지 않는다.
+- 응답: 항상 303 `/booking/orders/{orderId}/result?paymentId={paymentId}`(서버 id만, `paymentKey` 미포함), `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. **`?paymentId=` 쿼리는 결과 페이지(프론트엔드 세션)와의 연동을 위해 추가한 값 — 조율 항목.**
+- confirm 대기는 요청 안에서 수행한다(Toss timeout 60초). 플랫폼 실행 시간 제한이 이를 수용하지 못하면 E-007 방식(Tx1 커밋 후 즉시 303, confirm은 작업)으로 전환 — 미전환.
 
 `GET /payments/return/toss/success?paymentKey=…&orderId=…&amount=…` · `GET /payments/return/toss/fail?code=…&message=…&orderId=…` — 쿠키 미사용(토스가 붙이는 파라미터는 원문 PROVIDERS §1.2; failUrl의 정확한 파라미터 이름은 sandbox 확인).
 
@@ -367,7 +375,9 @@
 
 브라우저 복귀 파라미터는 결제 확정의 근거가 아니다. 확정은 서버의 PG confirm 응답 또는 PG 재조회 결과로만 한다.
 
-### 4.8 결제 상태 조회
+### 4.8 결제 상태 조회 [구현 2026-11-29 Step 6 1차-B]
+
+구현: `src/server/payments/status.ts`, `status-route.ts`. 자격은 이 브라우저의 ACTIVE `BOOKING`/`LOOKUP` 세션(토큰·바인딩 hash 일치)이 주문 주체와 같을 때만. 주문 접근 세션(`__Host-nz_oa_*`)은 Step 7 범위라 아직 받지 않는다. 쿠키 없음 401, 다른 브라우저 401 `BROWSER_BINDING_MISMATCH`, 다른 주체·다른 주문의 결제·형식 오류 404. 세션 행을 갱신하지 않는 읽기 전용이며 **PG 재조회 트리거는 아직 없다**(복구 작업 단위).
 
 `GET /orders/{orderId}/payments/{paymentId}` — 주문 접근 자격.
 

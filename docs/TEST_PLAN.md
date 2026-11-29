@@ -967,6 +967,33 @@ DECISIONS A-042 ④(H2·H3·M4)·A-013(티켓 번호)·A-022(outbox)의 계약�
 
 TX2S-08·TX2S-11은 A-058 ④⑤에 따라 기대값을 갱신했다(§7.9 표 참조). **Sandbox 전용 검증(미실행):** 실제 Toss 응답 형식·거절 코드, confirm 재요청 멱등, IN_PROGRESS·EXPIRED·ABORTED 조회, 결제 UI 유형 제한, successUrl nonce 보존(SBX-10).
 
+### 7.11 Step 6 1차-B: PG 복귀·confirm 연결·결제 상태 API (Mock E2E) — 2026-11-29
+
+실제 PostgreSQL, 실제 createOrder → 결제 시작 → Mock 결제창 인증(`MockPaymentControl.authorize`) → 복귀 Route → Tx1 → Mock confirm → Tx2/실패 → 상태 API. 실제 Toss 호출 없음. 파일 `payment-return.test.ts`(Mock 1개를 파일 전체에서 공유: Mock의 PG 거래 id는 카운터이고 `payments_provider_pg_txn_uq`는 DB 전체 범위).
+
+| ID | 시나리오 |
+|---|---|
+| PR-01 | 승인 → 303 결과 페이지(서버 id만, `paymentKey` 미포함, no-store·no-referrer), 주문 PAID·티켓 발급, confirm 1회·고정 키·서버 금액 |
+| PR-02 | 바인딩 쿠키 없음(모바일 복귀) → 정상 처리 |
+| PR-03 | 다른 브라우저 바인딩 → Tx1 전 거부, 변경·confirm 없음 |
+| PR-04 | 복귀 금액 불일치(A-055) → NO_CHANGE, confirm 없음 |
+| PR-05 | 누락·형식 오류·중복 파라미터·알 수 없는 ref·다른 provider 경로 → 안내 페이지, 변경·confirm 없음 |
+| PR-06 | 거절 → 결제 FAILED, 주문 PENDING·hold ACTIVE |
+| PR-07 ×6 | 불명확(transport·timeout·5xx·409 처리 중·429·응답 유실) → CONFIRMING 유지·좌석 보호, 재복귀 시 confirm 재호출 없음 |
+| PR-08 | 같은 복귀 3건 동시 → confirm 1회, PAID |
+| PR-09 | 스냅샷 밖 결제수단 승인 → 판매 없음, EXCESS + REVIEW_REQUIRED |
+| PR-10 | MID 허용 목록 불일치(H2) → 판매 없음, CONFIRMING 유지 |
+| PR-11 | Tx1 후 provider 예외 → CONFIRMING 유지, 실패 처리 없음 |
+| PR-12 | 복귀 시 점유 만료 → confirm 없음, 주문 EXPIRED |
+| PR-13 | form POST 복귀 = GET |
+| PR-20 | 실패 복귀: READY → CANCELED, 주문 PENDING·hold 유지, `code`는 토큰만(`UNCLASSIFIED` 대체), `message` 미저장 |
+| PR-21 | 실패 복귀는 confirm 진행·완료된 시도와 다른 브라우저 주문을 건드리지 않음 |
+| PR-30 | 상태 API: 소유 세션 → 상태·주문 상태·안내 문구, PG 원문 없음, 흐름 따라 PAID |
+| PR-31 | 상태 API 접근: 쿠키 없음 401, 다른 브라우저 401, 다른 주체·다른 주문·형식 오류 404 |
+| 단위 `return-route` | provider 경로 해석, 동일 출처 Location, 고정 confirm 키 형식, 상태 안내 문구 |
+
+실행 결과(2026-11-29): unit 39 files 927 passed(신규 `return-route` 4 포함), DB 37 files 867 passed(신규 PR 22), `next build` 성공(신규 Route 3개). **Sandbox 전용(미실행):** 실제 Toss success/fail 파라미터(SBX-12), confirm 재요청 멱등(SBX-03/04), 결제 UI 제한(SBX-01/02), nonce 보존(SBX-10), gsk 거래 조회 API(SBX-13).
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1124,6 +1151,8 @@ P1 미완료는 수동 대체 수단과 사용자 승인이 있을 때만 Go 가
 | SBX-10 | successUrl에 서버가 붙인 query 보존 여부 | 미확인 항목 확인 |
 | SBX-11 | 통합결제창에서 간편결제 노출 범위 | Q-021 확인 |
 | SBX-12 | failUrl 파라미터 | 에러 코드·메시지·orderId 전달 형식 확인 |
+| SBX-13 | `GET /v1/transactions`(결제창형 `gsk`) | 기간 조회 가능 여부·페이지네이션(`startingAfter`/`limit`)·응답 필드(거래 대사 설계 입력) |
+| SBX-14 | 테스트 키 응답의 `mId` | 테스트 MID 값 확인 → Sandbox `TOSS_EXPECTED_MIDS` |
 
 ## 18. NICE adapter (NIC)
 
@@ -1176,3 +1205,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.27 | 2026-11-28 | §7.8 신설(Step 6 단위 3c Checkpoint A: 기대 MID·승인 증거·사안 유형·티켓 번호·outbox)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.28 | 2026-11-28 | §7.9 신설(Step 6 단위 3c Checkpoint B: Tx2 정상 판매 TX2S-01~21)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.29 | 2026-11-29 | §7.10 신설(Step 6 1차-A: PFAIL·PS·PSN·단위 테스트, Sandbox 전용 항목 구분) |
+| 1.2.30 | 2026-11-29 | §7.11 신설(Step 6 1차-B: PR-01~31 Mock E2E, 실행 결과), SBX-13·14 추가 |

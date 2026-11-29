@@ -29,7 +29,7 @@
 | 3 | 공연·회차·좌석 조회 | 코드 구현 완료. 관객 화면 A3-1(회차)·A3-3(좌석, 조회 전용) 연결(2d9f95d) |
 | 4 | 본인인증·인증 세션 | Mock 기준 기능 완료. 관객 프론트(A3-2·A4-1·A7) API 연결 완료(bd708cd, local/test에서 `NAZIR_IDENTITY_FLOW=live` 옵트인). NICE 실연동 전이라 staging/production에서는 인증 시작 불가(fail-closed) |
 | 5 | 주문 생성·좌석 점유·만료·취소·재예약 | 통합 브랜치에 코드 병합 완료(eb18d84). Preview DB migration 미적용, 실환경 미검증. 관객 화면(A3-3 좌석 확보·A3-4·A3-5)은 아직 개발용 데이터 |
-| 6 | 결제·Toss·Webhook·티켓 발급 | **부분 구현(기초 계층, 통합 브랜치에 로컬 병합·push 전).** 구현: PaymentProvider 계약(APPROVED/DECLINED/INDETERMINATE·REPORTED/NOT_FOUND/UNREADABLE), Mock(local/test), 토스 순수 매핑, 상태 기계, Tx1·Tx3, Tx2 EXCESS 정산, **Tx2 정상 판매(`confirmSale`/`applyApproval`, 단위 수준 — API·confirm 연결 없음)**. 미구현: 결제 시작 API(Q-011), 토스 HTTP adapter·SDK, success/fail 복귀 Route, PG confirm 호출 연결, 재조회·Recovery 작업(Q-003), 웹훅(E-012 미해결), 결제 상태 조회·`GET /orders/{id}`·`my-quota`, 프론트 연동, 환불(Step 8) |
+| 6 | 결제·Toss·Webhook·티켓 발급 | **부분 구현(통합 브랜치 로컬 커밋, push 전).** 구현: Provider 계약·Mock·토스 HTTP adapter(`gsk`), 상태 기계, Tx1·Tx3·Tx2(판매·EXCESS)·실패 반영, 결제수단 설정·시작 시점 스냅샷(A-030), 결제 시작 API, **success/fail 복귀 Route·confirm 연결·바인딩 검증·결제 상태 조회 API(1차-B, Mock E2E PR-01~31)**. 미구현: Recovery 작업(UNKNOWN 재조회, Q-003), 거래 대사(제안 단계), 웹훅(E-012 미해결 — 비의존 운영 대안 제안 중), 결제 시작 rate limit, 프론트 SDK 연동(프론트 세션), Sandbox 실측, 환불(Step 8) |
 | 7 | 주문 목록·모바일 확인서 | 미착수 |
 | 8 | 관리자·환불·운영 복구 | 미착수 |
 | 9 | Outbox·Sheets·정합성 검사 | 미착수 |
