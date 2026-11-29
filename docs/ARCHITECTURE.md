@@ -168,7 +168,13 @@ PAYMENT_CONFIRMING/CONFIRMING/CONFIRMING   ← 일반 만료 작업이 회수 �
 
 ### 5.3 UNKNOWN이 방치되지 않게 하는 장치
 
-- 재조회 작업: `next_requery_at` 백오프(권장 Q-003).
+- 재조회 작업: `next_requery_at` 백오프(권장 Q-003). **구현(Step 6 unit 6, 2026-11-29)** — `src/server/payments/recovery.ts` `runPaymentRecovery`, 설정 `recovery-config.ts`, Route §API 4.10a:
+  1. **Tx3 sweep:** 보호(3분)가 끝난 `PAYMENT_CONFIRMING` 주문마다 기존 `markConfirmUnknown`(주문별 트랜잭션, 멱등, hold `CONFIRMING` 유지).
+  2. **claim:** 짧은 트랜잭션 하나에서 이 provider의 `UNKNOWN` 결제 중 `next_requery_at`이 없거나 지난 것을 `FOR UPDATE SKIP LOCKED`로 골라 `next_requery_at = now + lease`, `requery_count + 1` 후 COMMIT. 새 `next_requery_at` 값이 claim 토큰이다. 작업자가 죽으면 lease가 지나 다시 claim된다(별도 정리 없음). payments 행만, 기다리지 않고(SKIP LOCKED) 잡으므로 quota → order → payments 순서의 다른 트랜잭션과 교착이 생기지 않는다.
+  3. **재조회(트랜잭션 밖):** `getPaymentByKey`(Tx1이 저장한 키) → APPROVED: `applyApproval(source PG_REQUERY)`(판매·검토·EXCESS 그대로) / REPORTED `ABORTED`·`EXPIRED`: `settleProvenFailure(PROVIDER_REPORTED)`(`planFailure`가 판정, 마감 경과면 Step 5 `expireOrder`) / 그 밖(`AUTH_ONLY`·`READY`·`CANCELED`…·NOT_FOUND·UNREADABLE·INDETERMINATE·위 처리의 거부·예외): 결제 무변경, claim 토큰이 그대로일 때만 일정에 따라 재예약(`last_verified_at` 기록). 승인 뒤 DB 기록이 실패하면 아무것도 쓰지 않고 lease 만료 뒤 다시 조회한다.
+  - confirm은 다시 보내지 않는다(A-031의 같은 키 재시도는 3분 보호 안 한정). 시간·횟수·NOT_FOUND·무응답만으로 실패 처리·좌석 해제·재결제 허용을 하지 않는다 — 일정의 마지막 간격이 무한 반복된다.
+  - 설정(미결정 수치, 기본값 = Q-003 권장): `NAZIR_PAYMENT_REQUERY_SCHEDULE_SEC`(기본 `0,60,120,300,600,1200,1800`), `NAZIR_PAYMENT_REQUERY_LEASE_SEC`(120), `NAZIR_PAYMENT_REQUERY_BATCH`(5 — 조회 timeout 10초 × 5 < `maxDuration` 60초), `NAZIR_PAYMENT_UNKNOWN_ALERT_SEC`(1800, 요약의 `prolonged` 집계만 — review case는 쓰지 않음).
+  - 토스가 설정되지 않은 환경(Mock)은 PG 조회를 하지 않고 Tx3 sweep만 한다.
 - 경보: UNKNOWN 진입, 10분, 30분(review case), 회차 24시간 이내 상향.
 - 관리자: `REQUERY`, 증빙 기반 확정(SUPER_ADMIN, Q-005 미결정).
 - 사용자 화면: "결제 결과 확인 중, 좌석 보호 중", 재결제 불가, 조회 경로 안내.

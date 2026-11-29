@@ -1032,6 +1032,32 @@ Q-011 확정(60초, 정확히 60초 허용), D-016(결제창에서 수단 선택
 
 **미실행:** 토스 Sandbox(실제 confirm·조회 응답, 승인 응답 `method`/`easyPay` 대응, `mId` 값, 결제창 노출 수단), 호스팅 함수 시간 한도(E-007), 실제 브라우저 결제창 E2E.
 
+### 7.13 Step 6 unit 6: UNKNOWN 복구 worker (RC-01~18, RCC-01~03) — 2026-11-29
+
+**검증 기준: 실제 PostgreSQL 16 + Mock PaymentProvider(조회 장애 주입, lookup을 테스트가 붙잡는 provider).** Sandbox 미실행.
+
+| ID | 시나리오 | 기대 결과 |
+|---|---|---|
+| RC-01 | 보호 경과 / 보호 중 `CONFIRMING` | 경과만 Tx3 → `PAYMENT_UNKNOWN`, hold `CONFIRMING` |
+| RC-02 | PG 승인(응답 유실) 후 UNKNOWN | 판매(PRIMARY·PAID·티켓·`ORDER_PAID` 1건), 재실행 시 추가 없음 |
+| RC-03·04 | 조회 ABORTED(점유 남음) / EXPIRED(마감 경과) | `FAILED`·`PENDING`·hold `ACTIVE`·마감 불변 / `FAILED` → `EXPIRED`·hold `EXPIRED`·한도 반환 |
+| RC-05 | AUTH_ONLY·NOT_FOUND·timeout·5xx·unreadable(마감 경과 포함) | 결제·주문·hold 무변경, 일정대로 재예약, 만료 작업이 해제하지 않음, 새 결제 409 |
+| RC-06 | 반복 무응답 5회 | 간격 600·1200·1200…(마지막 반복), 실패·해제 없음 |
+| RC-07 | `REVIEW_REQUIRED` 주문의 UNKNOWN 결제 승인 | EXCESS(`REVIEW_IN_FLIGHT`), 티켓 없음 |
+| RC-08 | worker 3개 동시(별도 연결) | 결제당 조회 1회, 주문당 판매 1건 |
+| RC-09·10 | worker + 늦은 success 복귀 / worker 2개 + 직접 승인 | 판매 1건, 티켓·`ORDER_PAID` 중복 없음 |
+| RC-11 | PG 조회 중 잠금 | quota·주문·결제 NOWAIT 성공(잠금 없음) |
+| RC-12·13 | worker 중단(조회 미응답) | lease 동안 다른 worker 미조회, lease 뒤 복구; 늦게 깨어난 worker는 새 상태·새 일정을 덮지 못함(`lost_claim`) |
+| RC-14 | 승인 뒤 정산 실패(티켓 trigger) | 부분 기록 없음, lease 뒤 재실행이 1회 판매 |
+| RC-15 | Tx1 직후 중단(confirm 미전송) | UNKNOWN → AUTH_ONLY 유지 → PG 만료 후 `FAILED`·`PENDING` |
+| RC-16 | Route 인증·진단 | 503/401/200, 요약에 ID·키 없음, 장기 UNKNOWN 집계만 |
+| RC-17·18 | 다른 트랜잭션이 잠근 결제 / 다른 provider 결제 | 기다리지 않고 건너뜀(나중에 복구) / claim하지 않음 |
+| RCC-01~03 | 설정 | Q-003 기본값, 잘못된 값 거부, 마지막 간격 무한 반복 |
+
+**변형 검증(이번 실행, 모두 원본 복원, 9/9 검출):** SKIP LOCKED 제거(RC-17), due 조건 제거, lease 미설정, fencing 제거, NOT_FOUND를 실패로, AUTH_ONLY를 실패로, 일정 무시, Tx3 sweep 제거, provider 조건 제거(RC-18). 처음 실행에서 SKIP LOCKED·provider 조건 변형이 살아남아 RC-17·18을 추가했다.
+
+**실행 결과(2026-11-29, 로컬):** Unit 38개 파일 941 passed(첫 실행에서 알려진 BOOT-05 1회 실패, 단독 3회·전체 재실행 통과 — 수정은 다른 브랜치), DB 37개 파일 895 passed, lint(기존 경고 1), typecheck, prisma validate, build(새 Route), 번들 검사 통과.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1244,3 +1270,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.29 | 2026-11-29 | §7.10 신설(Step 6 단위 3d: 승인 예외 처리)과 실행 결과·변형 검증·삭제한 테스트. 기존 실행 기록은 변경 없음. 이 브랜치의 번호(1.2.23~)는 BOOT-05 브랜치의 1.2.23과 겹치므로 병합 시 재번호 필요 |
 | 1.2.30 | 2026-11-29 | §7.11 신설: Step 6 unit 4 결제 시작 API·결제창(SP-01~16 실제 PostgreSQL, SP-U01~12 단위, 변형 검증 9/10 검출·동치 1). §17 SBX 키를 결제창형 `test_gck`/`test_gsk`로 정정(이전 `test_ck`/`test_sk`는 D-010 변경 전 기록), SBX-00 추가. (이 변경 이력 번호 1.2.23 이후는 BOOT-05 수정 브랜치와 겹칠 수 있어 통합 시 재번호 필요) |
 | 1.2.31 | 2026-11-29 | §7.12 신설: Step 6 unit 5 PG confirm 연결(TP-01~12, CF-01~18, RT-01~08, PS-01~04, 변형 13/14·동치 1). Mock·stub 기준, Sandbox 미실행 |
+| 1.2.32 | 2026-11-29 | §7.13 신설: Step 6 unit 6 UNKNOWN 복구 worker(RC-01~18, RCC-01~03, 변형 9/9) |
