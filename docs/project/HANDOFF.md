@@ -1,5 +1,39 @@
 # NAZIR — SESSION HANDOFF
 
+## 최신 세션 인수인계 — 2026-11-29 (아래 2026-11-28 스냅샷보다 우선)
+
+### 현재 독립 개발 브랜치
+
+| Step | Branch | Latest remote HEAD | 상태 |
+|---|---|---|---|
+| 통합 | `claude/nazir-integration` | `59812563f3384174547ef9cbd33b801b894d59fb` | 현재 기준 브랜치. Step 6 Unit 4 및 Step 7~9 미포함 |
+| 6 | `claude/nazir-step6-payments` | `f2105eb825641f37b8ae4858e8c950903ebfb664` | Unit 4까지. Unit 5~7 진행 필요 |
+| 7 | `gpt/nazir-step7-orders` | `5925e44035ff585b4a6d2b597665fbb84d38d8b5` | 독립 개발 및 해당 SHA CI 완료, 통합 대기 |
+| 8 | `gpt/nazir-step8-admin` | `467a5e934baaed4f8b6879e4b54e521c0c339df2` | 관리자 인증·감사 기반의 초기 구현, 진행 중 |
+| 9 | `gpt/nazir-step9-outbox` | `1dd7cc5a33394563b5af579eaebc6f07f4292dcb` | Outbox/Sheets 일부 구현 진행 중. 현재 HEAD CI 확인 필요 |
+
+공통 시작 SHA: `f2105eb825641f37b8ae4858e8c950903ebfb664`. 작업 브랜치는 별개이며, 통합 브랜치에 병합되기 전까지 다른 브랜치의 구현을 사용 가능하다고 가정하지 않는다.
+
+### Step 7 완료 사실
+
+- 구현 범위: 주문 접근 권한, 주문 목록·상세 조회, 모바일 확인서 조회, 개인정보 마스킹, 부분 환불 티켓 projection.
+- 인수인계: `docs/STEP7_HANDOFF.md` (Step 7 브랜치에서 읽을 것).
+- 해당 HEAD CI: [46268600173](https://github.com/kkkkmini/NAZIR/actions/runs/46268600173), check/db 모두 success. 로그 확인: Unit 972/972, PostgreSQL DB 850/850.
+- 미통합 검증: 프론트 연결, Step 6 E2E, Step 8 환불 ledger 통합, 접근 세션 폐기·조회 경합.
+- Step 7은 완료/CI 성공/미통합 상태를 동시에 가진다. 이를 통합 완료로 표현하지 않는다.
+
+### 통합 관리 지침
+
+- 사용자는 각 GPT/Claude 세션에 매번 보고서를 복사하지 않는다. 각 세션은 작업 단위별 Commit/Push/PR과 테스트 근거를 자기 브랜치에 남긴다.
+- 통합 관리 담당은 GitHub에서 최신 branch HEAD, PR diff, CI run을 직접 확인하고 병합 준비 여부를 판단한다.
+- 병합 판단 결과는 READY / CONDITIONAL / BLOCKED로 구분한다. 검증하지 못한 테스트는 PASS로 계산하지 않는다.
+- PR은 기능 단위로 제출하고, 검토가 끝난 PR부터 순차 통합한다. 모든 Step이 끝날 때까지 묶어두지 않는다.
+- 공통 정본(API_SPEC, DATABASE, DECISIONS, ARCHITECTURE, TEST_PLAN)을 여러 브랜치에서 동시에 수정하지 않는다. 변경 제안은 해당 작업 브랜치 handoff/PR에 적고, 통합 시 한 번에 정리한다.
+- Step 5·6 결제·주문 상태와 공통 Schema를 다른 Step이 임의로 변경하지 않는다.
+- Step 9 중간 SHA의 CI 성공을 최신 HEAD 성공으로 간주하지 않는다.
+
+
+
 > 기준일: 2026-11-28  
 > 새 GPT/Claude 세션이 작업을 이어받기 위한 실행용 인수인계 문서.
 
