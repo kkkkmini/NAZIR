@@ -22,7 +22,7 @@
 - 프론트·백엔드 통합 브랜치: claude/nazir-integration — 기준 커밋 eb18d840c43299422b4e8dd10d931ef6cb24ceaa(2026-11-28 Step 5 merge, 원격 push 완료).
 - 최신 백엔드 Step 5: claude/pensive-allen-5djvof — HEAD 8b27bb345b86d0bba90da46c7ee9f8328ba6588f(2026-11-28 fetch로 확인).
 - Step 5는 2026-11-28 통합 브랜치에 `--no-ff`로 병합(eb18d84)·push되었다. **코드 통합 완료**이며 Preview DB migration 2개는 미적용, Preview 실환경 검증(주문·좌석 점유·취소·만료)은 미실시다. 통합 후 검증 결과와 남은 작업은 CURRENT_STATE.md §3·§6을 따른다.
-- Step 6: 기초 계층(`555f8de`) 병합 후 1차-A(결제 시작·결제수단 설정·스냅샷)와 1차-B(복귀 Route·confirm 연결·상태 API)를 통합 브랜치에 **로컬 커밋(push 전)**. 남은 것: Recovery·거래 대사·웹훅(E-012)·rate limit·Sandbox 실측. 이어서 작업할 때는 `src/server/payments/`를 확장하고 재구현하지 않는다. 현황은 CURRENT_STATE.md §2, 테스트는 TEST_PLAN §7.10·§7.11.
+- Step 6: 기초 계층(`555f8de`) 병합 후 1차-A(결제 시작·결제수단 설정·스냅샷)와 1차-B(복귀 Route·confirm 연결·상태 API)를 통합 브랜치에 **로컬 커밋(push 전)**. 이어서 Recovery Worker·rate limit·Mock 결제창·거래 대사 모듈·웹훅 설정 모듈(2026-11-29). 프론트엔드 연동 계약은 API_SPEC §4.6.1. 남은 것: 거래 대사 테이블 채택·Route·일정(통합 세션과 조율), Recovery 일정 등록(`vercel.json`, Pro 전환), 웹훅(E-012), 실제 결제 인증이 필요한 Sandbox 항목. 이어서 작업할 때는 `src/server/payments/`를 확장하고 재구현하지 않는다. 현황은 CURRENT_STATE.md §2, 테스트는 TEST_PLAN §7.10·§7.11.
 - main은 e43d74a 기준이며, 별도 승인 없이 변경하지 않는다.
 
 ## 3. 다음 작업 순서

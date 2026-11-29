@@ -39,7 +39,7 @@ NAZIR은 뮤지컬 〈나지르〉 티켓 예매 웹사이트다. 사용자는 �
 | 프론트 원본 | claude/amazing-noether-2z1zrh | 6d8ea32 | 프론트 UI 기준 |
 
 통합 2단계(e1ab222), A3-1·A3-3 조회 연결(2d9f95d), Step 4 본인인증 프론트 연결(bd708cd), Step 5 병합(eb18d84)이 통합 브랜치에 커밋·push되었다(내용: CURRENT_STATE.md §3·§6). Step 5는 **코드 통합 완료** 상태이며 Preview DB migration은 미적용, Preview 실환경 검증은 미실시다. Step 6 결제는 이 세션에서 미착수다. 이 문서의 SHA를 작업 시작 시점의 최신 HEAD라고 가정하지 말고 GitHub에서 다시 확인한다. 위 브랜치 간 통합·병합 상태는 CURRENT_STATE.md를 기준으로 한다.
-Step 6 결제 기초 계층(브랜치 `claude/nazir-step6-payments`, `555f8de`까지)을 2026-11-29 통합 브랜치에 **로컬 병합(push 전)**했다. 정상 판매 Tx2까지 서버 계층은 있으나 결제 시작 API·토스 HTTP adapter·복귀 Route·confirm 연결·Recovery·웹훅(E-012)·프론트 연동은 미구현이다. Step 6 결제 코드는 `src/server/payments/`에 있으며 재구현하지 않는다.
+Step 6 결제 기초 계층(브랜치 `claude/nazir-step6-payments`, `555f8de`까지)을 2026-11-29 통합 브랜치에 **로컬 병합(push 전)**했다. 이후 같은 브랜치에 1차-A(결제 시작·결제수단 설정·스냅샷), 1차-B(복귀 Route·confirm·상태 API), Recovery Worker·결제 시작 rate limit·Mock 결제창·거래 대사 모듈·웹훅 운영 설정 모듈을 로컬 커밋했다(2026-11-29, push 전). **프론트엔드 연동 계약은 API_SPEC §4.6.1**(variantKey 문자열→SDK 객체 변환, Mock 결제창 form, 결과 페이지 `?paymentId=`, `/booking?paymentReturn=invalid`, 상태 API polling). 미구현: 웹훅 수신(E-012 미해결), 거래 대사 테이블 채택·일정, Recovery 일정 등록, 프론트 SDK 화면(프론트엔드 세션). Step 6 결제 코드는 `src/server/payments/`에 있으며 재구현하지 않는다.
 
 ## 4. 사용자 확정 정책 [확정]
 
@@ -144,6 +144,7 @@ Inspect → Plan → Implement → Test → Review → Report → Document
 
 | 버전 | 일자 | 변경 내용 |
 |---|---|---|
+| 1.7 | 2026-11-29 | §3 Step 6 진행 상황·프론트엔드 연동 계약 위치(API_SPEC §4.6.1) |
 | 1.0 | 2026-11-13 | 최초 전달 지침. 원문: docs/archive/v1.0/CLAUDE_HANDOFF |
 | 1.1 | 2026-11-14 | DECISIONS·확정 정책·설계 핵심·금지 사항·실행 순서 보강 |
 | 1.2 | 2026-11-15~16 | PROVIDERS, D-009~D-015, Provider·Webhook·비밀값·쿼터 원칙 반영 |

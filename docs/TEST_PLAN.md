@@ -994,6 +994,46 @@ TX2S-08·TX2S-11은 A-058 ④⑤에 따라 기대값을 갱신했다(§7.9 표 �
 
 실행 결과(2026-11-29): unit 39 files 927 passed(신규 `return-route` 4 포함), DB 37 files 867 passed(신규 PR 22), `next build` 성공(신규 Route 3개). **Sandbox 전용(미실행):** 실제 Toss success/fail 파라미터(SBX-12), confirm 재요청 멱등(SBX-03/04), 결제 UI 제한(SBX-01/02), nonce 보존(SBX-10), gsk 거래 조회 API(SBX-13).
 
+### 7.12 Step 6: 복귀 보완·Recovery·Mock 결제창·rate limit·거래 대사·웹훅 설정 — 2026-11-29
+
+| ID | 파일 | 시나리오 |
+|---|---|---|
+| PR-40 | `payment-return.test.ts` | 쿠키 없는 실패 복귀 → 변경 없음, 이후 정상 승인 성공 |
+| PR-41 | 〃 | 쿠키 없는 위조 success(PG가 모르는 paymentKey) → CONFIRMING·confirm 불명확, 판매·실패 없음(**잔여 위험** — 192bit ref 필요, Recovery 장기 경보로 운영자 처리) |
+| PR-42 | 〃 | 같은 브라우저 success·fail 동시 → 한쪽만(PAID 또는 CANCELED/PENDING) |
+| PR-43 | 〃 | 교체된 이전 시도의 늦은 복귀 → 거부·confirm 없음, 새 시도 무영향 |
+| PR-44 | 〃 | 다른 시도의 paymentKey로 복귀 → 잘못된 주문에 판매 없음 |
+| PR-50~52 | 〃 | Mock 결제창: 승인→실제 복귀 Route→PAID / 간편결제·허용 밖·거절·불명확·취소 / 비활성 404·교차 출처 403·쿠키 없음 401·다른 브라우저 404·형식 400·사용됨·만료 409 |
+| PR-60 | 〃 | 결제 시작 rate limit: 주문당 6회 초과 429 `RATE_LIMITED`, 멱등 재요청 미집계 |
+| PRC-01 | `payment-recovery.test.ts` | Tx1 후 종료: 보호 중 미처리 → 보호 경과 후 Tx3 + 같은 키 confirm 재전송 → PAID |
+| PRC-02 | 〃 | PG 승인 후 Tx2 전 종료 → 조회로 승인 발견 → Tx2, confirm 재호출 없음 |
+| PRC-03·04·06 | 〃 | NOT_FOUND·조회 실패 6종·timeout·재전송 창 밖·경과 시간 → UNKNOWN 유지·좌석 보호·backoff, 실패 처리 없음 |
+| PRC-05 | 〃 | 재전송 confirm 거절 → 실패 반영(PENDING·hold ACTIVE) |
+| PRC-07·08 | 〃 | 점유 만료 후 늦은 승인 → Tx2 규칙 / 스냅샷 밖 수단 → EXCESS + REVIEW_REQUIRED |
+| PRC-09 | 〃 | 이미 완료된 결제 → 재처리 없음 |
+| PRC-10 | 〃 | Worker 5개 동시 → 결제당 claim 1회·confirm 1회 |
+| PRC-11 | 〃 | 처리 중 장애 → 임대 유지, 임대 만료 후 다음 실행이 완료 |
+| PRC-12 | 〃 | 30분 초과 → `PAYMENT_UNKNOWN_PROLONGED` CRITICAL 1건 + `[ALERT]`, 중복 없음 |
+| PRC-13 | 〃 | Step 5 만료 작업이 UNKNOWN 주문을 건드리지 않음 |
+| PRC-14 | 〃 | 다른 provider 행 미처리, MID 불일치 → UNKNOWN 유지 |
+| PRC-15 | 〃 | 작업 Route 인증(401/503)·요약만·no-store |
+| 단위 `reconciliation` | `reconciliation.test.ts` | 분류 8종(미등록 승인·금액·MID·복구 누락·EXCESS·외부 취소·환불 불일치·미등록 취소) / 첫 실행·페이지 cursor·중첩 재조회 멱등 / 429·timeout·5xx·인증·판독 불가 → PARTIAL·재개 / 페이지 사이 장애 재개 / 임대 / 최대 페이지 / Toss 객체 정규화·KST 시각·Basic 인증·cursor 안전 |
+| RCN-DB-01·02 | `payment-reconciliation.test.ts` | **초안** 테이블(테스트 자체 clone에만 적용): 임대 배타·만료, checkpoint 왕복, finding 1회, CHECK / 실제 payments 대상 실행(기록만, 결제 상태 불변) |
+| 단위 `webhook-config` | `webhook-config.test.ts` | 비활성=상태 변경 불가, staging/production 비활성 시 복구·대사 선언 필수, 활성 시 보안 키·키 MID ∈ 기대 MID, 서명(복수·변조·다른 키·누락·5분 초과) |
+
+실행 결과(2026-11-29): unit 963 passed, DB 902 passed, `next build` 성공.
+
+**Sandbox 실측(2026-11-29, 공식 문서용 공개 테스트 키 `test_gsk_docs_…`, 실제 `TossPaymentProvider`·`TossTransactionSource` 코드 경유 — 키 형식 검사만 우회: 문서 키의 `_docs_`는 NAZIR 키 형식 검사가 거부):**
+
+| 항목 | 결과 |
+|---|---|
+| SBX-E1 조회(없는 paymentKey) | 404 `NOT_FOUND_PAYMENT` → `NOT_FOUND` ✔ |
+| SBX-E2 confirm(없는 결제) | 404 `NOT_FOUND_PAYMENT_SESSION` → `INDETERMINATE(not_found)` ✔ |
+| SBX-E3 같은 키 재전송·같은 키 다른 본문 | 둘 다 같은 404 — 첫 응답 재반환인지 구별 불가(**SBX-03 미검증**) |
+| SBX-E4 `TossPayments-Test-Code` | `REJECT_CARD_COMPANY` 403·`EXCEED_MAX_DAILY_PAYMENT_COUNT` 400 → `DECLINED` ✔ / `PROVIDER_ERROR` 400·`FAILED_INTERNAL_SYSTEM_PROCESSING` 500·`UNKNOWN_PAYMENT_ERROR` 500 → `INDETERMINATE(server_error)` ✔ / `ALREADY_PROCESSED_PAYMENT` 400 → `already_processed` ✔ / 조회 `FORBIDDEN_REQUEST` 403 → `unclassified` ✔ |
+| SBX-13 `GET /v1/transactions`(gsk) | **200 — 결제창형 시크릿 키로 호출 가능**. 문서 상점은 거래가 없어 응답은 `[]`(객체 형식·KST 해석 미검증). 역전 구간·없는 `startingAfter`도 오류 없이 `[]` |
+| 미검증 | 승인 결제·IN_PROGRESS·EXPIRED 조회(SBX-06/07), 승인 후 confirm 재전송(SBX-03/04), nonce 보존(SBX-10), fail 파라미터(SBX-12), 테스트 MID(SBX-14), 결제 UI 제한(SBX-01/02) — 실제 결제창 인증(브라우저·카드 정보)이 필요 |
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1205,4 +1245,5 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.27 | 2026-11-28 | §7.8 신설(Step 6 단위 3c Checkpoint A: 기대 MID·승인 증거·사안 유형·티켓 번호·outbox)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.28 | 2026-11-28 | §7.9 신설(Step 6 단위 3c Checkpoint B: Tx2 정상 판매 TX2S-01~21)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.29 | 2026-11-29 | §7.10 신설(Step 6 1차-A: PFAIL·PS·PSN·단위 테스트, Sandbox 전용 항목 구분) |
+| 1.2.31 | 2026-11-29 | §7.12 신설(복귀 보완·Recovery·Mock 결제창·rate limit·거래 대사·웹훅 설정, Sandbox 실측 결과) |
 | 1.2.30 | 2026-11-29 | §7.11 신설(Step 6 1차-B: PR-01~31 Mock E2E, 실행 결과), SBX-13·14 추가 |

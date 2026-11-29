@@ -202,6 +202,14 @@
 
 ---
 
+### 1.12 Sandbox 실측 (2026-11-29, 공식 문서용 공개 테스트 키)
+
+[실측] 이 개발 환경에서 `api.tosspayments.com`에 문서용 키(`test_gsk_docs_…`)로 호출. NAZIR의 실제 `TossPaymentProvider`·`TossTransactionSource`를 거쳤고 Authorization 헤더만 문서 키로 바꿨다(문서 키의 `_docs_`는 NAZIR 키 형식 검사 `^(test|live)_gsk_[A-Za-z0-9]+$`가 거부 — 상점 키 형식은 미확인).
+- 없는 `paymentKey` 조회: 404 `NOT_FOUND_PAYMENT`. 없는 결제 confirm: 404 `NOT_FOUND_PAYMENT_SESSION`("결제 시간이 만료되어 결제 진행 데이터가 존재하지 않습니다").
+- `TossPayments-Test-Code`로 confirm 오류 재현 가능: `REJECT_CARD_COMPANY` 403, `EXCEED_MAX_DAILY_PAYMENT_COUNT` 400, `PROVIDER_ERROR` 400, `FAILED_INTERNAL_SYSTEM_PROCESSING` 500, `UNKNOWN_PAYMENT_ERROR` 500, `ALREADY_PROCESSED_PAYMENT` 400. 조회 `FORBIDDEN_REQUEST` 403.
+- `GET /v1/transactions`는 **결제창형 시크릿 키로 200**(문서 상점은 거래 없음 → `[]`). 역전된 기간·존재하지 않는 `startingAfter`도 200 `[]`(오류로 알려 주지 않음 → 대사 모듈은 서버가 준 cursor만 사용).
+- 미확인(실제 결제창 인증 필요): 승인 결제 응답의 `mId`·필드, 승인 후 같은 키 재전송, IN_PROGRESS·EXPIRED 조회, successUrl query 보존, failUrl 파라미터, 결제 UI 제한.
+
 ## 2. NICE아이디 (휴대폰 본인확인)
 
 ### 2.1 출처
@@ -318,4 +326,5 @@
 | 1.2 | 2026-11-15 | 신규 작성. 토스페이먼츠·NICE아이디 공식 문서 원문 확인 결과, 확인 수준 구분, 계약·심사 정보, 연동 체크리스트, W1 대비 정정 |
 | 1.2.1 | 2026-11-27 | §1.11 신설: 결제창형 결제(D-010 변경) 원문 확인 — SDK V2 `widgets()` 흐름, `gck`/`gsk`와 orderId 조회 불가, 보안 키 적용 미확인(E-012), failUrl `PAY_PROCESS_CANCELED`의 orderId 누락(구버전 T2 근거, 결제창형 미확인), 에러·기관 코드, 미확인 항목. §1.1~§1.10은 이력으로 유지 |
 | 1.2.2 | 2026-11-27 | §1.11 정정: `PAY_PROCESS_CANCELED`의 `orderId` 생략은 T2(결제창(구버전)) 근거이며 결제창형 적용은 미확인(Sandbox)으로 수정. 결제창형 승인 응답 `mId` 정규화(`merchantId`)와 기대 MID 설정 부재 기록 |
+| 1.2.4 | 2026-11-29 | §1.12 Sandbox 실측(문서용 테스트 키: 오류 응답 형식, 거래 조회 API gsk 호출 가능) |
 | 1.2.3 | 2026-11-28 | §1.11 `mId`: 기대 MID 허용 목록 `TOSS_EXPECTED_MIDS` 확정 반영(A-042 ④). 원문 확인 내용은 변경 없음 |

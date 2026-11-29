@@ -162,6 +162,8 @@
   - 회차 시작 24시간 이내 주문은 즉시 경보 단계로 상향.
 - **근거:** PG 장애 대부분은 수 분 내 복구되며, 과도한 재조회는 PG rate limit에 걸릴 수 있다. 수치는 PG 조회 API 제한 확인 후 조정.
 - **상태:** **부분 확정(2026-11-29) → A-058 ②**: 결제 시도별 고정 `Idempotency-Key`는 확정. confirm 재시도 조건·재조회 간격·경보 기준은 Sandbox 검증(SBX) 전까지 **미확정**.
+- **구현된 보수적 운영값(2026-11-29, Recovery Worker — 확정 아님, 설정 상수):** 보호 3분 경과 `CONFIRMING`·`UNKNOWN`을 1분 단위 작업이 임대 처리. `paymentKey` 조회 → 미승인이고 `confirm_started_at` 후 **9분 이내**면 같은 고정 키로 confirm 재전송(그 밖에는 재전송 안 함). 재조회 간격 1·2·5·10·30·60분, 이후 60분. 30분 초과 `PAYMENT_UNKNOWN_PROLONGED`(CRITICAL) + 경보. NOT_FOUND·조회 실패·timeout·ABORTED/EXPIRED 보고·경과 시간으로는 실패 처리하지 않음(A-058 ③). 요청 처리 중(복귀 Route) confirm 재전송 없음.
+- **Sandbox 근거(2026-11-29, 문서용 테스트 키):** 없는 결제 confirm = 404 `NOT_FOUND_PAYMENT_SESSION`, 없는 결제 조회 = 404 `NOT_FOUND_PAYMENT`, 5xx·`PROVIDER_ERROR`·`ALREADY_PROCESSED_PAYMENT` 응답 형식 확인. **승인된 결제에 대한 같은 키 재전송(첫 응답 재반환), IN_PROGRESS·EXPIRED 조회 응답은 실제 결제 인증이 필요해 미검증** → 확정 제안은 그 검증 후. **제안:** 검증되면 (a) 9분 창 유지, (b) EXPIRED 조회 + `NOT_FOUND_PAYMENT_SESSION` confirm 조합을 실패 증거로 쓸지 별도 결정(현재는 쓰지 않음).
 
 ### Q-004. 활성 주문의 정확한 상태 범위
 - **확정 부분:** 결제 중(`PAYMENT_CONFIRMING`), 결제 결과 UNKNOWN(`PAYMENT_UNKNOWN`)은 활성 주문(D-008).
@@ -466,6 +468,7 @@
 | 1.2.29 | 2026-11-28 | A-057 신설(Q-038 확정: Production Schedules 1분·`requestMethod: "GET"`·Pro 업그레이드 전 비활성, Preview 기간 한정 활성화, `CRON_SECRET` 환경별 분리·staging/production 기동 필수). Q-038 상태를 확정으로 변경 |
 | 1.2.30 | 2026-11-29 | A-058 신설(D1~D6: Q-011 90초 확정, Q-003·Q-005 부분 확정, REVIEW 주문 진행 중 결제 EXCESS, severity CRITICAL, 결제수단 설정·variantKey 2개, Sandbox 조건부 항목과 A-030 스냅샷 공백 명시). Q-011·Q-003·Q-005 상태 갱신 |
 | 1.2.31 | 2026-11-29 | A-058의 A-030 설계 공백 해소 기록(결제 시작 시점 허용 목록 스냅샷 컬럼·불변·fail-closed 판독, backfill 없음) |
+| 1.2.33 | 2026-11-29 | Q-003에 구현된 보수적 운영값(Recovery Worker)과 Sandbox 근거·제안 기록(확정 아님). `PAYMENT_UNKNOWN_PROLONGED` severity CRITICAL(구현 선택 — 확인 요청). E-012 대안의 설정 모듈(미연결)·거래 대사 모듈(초안 테이블) 구현 기록 |
 | 1.2.32 | 2026-11-29 | Step 6 1차-B 구현 기록(복귀 Route·confirm 연결·상태 API — 기존 확정 범위, 새 정책 없음). E-012에 웹훅 비의존 운영 대안 **제안**(미승인·미해결) 기록 |
 | 1.2.19 | 2026-11-26 | 주문 생성 API 구현 기록(A-053 ④⑤⑥). Q-034(`ends_at` 없는 회차의 접근 세션 만료)·Q-035(거절된 요청의 주문 생성 횟수 집계)·Q-036(멱등성 소유 주체 해시) 신설. 기존 결정은 변경 없음 |
 | 1.2.18 | 2026-11-26 | Q-025 구현 기록, A-053 구현 상태 갱신(②). 1.2.17의 날짜 표기 정정(11-28 → 11-25). 결정 내용은 변경 없음 |
