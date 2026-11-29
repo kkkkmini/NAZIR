@@ -89,7 +89,7 @@ describe("server method policy (one config for display and approval)", () => {
   it("SP-U07 approval allowlist and policy come from the same config; mock uses its own MID", () => {
     expect(approvalAllowList({ enabled: ["TOSSPAY"], cardCompanies: [] })).toEqual({ card: false, cardCompanies: [], easyPayProviders: ["TOSSPAY"] });
     expect(approvalPolicyFor({ payment: { kind: "mock", stage: "MOCK", toss: null, methods: ALL } }).expectedMerchantIds).toEqual(["mock_mid"]);
-    const toss = { clientKey: "test_gck_x", secretKey: "test_gsk_x", securityKey: null, keyMode: "test" as const, expectedMerchantIds: ["m1"], variantKey: null };
+    const toss = { clientKey: "test_gck_x", secretKey: "test_gsk_x", securityKey: null, keyMode: "test" as const, expectedMerchantIds: ["m1"], variantKey: null, confirmTimeoutMs: 60_000 };
     expect(approvalPolicyFor({ payment: { kind: "toss", stage: "SANDBOX", toss, methods: ALL } })).toEqual({ allowList: approvalAllowList(ALL), expectedMerchantIds: ["m1"] });
   });
   it("SP-U08 requested method: Phase 1 enabled OK, disabled UNAVAILABLE", () => {

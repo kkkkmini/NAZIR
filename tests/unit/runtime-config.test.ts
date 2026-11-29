@@ -244,4 +244,9 @@ describe("Unit 4: server payment method allowlist (NAZIR_PAYMENT_METHODS / NAZIR
     expect(loadRuntimeConfig(STG).payment.toss?.variantKey).toBeNull();
     expect(loadRuntimeConfig({ ...STG, TOSS_VARIANT_KEY: "DEFAULT_ui-1" }).payment.toss?.variantKey).toBe("DEFAULT_ui-1");
   });
+  it("Unit 5: TOSS_CONFIRM_TIMEOUT_MS defaults to 60000 (A-031) and must be 1000..120000", () => {
+    expect(loadRuntimeConfig(STG).payment.toss?.confirmTimeoutMs).toBe(60_000);
+    expect(loadRuntimeConfig({ ...STG, TOSS_CONFIRM_TIMEOUT_MS: "30000" }).payment.toss?.confirmTimeoutMs).toBe(30_000);
+    for (const v of ["999", "120001", "60s", "-1"]) expect(violationsOf({ ...STG, TOSS_CONFIRM_TIMEOUT_MS: v } as Record<string, string>).join("\n")).toMatch(/TOSS_CONFIRM_TIMEOUT_MS/);
+  });
 });

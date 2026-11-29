@@ -36,6 +36,8 @@ export interface TossConfig {
   expectedMerchantIds: string[];
   /** TOSS_VARIANT_KEY: the payment window UI (결제 UI) variant chosen in the Toss admin. Public. null = Toss default. */
   variantKey: string | null;
+  /** TOSS_CONFIRM_TIMEOUT_MS: one confirm HTTP call's timeout (A-031 setting, default 60000, 1000..120000). */
+  confirmTimeoutMs: number;
 }
 
 /**
@@ -176,7 +178,10 @@ function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): Toss
   const rawVariant = read(env, "TOSS_VARIANT_KEY") ?? null;
   const variantKey = rawVariant !== null && /^[A-Za-z0-9_-]{1,100}$/.test(rawVariant) ? rawVariant : null;
   if (rawVariant !== null && variantKey === null) violations.push("TOSS_VARIANT_KEY has an invalid format");
-  return { clientKey, secretKey, securityKey, keyMode, expectedMerchantIds: mids.ids, variantKey };
+  const rawTimeout = read(env, "TOSS_CONFIRM_TIMEOUT_MS") ?? null;
+  const timeout = rawTimeout === null ? 60_000 : /^[0-9]{4,6}$/.test(rawTimeout) ? Number(rawTimeout) : NaN;
+  if (!(timeout >= 1000 && timeout <= 120_000)) violations.push("TOSS_CONFIRM_TIMEOUT_MS must be an integer 1000..120000");
+  return { clientKey, secretKey, securityKey, keyMode, expectedMerchantIds: mids.ids, variantKey, confirmTimeoutMs: timeout >= 1000 && timeout <= 120_000 ? timeout : 60_000 };
 }
 
 const CARD_COMPANY = /^[A-Z][A-Z0-9_]{1,29}$/;
