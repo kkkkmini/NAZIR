@@ -45,6 +45,7 @@ const deps = (methods: PaymentMethodConfig = DEV_PAYMENT_METHOD_CONFIG): StartPa
   clientKey: "mock_client_key",
   appOrigin: ORIGIN,
   orderName: (n) => `테스트 공연 ${n}매`,
+  rateLimit: fx.orderDeps().rateLimit,
 });
 const start = (p: BookingPerson, orderId: string, method: "CARD" | "EASY_PAY" = "CARD", key = randomUUID(), d = deps()) =>
   startPayment(d, { orderId, method, sessionTokenHash: sha256Hex(p.token), bindingHash: sha256Hex(p.binding), idempotencyKeyHash: idempotencyKeyHash(key) });

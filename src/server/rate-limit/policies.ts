@@ -23,6 +23,10 @@ export const POLICY_DRAFTS = {
   "order.create.session": { limit: 3, windowSec: 1800 },
   /** CONFIRMED A-053 ④: orders per identity subject and show session = 5 per hour. */
   "order.create.subject_session": { limit: 5, windowSec: 3600 },
+  /** DRAFT (Step 6, 2026-11-29 — user approved the limit, numbers overridable): payment starts per order, 6 per 10 minutes. */
+  "payment.start.order": { limit: 6, windowSec: 600 },
+  /** DRAFT: payment starts per BOOKING session, 12 per 30 minutes (the session's fixed lifetime). */
+  "payment.start.session": { limit: 12, windowSec: 1800 },
 } as const satisfies Record<string, { limit: number; windowSec: number } | null>;
 
 /** Policies whose numbers are confirmed (A-047). The rest are drafts (Q-013). */

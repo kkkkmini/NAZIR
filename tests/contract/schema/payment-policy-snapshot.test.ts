@@ -55,7 +55,7 @@ async function pending() {
 }
 const start = (p: BookingPerson, orderId: string, methods: PaymentMethodConfig, method: "CARD" | "EASY_PAY" = "CARD", key = randomUUID()) =>
   startPayment(
-    { tx: fx.txDeps(), methods, provider: "MOCK", clientKey: "mock", appOrigin: "https://x.invalid", orderName: () => "t" },
+    { tx: fx.txDeps(), methods, provider: "MOCK", clientKey: "mock", appOrigin: "https://x.invalid", orderName: () => "t", rateLimit: fx.orderDeps().rateLimit },
     { orderId, method, sessionTokenHash: sha256Hex(p.token), bindingHash: sha256Hex(p.binding), idempotencyKeyHash: idempotencyKeyHash(key) },
   );
 async function confirming(methods: PaymentMethodConfig) {

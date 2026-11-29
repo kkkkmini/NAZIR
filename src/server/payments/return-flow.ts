@@ -15,9 +15,12 @@
  *   A thrown error after Tx1 (provider bug, DB failure in Tx2) is logged and also leaves the attempt CONFIRMING —
  *   never a failure, never a sale.
  *
- * Fail return (`code`, `message`, `orderId`): only a READY attempt is touched (READY → CANCELED, nothing was charged:
- * confirm was never called). The order stays PENDING with its holds; the buyer may start a new attempt. The provider
- * message is never stored; the code is stored only as a fixed-format token in the status log note.
+ * Fail return (`code`, `message`, `orderId`): the fail URL carries nothing the PG signs, so it is NOT proof that the
+ * buyer gave up. It changes state ONLY when the browser presents the order's binding cookie (same browser): then a
+ * READY attempt → CANCELED (nothing was charged: confirm was never called). Without the cookie (mobile app switch, or a
+ * forged request) nothing is written: the READY attempt stays usable and is replaced by the next payment start or ends
+ * with the hold (Step 5). The order stays PENDING with its holds either way. The provider message is never stored; the
+ * code is stored only as a fixed-format token in the status log note.
  *
  * Browser return parameters are never evidence of a payment result (§4.7): only the server's confirm answer is.
  */
@@ -186,6 +189,8 @@ async function cancelReadyBody(tx: SqlExecutor, a: AttemptRef, code: string | nu
 export async function processFailReturn(deps: { tx: BookingTxDeps }, input: FailReturnInput): Promise<ReturnResult> {
   const a = await resolveAttempt(deps, input.provider, input.merchantPaymentRef, input.bindingHash);
   if ("kind" in a) return a;
+  // No binding cookie: an unauthenticated fail request must not cancel a live attempt (forgery / race with success).
+  if (input.bindingHash === null) return { kind: "order", orderId: a.orderId, paymentId: a.paymentId, outcome: "NOT_STARTED" };
   await runBookingTx(deps.tx, { name: "payment.return.fail", fn: (tx) => cancelReadyBody(tx, a, input.code) });
   return { kind: "order", orderId: a.orderId, paymentId: a.paymentId, outcome: "NOT_STARTED" };
 }

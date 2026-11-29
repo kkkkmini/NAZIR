@@ -19,6 +19,14 @@ export interface StartRouteDeps {
   start: () => StartPaymentDeps;
 }
 
+/** Thrown by `start()` when the rate-limit configuration is unusable: fail closed with 503 RATE_LIMIT_UNAVAILABLE. */
+export class RateLimitConfigUnavailable extends Error {
+  constructor() {
+    super("rate limit configuration unavailable");
+    this.name = "RateLimitConfigUnavailable";
+  }
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BODY_BYTES = 256;
 
@@ -66,8 +74,12 @@ export async function handleStartPayment(request: Request, params: { orderId: st
       idempotencyKeyHash: idempotencyKeyHash(key),
     });
     return respond(result.body, result.status);
-  } catch (e) {
-    if (!(e instanceof AppError)) console.error("[payment-start] failed:", e instanceof Error ? e.name : typeof e);
+  } catch (err) {
+    let e = err;
+    if (e instanceof RateLimitConfigUnavailable) {
+      console.error("[payment-start] rate limit configuration unavailable");
+      e = new AppError("RATE_LIMIT_UNAVAILABLE", "일시적으로 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+    } else if (!(e instanceof AppError)) console.error("[payment-start] failed:", e instanceof Error ? e.name : typeof e);
     const { status, body } = toErrorResponse(e);
     return respond(body, status, retryAfterHeader(e));
   }

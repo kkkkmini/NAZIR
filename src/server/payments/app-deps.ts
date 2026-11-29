@@ -1,11 +1,15 @@
 import "server-only";
-import { getRuntimeConfig } from "../config/server-config";
+import { getRuntimeConfig, mockControlAllowed } from "../config/server-config";
+import type { MockCheckoutDeps } from "./mock-checkout";
+import type { RecoveryJobDeps } from "./recovery-route";
 import { ConfigError } from "../config/runtime-config";
 import { getSecurityConfig } from "../identity/app-deps";
 import { bookingTxDeps } from "../booking/app-deps";
 import { nazir } from "@/content/nazir";
+import type { StartPaymentDeps } from "./start-payment";
 import { parsePaymentMethodConfig, type PaymentMethodConfig } from "./method-config";
-import type { StartRouteDeps } from "./start-route";
+import { RateLimitConfigUnavailable, type StartRouteDeps } from "./start-route";
+import { getRateLimit } from "../rate-limit/app-deps";
 import type { ReturnRouteDeps } from "./return-route";
 import type { StatusRouteDeps } from "./status-route";
 import { getAppClock } from "../db/app-clock";
@@ -31,7 +35,15 @@ export const startAppDeps: StartRouteDeps = {
   start: () => {
     const rc = getRuntimeConfig();
     const toss = rc.payment.kind === "toss" ? rc.payment.toss : null;
+    let rateLimit: StartPaymentDeps["rateLimit"];
+    try {
+      const { config } = getRateLimit();
+      rateLimit = { keys: config.keys, policies: config.policies };
+    } catch {
+      throw new RateLimitConfigUnavailable();
+    }
     return {
+      rateLimit,
       tx: bookingTxDeps(),
       methods: getPaymentMethodConfig(),
       provider: toss ? "TOSS" : "MOCK",
@@ -42,16 +54,22 @@ export const startAppDeps: StartRouteDeps = {
   },
 };
 
-let provider: PaymentProvider | null = null;
+/** One provider per process, shared across route bundles (Next may load app-deps once per route): the Mock's
+ * in-memory ledger must be the same object for the mock checkout route and the return route. */
+const PROVIDER_SLOT = Symbol.for("nazir.payments.provider");
+type Slot = { [PROVIDER_SLOT]?: PaymentProvider };
 
 /**
  * The provider of this process. Toss: the configured 결제창형 secret key (server only). Mock (local/test only — the Mock
  * constructor refuses any other environment): one in-memory instance per process, so its ledger survives requests.
  */
 export function getPaymentProvider(): PaymentProvider {
-  if (provider) return provider;
+  const g = globalThis as Slot;
+  const existing = g[PROVIDER_SLOT];
+  if (existing) return existing;
   const rc = getRuntimeConfig();
-  provider = rc.payment.kind === "toss" && rc.payment.toss ? new TossPaymentProvider({ secretKey: rc.payment.toss.secretKey }) : new MockPaymentProvider(rc.runtimeEnv, getAppClock());
+  const provider = rc.payment.kind === "toss" && rc.payment.toss ? new TossPaymentProvider({ secretKey: rc.payment.toss.secretKey }) : new MockPaymentProvider(rc.runtimeEnv, getAppClock());
+  g[PROVIDER_SLOT] = provider;
   return provider;
 }
 
@@ -70,3 +88,21 @@ export const returnAppDeps: ReturnRouteDeps = {
 
 /** Wiring of GET /api/v1/orders/{orderId}/payments/{paymentId}. */
 export const statusAppDeps: StatusRouteDeps = { tx: bookingTxDeps };
+
+/** Wiring of POST /api/v1/mock/payments/checkout — local/test + Mock provider only (404 everywhere else). */
+export const mockCheckoutAppDeps: MockCheckoutDeps = {
+  enabled: () => mockControlAllowed() && getRuntimeConfig().payment.kind === "mock",
+  appOrigin: () => getSecurityConfig().appOrigin,
+  tx: bookingTxDeps,
+  mock: () => {
+    const p = getPaymentProvider();
+    if (!(p instanceof MockPaymentProvider)) throw new Error("mock checkout: the payment provider is not the Mock");
+    return p;
+  },
+};
+
+/** Wiring of GET /api/v1/internal/jobs/payment-recovery. */
+export const recoveryJobAppDeps: RecoveryJobDeps = {
+  cronSecret: () => process.env.CRON_SECRET,
+  recovery: () => ({ tx: bookingTxDeps(), provider: getPaymentProvider(), policy: { expectedMerchantIds: expectedMerchantIds() } }),
+};

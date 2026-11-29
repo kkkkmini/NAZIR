@@ -20,6 +20,9 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { SqlExecutor } from "../db/sql";
+import type { Keyring } from "../lib/secrets";
+import type { PolicyName, RateLimitPolicy } from "../rate-limit/policies";
+import { RateLimiter, RateLimitUnavailableError } from "../rate-limit/service";
 import { acquireIdempotency, completeIdempotency, idempotencyOwnerHash, requestHash } from "../booking/idempotency";
 import { lockBookingSession } from "../booking/session-lock";
 import { runBookingTx, type BookingTxDeps } from "../booking/tx";
@@ -48,6 +51,8 @@ export interface StartPaymentDeps {
   appOrigin: string;
   orderName: (seatCount: number) => string;
   random?: (n: number) => Buffer;
+  /** Payment-start rate limits (counted in the start transaction; an exact idempotent replay is not counted). */
+  rateLimit: { keys: Keyring; policies: Map<PolicyName, RateLimitPolicy> };
 }
 
 export interface StartPaymentInput {
@@ -88,6 +93,29 @@ export function newMerchantPaymentRef(random: (n: number) => Buffer = randomByte
   return `nzp_${random(24).toString("base64url")}`;
 }
 
+/** payment.start.order / payment.start.session (DRAFT numbers, overridable). A store failure fails closed (503). */
+async function enforceStartRateLimits(tx: SqlExecutor, deps: StartPaymentDeps, sessionId: string, orderId: string) {
+  const limiter = new RateLimiter({ exec: tx, keys: deps.rateLimit.keys, policies: deps.rateLimit.policies });
+  const checks: [PolicyName, [string, string][]][] = [
+    ["payment.start.order", [["order", orderId]]],
+    ["payment.start.session", [["session", sessionId]]],
+  ];
+  for (const [policy, parts] of checks) {
+    let d;
+    try {
+      d = await limiter.consume(policy, parts);
+    } catch (e) {
+      if (e instanceof RateLimitUnavailableError) {
+        console.error("[payment-start] rate limit store unavailable:", e.causeName);
+        throw new AppError("RATE_LIMIT_UNAVAILABLE", "일시적으로 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+      }
+      throw e;
+    }
+    if (!d.allowed)
+      throw new AppError("RATE_LIMITED", "결제 시도 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.", { retryAt: d.retryAt!.toISOString(), retryAfterSeconds: d.retryAfterSeconds });
+  }
+}
+
 async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPaymentInput): Promise<StartPaymentResult> {
   const s = await lockBookingSession(tx, input.sessionTokenHash, input.bindingHash);
   if (s.purpose !== "BOOKING") throw new AppError("SESSION_PURPOSE_MISMATCH", "예매용 본인인증이 필요합니다.");
@@ -101,6 +129,8 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
     requestHash: requestHash({ orderId: input.orderId, methodType: input.method }),
   });
   if (idem.kind === "replay") return { status: 201, body: idem.responseBody as CheckoutBody, replayed: true, canceledReady: [] };
+
+  await enforceStartRateLimits(tx, deps, s.id, input.orderId);
 
   const method = enabledMethod(deps.methods, input.method);
   if (!method) throw new AppError("PAYMENT_METHOD_UNAVAILABLE", "지금은 이 결제수단을 사용할 수 없습니다.");

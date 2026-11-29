@@ -454,7 +454,7 @@ export interface ApprovalPolicy {
 }
 
 /** review_cases.case_type values that exist (src/server/db/constants.ts). */
-export type ReviewCaseType = "AMOUNT_MISMATCH" | "DISALLOWED_METHOD" | "UNFULFILLABLE_APPROVAL" | "EXCESS_PAYMENT" | "APPROVAL_EVIDENCE_INCOMPLETE";
+export type ReviewCaseType = "AMOUNT_MISMATCH" | "DISALLOWED_METHOD" | "UNFULFILLABLE_APPROVAL" | "EXCESS_PAYMENT" | "APPROVAL_EVIDENCE_INCOMPLETE" | "PAYMENT_UNKNOWN_PROLONGED";
 
 /**
  * Severity of the case types the payment domain opens, where a rule exists. null = not decided: the case row is NOT
@@ -462,6 +462,7 @@ export type ReviewCaseType = "AMOUNT_MISMATCH" | "DISALLOWED_METHOD" | "UNFULFIL
  *   EXCESS_PAYMENT / APPROVAL_EVIDENCE_INCOMPLETE: CRITICAL (user decisions 2026-11-28)
  *   UNFULFILLABLE_APPROVAL: CRITICAL (DATABASE §11.7)
  *   AMOUNT_MISMATCH, DISALLOWED_METHOD (incl. M3): CRITICAL (D5, user decision 2026-11-29)
+ *   PAYMENT_UNKNOWN_PROLONGED: CRITICAL (Recovery Worker, 2026-11-29 — seats are held and money may have moved)
  */
 export const REVIEW_CASE_SEVERITY: Readonly<Record<ReviewCaseType, "CRITICAL" | null>> = {
   EXCESS_PAYMENT: "CRITICAL",
@@ -469,6 +470,7 @@ export const REVIEW_CASE_SEVERITY: Readonly<Record<ReviewCaseType, "CRITICAL" | 
   UNFULFILLABLE_APPROVAL: "CRITICAL",
   AMOUNT_MISMATCH: "CRITICAL",
   DISALLOWED_METHOD: "CRITICAL",
+  PAYMENT_UNKNOWN_PROLONGED: "CRITICAL",
 };
 
 export type ReviewReason =
