@@ -1,0 +1,69 @@
+/** Admin read models. Explicit projections only; no payment keys, tokens, raw PII or provider payloads. */
+import type { SqlExecutor } from '../db/sql';
+import { AppError } from '../lib/errors';
+import { decryptPii } from '../lib/crypto/pii';
+import type { Keyring } from '../lib/secrets';
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const invalid = () => new AppError('VALIDATION_FAILED','조회 조건이 올바르지 않습니다.');
+const missing = () => new AppError('NOT_FOUND','대상을 찾을 수 없습니다.');
+export type ListKind = 'orders'|'payments'|'refunds'|'review-cases';
+const statuses: Record<ListKind,readonly string[]> = {
+  orders:['PENDING','PAYMENT_CONFIRMING','PAYMENT_UNKNOWN','REVIEW_REQUIRED','UNFULFILLED','PAID','CANCELED','EXPIRED','REFUNDED'],
+  payments:['READY','CONFIRMING','UNKNOWN','SUCCEEDED','FAILED','CANCELED'],
+  refunds:['REQUESTED','VERIFYING','COMPLETED','FAILED','WITHDRAWN'],
+  'review-cases':['OPEN','IN_PROGRESS','RESOLVED'],
+};
+const tables: Record<ListKind,string> = {orders:'orders',payments:'payments',refunds:'refunds','review-cases':'review_cases'};
+const projections: Record<ListKind,string> = {
+  orders:`t.id,t.order_number AS "orderNumber",t.show_session_id AS "sessionId",t.status,t.total_amount::text AS "totalAmount",t.currency,t.created_at AS "createdAt",t.hold_expires_at AS "holdExpiresAt",t.paid_at AS "paidAt",t.customer_name,t.customer_phone`,
+  payments:`t.id,t.order_id AS "orderId",t.provider,t.status,t.role,t.method_type AS "methodType",t.requested_amount::text AS "requestedAmount",t.approved_amount::text AS "approvedAmount",t.refunded_amount::text AS "refundedAmount",t.currency,t.card_company AS "cardCompany",t.easy_pay_provider AS "easyPayProvider",t.approved_at AS "approvedAt",t.created_at AS "createdAt",t.last_verified_at AS "lastVerifiedAt"`,
+  refunds:`t.id,t.order_id AS "orderId",t.payment_id AS "paymentId",t.refund_type AS "refundType",t.total_amount::text AS "totalAmount",t.status,t.provider,t.verified_at AS "verifiedAt",t.completed_at AS "completedAt",t.created_at AS "createdAt"`,
+  'review-cases':`t.id,t.case_type AS "caseType",t.severity,t.status,t.order_id AS "orderId",t.payment_id AS "paymentId",t.refund_id AS "refundId",t.assigned_admin_id AS "assignedAdminId",t.resolution_action AS "resolutionAction",t.resolved_at AS "resolvedAt",t.created_at AS "createdAt"`,
+};
+type Row = Record<string,unknown>;
+export interface ListParams { limit:number; offset:number; status:string|null; orderNumber:string|null; sessionId:string|null; role:string|null; orderId:string|null; severity:string|null }
+export function parseList(kind:ListKind,params:URLSearchParams):ListParams {
+  const allowed=new Set(['limit','offset','status',...(kind==='orders'?['orderNumber','sessionId']:['orderId']),...(kind==='payments'?['role']:[]),...(kind==='review-cases'?['severity']:[])]);
+  for(const key of params.keys()) if(!allowed.has(key)||params.getAll(key).length!==1) throw invalid();
+  function integer(key:string,fallback:number,min:number,max:number):number {const raw=params.get(key);if(raw===null)return fallback;if(!/^\d{1,6}$/.test(raw))throw invalid();const n=Number(raw);if(n<min||n>max)throw invalid();return n;}
+  const status=params.get('status'),orderNumber=params.get('orderNumber'),sessionId=params.get('sessionId'),role=params.get('role'),orderId=params.get('orderId'),severity=params.get('severity');
+  if(status!==null&&!statuses[kind].includes(status))throw invalid();
+  if(orderNumber!==null&&!/^[A-Za-z0-9_-]{1,40}$/.test(orderNumber))throw invalid();
+  if(sessionId!==null&&!UUID.test(sessionId)||orderId!==null&&!UUID.test(orderId))throw invalid();
+  if(role!==null&&!['PRIMARY','EXCESS'].includes(role)||severity!==null&&!['INFO','WARN','CRITICAL'].includes(severity))throw invalid();
+  return {limit:integer('limit',50,1,100),offset:integer('offset',0,0,10000),status,orderNumber,sessionId,role,orderId,severity};
+}
+export function maskAdminPhone(value:string):string|null { const digits=value.replace(/[\s+-]/g,''); if(!/^\d{8,15}$/.test(digits))return null;return '*'.repeat(digits.length-4)+digits.slice(-4); }
+export function maskAdminName(value:string):string|null {const chars=[...value.trim()];return chars.length?chars[0]+'*'.repeat(Math.max(1,chars.length-1)):null;}
+function masked(keys:Keyring,field:'orders.customer_name'|'orders.customer_phone',stored:unknown):string|null {if(stored==null)return null;try{const value=decryptPii(keys,field,stored);return field==='orders.customer_name'?maskAdminName(value):maskAdminPhone(value);}catch{return null;}}
+function publicOrder(row:Row,keys:Keyring):Row {
+  const {customer_name,customer_phone,...rest}=row;
+  return {...rest,customerName:masked(keys,'orders.customer_name',customer_name),customerPhone:masked(keys,'orders.customer_phone',customer_phone)};
+}
+export async function listAdmin(tx:SqlExecutor,kind:ListKind,p:ListParams,keys:()=>Keyring) {
+  const values:unknown[]=[];const where:string[]=[];
+  function add(col:string,value:string|null,cast=''){if(value!==null){values.push(value);where.push(`t.${col}=$${values.length}${cast}`);}}
+  add('status',p.status);add('order_number',p.orderNumber);add('show_session_id',p.sessionId,'::uuid');add('role',p.role);add('order_id',p.orderId,'::uuid');add('severity',p.severity);
+  values.push(p.limit+1,p.offset);
+  const rows=await tx<Row>(`SELECT ${projections[kind]} FROM ${tables[kind]} t ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY t.created_at DESC,t.id DESC LIMIT $${values.length-1}::int OFFSET $${values.length}::int`,values);
+  const page=rows.slice(0,p.limit);const items=kind==='orders'?page.map(r=>publicOrder(r,keys())):page;
+  return {items,limit:p.limit,offset:p.offset,hasMore:rows.length>p.limit};
+}
+export async function adminDetail(tx:SqlExecutor,kind:Exclude<ListKind,'refunds'>,id:string,keys:()=>Keyring) {
+  if(!UUID.test(id))throw invalid();
+  const [row]=await tx<Row>(`SELECT ${projections[kind]} FROM ${tables[kind]} t WHERE t.id=$1::uuid`,[id]);if(!row)throw missing();
+  if(kind==='review-cases')return row; // arbitrary detail/resolution notes are intentionally withheld pending redaction contract
+  if(kind==='payments')return {...row,logs:await tx(`SELECT id,from_status AS "fromStatus",to_status AS "toStatus",source,created_at AS "createdAt" FROM payment_status_logs WHERE payment_id=$1::uuid ORDER BY created_at,id`,[id])};
+  const items=await tx(`SELECT i.id,i.session_seat_id AS "sessionSeatId",i.price::text AS price,s.seat_label AS "seatLabel",s.svg_seat_id AS "svgSeatId",h.status AS "holdStatus",h.ended_at AS "holdEndedAt",k.id AS "ticketId",k.ticket_number AS "ticketNumber",k.status AS "ticketStatus" FROM order_items i JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats s ON s.id=ss.seat_id LEFT JOIN seat_holds h ON h.order_item_id=i.id LEFT JOIN tickets k ON k.order_item_id=i.id WHERE i.order_id=$1::uuid ORDER BY i.id`,[id]);
+  const payments=await tx(`SELECT ${projections.payments} FROM payments t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
+  const refunds=await tx(`SELECT ${projections.refunds} FROM refunds t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
+  const logs=await tx(`SELECT id,from_status AS "fromStatus",to_status AS "toStatus",source,admin_id AS "adminId",created_at AS "createdAt" FROM order_status_logs WHERE order_id=$1::uuid ORDER BY created_at,id`,[id]);
+  return {...publicOrder(row,keys()),items,payments,refunds,logs};
+}
+export async function adminSessionSeats(tx:SqlExecutor,id:string) {
+  if(!UUID.test(id))throw invalid();
+  const [session]=await tx<Row>(`SELECT id,show_id AS "showId",starts_at AS "startsAt",ends_at AS "endsAt",sales_status AS "salesStatus" FROM show_sessions WHERE id=$1::uuid`,[id]);if(!session)throw missing();
+  const seats=await tx(`SELECT ss.id,ss.status,ss.price::text AS price,s.svg_seat_id AS "svgSeatId",s.section_name AS "sectionName",s.row_label AS "rowLabel",s.seat_number AS "seatNumber",s.seat_label AS "seatLabel",h.status AS "holdStatus",o.hold_expires_at AS "holdExpiresAt",CASE WHEN ss.status<>'AVAILABLE' THEN ss.status WHEN h.status='CONFIRMING' OR (h.status='ACTIVE' AND o.hold_expires_at>statement_timestamp()) THEN 'HELD' ELSE 'AVAILABLE' END AS "displayStatus",h.id IS NOT NULL AS "hasLiveHold" FROM session_seats ss JOIN seats s ON s.id=ss.seat_id LEFT JOIN seat_holds h ON h.session_seat_id=ss.id AND h.status IN ('ACTIVE','CONFIRMING') LEFT JOIN orders o ON o.id=h.order_id WHERE ss.show_session_id=$1::uuid ORDER BY s.section_name,s.row_label,s.seat_number,ss.id`,[id]);
+  return {session,seats};
+}

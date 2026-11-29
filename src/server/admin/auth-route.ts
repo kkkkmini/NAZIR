@@ -8,26 +8,26 @@ import { ADMIN_ABSOLUTE_MS } from './session-policy';
 import { AdminPermissionDenied, loginAdmin, logoutAdmin, requireAdminInTx, type AdminAuthDeps } from './session-store';
 export interface AdminRouteDeps extends AdminAuthDeps { security: () => SecurityConfig }
 const invalid = () => new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');
-function response(body: unknown, status: number, cookie?: string, extra: Record<string,string> = {}): Response {
+export function response(body: unknown, status: number, cookie?: string, extra: Record<string,string> = {}): Response {
   const headers = new Headers({'Cache-Control':'no-store', ...extra});
   if (cookie) headers.append('Set-Cookie',cookie);
   return status === 204 ? new Response(null,{status,headers}) : Response.json(body,{status,headers});
 }
-function unauthorized(): Response { return response({error:{code:'ADMIN_AUTH_REQUIRED',message:'관리자 인증을 확인할 수 없습니다.',details:{}}},401); }
-function unavailable(): Response { return response({error:{code:'ADMIN_AUTH_UNAVAILABLE',message:'관리자 인증을 사용할 수 없습니다.',details:{}}},503); }
-function failure(error: unknown): Response {
+export function unauthorized(): Response { return response({error:{code:'ADMIN_AUTH_REQUIRED',message:'관리자 인증을 확인할 수 없습니다.',details:{}}},401); }
+export function unavailable(): Response { return response({error:{code:'ADMIN_AUTH_UNAVAILABLE',message:'관리자 인증을 사용할 수 없습니다.',details:{}}},503); }
+export function failure(error: unknown): Response {
   if (error instanceof AdminPermissionDenied) return response({error:{code:'ADMIN_PERMISSION_DENIED',message:'권한이 없습니다.',details:{}}},403);
   const {status,body}=toErrorResponse(error);
   return response(body,status,undefined,retryAfterHeader(error));
 }
-function token(request: Request): string | null { return readCookie(request.headers.get('cookie'),ADMIN_COOKIE); }
-function csrf(request: Request,deps: AdminRouteDeps): void {
+export function token(request: Request): string | null { return readCookie(request.headers.get('cookie'),ADMIN_COOKIE); }
+export function csrf(request: Request,deps: AdminRouteDeps): void {
   const security=deps.security();
   const binding=readCookie(request.headers.get('cookie'),BINDING_COOKIE);
   assertCsrf(request.headers,security.appOrigin,security.csrfKeys,isValidToken(binding)?binding:null);
 }
 /** Bound streamed input, even when Content-Length is absent or false. */
-async function limitedText(request: Request): Promise<string> {
+export async function limitedText(request: Request): Promise<string> {
   if (!request.body) return '';
   const reader=request.body.getReader(); const decoder=new TextDecoder('utf-8',{fatal:true}); let size=0; let result='';
   try { for (;;) { const {done,value}=await reader.read(); if (done) break; size+=value.byteLength; if(size>4096){await reader.cancel();throw invalid();} result+=decoder.decode(value,{stream:true}); } return result+decoder.decode(); }
