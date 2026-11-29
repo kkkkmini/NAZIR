@@ -79,7 +79,7 @@ describe("OUT-03/05/06/07: DB retry and delivery", () => {
   it("rolls back DEAD if review insertion fails", async () => {
     const id = await event();
     const claimed = (await repo.claim(policy))!;
-    await db.query("CREATE FUNCTION test_outbox_review_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test'; END; $");
+    await db.query("CREATE FUNCTION test_outbox_review_fail() RETURNS trigger LANGUAGE plpgsql AS $outbox$ BEGIN RAISE EXCEPTION 'test'; END; $outbox$");
     await db.query("CREATE TRIGGER test_outbox_review_fail BEFORE INSERT ON review_cases FOR EACH ROW EXECUTE FUNCTION test_outbox_review_fail()");
     try {
       await expect(repo.fail(claimed,{kind:"DEAD",code:"MIRROR_WRITE_FAILED"})).rejects.toThrow();

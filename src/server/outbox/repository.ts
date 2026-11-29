@@ -87,9 +87,9 @@ export class SqlOutboxRepository implements OutboxClaims {
   async complete(event: ClaimedEvent, outcome: "SENT" | "SUPERSEDED"): Promise<boolean> {
     if (outcome !== "SENT" && outcome !== "SUPERSEDED") throw new Error("INVALID_OUTBOX_OUTCOME");
     const rows = await this.sql<{ id: string }>(
-      `UPDATE outbox_events SET status = $3, locked_by = NULL, locked_until = NULL,
+      `UPDATE outbox_events SET status = $3::text, locked_by = NULL, locked_until = NULL,
         next_retry_at = NULL, last_error = NULL, updated_at = clock_timestamp(),
-        sent_at = CASE WHEN $3 = 'SENT' THEN clock_timestamp() ELSE NULL END
+        sent_at = CASE WHEN $3::text = 'SENT' THEN clock_timestamp() ELSE NULL END
       WHERE id = $1::uuid AND status = 'PROCESSING' AND locked_by = $2
         AND locked_until > clock_timestamp()
       RETURNING id`,

@@ -27,3 +27,7 @@ Scope: Unit 1–3, mock-only. Base: `f2105eb825641f37b8ae4858e8c950903ebfb664`. 
 ## Remaining gates
 
 Unit 4 Sheets: E-011 columns/access/auth, Q-014, and safe external write architecture. Unit 5 consistency and Unit 6 diagnostics/scheduling (Q-038) remain. Unit 7 PG reconciliation depends on Step 6 final contract. No Google or PG real integration has been exercised. No production readiness claim.
+
+## First CI result
+
+Run 46266796285: check passed, db 843 passed / 7 failed. Six failures traced to ambiguous parameter $3 type in completion SQL; one to a malformed dollar quote in the test trigger. Fixes authored; revalidation pending. Prior local smoke claims in this document are not independently reproducible in the current session and are not relied upon as evidence.
