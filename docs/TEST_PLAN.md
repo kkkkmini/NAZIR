@@ -905,6 +905,22 @@ DECISIONS A-056 행의 추가 늦은 승인 결정(주문 `REVIEW_REQUIRED`·`PA
 
 **실행 결과(2026-11-28 14:39~14:41 UTC, 로컬):** payments Unit 6개 파일 **325 passed**. Unit 전체 27개 파일 **822 passed**(기존 817 + TXEU 순증 5). DB 32개 파일 **790 passed**(기존 778 + TX2E 순증 12, TX2E 파일 별도 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과.
 
+### 7.8 Step 6 단위 3c Checkpoint A: 기대 MID·승인 증거·사안 유형·티켓 번호·outbox (2026-11-28)
+
+DECISIONS A-042 ④(H2·H3·M4)·A-013(티켓 번호)·A-022(outbox)의 계약을 검증한다. 정상 판매 트랜잭션은 Checkpoint B(§7.9).
+
+| 영역 | 파일 | 내용 |
+|---|---|---|
+| H2 설정 | `tests/unit/runtime-config.test.ts`(+5) | staging·production + Toss에서 `TOSS_EXPECTED_MIDS` 없음·빈 값·공백 → 기동 거부, 여러 MID·공백 제거·순서 유지, 빈 항목·끝 쉼표·형식 오류·64자 초과·중복 거부(값은 메시지에 나오지 않음), local·test는 선택(빈 목록 = 판매 불가) |
+| H2·H3·M4·M3 판정 | `tests/unit/payments/state-machine.test.ts`(갱신·+3) | 목록 없음 → `REFUSE MERCHANT_ID_UNVERIFIED`(unconfigured), 목록 밖 `mId`·대소문자 다름 → mismatch, 여러 MID 중 일치 → SELL, EXCESS 분기는 MID 설정과 무관. PG 거래 ID 없음(어댑터가 표시하지 않아도)·`mId` 없음 → `EVIDENCE_INCOMPLETE`/`APPROVAL_EVIDENCE_INCOMPLETE`, 카드사 미매핑 → `DISALLOWED_METHOD`+`EVIDENCE_INCOMPLETE`, 카드 요청·간편결제 승인 → `METHOD_MISMATCH`/`DISALLOWED_METHOD`, `evidenceGaps` 고정 코드, `REVIEW_CASE_SEVERITY`(결정된 유형만 CRITICAL) |
+| 공통 쓰기 | `tests/unit/payments/records.test.ts`(신규 7) | 티켓 번호 40자·UUIDv4·소문자·2000회 고유, 다른 형식 거부, 이벤트 유형 3종, payload 필드(개인정보·키·PG ID 없음), `appendOrderEvent`의 `ORDER`·다음 버전·미정의 유형 거부, severity 미정 유형은 쓰기 없음(`SEVERITY_UNDECIDED`), 결정 유형은 CRITICAL·`payment:<id>` |
+| EXCESS 경로 | `tests/contract/schema/payment-tx2-excess.test.ts`(갱신) | 기록 가능한 누락 → `EXCESS_PAYMENT` + `APPROVAL_EVIDENCE_INCOMPLETE`(detail 고정 코드), 기록 불가(`approvedAt` 판독 불가·`OTHER` 원문 없음) → 사안만(결제·주문·hold·로그·outbox 불변, 재통지는 사안 재사용), outbox 순서 `ORDER_CREATED:1` → `ORDER_PAYMENT_EXCESS:2` → `ORDER_REVIEW_REQUIRED:3`, PAY-16·추가 승인은 `ORDER_PAYMENT_EXCESS` 1건(주문 상태 재공지 없음), payload 내용 |
+| Migration·계약 | `tests/contract/schema/migrations.test.ts`(+1), MIG-03b | 새 CHECK 값과 상수 일치(MIG-03b), 전체 migration 적용·DRIFT 없음, S8 검사기: 같은 이름 재추가만 허용(앞에 재추가·다른 이름·주석·재추가 없음은 검출) |
+
+**변형 검증(이번 실행, 모두 원본 복원, 10/10 검출):** 기동 시 MID 목록 필수 제거, 중복 MID 허용, MID 비교 제거, PG 거래 ID 누락 미검출, 수단 불일치 무시, `AMOUNT_MISMATCH` severity 임의 지정, 기록 가능한 누락의 사안 미기록, 기록 불가 승인 무기록, outbox 버전 고정, 검사기의 보호 제약 삭제 허용.
+
+**실행 결과(2026-11-29 01:47~01:48 UTC, 로컬):** payments Unit 7개 파일 **334 passed**. Unit 전체 28개 파일 **839 passed**(기존 822 + 순증 17). DB 32개 파일 **791 passed**(기존 790 + S8 1; TX2E 파일 별도 3회 연속 통과). lint(오류 0, 기존 경고 1)·typecheck·`prisma validate`·build·`check:bundle`·`git diff --check` 통과.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1111,3 +1127,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.24 | 2026-11-28 | §7.5 신설: 정책 변경 기록(`CANCELED` 늦은 승인 확정, PAY-16의 `EXCESS_PAYMENT` CRITICAL·dedupe 규칙) — Tx2에서 새로 검증할 대상, 구현·테스트 완료 아님. §7.1~§7.4 실행 결과와 기존 시나리오 정의는 변경 없음 |
 | 1.2.25 | 2026-11-28 | §7.6 TX2E·TXEU 신설(Step 6 단위 3b: Tx2 EXCESS 정산)과 실행 결과·변형 검증. SM의 `CANCELED` 늦은 승인 기대값을 확정 정책에 맞게 변경. §7.1~§7.5는 변경 없음 |
 | 1.2.26 | 2026-11-28 | §7.7 신설: 추가 늦은 승인(TX2E-17~28, TX2E-10 기대값 변경, TXEU 갱신)과 실행 결과·변형 검증. §7.1~§7.6 실행 기록은 변경 없음 |
+| 1.2.27 | 2026-11-28 | §7.8 신설(Step 6 단위 3c Checkpoint A: 기대 MID·승인 증거·사안 유형·티켓 번호·outbox)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |

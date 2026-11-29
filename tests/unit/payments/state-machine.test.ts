@@ -23,6 +23,9 @@ import {
   planTx1,
   planTx3,
   reviewCaseTypeFor,
+  reviewCaseTypesFor,
+  evidenceGaps,
+  REVIEW_CASE_SEVERITY,
   seatsProtected,
   type ApprovalPolicy,
   type HoldSnapshot,
@@ -80,7 +83,7 @@ function approved(over: Partial<NormalizedApprovedPayment> = {}): NormalizedAppr
 }
 const POLICY: ApprovalPolicy = {
   allowList: { card: true, cardCompanies: ["SHINHAN", "KOOKMIN"], easyPayProviders: ["TOSSPAY", "NAVERPAY"] },
-  expectedMerchantId: "nazir_mid",
+  expectedMerchantIds: ["nazir_mid"],
 };
 /** A confirming order, as Tx1 leaves it. */
 function confirming(status: "PAYMENT_CONFIRMING" | "PAYMENT_UNKNOWN" = "PAYMENT_CONFIRMING") {
@@ -405,10 +408,11 @@ describe("SM-09 approval decision (Tx2)", () => {
     ["cards disabled", {}, { allowList: { card: false, cardCompanies: ["SHINHAN"], easyPayProviders: [] } }, ["DISALLOWED_METHOD"], "DISALLOWED_METHOD"],
     ["easy-pay provider not allowed", { methodType: "EASY_PAY", methodRaw: "간편결제", easyPayProvider: "KAKAOPAY" }, {}, ["DISALLOWED_METHOD"], "DISALLOWED_METHOD"],
     ["method NAZIR does not sell (raw kept → OTHER)", { methodType: "DISALLOWED", methodRaw: "가상계좌", cardCompany: null }, {}, ["DISALLOWED_METHOD"], "DISALLOWED_METHOD"],
-    ["unmapped evidence", { unmapped: [{ field: "pgTransactionId", reason: "missing" }], pgTransactionId: null }, {}, ["EVIDENCE_INCOMPLETE"], null],
-    ["no expected MID configured (today's situation)", {}, { expectedMerchantId: null }, ["MERCHANT_ID_UNVERIFIED"], null],
-    ["provider reported no MID", { merchantId: null, unmapped: [{ field: "merchantId", reason: "missing" }] }, {}, ["EVIDENCE_INCOMPLETE", "MERCHANT_ID_UNVERIFIED"], null],
-    ["MID of another store", { merchantId: "someone_else" }, {}, ["MERCHANT_ID_MISMATCH"], null],
+    ["M4: no PG transaction id (unmapped)", { unmapped: [{ field: "pgTransactionId", reason: "missing" }], pgTransactionId: null }, {}, ["EVIDENCE_INCOMPLETE"], "APPROVAL_EVIDENCE_INCOMPLETE"],
+    ["M4: no PG transaction id even if the adapter did not flag it", { pgTransactionId: null }, {}, ["EVIDENCE_INCOMPLETE"], "APPROVAL_EVIDENCE_INCOMPLETE"],
+    ["H3: provider reported no MID", { merchantId: null, unmapped: [{ field: "merchantId", reason: "missing" }] }, {}, ["EVIDENCE_INCOMPLETE"], "APPROVAL_EVIDENCE_INCOMPLETE"],
+    ["H3: card issuer unmapped", { cardCompany: null, unmapped: [{ field: "cardCompany", reason: "unknown_value" }] }, {}, ["DISALLOWED_METHOD", "EVIDENCE_INCOMPLETE"], "DISALLOWED_METHOD"],
+    ["M3: card requested, approved as easy pay (allowed provider)", { methodType: "EASY_PAY", methodRaw: "간편결제", cardCompany: null, easyPayProvider: "TOSSPAY" }, {}, ["METHOD_MISMATCH"], "DISALLOWED_METHOD"],
   ])("%s → REVIEW (EXCESS, REVIEW_REQUIRED, holds untouched)", (_n, a, pol, reasons, caseType) => {
     const c = confirming();
     const d = decideApproval(c.o, c.p, c.all, c.h, seats(), approved(a), { ...POLICY, ...pol }) as ReviewPlan;
@@ -438,7 +442,31 @@ describe("SM-09 approval decision (Tx2)", () => {
   it("several problems: UNFULFILLABLE outranks amount, amount outranks method", () => {
     expect(reviewCaseTypeFor(["DISALLOWED_METHOD", "AMOUNT_MISMATCH"])).toBe("AMOUNT_MISMATCH");
     expect(reviewCaseTypeFor(["AMOUNT_MISMATCH", "UNFULFILLABLE"])).toBe("UNFULFILLABLE_APPROVAL");
-    expect(reviewCaseTypeFor(["EVIDENCE_INCOMPLETE", "MERCHANT_ID_UNVERIFIED"])).toBeNull();
+    expect(reviewCaseTypeFor(["EVIDENCE_INCOMPLETE"])).toBe("APPROVAL_EVIDENCE_INCOMPLETE");
+    expect(reviewCaseTypesFor(["METHOD_MISMATCH", "EVIDENCE_INCOMPLETE", "AMOUNT_MISMATCH"])).toEqual(["AMOUNT_MISMATCH", "DISALLOWED_METHOD", "APPROVAL_EVIDENCE_INCOMPLETE"]);
+  });
+
+  it("H2: no allowlist configured or a mId outside it → REFUSE MERCHANT_ID_UNVERIFIED (fail-closed, nothing written); a listed mId sells", () => {
+    const c = confirming();
+    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved(), { ...POLICY, expectedMerchantIds: [] })).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED", detail: "unconfigured" });
+    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved({ merchantId: "someone_else" }), POLICY)).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED", detail: "mismatch" });
+    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved({ merchantId: "NAZIR_MID" }), POLICY)).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED" }); // exact match, case-sensitive
+    const multi = { ...POLICY, expectedMerchantIds: ["other_mid", POLICY.expectedMerchantIds[0]] };
+    expect(decideApproval(c.o, c.p, c.all, c.h, seats(), approved(), multi).kind).toBe("SELL");
+    // the excess branches do not depend on the MID configuration
+    const f = payment({ status: "FAILED", providerPaymentId: "pk_1" });
+    expect(decideApproval(order(), f, [f], holds("ACTIVE"), seats(), approved(), { ...POLICY, expectedMerchantIds: [] })).toMatchObject({ kind: "REVIEW", reasons: ["LATE_APPROVAL_AFTER_FAILURE"] });
+  });
+
+  it("H3 / M4: evidenceGaps gives fixed codes only (no values)", () => {
+    expect(evidenceGaps(approved())).toEqual([]);
+    expect(evidenceGaps(approved({ approvedAt: null, pgTransactionId: null, merchantId: null }))).toEqual(["approvedAt:missing", "merchantId:missing", "pgTransactionId:missing"]);
+    expect(evidenceGaps(approved({ unmapped: [{ field: "approvedAt", reason: "invalid_format" }, { field: "somethingNew", reason: "missing" }], approvedAt: null }))).toEqual(["approvedAt:invalid_format", "other:missing"]);
+    expect(evidenceGaps(approved({ methodType: "DISALLOWED", methodRaw: null }))).toEqual(["method:unrecordable"]);
+  });
+
+  it("REVIEW_CASE_SEVERITY: decided types only (M3 / AMOUNT_MISMATCH severity is undecided)", () => {
+    expect(REVIEW_CASE_SEVERITY).toEqual({ EXCESS_PAYMENT: "CRITICAL", APPROVAL_EVIDENCE_INCOMPLETE: "CRITICAL", UNFULFILLABLE_APPROVAL: "CRITICAL", AMOUNT_MISMATCH: null, DISALLOWED_METHOD: null });
   });
 
   it("an approval for another payment is never recorded on this one", () => {
@@ -674,12 +702,12 @@ describe("H1 (A-056) late approval of a FAILED payment on a PENDING order", () =
     expect(checkOrderTransition("PENDING", "REVIEW_REQUIRED", "LATE_APPROVAL_REVIEW")).toEqual({ ok: true });
     expect(d).not.toHaveProperty("holds");
     // independent of MID / amount problems, exactly like A-056 (no sale is possible on this path)
-    expect(decideApproval(order(), c, [c], holds("ACTIVE"), seats(), approved({ approvedAmount: BigInt(1) }), { ...POLICY, expectedMerchantId: null })).toMatchObject({ kind: "REVIEW", reasons: ["LATE_APPROVAL_AFTER_CANCEL"] });
+    expect(decideApproval(order(), c, [c], holds("ACTIVE"), seats(), approved({ approvedAmount: BigInt(1) }), { ...POLICY, expectedMerchantIds: [] })).toMatchObject({ kind: "REVIEW", reasons: ["LATE_APPROVAL_AFTER_CANCEL"] });
   });
 
   it("H1 is applied even if the approval itself would also need review for other reasons (amount / MID) — order still REVIEW_REQUIRED", () => {
     const f = failed();
-    const d = decideApproval(order(), f, [f], holds("ACTIVE"), seats(), approved({ approvedAmount: BigInt(1) }), { ...POLICY, expectedMerchantId: null }) as ReviewPlan;
+    const d = decideApproval(order(), f, [f], holds("ACTIVE"), seats(), approved({ approvedAmount: BigInt(1) }), { ...POLICY, expectedMerchantIds: [] }) as ReviewPlan;
     expect(d).toMatchObject({ kind: "REVIEW", order: { to: "REVIEW_REQUIRED" }, payment: { role: "EXCESS" } });
   });
 

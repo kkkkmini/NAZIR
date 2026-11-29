@@ -446,21 +446,36 @@ export interface MethodAllowList {
 export interface ApprovalPolicy {
   allowList: MethodAllowList;
   /**
-   * Merchant id the approval must carry. null = no expected MID is configured (the case today — no setting exists):
-   * the MID cannot be verified, so the approval is NOT auto-confirmed. [추론 — fail-closed; DECISIONS has no rule yet]
+   * H2 (user decision 2026-11-28): the merchant ids (Toss `mId`) this environment accepts — TOSS_EXPECTED_MIDS, or an
+   * explicitly injected list for Mock / tests. A sale requires an exact match. Empty = not configured: nothing is sold
+   * and nothing is written (fail-closed). A reported id outside the list is refused the same way.
    */
-  expectedMerchantId: string | null;
+  expectedMerchantIds: readonly string[];
 }
 
 /** review_cases.case_type values that exist (src/server/db/constants.ts). */
-export type ReviewCaseType = "AMOUNT_MISMATCH" | "DISALLOWED_METHOD" | "UNFULFILLABLE_APPROVAL" | "EXCESS_PAYMENT";
+export type ReviewCaseType = "AMOUNT_MISMATCH" | "DISALLOWED_METHOD" | "UNFULFILLABLE_APPROVAL" | "EXCESS_PAYMENT" | "APPROVAL_EVIDENCE_INCOMPLETE";
+
+/**
+ * Severity of the case types the payment domain opens, where a rule exists. null = not decided: the case row is NOT
+ * written (severity is NOT NULL and must not be guessed) — the payment evidence and the order transition still are.
+ *   EXCESS_PAYMENT / APPROVAL_EVIDENCE_INCOMPLETE: CRITICAL (user decisions 2026-11-28)
+ *   UNFULFILLABLE_APPROVAL: CRITICAL (DATABASE §11.7)
+ *   AMOUNT_MISMATCH, DISALLOWED_METHOD (incl. M3): undecided
+ */
+export const REVIEW_CASE_SEVERITY: Readonly<Record<ReviewCaseType, "CRITICAL" | null>> = {
+  EXCESS_PAYMENT: "CRITICAL",
+  APPROVAL_EVIDENCE_INCOMPLETE: "CRITICAL",
+  UNFULFILLABLE_APPROVAL: "CRITICAL",
+  AMOUNT_MISMATCH: null,
+  DISALLOWED_METHOD: null,
+};
 
 export type ReviewReason =
   | "AMOUNT_MISMATCH" //          approved ≠ requested ≠ order total, or currency ≠ KRW        [채택 A-032, §11.6]
   | "DISALLOWED_METHOD" //        method / issuer / easy-pay provider not allowed              [채택 A-030, A-034]
-  | "EVIDENCE_INCOMPLETE" //      provider left fields unmapped (approvedAt, pgTransactionId, …) [추론 — no case type]
-  | "MERCHANT_ID_UNVERIFIED" //   no expected MID configured, or none reported                 [추론 — no case type]
-  | "MERCHANT_ID_MISMATCH" //     reported MID ≠ expected                                       [추론 — no case type]
+  | "METHOD_MISMATCH" //          approved method ≠ the attempt's requested method              [정책 M3, A-030 (4)]
+  | "EVIDENCE_INCOMPLETE" //      unmapped fields, no PG transaction id, no merchant id         [정책 H3 / M4]
   | "UNFULFILLABLE" //            holds/seats cannot be converted                               [채택 §11.7 3]
   | "ORDER_ALREADY_SETTLED" //    order already confirmed / closed: approval is EXCESS          [채택 §11.7, §12.1]
   | "LATE_APPROVAL_AFTER_FAILURE" // FAILED payment of a PENDING order approved after all      [정책 A-056]
@@ -481,8 +496,10 @@ export interface SalePlan {
 export interface ReviewPlan {
   kind: "REVIEW";
   reasons: ReviewReason[];
-  /** Existing review_cases.case_type to open, or null when no existing type fits (open item — no migration here). */
+  /** First of `caseTypes` (priority order), or null when none applies. */
   caseType: ReviewCaseType | null;
+  /** Every case type the reasons call for, in priority order (one row per type, each with its own dedupe key). */
+  caseTypes: ReviewCaseType[];
   payment: PlannedTransition<PaymentStatus> & { role: "EXCESS" };
   /** null = the order keeps its status (already PAID / REVIEW_REQUIRED / closed). Holds are never touched here. */
   order: PlannedTransition<OrderStatus> | null;
@@ -499,6 +516,8 @@ export type ApprovalRefusal =
   | "WRONG_PAYMENT" //            approval is for another paymentKey / merchant reference: never recorded here
   | "UNRECORDABLE_APPROVAL" //    the DB cannot store it (e.g. DISALLOWED method without a raw label) — escalate
   | "PAYMENT_STATE_NOT_APPROVABLE"
+  | "MERCHANT_ID_UNVERIFIED" //   H2: no allowlist configured (detail "unconfigured") or a reported mId outside it
+  //                              ("mismatch") — fail-closed: nothing is sold and nothing is written
   | "INCONSISTENT_STATE";
 
 export type ApprovalDecision = SalePlan | ReviewPlan | (Rejection<ApprovalRefusal> & { kind: "REFUSE" });
@@ -588,6 +607,7 @@ export function decideApproval(
       kind: "REVIEW",
       reasons: [reason],
       caseType: reviewCaseTypeFor([reason]),
+      caseTypes: reviewCaseTypesFor([reason]),
       payment: { id: payment.id, from: payment.status, to: "SUCCEEDED", role: "EXCESS" },
       order: { id: order.id, from: "PENDING", to: "REVIEW_REQUIRED" },
       cancelReady: allPayments.filter((p) => p.id !== payment.id && p.status === "READY").map((p) => p.id),
@@ -602,6 +622,7 @@ export function decideApproval(
       kind: "REVIEW",
       reasons: ["ORDER_ALREADY_SETTLED"],
       caseType: "EXCESS_PAYMENT",
+      caseTypes: ["EXCESS_PAYMENT"],
       payment: { id: payment.id, from: payment.status, to: "SUCCEEDED", role: "EXCESS" },
       order: null,
       cancelReady: [],
@@ -613,10 +634,12 @@ export function decideApproval(
   const reasons: ReviewReason[] = [];
   if (approved.approvedAmount !== payment.requestedAmount || payment.requestedAmount !== order.totalAmount || approved.currency !== "KRW")
     reasons.push("AMOUNT_MISMATCH");
+  // H2: the merchant must be verifiable before anything is recorded on the normal path (fail-closed, no write).
+  if (policy.expectedMerchantIds.length === 0) return refuse("MERCHANT_ID_UNVERIFIED", "unconfigured");
+  if (approved.merchantId !== null && !policy.expectedMerchantIds.includes(approved.merchantId)) return refuse("MERCHANT_ID_UNVERIFIED", "mismatch");
   if (!methodAllowed(approved, policy.allowList)) reasons.push("DISALLOWED_METHOD");
-  if (approved.unmapped.length > 0) reasons.push("EVIDENCE_INCOMPLETE");
-  if (policy.expectedMerchantId === null || approved.merchantId === null) reasons.push("MERCHANT_ID_UNVERIFIED");
-  else if (approved.merchantId !== policy.expectedMerchantId) reasons.push("MERCHANT_ID_MISMATCH");
+  else if (approved.methodType !== payment.requestedMethodType) reasons.push("METHOD_MISMATCH");
+  if (evidenceGaps(approved).length > 0) reasons.push("EVIDENCE_INCOMPLETE");
 
   const bySeat = new Map(seats.map((s) => [s.id, s]));
   const sellable =
@@ -632,6 +655,7 @@ export function decideApproval(
       kind: "REVIEW",
       reasons,
       caseType: reviewCaseTypeFor(reasons),
+      caseTypes: reviewCaseTypesFor(reasons),
       payment: { id: payment.id, from: payment.status, to: "SUCCEEDED", role: "EXCESS" },
       order: { id: order.id, from: order.status, to: "REVIEW_REQUIRED" },
       cancelReady: [],
@@ -655,12 +679,37 @@ export function decideApproval(
  * change, i.e. a migration — not done in this unit).
  */
 export function reviewCaseTypeFor(reasons: readonly ReviewReason[]): ReviewCaseType | null {
-  if (reasons.includes("UNFULFILLABLE")) return "UNFULFILLABLE_APPROVAL";
-  if (reasons.includes("AMOUNT_MISMATCH")) return "AMOUNT_MISMATCH";
-  if (reasons.includes("DISALLOWED_METHOD")) return "DISALLOWED_METHOD";
-  // EXCESS_PAYMENT = "확정에 쓰이지 않은 승인 결제" (DATABASE §7.1 EXCESS, §11.7). A-056's late approval is exactly that
-  // fact; the case type does not decide refund vs. fulfilment — the operator does. (Semantic mapping — TEST_PLAN §7.3.)
+  return reviewCaseTypesFor(reasons)[0] ?? null;
+}
+
+/** All case types for the reasons, priority order: seats at risk, amount, method, evidence, excess. */
+export function reviewCaseTypesFor(reasons: readonly ReviewReason[]): ReviewCaseType[] {
+  const out: ReviewCaseType[] = [];
+  if (reasons.includes("UNFULFILLABLE")) out.push("UNFULFILLABLE_APPROVAL");
+  if (reasons.includes("AMOUNT_MISMATCH")) out.push("AMOUNT_MISMATCH");
+  if (reasons.includes("DISALLOWED_METHOD") || reasons.includes("METHOD_MISMATCH")) out.push("DISALLOWED_METHOD");
+  if (reasons.includes("EVIDENCE_INCOMPLETE")) out.push("APPROVAL_EVIDENCE_INCOMPLETE");
+  // EXCESS_PAYMENT = "확정에 쓰이지 않은 승인 결제" (DATABASE §7.1 EXCESS, §11.7, user decision 2026-11-28).
   if (reasons.includes("ORDER_ALREADY_SETTLED") || reasons.includes("LATE_APPROVAL_AFTER_FAILURE") || reasons.includes("LATE_APPROVAL_AFTER_CANCEL"))
-    return "EXCESS_PAYMENT";
-  return null;
+    out.push("EXCESS_PAYMENT");
+  return out;
+}
+
+/** Provider-neutral field names an evidence gap may name (fixed vocabulary — never values). */
+const EVIDENCE_FIELDS = ["approvedAt", "pgTransactionId", "merchantId", "method", "cardCompany", "easyPayProvider", "approvedAmount", "currency"] as const;
+export type EvidenceGap = `${(typeof EVIDENCE_FIELDS)[number] | "other"}:${"missing" | "unknown_value" | "invalid_format" | "unrecordable"}`;
+
+/**
+ * H3 / M4: fixed internal codes for what is missing or unusable in an approval — the only content of an
+ * APPROVAL_EVIDENCE_INCOMPLETE case's detail (no provider payload, no personal data, no secrets).
+ */
+export function evidenceGaps(a: NormalizedApprovedPayment): EvidenceGap[] {
+  const out = new Set<EvidenceGap>();
+  for (const u of a.unmapped) out.add(`${(EVIDENCE_FIELDS as readonly string[]).includes(u.field) ? (u.field as (typeof EVIDENCE_FIELDS)[number]) : "other"}:${u.reason}`);
+  const has = (f: string) => [...out].some((g) => g.startsWith(`${f}:`));
+  if (a.approvedAt === null && !has("approvedAt")) out.add("approvedAt:missing");
+  if (a.pgTransactionId === null && !has("pgTransactionId")) out.add("pgTransactionId:missing");
+  if (a.merchantId === null && !has("merchantId")) out.add("merchantId:missing");
+  if (a.methodType === "DISALLOWED" && a.methodRaw === null && !has("method")) out.add("method:unrecordable");
+  return [...out].sort();
 }

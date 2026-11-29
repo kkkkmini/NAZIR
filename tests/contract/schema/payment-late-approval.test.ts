@@ -104,7 +104,7 @@ const approvalFor = (ref: string, key: string, total: bigint): NormalizedApprove
   easyPayProvider: null,
   unmapped: [],
 });
-const POLICY = { allowList: { card: true, cardCompanies: ["SHINHAN"], easyPayProviders: ["TOSSPAY"] }, expectedMerchantId: "test_mid" };
+const POLICY = { allowList: { card: true, cardCompanies: ["SHINHAN"], easyPayProviders: ["TOSSPAY"] }, expectedMerchantIds: ["test_mid"] };
 
 /** PENDING order (2 seats) whose first payment FAILED after confirm, then approved late → H1 committed. */
 async function lateApprovedOrder(o: { readyAfterFailure?: boolean } = {}) {

@@ -25,6 +25,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 export interface LockedOrder {
   snapshot: OrderSnapshot;
+  orderNumber: string;
   identitySubjectId: string;
   showSessionId: string;
 }
@@ -49,8 +50,9 @@ export async function lockOrderForPayment(tx: SqlExecutor, orderId: string): Pro
     hold_expires_at: Date;
     confirm_protected_until: Date | null;
     confirmed_payment_id: string | null;
+    order_number: string;
   }>(
-    `SELECT "id", "status", "total_amount", "hold_expires_at", "confirm_protected_until", "confirmed_payment_id"
+    `SELECT "id", "status", "total_amount", "hold_expires_at", "confirm_protected_until", "confirmed_payment_id", "order_number"
        FROM "orders" WHERE "id" = $1::uuid FOR UPDATE`,
     [orderId],
   );
@@ -58,6 +60,7 @@ export async function lockOrderForPayment(tx: SqlExecutor, orderId: string): Pro
   return {
     identitySubjectId: ref.identity_subject_id,
     showSessionId: ref.show_session_id,
+    orderNumber: o.order_number,
     snapshot: {
       id: o.id,
       status: o.status as OrderStatus,

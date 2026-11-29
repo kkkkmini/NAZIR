@@ -185,7 +185,7 @@
 | 결제창형 키 `test_gck`/`live_gck`(클라이언트), `test_gsk`/`live_gsk`(시크릿, 승인·취소·paymentKey 조회). API 버전 `2024-06-01` 고정 | T5 | 원문 |
 | **`gsk`로는 `GET /v1/payments/orders/{orderId}` 호출 불가**(§1.3). 서버 조회는 `GET /v1/payments/{paymentKey}`만 — 문서상 "승인된 결제를 조회" | T3, T5 | 원문 |
 | **보안 키는 "API 개별 연동 키에만 발급", 지급대행 JWE와 웹훅 서명 검증에 사용.** 결제창형 키(`gck`/`gsk`)에 대한 보안 키 발급·웹훅 서명 검증 방법은 기술되어 있지 않음 | T5 | 원문 / **결제창형 적용 미확인(DECISIONS E-012)** |
-| Payment 객체 `mId`(상점아이디)는 결제 조회·웹훅 교차 확인 대상(`orderId`·`totalAmount`·`mId`·`status`, T9). Adapter는 `merchantId`로 원문 그대로 전달하고 누락·비정상이면 `unmapped`로 표시한다. **기대 MID와의 비교는 도메인 책임이며, 2026-11-27 현재 저장소에 기대 MID 설정(환경변수·설정·DB 컬럼)이 없다** — 설정 방식은 후속 결정 | T3, T9 | 원문 / 설정 미정 |
+| Payment 객체 `mId`(상점아이디)는 결제 조회·웹훅 교차 확인 대상(`orderId`·`totalAmount`·`mId`·`status`, T9). Adapter는 `merchantId`로 원문 그대로 전달하고 누락·비정상이면 `unmapped`로 표시한다. **기대 MID와의 비교는 도메인 책임이다.** 2026-11-28 사용자 결정(DECISIONS A-042 ④): 환경별 허용 목록 `TOSS_EXPECTED_MIDS`(쉼표 구분, 여러 개, staging·production에서 필수), 정확히 일치할 때만 정상 판매. `mId`가 없으면 증거 누락(`APPROVAL_EVIDENCE_INCOMPLETE`) | T3, T9 | 원문 / 설정 확정 |
 | 결제수단·카드사 노출·디자인은 결제 어드민의 결제 UI에서 설정하고 `variantKey`로 선택. 하나의 결제 UI에 여러 MID 결제서비스를 넣을 수 있음 | T19 | 원문 |
 | 간편결제사 코드: 토스페이 `TOSSPAY`, 네이버페이 `NAVERPAY`(요청은 한글·영문). 카드사 응답은 항상 두 자리 코드(예: 신한 `41`, 국민 `11`, 우리 `33`/`W1`) | T21 | 원문 |
 | 결제 승인 에러 코드(예: `ALREADY_PROCESSED_PAYMENT`, `PROVIDER_ERROR`, `REJECT_CARD_PAYMENT`, `NOT_FOUND_PAYMENT_SESSION`, 500 `FAILED_PAYMENT_INTERNAL_SYSTEM_PROCESSING`), 결제 조회 에러 코드(`NOT_FOUND_PAYMENT`, 403 `FORBIDDEN_CONSECUTIVE_REQUEST` 등) | T20 | 원문 |
@@ -318,3 +318,4 @@
 | 1.2 | 2026-11-15 | 신규 작성. 토스페이먼츠·NICE아이디 공식 문서 원문 확인 결과, 확인 수준 구분, 계약·심사 정보, 연동 체크리스트, W1 대비 정정 |
 | 1.2.1 | 2026-11-27 | §1.11 신설: 결제창형 결제(D-010 변경) 원문 확인 — SDK V2 `widgets()` 흐름, `gck`/`gsk`와 orderId 조회 불가, 보안 키 적용 미확인(E-012), failUrl `PAY_PROCESS_CANCELED`의 orderId 누락(구버전 T2 근거, 결제창형 미확인), 에러·기관 코드, 미확인 항목. §1.1~§1.10은 이력으로 유지 |
 | 1.2.2 | 2026-11-27 | §1.11 정정: `PAY_PROCESS_CANCELED`의 `orderId` 생략은 T2(결제창(구버전)) 근거이며 결제창형 적용은 미확인(Sandbox)으로 수정. 결제창형 승인 응답 `mId` 정규화(`merchantId`)와 기대 MID 설정 부재 기록 |
+| 1.2.3 | 2026-11-28 | §1.11 `mId`: 기대 MID 허용 목록 `TOSS_EXPECTED_MIDS` 확정 반영(A-042 ④). 원문 확인 내용은 변경 없음 |

@@ -28,7 +28,7 @@ const input = (o: Partial<ExcessApprovalInput> = {}): ExcessApprovalInput => ({ 
 const order = (o: Partial<OrderSnapshot> = {}): OrderSnapshot => ({ id: "o1", status: "PENDING", totalAmount: BigInt(100000), holdExpiresAt: new Date("2026-11-28T10:00:00Z"), confirmProtectedUntil: null, confirmedPaymentId: null, ...o });
 const payment = (o: Partial<PaymentSnapshot> = {}): PaymentSnapshot => ({ id: "p1", status: "FAILED", role: null, merchantPaymentRef: "nzp_ref_000001", providerPaymentId: "pk_1", requestedAmount: BigInt(100000), requestedMethodType: "CARD", ...o });
 const holds = (status: HoldSnapshot["status"], n = 1): HoldSnapshot[] => Array.from({ length: n }, (_, k) => ({ id: `h${k}`, orderItemId: `i${k}`, sessionSeatId: `s${k}`, status }));
-const FAIL_CLOSED = { allowList: { card: false, cardCompanies: [], easyPayProviders: [] }, expectedMerchantId: null };
+const FAIL_CLOSED = { allowList: { card: false, cardCompanies: [], easyPayProviders: [] }, expectedMerchantIds: [] };
 
 describe("validExcessInput", () => {
   it("accepts the documented shape and rejects malformed ones", () => {
@@ -62,18 +62,18 @@ describe("excessPathOf — only the approved paths are written", () => {
     ["CANCELED, REFUNDED → additional", order({ status: "REFUNDED" }), payment({ status: "CANCELED", providerPaymentId: null }), holds("RELEASED"), "ADDITIONAL_EXCESS"],
     ["CONFIRMING payment, PAID order (inconsistent) → never the excess path", order({ status: "PAID", confirmedPaymentId: "p0" }), payment({ status: "CONFIRMING" }), holds("CONVERTED"), "NOT_EXCESS_PATH"],
     ["UNKNOWN payment of a REVIEW_REQUIRED order → normal path, not excess", order({ status: "REVIEW_REQUIRED" }), payment({ status: "UNKNOWN" }), holds("CONFIRMING"), "NOT_EXCESS_PATH"],
-    ["UNKNOWN payment of a PAYMENT_UNKNOWN order → normal path", order({ status: "PAYMENT_UNKNOWN", confirmProtectedUntil: new Date() }), payment({ status: "UNKNOWN" }), holds("CONFIRMING"), "NOT_EXCESS_PATH"],
-    ["normal: CONFIRMING payment of a CONFIRMING order → sale unit", order({ status: "PAYMENT_CONFIRMING", confirmProtectedUntil: new Date() }), payment({ status: "CONFIRMING" }), holds("CONFIRMING"), "NOT_EXCESS_PATH"],
   ] as const)("%s", (_n, o, p, h, expected) => {
     const d = plan(o, p, h);
     expect(d.kind).toBe("REVIEW"); // FAIL_CLOSED: never SELL
     expect(excessPathOf(d, o.status, p.status)).toBe(expected);
   });
 
-  it("with the fail-closed policy a perfect approval of a waiting order is never a sale", () => {
-    const p = payment({ status: "CONFIRMING" });
-    const d = decideApproval(order({ status: "PAYMENT_CONFIRMING", confirmProtectedUntil: new Date() }), p, [p], holds("CONFIRMING"), [{ id: "s0", status: "AVAILABLE", soldOrderItemId: null }], approved({ merchantId: "mid" }), FAIL_CLOSED);
-    expect(d.kind).toBe("REVIEW");
+  it("with the fail-closed policy a perfect approval of a waiting order is never a sale (H2: refused, nothing written)", () => {
+    for (const st of ["PAYMENT_CONFIRMING", "PAYMENT_UNKNOWN"] as const) {
+      const p = payment({ status: st === "PAYMENT_CONFIRMING" ? "CONFIRMING" : "UNKNOWN" });
+      const d = decideApproval(order({ status: st, confirmProtectedUntil: new Date() }), p, [p], holds("CONFIRMING"), [{ id: "s0", status: "AVAILABLE", soldOrderItemId: null }], approved({ merchantId: "mid" }), FAIL_CLOSED);
+      expect(d).toMatchObject({ kind: "REFUSE", reason: "MERCHANT_ID_UNVERIFIED", detail: "unconfigured" });
+    }
   });
 });
 

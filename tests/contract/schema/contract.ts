@@ -424,9 +424,16 @@ export function findProtectedDrops(file: string, sql: string): DropFinding[] {
       names.has(m[1]) ? `drops contract object ${m[1]}` : null,
     );
   }
-  scan(new RegExp(String.raw`DROP\s+CONSTRAINT\s+${ifx}${ident}`, "gi"), (m) =>
-    names.has(m[1]) ? `drops contract constraint ${m[1]}` : null,
-  );
+  // S8 (IMPLEMENTATION_PLAN §4.1): replacing a constraint in place — DROP CONSTRAINT x followed LATER in the same file by
+  // ADD CONSTRAINT x — is how a CHECK vocabulary grows (e.g. 20261130120000). The migration is one transaction (MIG-09),
+  // so the object is never missing after COMMIT, and MIG-03 still compares the live definition with the contract.
+  // A drop without a later re-add of the same name is still flagged.
+  scan(new RegExp(String.raw`DROP\s+CONSTRAINT\s+${ifx}${ident}`, "gi"), (m) => {
+    if (!names.has(m[1])) return null;
+    const rest = text.slice((m.index ?? 0) + m[0].length);
+    const readded = new RegExp(String.raw`ADD\s+CONSTRAINT\s+"?${m[1]}"?(?![A-Za-z0-9_])`, "i").test(rest);
+    return readded ? null : `drops contract constraint ${m[1]}`;
+  });
   scan(new RegExp(String.raw`DROP\s+TABLE\s+${ifx}${ident}`, "gi"), (m) =>
     tables.has(m[1]) ? `drops core table ${m[1]} (and every constraint on it)` : null,
   );

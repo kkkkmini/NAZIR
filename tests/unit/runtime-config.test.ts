@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadRuntimeConfig } from "@/server/config/runtime-config";
 
-const TOSS_TEST = { TOSS_CLIENT_KEY: "test_ck_abc123", TOSS_SECRET_KEY: "test_sk_abc123" };
+const TOSS_TEST = { TOSS_CLIENT_KEY: "test_ck_abc123", TOSS_SECRET_KEY: "test_sk_abc123", TOSS_EXPECTED_MIDS: "mid_stage_a" };
 const TOSS_LIVE = {
   TOSS_CLIENT_KEY: "live_ck_abc123",
   TOSS_SECRET_KEY: "live_sk_abc123",
   TOSS_SECURITY_KEY: "sec_dummy",
+  TOSS_EXPECTED_MIDS: "mid_prod_a,mid_prod_b",
 };
 const NICE = {
   NICE_CLIENT_ID: "nice-prod-client",
@@ -154,5 +155,42 @@ describe("provider stage guard (ARCHITECTURE §6.5)", () => {
     } catch (e) {
       expect(String((e as Error).message)).not.toContain("SUPERSECRET");
     }
+  });
+});
+
+describe("H2 TOSS_EXPECTED_MIDS (user decision 2026-11-28)", () => {
+  it("staging / production with Toss and no (or a blank) allowlist refuse to start", () => {
+    for (const env of [
+      { ...PROD_OK },
+      { NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", IDENTITY_PROVIDER: "nice", ...TOSS_TEST, NICE_CLIENT_ID: "n", NICE_CLIENT_SECRET: "s" },
+    ]) {
+      for (const mids of [undefined, "", "   "]) {
+        const e: Record<string, string> = { ...env };
+        if (mids === undefined) delete e.TOSS_EXPECTED_MIDS;
+        else e.TOSS_EXPECTED_MIDS = mids;
+        expect(violationsOf(e).join("\n")).toMatch(/requires TOSS_EXPECTED_MIDS/);
+      }
+    }
+  });
+
+  it("several ids are accepted, trimmed, order kept", () => {
+    expect(loadRuntimeConfig({ ...PROD_OK, TOSS_EXPECTED_MIDS: " mid_a , mid.b-2 " }).payment.toss?.expectedMerchantIds).toEqual(["mid_a", "mid.b-2"]);
+  });
+
+  it.each([
+    ["empty entry", "mid_a,,mid_b", /entry 2 is empty/],
+    ["trailing comma", "mid_a,", /entry 2 is empty/],
+    ["invalid characters", "mid a", /entry 1 has an invalid format/],
+    ["too long", "m".repeat(65), /invalid format/],
+    ["duplicate", "mid_a,mid_a", /entry 2 is a duplicate/],
+  ])("rejects %s (the value is never echoed)", (_n, mids, re) => {
+    const v = violationsOf({ ...PROD_OK, TOSS_EXPECTED_MIDS: mids }).join("\n");
+    expect(v).toMatch(re);
+    if (mids.length > 3) expect(v).not.toContain(mids);
+  });
+
+  it("local / test with Toss: optional; an empty allowlist simply means nothing can be sold (fail-closed at sale time)", () => {
+    const c = loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "local", PAYMENT_PROVIDER: "toss", TOSS_CLIENT_KEY: "test_ck_x", TOSS_SECRET_KEY: "test_sk_x" });
+    expect(c.payment.toss?.expectedMerchantIds).toEqual([]);
   });
 });

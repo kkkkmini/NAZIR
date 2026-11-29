@@ -264,6 +264,19 @@ describe("MIG-06 later migrations must not drop raw-SQL objects", () => {
       expect(f.map((x) => x.object)).toContain(object);
     });
 
+    it("S8: a constraint replaced in place (DROP x, later ADD x in the same file) is allowed; every other shape is still flagged", () => {
+      const ck = `CHECK ("case_type" IN ('A'))`;
+      expect(scan(`ALTER TABLE "review_cases" DROP CONSTRAINT "review_cases_case_type_ck";\nALTER TABLE "review_cases" ADD CONSTRAINT "review_cases_case_type_ck" ${ck};`)).toEqual([]);
+      // re-added BEFORE the drop (the drop wins), under another name, only in a comment, or a prefix of the name
+      for (const sql of [
+        `ALTER TABLE r ADD CONSTRAINT "review_cases_case_type_ck" ${ck}; ALTER TABLE r DROP CONSTRAINT "review_cases_case_type_ck";`,
+        `ALTER TABLE r DROP CONSTRAINT "review_cases_case_type_ck"; ALTER TABLE r ADD CONSTRAINT "review_cases_case_type_ck2" ${ck};`,
+        `ALTER TABLE r DROP CONSTRAINT "review_cases_case_type_ck"; -- ADD CONSTRAINT "review_cases_case_type_ck"`,
+        `ALTER TABLE r DROP CONSTRAINT "review_cases_case_type_ck";`,
+      ])
+        expect(scan(sql).map((x) => x.object)).toContain("review_cases_case_type_ck");
+    });
+
     it("ignores unrelated drops and commented-out statements", () => {
       expect(scan(`DROP INDEX "some_unrelated_idx"; ALTER TABLE "orders" DROP COLUMN "admin_memo";`)).toEqual([]);
       expect(scan(`-- DROP INDEX "seat_holds_active_seat_uq";\n/* DROP TABLE "orders"; */ SELECT 1;`)).toEqual([]);

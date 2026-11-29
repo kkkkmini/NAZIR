@@ -942,7 +942,7 @@ Phase 1: 운영자가 **DB에 환불 요청을 먼저 기록**하고, PG 관리�
 | `resolved_at` | timestamptz | NULL 가능 |
 | `created_at` / `updated_at` | timestamptz | NOT NULL |
 
-`case_type`: `PAYMENT_UNKNOWN_PROLONGED`, `EXCESS_PAYMENT`, `AMOUNT_MISMATCH`, `DISALLOWED_METHOD`, `UNFULFILLABLE_APPROVAL`, `REFUND_VERIFICATION_PENDING`, `REFUND_UNRECORDED`, `REFUND_MISMATCH`, `WEBHOOK_UNMATCHED`, `WEBHOOK_FAILED`, `QUOTA_MISMATCH`, `SEAT_OWNERSHIP_MISMATCH`, `OUTBOX_DEAD`.
+`case_type`: `PAYMENT_UNKNOWN_PROLONGED`, `EXCESS_PAYMENT`, `AMOUNT_MISMATCH`, `DISALLOWED_METHOD`, `UNFULFILLABLE_APPROVAL`, `REFUND_VERIFICATION_PENDING`, `REFUND_UNRECORDED`, `REFUND_MISMATCH`, `WEBHOOK_UNMATCHED`, `WEBHOOK_FAILED`, `QUOTA_MISMATCH`, `SEAT_OWNERSHIP_MISMATCH`, `OUTBOX_DEAD`, `APPROVAL_EVIDENCE_INCOMPLETE`(2026-11-28 추가, migration `20261130120000`, DECISIONS A-042 ④).
 
 제약: `UNIQUE (case_type, dedupe_key) WHERE status <> 'RESOLVED'` — 같은 사안의 중복 open 방지. 관리자 해결 action은 API_SPEC §5.4의 열거된 목록만 허용한다.
 
@@ -1401,6 +1401,7 @@ v1.2 처리: Q-004는 D-014로 확정(§5.1 partial unique 조건 확정, `UNFUL
 | 1.2.17 | 2026-11-28 | §11.6 Tx1·Tx3 구현 표기(판정 시각·`next_requery_at` 미설정), §19.18 Tx1·Tx3 트랜잭션(잠금 순서·좌석 잠금 근거·거부 시 무변경·`expireOrder` 경합). 1.2.16 행을 이력 표로 옮김(이전 커밋에서 파일 끝에 잘못 붙어 있었음). 스키마·제약·전이 규칙은 변경 없음 |
 | 1.2.18 | 2026-11-28 | §11.7 구현 표기, §19.19 Tx2 EXCESS 정산(제약 조사·트랜잭션·세 경로·사안 행·경합·규칙 없는 상태·outbox 미기록 근거). 스키마·제약·전이 규칙은 변경 없음 |
 | 1.2.19 | 2026-11-28 | §11.7·§19.19 보완: `ADDITIONAL_EXCESS`(추가 늦은 승인, 주문 유지)와 정합성 근거, 진행 중 결제 승인의 정상 경로 책임. 스키마·제약·전이 규칙은 변경 없음 |
+| 1.2.20 | 2026-11-28 | §10.1 `APPROVAL_EVIDENCE_INCOMPLETE` 추가(migration `20261130120000`), §19.20 Checkpoint A(기대 MID·증거 코드·사안 severity 규칙·outbox·티켓 번호·S8 검사기). 상태 전이 규칙은 변경 없음 |
 
 ---
 
@@ -1826,3 +1827,18 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 **outbox:** 쓰지 않는다(이벤트 유형 미정의). 구조적으로 필수는 아니다: 정본은 DB이고 Sheets는 읽기 전용 mirror(Q-014), worker는 P1이다. 영향은 mirror의 주문 상태 지연뿐이다.
 
 **테스트:** `tests/contract/schema/payment-tx2-excess.test.ts` 16건(실제 PostgreSQL), `tests/unit/payments/tx2-excess.test.ts` 13건. 목록: TEST_PLAN §7.6. 보완 후 각 28건·18건, TEST_PLAN §7.7.
+
+### 19.20 Step 6 단위 3c Checkpoint A: 승인 증거·기대 MID·사안 유형·티켓 번호·outbox 계약 (2026-11-28, DECISIONS A-042 ④·A-013·A-022)
+
+**Migration `20261130120000_approval_evidence_incomplete_case`**(raw SQL, `BEGIN; … COMMIT;`): `review_cases_case_type_ck`를 같은 이름으로 다시 만들어 `APPROVAL_EVIDENCE_INCOMPLETE`를 추가한다(값 목록만 늘어나므로 기존 행은 위반할 수 없다). `schema.prisma`는 주석만 갱신(CHECK는 Prisma에 표현되지 않음, A-019). 앱 상수 `REVIEW_CASE_TYPE`(`src/server/db/constants.ts`)에 같은 값을 추가했고 MIG-03b가 DB CHECK와 상수의 일치를 검사한다. 검사기(S8, IMPLEMENTATION_PLAN §4.1): 계약 제약의 `DROP CONSTRAINT x`는 **같은 파일에서 뒤에 `ADD CONSTRAINT x`가 있을 때만** 허용한다(트랜잭션 migration이라 COMMIT 후 객체가 없어지는 순간이 없다). 재추가가 없거나, 앞에 있거나, 다른 이름이거나, 주석 안이면 계속 검출한다.
+
+**기대 MID(H2):** `TOSS_EXPECTED_MIDS`(`src/server/config/runtime-config.ts` `parseExpectedMerchantIds`) → `TossConfig.expectedMerchantIds`. 판정은 `ApprovalPolicy.expectedMerchantIds`(주입). 정상 경로에서 목록이 비었거나 보고된 `mId`가 목록 밖이면 `decideApproval`이 `REFUSE MERCHANT_ID_UNVERIFIED`(쓰기 없음)를 돌려준다. `mId`가 아예 없으면 증거 누락(H3)으로 처리한다. EXCESS 분기는 MID 설정과 무관하다.
+
+**승인 증거(H3·M4):** `evidenceGaps(approved)`가 고정 코드(`approvedAt:missing`, `pgTransactionId:missing`, `merchantId:missing`, `method:unrecordable`, `<필드>:unknown_value|invalid_format`, 알 수 없는 필드는 `other:…`)만 만든다. 사안 detail에는 이 코드와 `recorded`·경로·상태만 들어간다.
+- 기록 불가(`approvalColumnsFor` = null: `approvedAt` 없음, `OTHER`인데 원문 없음): `SUCCEEDED` UPDATE를 시도하지 않는다. EXCESS 함수는 `APPROVAL_EVIDENCE_INCOMPLETE` 사안만 쓰고 결제·주문·hold·outbox는 그대로 둔다(`evidence_incomplete`).
+- 기록 가능하지만 누락이 있음: 정상 경로는 판매하지 않고 `EVIDENCE_INCOMPLETE` 사유로 검토 경로(Checkpoint B). EXCESS 경로는 기존 기록에 더해 `APPROVAL_EVIDENCE_INCOMPLETE` 사안을 추가한다.
+- 요청·승인 수단 불일치(M3): 사유 `METHOD_MISMATCH` → 사안 유형 `DISALLOWED_METHOD`. 이 유형과 `AMOUNT_MISMATCH`는 severity가 정해지지 않아 사안 행을 쓰지 않는다(`REVIEW_CASE_SEVERITY` = null, `openPaymentReviewCase`가 `SEVERITY_UNDECIDED`로 보고). 승인 증거와 주문 전이는 기록한다.
+
+**공통 쓰기(`src/server/payments/records.ts`):** `openPaymentReviewCase`(open partial unique 충돌 대상 `ON CONFLICT DO NOTHING`, 열린 사안 재사용), `appendOrderEvent`(Step 5와 같은 `COALESCE(max(aggregate_version),0)+1`, 주문 잠금 아래), payload 함수, `newTicketNumber`(`NZR-` + `randomUUID()`, 형식 재검사).
+
+**outbox(A-022):** EXCESS 경로는 `ORDER_PAYMENT_EXCESS`(payload `orderNumber`·`status`(이벤트 시점 주문 상태)·`excessAmount`·`path`)를 쓰고, 주문이 바뀐 `PENDING_REVIEW`는 이어서 `ORDER_REVIEW_REQUIRED`(`orderNumber`·`status`·`caseTypes`)를 쓴다 — 같은 트랜잭션, 버전 순서 = 쓰기 순서(최종 상태가 마지막). 기록 불가 승인(사안만)은 도메인 변경이 없어 이벤트도 없다. 주문 번호는 잠금 단계에서 같이 읽는다(`tx-common.ts` `LockedOrder.orderNumber`).
