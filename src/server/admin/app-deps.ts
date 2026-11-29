@@ -1,0 +1,26 @@
+import 'server-only';
+import { resolveRuntimeEnv } from '../config/runtime-config';
+import { getSecurityConfig } from '../identity/app-deps';
+import { prismaTx } from '../identity/start-app-deps';
+import { getRateLimit } from '../rate-limit/app-deps';
+import { resolveClientIp } from '../rate-limit/client-ip';
+import { AppError } from '../lib/errors';
+import type { AdminRouteDeps } from './auth-route';
+
+export function adminRouteDeps(request: Request): AdminRouteDeps {
+  const {runtimeEnv}=resolveRuntimeEnv(process.env);
+  return {
+    security:getSecurityConfig,
+    tx:prismaTx,
+    // Q-015 unresolved: never permit password-only administrator sessions in staging/production.
+    allowPasswordOnly: runtimeEnv==='local'||runtimeEnv==='test',
+    limitLogin: async email=>{
+      let rate: ReturnType<typeof getRateLimit>; let ip: string;
+      try { rate=getRateLimit(); ip=resolveClientIp(request.headers,rate.config.ipSource); }
+      catch { throw new AppError('RATE_LIMIT_UNAVAILABLE','일시적으로 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.'); }
+      // The network bucket bounds arbitrary email counter creation; email bucket protects a single account across IPs.
+      await rate.limiter.enforce('admin.login.ip',[['ip',ip]]);
+      await rate.limiter.enforce('admin.login.email',[['email',email.toLowerCase()]]);
+    },
+  };
+}

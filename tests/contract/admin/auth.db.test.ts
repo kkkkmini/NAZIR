@@ -1,0 +1,70 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from '../schema/helpers/pg';
+import type { SqlExecutor, TxRunner } from '../../../src/server/db/sql';
+import { adminTokenHash, hashAdminPassword } from '../../../src/server/admin/credentials';
+import { AdminPermissionDenied, loginAdmin, logoutAdmin, requireAdminInTx } from '../../../src/server/admin/session-store';
+
+let db: TestDb;
+let passwordHash: string;
+const password='admin-test-password';
+beforeAll(async()=>{db=await cloneTestDb(resolveTestServer(),inject('templateDb'));passwordHash=await hashAdminPassword(password);});
+afterAll(async()=>{if(db) await destroyTestDb(db);});
+function runner(failAudit=false): TxRunner {
+  return async fn=>{
+    const client=await db.pool.connect();
+    try {
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      const exec:SqlExecutor=async <T>(sql:string,params:unknown[]):Promise<T[]>=>{
+        if(failAudit&&sql.includes('INSERT INTO admin_audit_logs')) await client.query('SELECT 1/0');
+        return (await client.query(sql,params)).rows as T[];
+      };
+      const result=await fn(exec); await client.query('COMMIT');return result;
+    } catch(error){await client.query('ROLLBACK');throw error;} finally{client.release();}
+  };
+}
+async function account(role='STAFF',active=true){
+  const id=randomUUID();const email=`${id}@example.test`;
+  await db.query(`INSERT INTO admins(id,email,password_hash,name,role,is_active,updated_at) VALUES($1::uuid,$2,$3,'Test admin',$4,$5,now())`,[id,email,passwordHash,role,active]);
+  return {id,email};
+}
+const deps=(tx=runner())=>({tx,allowPasswordOnly:true,limitLogin:async()=>{}});
+async function sessionCount(id:string){return (await db.query<{n:number}>(`SELECT count(*)::int AS n FROM admin_sessions WHERE admin_id=$1::uuid`,[id])).rows[0].n;}
+describe('administrator authentication — real PostgreSQL contract',()=>{
+  it('creates session and audit atomically; persists no raw token',async()=>{
+    const a=await account();const result=await loginAdmin(deps(),a.email,password,null);expect(result).not.toBeNull();
+    const s=(await db.query<{token_hash:string;status:string}>(`SELECT token_hash,status FROM admin_sessions WHERE admin_id=$1::uuid`,[a.id])).rows[0];
+    expect(s.token_hash).toBe(adminTokenHash(result!.token));expect(s.status).toBe('ACTIVE');
+    expect((await db.query(`SELECT id FROM admin_audit_logs WHERE admin_id=$1::uuid AND action='ADMIN_LOGIN' AND target_id=$2::uuid`,[a.id,result!.admin.sessionId])).rowCount).toBe(1);
+  });
+  it('rejects wrong passwords and inactive accounts without creating a session',async()=>{
+    const a=await account();const inactive=await account('STAFF',false);
+    expect(await loginAdmin(deps(),a.email,'wrong',null)).toBeNull();expect(await loginAdmin(deps(),inactive.email,password,null)).toBeNull();
+    expect(await sessionCount(a.id)).toBe(0);expect(await sessionCount(inactive.id)).toBe(0);
+  });
+  it('rotates the presented session and makes logout idempotent',async()=>{
+    const a=await account();const first=(await loginAdmin(deps(),a.email,password,null))!;const next=(await loginAdmin(deps(),a.email,password,first.token))!;
+    expect(first.token).not.toBe(next.token);expect(await runner()(tx=>requireAdminInTx(tx,first.token,'READ',true))).toBeNull();
+    expect(await runner()(tx=>requireAdminInTx(tx,next.token,'READ',true))).not.toBeNull();
+    await logoutAdmin(runner(),next.token);await logoutAdmin(runner(),next.token);
+    expect(await runner()(tx=>requireAdminInTx(tx,next.token,'READ',true))).toBeNull();
+    expect((await db.query(`SELECT id FROM admin_audit_logs WHERE target_id=$1::uuid AND action='ADMIN_LOGOUT'`,[next.admin.sessionId])).rowCount).toBe(1);
+  });
+  it('denies elevated STAFF action and inactive account despite an existing token',async()=>{
+    const a=await account();const s=(await loginAdmin(deps(),a.email,password,null))!;
+    await expect(runner()(tx=>requireAdminInTx(tx,s.token,'REVIEW_WITH_EVIDENCE',true))).rejects.toBeInstanceOf(AdminPermissionDenied);
+    await db.query(`UPDATE admins SET is_active=false WHERE id=$1::uuid`,[a.id]);
+    expect(await runner()(tx=>requireAdminInTx(tx,s.token,'READ',true))).toBeNull();
+  });
+  it('never extends idle expiration beyond absolute expiration',async()=>{
+    const a=await account();const s=(await loginAdmin(deps(),a.email,password,null))!;
+    await db.query(`UPDATE admin_sessions SET idle_expires_at=now()+interval '20 seconds',absolute_expires_at=now()+interval '30 seconds' WHERE id=$1::uuid`,[s.admin.sessionId]);
+    expect(await runner()(tx=>requireAdminInTx(tx,s.token,'READ',true))).not.toBeNull();
+    expect((await db.query<{capped:boolean}>(`SELECT idle_expires_at <= absolute_expires_at AND idle_expires_at > now() AS capped FROM admin_sessions WHERE id=$1::uuid`,[s.admin.sessionId])).rows[0].capped).toBe(true);
+  });
+  it('rolls back session and last_login_at when audit INSERT fails',async()=>{
+    const a=await account();await expect(loginAdmin(deps(runner(true)),a.email,password,null)).rejects.toThrow();
+    expect(await sessionCount(a.id)).toBe(0);
+    expect((await db.query<{last_login_at:unknown}>(`SELECT last_login_at FROM admins WHERE id=$1::uuid`,[a.id])).rows[0].last_login_at).toBeNull();
+  });
+});

@@ -1,0 +1,71 @@
+/** Admin login/logout/me HTTP contract, provisional until Q-015 is settled. */
+import { BINDING_COOKIE, isValidToken, readCookie } from '../lib/cookies';
+import { assertCsrf } from '../lib/csrf';
+import { AppError, retryAfterHeader, toErrorResponse } from '../lib/errors';
+import type { SecurityConfig } from '../lib/secrets';
+import { ADMIN_COOKIE, adminCookie } from './credentials';
+import { ADMIN_ABSOLUTE_MS } from './session-policy';
+import { AdminPermissionDenied, loginAdmin, logoutAdmin, requireAdminInTx, type AdminAuthDeps } from './session-store';
+export interface AdminRouteDeps extends AdminAuthDeps { security: () => SecurityConfig }
+const invalid = () => new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');
+function response(body: unknown, status: number, cookie?: string, extra: Record<string,string> = {}): Response {
+  const headers = new Headers({'Cache-Control':'no-store', ...extra});
+  if (cookie) headers.append('Set-Cookie',cookie);
+  return status === 204 ? new Response(null,{status,headers}) : Response.json(body,{status,headers});
+}
+function unauthorized(): Response { return response({error:{code:'ADMIN_AUTH_REQUIRED',message:'관리자 인증을 확인할 수 없습니다.',details:{}}},401); }
+function unavailable(): Response { return response({error:{code:'ADMIN_AUTH_UNAVAILABLE',message:'관리자 인증을 사용할 수 없습니다.',details:{}}},503); }
+function failure(error: unknown): Response {
+  if (error instanceof AdminPermissionDenied) return response({error:{code:'ADMIN_PERMISSION_DENIED',message:'권한이 없습니다.',details:{}}},403);
+  const {status,body}=toErrorResponse(error);
+  return response(body,status,undefined,retryAfterHeader(error));
+}
+function token(request: Request): string | null { return readCookie(request.headers.get('cookie'),ADMIN_COOKIE); }
+function csrf(request: Request,deps: AdminRouteDeps): void {
+  const security=deps.security();
+  const binding=readCookie(request.headers.get('cookie'),BINDING_COOKIE);
+  assertCsrf(request.headers,security.appOrigin,security.csrfKeys,isValidToken(binding)?binding:null);
+}
+/** Bound streamed input, even when Content-Length is absent or false. */
+async function limitedText(request: Request): Promise<string> {
+  if (!request.body) return '';
+  const reader=request.body.getReader(); const decoder=new TextDecoder('utf-8',{fatal:true}); let size=0; let result='';
+  try { for (;;) { const {done,value}=await reader.read(); if (done) break; size+=value.byteLength; if(size>4096){await reader.cancel();throw invalid();} result+=decoder.decode(value,{stream:true}); } return result+decoder.decode(); }
+  catch { throw invalid(); } finally { reader.releaseLock(); }
+}
+async function loginBody(request: Request): Promise<{email:string;password:string}> {
+  if ((request.headers.get('content-type')??'').split(';')[0].trim().toLowerCase()!=='application/json') throw invalid();
+  let data: unknown; try{data=JSON.parse(await limitedText(request));}catch{throw invalid();}
+  if (!data || typeof data!=='object' || Array.isArray(data) || Object.keys(data).length!==2) throw invalid();
+  const {email,password}=data as {email?:unknown;password?:unknown};
+  if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||typeof password!=='string'||!password.length||Buffer.byteLength(password,'utf8')>1024) throw invalid();
+  return {email,password};
+}
+export async function handleAdminLogin(request: Request,deps: AdminRouteDeps): Promise<Response> {
+  try {
+    if (!deps.allowPasswordOnly) return unavailable();
+    csrf(request,deps);
+    const {email,password}=await loginBody(request);
+    const result=await loginAdmin(deps,email,password,token(request));
+    if(!result) return unauthorized();
+    const {id,name,role}=result.admin;
+    return response({id,name,role},200,adminCookie(result.token,ADMIN_ABSOLUTE_MS/1000));
+  } catch(error){return failure(error);}
+}
+export async function handleAdminMe(request: Request,deps: AdminRouteDeps): Promise<Response> {
+  try {
+    if(!deps.allowPasswordOnly) return unavailable();
+    const sessionToken=token(request);
+    if(!isValidToken(sessionToken)) return unauthorized();
+    const a=await deps.tx(tx=>requireAdminInTx(tx,sessionToken,'READ',deps.allowPasswordOnly));
+    return a ? response({id:a.id,name:a.name,role:a.role},200) : unauthorized();
+  } catch(error){return failure(error);}
+}
+export async function handleAdminLogout(request: Request,deps: AdminRouteDeps): Promise<Response> {
+  try {
+    csrf(request,deps);
+    const body=(await limitedText(request)).trim(); if(body && body!=='{}') {let parsed:unknown;try{parsed=JSON.parse(body);}catch{throw invalid();}if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||Object.keys(parsed).length)throw invalid();}
+    await logoutAdmin(deps.tx,token(request));
+    return response(null,204,adminCookie('',0));
+  } catch(error){return failure(error);}
+}
