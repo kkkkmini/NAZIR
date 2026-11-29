@@ -83,6 +83,8 @@ export const REVIEW_CASE_TYPE = [
   "QUOTA_MISMATCH",
   "SEAT_OWNERSHIP_MISMATCH",
   "OUTBOX_DEAD",
+  // Step 6 unit 3c (H3, user decision 2026-11-28): an approval whose evidence is missing / unmappable / unrecordable.
+  "APPROVAL_EVIDENCE_INCOMPLETE",
 ] as const;
 export const REVIEW_CASE_SEVERITY = ["INFO", "WARN", "CRITICAL"] as const;
 export const REVIEW_CASE_STATUS = ["OPEN", "IN_PROGRESS", "RESOLVED"] as const;

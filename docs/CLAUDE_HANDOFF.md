@@ -1,6 +1,6 @@
 # NAZIR — CLAUDE CODE HANDOFF
 
-> 문서 버전: 1.5 · 기준일: 2026-11-28 · Claude Code 전달 및 실행 지침  
+> 문서 버전: 1.6 · 기준일: 2026-11-29 · Claude Code 전달 및 실행 지침  
 > 이전 버전 원문: docs/archive/v1.0/CLAUDE_HANDOFF, docs/archive/v1.1/CLAUDE_HANDOFF.md
 
 ## 1. 프로젝트 및 역할
@@ -35,9 +35,11 @@ NAZIR은 뮤지컬 〈나지르〉 티켓 예매 웹사이트다. 사용자는 �
 | main | main | e43d74a | Step 2 기준 |
 | 프론트·백엔드 통합 | claude/nazir-integration | eb18d840c43299422b4e8dd10d931ef6cb24ceaa | 프론트 UI + Step 3·4·5 코드 통합. 로컬·원격 일치, 작업 트리 clean |
 | 최신 백엔드 | claude/pensive-allen-5djvof | 8b27bb345b86d0bba90da46c7ee9f8328ba6588f | Step 5. 통합 브랜치에 병합 완료(eb18d84) |
+| 결제(Step 6) | claude/nazir-step6-payments | 555f8debc9db6226f589f55d41267484b3e3775a | 기초 결제 계층. 통합 브랜치에 로컬 병합(push 전) |
 | 프론트 원본 | claude/amazing-noether-2z1zrh | 6d8ea32 | 프론트 UI 기준 |
 
 통합 2단계(e1ab222), A3-1·A3-3 조회 연결(2d9f95d), Step 4 본인인증 프론트 연결(bd708cd), Step 5 병합(eb18d84)이 통합 브랜치에 커밋·push되었다(내용: CURRENT_STATE.md §3·§6). Step 5는 **코드 통합 완료** 상태이며 Preview DB migration은 미적용, Preview 실환경 검증은 미실시다. Step 6 결제는 이 세션에서 미착수다. 이 문서의 SHA를 작업 시작 시점의 최신 HEAD라고 가정하지 말고 GitHub에서 다시 확인한다. 위 브랜치 간 통합·병합 상태는 CURRENT_STATE.md를 기준으로 한다.
+Step 6 결제 기초 계층(브랜치 `claude/nazir-step6-payments`, `555f8de`까지)을 2026-11-29 통합 브랜치에 **로컬 병합(push 전)**했다. 정상 판매 Tx2까지 서버 계층은 있으나 결제 시작 API·토스 HTTP adapter·복귀 Route·confirm 연결·Recovery·웹훅(E-012)·프론트 연동은 미구현이다. Step 6 결제 코드는 `src/server/payments/`에 있으며 재구현하지 않는다.
 
 ## 4. 사용자 확정 정책 [확정]
 
@@ -135,6 +137,7 @@ Inspect → Plan → Implement → Test → Review → Report → Document
 - Q-038: **확정(A-057, 2026-11-28).** Production은 Vercel Pro 업그레이드 후 Schedules 1분·`requestMethod: "GET"`(업그레이드 전 일정 비활성), Preview는 상시 반복 미확정·검증 기간에만 `vercel schedules enable --git-branch … --for …`, `CRON_SECRET` 환경별 분리·staging/production 기동 필수, 카운터 정리는 범위 밖. 다음 구현 단계(각각 별도 승인): ① staging/production `CRON_SECRET` 기동 필수 검사(32자 이상) ② `vercel.json` `schedules` 작성(`crons`와 병행 금지) ③ Preview 기간 한정 검증. 주의: Worker 처리 로직·GET 계약·배치 100·`CONFIRMING` 제외를 바꾸지 않는다. Pro 업그레이드·Vercel 일정 활성화·환경변수 등록은 사용자 조치이며 승인 없이 수행하지 않는다.
 - Neon Pooler·Vercel 인스턴스·실제 함수 실행 시간·IP 헤더 등 운영 수치와 Preview 검증 미완료.
 - Step 5 통합 후 Preview 준비: DB pool 변수 7개(staging/production 필수, 미설정 시 기동 거부), migration 2개 적용(별도 승인), Preview에서 실제 주문·좌석 점유·취소·만료 검증.
+- Step 6 통합 후 Preview 준비: `TOSS_EXPECTED_MIDS`(staging/production 토스 사용 시 필수), migration `20261130120000_approval_evidence_incomplete_case` 적용(별도 승인). E-012 미해결.
 - Toss Sandbox 및 NICE 실연동은 실제 연결·계약 상태를 확인하기 전 완료로 표시하지 않는다.
 
 ## 10. 변경 이력
@@ -145,5 +148,6 @@ Inspect → Plan → Implement → Test → Review → Report → Document
 | 1.1 | 2026-11-14 | DECISIONS·확정 정책·설계 핵심·금지 사항·실행 순서 보강 |
 | 1.2 | 2026-11-15~16 | PROVIDERS, D-009~D-015, Provider·Webhook·비밀값·쿼터 원칙 반영 |
 | 1.5 | 2026-11-28 | Q-038 확정(A-057) 반영: 다음 구현 단계와 주의사항 |
+| 1.6 | 2026-11-29 | Step 6 기초 결제 계층 로컬 병합(`555f8de`까지) 반영: 구현·미구현 범위, `TOSS_EXPECTED_MIDS`, 새 migration |
 | 1.4 | 2026-11-28 | 통합 브랜치 기준점 eb18d84(Step 5 병합·push 완료), 통합 후 검증 결과 위치, Step 5 Preview 준비 항목 반영 |
 | 1.3 | 2026-11-27 | CURRENT_STATE·HANDOFF를 세션 진입점으로 추가, 브랜치별 Step 5 미통합 상태, Step 6 진입 원칙, 최신 미결정·Git 작업 규칙 반영 |

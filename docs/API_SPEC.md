@@ -303,7 +303,7 @@
 
 ### 4.10 내부 작업: 점유 만료 (구현 2026-11-26)
 
-`GET /api/v1/internal/jobs/expire-orders` — 외부 공개 API가 아니다. `Authorization: Bearer <CRON_SECRET>`(32자 이상) 필수. 불일치·없음 401 `JOB_UNAUTHORIZED`, 서버에 비밀값이 없으면 503 `JOB_UNAVAILABLE`(실행하지 않음). 200 `{scanned, expired, releasedSeats, alreadyEnded, notDue, needsReview, failed}`, `no-store`. 중복·동시 호출에 안전(DATABASE §19.17). 주기는 Q-038.
+`GET /api/v1/internal/jobs/expire-orders` — 외부 공개 API가 아니다. `Authorization: Bearer <CRON_SECRET>`(32자 이상) 필수. 불일치·없음 401 `JOB_UNAUTHORIZED`, 서버에 비밀값이 없으면 503 `JOB_UNAVAILABLE`(실행하지 않음). 200 `{scanned, expired, releasedSeats, alreadyEnded, notDue, needsReview, failed}`, `no-store`. 중복·동시 호출에 안전(DATABASE §19.17). 주기는 A-057(Q-038 확정): Production은 Vercel Pro 업그레이드 후 Schedules 1분·`requestMethod: "GET"`, Preview는 검증 기간에만 기간 한정 활성화. staging/production은 `CRON_SECRET`(32자 이상) 없으면 기동 거부.
 
 ### 4.6 결제 시작
 
@@ -323,6 +323,7 @@
   { "methods": [ { "methodType": "CARD", "cardCompanies": ["…승인 완료 카드사…"] }, { "methodType": "EASY_PAY", "easyPayProvider": "TOSSPAY" } ] }
   ```
 - **토스 결제창 파라미터 대응(adapter 내부, 원문 PROVIDERS §1.5):** 카드는 `method: "CARD"` + `flowMode: "DEFAULT"` + 활성 카드사만 `cardCompany`로 지정(통합결제창에 지정 카드사만 표시). 간편결제는 `method: "CARD"` + `flowMode: "DIRECT"` + `easyPay` 코드(코드 문자열 **미확인**). 통합결제창에서 간편결제 노출을 숨길 수 있는지는 **미확인**(Q-021)이므로, 승인 응답의 수단·카드사·간편결제사를 허용 목록으로 다시 검증해 벗어나면 자동 확정하지 않는다(A-030).
+  - **[정정 필요 — D-010 변경(2026-11-27)]** 위 파라미터(`flowMode`·`cardCompany`)는 이전 D-010(결제창 API 개별 연동) 기준이다. 현행 D-010은 결제창형 결제(SDK V2 `widgets()`·`gck`/`gsk`, `customerKey: "ANONYMOUS"`, 수단 노출은 토스 결제 어드민·`variantKey`)이며 `checkout` 응답 형식은 결제 시작 API 구현 시 확정한다. **결제 시작 API는 미구현.**
 - 금액은 서버가 `orders.total_amount`로 결정한다. 클라이언트 금액·`returnUrl`을 받지 않는다.
 - 조건: 주문 `PENDING`, 판매 상태 재확인, 남은 점유 시간 ≥ 최소 기준(권장 60초, Q-011) — 미달 시 422 `HOLD_TIME_INSUFFICIENT`.
 - 기존 `READY` 결제가 있으면 같은 트랜잭션에서 `CANCELED` 후 새 `READY` 생성(서버 confirm 전이므로 결제 미발생 — A-001). `CONFIRMING`/`UNKNOWN` 결제가 있으면 409 `PAYMENT_IN_PROGRESS`.
@@ -336,6 +337,7 @@
 서버 처리(DATABASE §11.6):
 1. `orderId`(= `merchant_payment_ref`)로 결제 시도 조회, 상태가 `READY`인지(단일 사용), `amount` = `requested_amount` = 주문 금액인지, **hold 유효성(`now < hold_expires_at`)** 확인.
 2. 실패 시 confirm을 호출하지 않는다(결제 미발생 — 토스는 인증 후 10분 내 승인하지 않으면 만료). 점유 만료면 주문 `EXPIRED`.
+   - **[A-055 우선]** 복귀 `amount`가 DB 요청 금액과 다르면 실패 처리하지 않고 `NO_CHANGE`(결제 `READY`·주문 `PENDING`·hold 유지, confirm 미호출)다. 1단계의 금액 확인은 Tx1 진입 조건이며, 불일치는 실패 증거가 아니다. **복귀 Route는 미구현**(Tx1 `enterConfirm`은 구현됨).
 3. 성공 시 펜싱 커밋(hold `CONFIRMING`, 주문 `PAYMENT_CONFIRMING`, 보호 3분) → **트랜잭션 밖에서** `POST /v1/payments/confirm`(결제 시도별 고정 `Idempotency-Key`, timeout 초기 60초) → 결과 반영. 불명확하면 3분 보호 안에서 orderId 조회·같은 멱등 키 재시도(DATABASE §11.6 A-031).
 4. 303 `/booking/orders/{orderId}/result`. 결과 페이지는 §4.8을 polling한다.
 5. 요청 처리 시간 제한이 confirm 대기를 수용하지 못하면, 복귀 처리는 Tx1 커밋 후 즉시 303하고 confirm은 작업으로 실행한다(E-007).
@@ -370,6 +372,7 @@
 
 수신 엔드포인트(동기, 10초 이내 응답 — 원문: 10초 내 200 미응답 시 최대 7회 재전송):
 1. 원본 본문과 헤더를 보존한 채 `tosspayments-webhook-signature`를 보안 키로 검증(`{payload}:{transmission-time}` HMAC SHA-256, `v1:` 서명 여러 개 중 하나 일치). 헤더가 있고 불일치면 400 응답, 상태 변경 없음. 헤더가 없으면 `signature_verified = false`로 기록하고 계속(조회 교차 확인이 기본 방어선 — 원문).
+   - **[미해결 E-012]** 결제창형(`gck`/`gsk`) MID에 웹훅 서명용 보안 키가 발급되는지 확인되지 않았다(보안 키는 API 개별 연동 키에만 발급 — PROVIDERS). 확인 전에는 서명 없는 웹훅 경로를 만들지 않으며 웹훅을 승인 근거로 쓰지 않는다. **웹훅은 미구현.**
 2. dedupe 키(본문 `eventId`, 없으면 adapter 조합 키 — `transmission-id` 사용 금지)로 `payment_webhook_events`에 저장. 이미 `PROCESSED`/`IGNORED`면 그대로 200.
 3. **200 응답.** 이 단계에서 결제·주문 상태를 바꾸지 않는다.
 

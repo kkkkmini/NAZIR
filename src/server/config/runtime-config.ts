@@ -24,6 +24,12 @@ export interface TossConfig {
   secretKey: string;
   securityKey: string | null;
   keyMode: "test" | "live";
+  /**
+   * TOSS_EXPECTED_MIDS (H2, user decision 2026-11-28): the Toss merchant ids (`mId`) an approval may carry for this
+   * environment. A normal sale requires an exact match; empty = nothing can be sold (fail-closed). Required (non-empty)
+   * in staging/production. Values come only from configuration, never from code.
+   */
+  expectedMerchantIds: string[];
 }
 
 export interface NiceConfig {
@@ -75,6 +81,27 @@ const TOSS_SECRET_KEY = /^(test|live)_sk_[A-Za-z0-9]+$/;
 /** Payment widget keys (gck/gsk) cannot call the orderId lookup API, so D-010 forbids them. */
 const TOSS_WIDGET_KEY = /^(test|live)_g(ck|sk)_/;
 
+/** Same shape the Toss mapper accepts for a reported `mId` (src/server/payments/providers/toss-mapping.ts). */
+const MERCHANT_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/**
+ * Parses a comma-separated merchant-id allowlist. Entries are trimmed; an empty entry, an invalid format or a duplicate
+ * is a violation (the message never echoes the value). Unset / blank → [].
+ */
+export function parseExpectedMerchantIds(raw: string | undefined, name = "TOSS_EXPECTED_MIDS"): { ids: string[]; violations: string[] } {
+  if (raw === undefined || raw.trim() === "") return { ids: [], violations: [] };
+  const violations: string[] = [];
+  const ids: string[] = [];
+  raw.split(",").forEach((part, i) => {
+    const v = part.trim();
+    if (v === "") violations.push(`${name} entry ${i + 1} is empty`);
+    else if (!MERCHANT_ID.test(v)) violations.push(`${name} entry ${i + 1} has an invalid format (1-64 of A-Z a-z 0-9 _ . -)`);
+    else if (ids.includes(v)) violations.push(`${name} entry ${i + 1} is a duplicate`);
+    else ids.push(v);
+  });
+  return { ids: violations.length > 0 ? [] : ids, violations };
+}
+
 function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): TossConfig | null {
   const clientKey = read(env, "TOSS_CLIENT_KEY");
   const secretKey = read(env, "TOSS_SECRET_KEY");
@@ -111,7 +138,12 @@ function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): Toss
   if (runtimeEnv === "production" && !securityKey) {
     violations.push("production requires TOSS_SECURITY_KEY (webhook signature verification)");
   }
-  return { clientKey, secretKey, securityKey, keyMode };
+  const mids = parseExpectedMerchantIds(env.TOSS_EXPECTED_MIDS);
+  violations.push(...mids.violations);
+  if (mids.violations.length === 0 && mids.ids.length === 0 && (runtimeEnv === "staging" || runtimeEnv === "production")) {
+    violations.push(`${runtimeEnv} requires TOSS_EXPECTED_MIDS (the Toss mId allowlist for approvals, H2)`);
+  }
+  return { clientKey, secretKey, securityKey, keyMode, expectedMerchantIds: mids.ids };
 }
 
 function parseNice(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): NiceConfig | null {

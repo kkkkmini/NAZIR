@@ -1,6 +1,6 @@
 # NAZIR — SESSION HANDOFF
 
-> 기준일: 2026-11-28  
+> 기준일: 2026-11-29  
 > 새 GPT/Claude 세션이 작업을 이어받기 위한 실행용 인수인계 문서.
 
 ## 1. 먼저 읽을 것
@@ -22,7 +22,7 @@
 - 프론트·백엔드 통합 브랜치: claude/nazir-integration — 기준 커밋 eb18d840c43299422b4e8dd10d931ef6cb24ceaa(2026-11-28 Step 5 merge, 원격 push 완료).
 - 최신 백엔드 Step 5: claude/pensive-allen-5djvof — HEAD 8b27bb345b86d0bba90da46c7ee9f8328ba6588f(2026-11-28 fetch로 확인).
 - Step 5는 2026-11-28 통합 브랜치에 `--no-ff`로 병합(eb18d84)·push되었다. **코드 통합 완료**이며 Preview DB migration 2개는 미적용, Preview 실환경 검증(주문·좌석 점유·취소·만료)은 미실시다. 통합 후 검증 결과와 남은 작업은 CURRENT_STATE.md §3·§6을 따른다.
-- Step 6 결제는 미착수다. 결제 DB·API·아키텍처 설계가 이미 있으므로 먼저 해당 정본을 읽고 구현 범위를 확정한다.
+- Step 6 결제 기초 계층(브랜치 `claude/nazir-step6-payments`, `555f8de`까지)을 2026-11-29 통합 브랜치에 **로컬 병합(push 전)**했다. 구현: 계약·Mock·토스 매핑·상태 기계·Tx1·Tx3·Tx2(EXCESS·정상 판매). 미구현: 결제 시작 API, 토스 HTTP adapter, 복귀 Route·confirm 연결, Recovery, 웹훅(E-012), 프론트 연동. 이어서 작업할 때는 `src/server/payments/`를 확장하고 재구현하지 않는다. 결제 DB·API·아키텍처 정본을 먼저 읽는다.
 - main은 e43d74a 기준이며, 별도 승인 없이 변경하지 않는다.
 
 ## 3. 다음 작업 순서
