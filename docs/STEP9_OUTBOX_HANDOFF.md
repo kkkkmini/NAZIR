@@ -31,3 +31,7 @@ Unit 4 Sheets: E-011 columns/access/auth, Q-014, and safe external write archite
 ## First CI result
 
 Run 46266796285: check passed, db 843 passed / 7 failed. Six failures traced to ambiguous parameter $3 type in completion SQL; one to a malformed dollar quote in the test trigger. Fixes authored; revalidation pending. Prior local smoke claims in this document are not independently reproducible in the current session and are not relied upon as evidence.
+
+## M2 implementation checkpoint
+
+Read-only Sheets Values client and provisional logical column decoder, comparison, event-time history reconstruction, and DB consistency inspection implemented. No live Sheets write adapter or credentials configured. Pending/DEAD histories are deferred rather than interpreted as missing rows. Incomplete histories must block orphan classification at the eventual orchestration layer. Quota and seat findings open existing CRITICAL review types; order totals and production MOCK counts are diagnostics only pending matching review case types (PRV-06 incomplete). No schema or producer changes. Full CI pending at this checkpoint.

@@ -38,6 +38,9 @@ describe("read-only sheet mirror",()=>{
     expect(issues.map(i=>i.code).sort()).toEqual(["MALFORMED_ROW","DUPLICATE_ROW","ORPHAN_ROW","MISSING_ROW","VERSION_BEHIND","VERSION_AHEAD","FIELD_MISMATCH"].sort());
     expect(issues.find(i=>i.code==="FIELD_MISMATCH")?.fields).toEqual(["status"]);
   });
+  it("does not classify a deferred order as orphan",()=>{
+    expect(compareMirror([],decodeSheetValues([header,row()]),[number])).toEqual([]);
+  });
   it("returns no issues for matching rows",()=>{
     expect(compareMirror([{orderNumber:number,version:BigInt(1),fields:{status:"PENDING",seatCount:1,totalAmount:40000}}],decodeSheetValues([header,row()]))).toEqual([]);
   });

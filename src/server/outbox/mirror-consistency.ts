@@ -7,7 +7,8 @@ export interface MirrorIssue {code:MirrorIssueCode;orderNumber?:string;count?:nu
 /** Input expected rows must be derived from the event history, not current order status:
  * not every domain transition emits an event. Compare only a stable acknowledged snapshot.
  * No write-back or automatic correction. */
-export function compareMirror(expected:readonly ExpectedMirror[], actual:SheetSnapshot): MirrorIssue[] {
+export function compareMirror(expected:readonly ExpectedMirror[], actual:SheetSnapshot, deferredOrderNumbers:readonly string[] = []): MirrorIssue[] {
+  const deferred=new Set(deferredOrderNumbers);
   const byNumber=new Map<string,SheetSnapshot["rows"]>();
   for (const r of actual.rows) {
     const group=byNumber.get(r.orderNumber)??[];
@@ -22,7 +23,7 @@ export function compareMirror(expected:readonly ExpectedMirror[], actual:SheetSn
   if(actual.malformedRows) result.push({code:"MALFORMED_ROW",count:actual.malformedRows});
   for(const [number,group] of byNumber) {
     if(group.length>1) result.push({code:"DUPLICATE_ROW",orderNumber:number,count:group.length});
-    if(!wanted.has(number)) result.push({code:"ORPHAN_ROW",orderNumber:number});
+    if(!wanted.has(number)&&!deferred.has(number)) result.push({code:"ORPHAN_ROW",orderNumber:number});
   }
   for(const [number,e] of wanted) {
     const group=byNumber.get(number);
