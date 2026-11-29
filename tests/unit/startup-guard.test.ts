@@ -98,3 +98,15 @@ describe("JOB-U03 server startup and CRON_SECRET (Q-038, A-057)", () => {
     expect(r.exited).toBeNull();
   });
 });
+
+describe("PM-U01 server startup and the payment-method configuration (D6, 2026-11-29)", () => {
+  it("a malformed payment-method variable refuses startup without echoing the value; missing values do not", async () => {
+    const bad = await start({ PAYMENT_METHODS_ENABLED: "CARD,VBANK_MARKER" });
+    expect(bad.exited).toBe(1);
+    expect(bad.output).toContain("PAYMENT_METHODS_ENABLED");
+    expect(bad.output).not.toContain("VBANK_MARKER");
+  });
+  it("missing payment-method variables do not block startup (they only disable methods)", async () => {
+    expect((await start({ PAYMENT_METHODS_ENABLED: "" })).exited).toBeNull();
+  });
+});

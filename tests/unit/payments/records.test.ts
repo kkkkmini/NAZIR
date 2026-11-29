@@ -64,15 +64,18 @@ describe("outbox contract", () => {
 });
 
 describe("review case severity", () => {
-  it("a type without a decided severity writes nothing and reports SEVERITY_UNDECIDED (M3 / amount)", async () => {
-    let called = 0;
-    const tx = async <T,>() => {
-      called++;
-      return [] as T[];
+  it("D5 (2026-11-29): DISALLOWED_METHOD (incl. M3) and AMOUNT_MISMATCH are written CRITICAL / OPEN / payment:<id> — no type is skipped any more", async () => {
+    const calls: unknown[][] = [];
+    const tx = async <T,>(_sql: string, params: unknown[]) => {
+      calls.push(params);
+      return [{ id: "rc2" }] as T[];
     };
     for (const type of ["DISALLOWED_METHOD", "AMOUNT_MISMATCH"] as const)
-      expect(await openPaymentReviewCase(tx, { type, orderId: "o", paymentId: "p", detail: {} })).toEqual({ type, id: null, created: false, skipped: "SEVERITY_UNDECIDED" });
-    expect(called).toBe(0);
+      expect(await openPaymentReviewCase(tx, { type, orderId: "o", paymentId: "p3", detail: {} })).toEqual({ type, id: "rc2", created: true });
+    expect(calls.map((c) => [c[0], c[1], c[4]])).toEqual([
+      ["DISALLOWED_METHOD", "CRITICAL", "payment:p3"],
+      ["AMOUNT_MISMATCH", "CRITICAL", "payment:p3"],
+    ]);
   });
   it("decided types are written CRITICAL / OPEN / payment:<id>", async () => {
     const calls: unknown[][] = [];

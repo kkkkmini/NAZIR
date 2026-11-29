@@ -14,6 +14,7 @@ import {
 import { assertStartupDbPoolConfig } from "../src/server/config/db-pool-config";
 import { ConfigError, describeRuntimeConfig, loadRuntimeConfig } from "../src/server/config/runtime-config";
 import { assertStartupCronConfig } from "../src/server/jobs/cron-auth";
+import { paymentMethodStartupViolations } from "../src/server/payments/method-config";
 import { SecretConfigError, assertStartupSecurityConfig } from "../src/server/lib/secrets";
 import { assertStartupRateLimitConfig } from "../src/server/rate-limit/config";
 
@@ -23,6 +24,8 @@ try {
   assertStartupSecurityConfig(process.env, c.runtimeEnv);
   assertStartupRateLimitConfig(process.env, c.runtimeEnv);
   assertStartupCronConfig(process.env, c.runtimeEnv);
+  const methodViolations = paymentMethodStartupViolations(process.env, c.runtimeEnv, c.payment.kind);
+  if (methodViolations.length > 0) throw new ConfigError(methodViolations);
   const db = assertRuntimeDatabaseConfig(c.runtimeEnv, process.env);
   if (db) {
     summary.database = describeDatabase(db.pooled);

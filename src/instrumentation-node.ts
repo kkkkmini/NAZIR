@@ -12,6 +12,7 @@ import {
 import { assertStartupDbPoolConfig } from "./server/config/db-pool-config";
 import { ConfigError, describeRuntimeConfig, loadRuntimeConfig } from "./server/config/runtime-config";
 import { assertStartupCronConfig } from "./server/jobs/cron-auth";
+import { paymentMethodStartupViolations } from "./server/payments/method-config";
 import { SecretConfigError, assertStartupSecurityConfig } from "./server/lib/secrets";
 import { assertStartupRateLimitConfig } from "./server/rate-limit/config";
 
@@ -29,6 +30,9 @@ try {
   assertStartupRateLimitConfig(process.env, config.runtimeEnv);
   // Scheduled expiry job secret (Q-038, A-057): required in staging/production, not checked in local/test.
   assertStartupCronConfig(process.env, config.runtimeEnv);
+  // Payment-method configuration (D6, 2026-11-29): a malformed value refuses startup; a missing one disables its method.
+  const methodViolations = paymentMethodStartupViolations(process.env, config.runtimeEnv, config.payment.kind);
+  if (methodViolations.length > 0) throw new ConfigError(methodViolations);
   const db = assertRuntimeDatabaseConfig(config.runtimeEnv, process.env);
   if (db) {
     console.info("[nazir] database", JSON.stringify(describeDatabase(db.pooled)));

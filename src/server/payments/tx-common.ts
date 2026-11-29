@@ -32,6 +32,8 @@ export interface LockedOrder {
 
 export interface LockedPayment extends PaymentSnapshot {
   provider: string;
+  /** A-030 / A-058: the allow-list snapshot taken at payment start (raw JSON; read with policy-snapshot.ts). */
+  methodPolicySnapshot: unknown;
 }
 
 /** Steps 0–2. Returns null when the order does not exist (nothing locked). */
@@ -83,8 +85,9 @@ export async function lockOrderPayments(tx: SqlExecutor, orderId: string): Promi
     provider_payment_id: string | null;
     requested_amount: bigint | number | string;
     requested_method_type: string;
+    method_policy_snapshot: unknown;
   }>(
-    `SELECT "id", "provider", "status", "role", "merchant_payment_ref", "provider_payment_id", "requested_amount", "requested_method_type"
+    `SELECT "id", "provider", "status", "role", "merchant_payment_ref", "provider_payment_id", "requested_amount", "requested_method_type", "method_policy_snapshot"
        FROM "payments" WHERE "order_id" = $1::uuid ORDER BY "id" FOR UPDATE`,
     [orderId],
   );
@@ -97,6 +100,7 @@ export async function lockOrderPayments(tx: SqlExecutor, orderId: string): Promi
     providerPaymentId: r.provider_payment_id ?? null,
     requestedAmount: BigInt(r.requested_amount),
     requestedMethodType: r.requested_method_type as "CARD" | "EASY_PAY",
+    methodPolicySnapshot: r.method_policy_snapshot ?? null,
   }));
 }
 

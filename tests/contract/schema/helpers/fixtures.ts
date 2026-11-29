@@ -122,6 +122,9 @@ export const mkOrderItem = (q: Queryable, ref: { orderId: string; sessionId: str
 export const mkHold = (q: Queryable, ref: { orderId: string; orderItemId: string; sessionSeatId: string }, o: Row = {}) =>
   insert(q, "seat_holds", { order_id: ref.orderId, order_item_id: ref.orderItemId, session_seat_id: ref.sessionSeatId, status: "ACTIVE", ...o });
 
+/** Default start-time allow-list of fixture payments (matches the POLICY of the Step 6 sale tests). */
+export const TEST_POLICY_SNAPSHOT = { v: 1, card: true, cardCompanies: ["SHINHAN"], easyPayProviders: ["TOSSPAY"] };
+
 export const mkPayment = (q: Queryable, orderId: string, o: Row = {}) => {
   const row: Row = {
     order_id: orderId,
@@ -136,6 +139,8 @@ export const mkPayment = (q: Queryable, orderId: string, o: Row = {}) => {
   };
   // A-039: the requested method is always recorded; unless a test says otherwise it is the method used.
   if (!("requested_method_type" in o)) row.requested_method_type = row.method_type === "EASY_PAY" ? "EASY_PAY" : "CARD";
+  // A-030 / A-058: attempts carry their start-time allow-list (pass method_policy_snapshot: null for a legacy row).
+  if (!("method_policy_snapshot" in o)) row.method_policy_snapshot = JSON.stringify(TEST_POLICY_SNAPSHOT);
   // A-039: OTHER keeps the PG label.
   if (row.method_type === "OTHER" && !("provider_method_raw" in o)) row.provider_method_raw = "가상계좌";
   // A-038: a SUCCEEDED payment carries its approval time.

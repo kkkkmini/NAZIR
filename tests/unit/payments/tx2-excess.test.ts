@@ -68,6 +68,20 @@ describe("excessPathOf — only the approved paths are written", () => {
     expect(excessPathOf(d, o.status, p.status)).toBe(expected);
   });
 
+  it("D4 (2026-11-29): only the internal inFlightReview option turns an in-flight payment of a REVIEW_REQUIRED order into ADDITIONAL_EXCESS", () => {
+    for (const st of ["UNKNOWN", "CONFIRMING"] as const) {
+      const o = order({ status: "REVIEW_REQUIRED" });
+      const p = payment({ status: st });
+      const d = plan(o, p, holds("CONFIRMING"));
+      expect(d.kind).toBe("REVIEW");
+      expect(excessPathOf(d, o.status, p.status)).toBe("NOT_EXCESS_PATH");
+      expect(excessPathOf(d, o.status, p.status, { inFlightReview: true })).toBe("ADDITIONAL_EXCESS");
+    }
+    const paid = order({ status: "PAID", confirmedPaymentId: "p0" });
+    const p = payment({ status: "CONFIRMING" });
+    expect(excessPathOf(plan(paid, p, holds("CONVERTED")), paid.status, p.status, { inFlightReview: true })).toBe("NOT_EXCESS_PATH");
+  });
+
   it("with the fail-closed policy a perfect approval of a waiting order is never a sale (H2: refused, nothing written)", () => {
     for (const st of ["PAYMENT_CONFIRMING", "PAYMENT_UNKNOWN"] as const) {
       const p = payment({ status: st === "PAYMENT_CONFIRMING" ? "CONFIRMING" : "UNKNOWN" });

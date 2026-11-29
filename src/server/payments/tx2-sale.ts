@@ -41,8 +41,15 @@ import {
   orderReviewRequiredPayload,
   type ReviewCaseRef,
 } from "./records";
+import { allowListFromSnapshot } from "./policy-snapshot";
 import { decideApproval, evidenceGaps, type ApprovalPolicy, type EvidenceGap, type ReviewReason, type SeatSnapshot } from "./state-machine";
-import { settleExcessApproval, validExcessInput, type ExcessApprovalInput, type ExcessOutcome } from "./tx2-excess";
+
+/**
+ * What the caller provides: the merchant-id allowlist of this environment (H2). The method allow-list is NOT taken from
+ * the caller or the current configuration — it is the snapshot stored on the payment attempt at start (A-030 / A-058).
+ */
+export type SalePolicy = Pick<ApprovalPolicy, "expectedMerchantIds">;
+import { settleExcessApproval, settleInFlightReviewApproval, validExcessInput, type ExcessApprovalInput, type ExcessOutcome } from "./tx2-excess";
 import { lockOrderForPayment, lockOrderPayments, readOrderHolds } from "./tx-common";
 
 export type SaleInput = ExcessApprovalInput;
@@ -65,7 +72,7 @@ export type SaleOutcome =
   | { kind: "already_applied"; orderId: string; paymentId: string }
   | { kind: "refused"; reason: SaleRefusal; detail?: string; orderId: string | null; paymentId: string | null; orderStatus: string | null; paymentStatus: string | null };
 
-type Internal = SaleOutcome | { kind: "excess_path" };
+type Internal = SaleOutcome | { kind: "excess_path" } | { kind: "in_flight_review_excess" };
 
 class KeyConflict extends AppError {
   constructor() {
@@ -78,7 +85,7 @@ function refused(reason: SaleRefusal, ctx: Partial<Omit<Refused, "kind" | "reaso
   return { kind: "refused", reason, detail: ctx.detail, orderId: ctx.orderId ?? null, paymentId: ctx.paymentId ?? null, orderStatus: ctx.orderStatus ?? null, paymentStatus: ctx.paymentStatus ?? null };
 }
 
-async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): Promise<Internal> {
+async function body(tx: SqlExecutor, input: SaleInput, salePolicy: SalePolicy): Promise<Internal> {
   const a = input.approved;
   const [found] = await tx<{ id: string; order_id: string }>(`SELECT "id", "order_id" FROM "payments" WHERE "merchant_payment_ref" = $1`, [a.merchantPaymentRef]);
   if (!found) return refused("PAYMENT_NOT_FOUND");
@@ -102,6 +109,10 @@ async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): 
     soldOrderItemId: s.soldOrderItemId,
   }));
 
+  // A-030 / A-058: the attempt's own start-time allow-list; missing / invalid → empty (fail-closed), never the current config.
+  const snapshot = allowListFromSnapshot(payment.methodPolicySnapshot);
+  if (snapshot.status !== "ok") console.error(`[payment-tx2-sale] policy snapshot ${snapshot.status}: nothing allowed order=${order.id} payment=${payment.id}`);
+  const policy: ApprovalPolicy = { allowList: snapshot.allowList, expectedMerchantIds: salePolicy.expectedMerchantIds };
   const d = decideApproval(order, payment, payments, holds, seats, a, policy);
   if (d.kind === "REFUSE") {
     if (d.reason === "ALREADY_APPLIED") return { kind: "already_applied", orderId: order.id, paymentId: payment.id };
@@ -119,7 +130,11 @@ async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): 
     return refused(d.reason, { ...ctx, detail: d.detail });
   }
   if (d.kind === "REVIEW" && d.order === null) {
-    // An in-flight payment of an order that is not waiting for it (e.g. REVIEW_REQUIRED after another late approval).
+    // D4 (user decision 2026-11-29): an in-flight payment of an order already REVIEW_REQUIRED (another late approval
+    // came first) is a real approval that cannot be sold: applyApproval records it as additional EXCESS in its own
+    // transaction (re-locked, re-decided). Any other order state stays refused.
+    if (order.status === "REVIEW_REQUIRED") return { kind: "in_flight_review_excess" };
+    // An in-flight payment of an order that is not waiting for it in any other state.
     console.error(`[payment-tx2-sale] approval not recorded: POLICY_UNDECIDED order=${order.id} status=${order.status} payment=${payment.id}`);
     return refused("POLICY_UNDECIDED", ctx);
   }
@@ -160,7 +175,10 @@ async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): 
           type,
           orderId: order.id,
           paymentId: payment.id,
-          detail: type === "APPROVAL_EVIDENCE_INCOMPLETE" ? { gaps, recorded: true, path: "NORMAL_REVIEW" } : { reasons: d.reasons, path: "NORMAL_REVIEW", orderStatusBefore: order.status },
+          detail:
+            type === "APPROVAL_EVIDENCE_INCOMPLETE"
+              ? { gaps, recorded: true, path: "NORMAL_REVIEW" }
+              : { reasons: d.reasons, path: "NORMAL_REVIEW", orderStatusBefore: order.status, policySnapshot: snapshot.status },
         }),
       );
     await appendOrderEvent(tx, order.id, "ORDER_PAYMENT_EXCESS", orderPaymentExcessPayload({ orderNumber: locked.orderNumber, status: "REVIEW_REQUIRED", excessAmount: c.approved_amount, path: "NORMAL_REVIEW" }));
@@ -208,12 +226,13 @@ async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): 
 }
 
 /** Normal Tx2 only. A FAILED / CANCELED payment is reported as refused PAYMENT_STATE_NOT_APPROVABLE — use applyApproval. */
-export async function confirmSale(deps: BookingTxDeps, input: SaleInput, policy: ApprovalPolicy): Promise<SaleOutcome> {
+export async function confirmSale(deps: BookingTxDeps, input: SaleInput, policy: SalePolicy): Promise<SaleOutcome> {
   const r = await run(deps, input, policy);
-  return r.kind === "excess_path" ? refused("PAYMENT_STATE_NOT_APPROVABLE", { detail: "excess_path" }) : r;
+  if (r.kind === "excess_path" || r.kind === "in_flight_review_excess") return refused("PAYMENT_STATE_NOT_APPROVABLE", { detail: r.kind });
+  return r;
 }
 
-async function run(deps: BookingTxDeps, input: SaleInput, policy: ApprovalPolicy): Promise<Internal> {
+async function run(deps: BookingTxDeps, input: SaleInput, policy: SalePolicy): Promise<Internal> {
   if (!validExcessInput(input)) return refused("INVALID_INPUT");
   try {
     return await runBookingTx(deps, {
@@ -231,7 +250,9 @@ async function run(deps: BookingTxDeps, input: SaleInput, policy: ApprovalPolicy
  * Single entry for a provider APPROVED result: the normal Tx2 for an in-flight payment, the EXCESS settlement for a
  * FAILED / CANCELED one (its own transaction, which re-locks and re-decides). Safe to call repeatedly / concurrently.
  */
-export async function applyApproval(deps: BookingTxDeps, input: SaleInput, policy: ApprovalPolicy): Promise<SaleOutcome | ExcessOutcome> {
+export async function applyApproval(deps: BookingTxDeps, input: SaleInput, policy: SalePolicy): Promise<SaleOutcome | ExcessOutcome> {
   const r = await run(deps, input, policy);
-  return r.kind === "excess_path" ? settleExcessApproval(deps, input) : r;
+  if (r.kind === "excess_path") return settleExcessApproval(deps, input);
+  if (r.kind === "in_flight_review_excess") return settleInFlightReviewApproval(deps, input);
+  return r;
 }

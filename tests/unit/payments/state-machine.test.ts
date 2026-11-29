@@ -465,8 +465,8 @@ describe("SM-09 approval decision (Tx2)", () => {
     expect(evidenceGaps(approved({ methodType: "DISALLOWED", methodRaw: null }))).toEqual(["method:unrecordable"]);
   });
 
-  it("REVIEW_CASE_SEVERITY: decided types only (M3 / AMOUNT_MISMATCH severity is undecided)", () => {
-    expect(REVIEW_CASE_SEVERITY).toEqual({ EXCESS_PAYMENT: "CRITICAL", APPROVAL_EVIDENCE_INCOMPLETE: "CRITICAL", UNFULFILLABLE_APPROVAL: "CRITICAL", AMOUNT_MISMATCH: null, DISALLOWED_METHOD: null });
+  it("REVIEW_CASE_SEVERITY: every payment case type is CRITICAL (D5, 2026-11-29: AMOUNT_MISMATCH / DISALLOWED_METHOD incl. M3)", () => {
+    expect(REVIEW_CASE_SEVERITY).toEqual({ EXCESS_PAYMENT: "CRITICAL", APPROVAL_EVIDENCE_INCOMPLETE: "CRITICAL", UNFULFILLABLE_APPROVAL: "CRITICAL", AMOUNT_MISMATCH: "CRITICAL", DISALLOWED_METHOD: "CRITICAL" });
   });
 
   it("an approval for another payment is never recorded on this one", () => {

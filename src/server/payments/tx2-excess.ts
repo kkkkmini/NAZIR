@@ -113,11 +113,22 @@ export function validExcessInput(i: ExcessApprovalInput): boolean {
 /** Orders whose status a further late approval leaves exactly as it is (2026-11-28 decision, DECISIONS A-056 row). */
 const ADDITIONAL_ORDER_STATUSES: readonly string[] = ["REVIEW_REQUIRED", "PAYMENT_CONFIRMING", "PAYMENT_UNKNOWN", "UNFULFILLED", "REFUNDED"];
 
-export function excessPathOf(plan: ReviewPlan, orderStatus: string, paymentStatus: string): ExcessPath | "NOT_EXCESS_PATH" | "OUT_OF_SCOPE" {
+/**
+ * Options of the internal entry used by `applyApproval` (tx2-sale.ts). `inFlightReview` (D4, user decision 2026-11-29):
+ * the approval of a payment that is itself CONFIRMING / UNKNOWN while its order is already REVIEW_REQUIRED (another late
+ * approval came first) is recorded as additional EXCESS — order, holds, seats and quota untouched. Direct callers of
+ * `settleExcessApproval` keep the original contract (in-flight → NOT_EXCESS_PATH).
+ */
+export interface ExcessOptions {
+  inFlightReview?: boolean;
+}
+
+export function excessPathOf(plan: ReviewPlan, orderStatus: string, paymentStatus: string, opts: ExcessOptions = {}): ExcessPath | "NOT_EXCESS_PATH" | "OUT_OF_SCOPE" {
   if (plan.reasons.includes("LATE_APPROVAL_AFTER_FAILURE") || plan.reasons.includes("LATE_APPROVAL_AFTER_CANCEL")) return "PENDING_REVIEW";
   if (!plan.reasons.includes("ORDER_ALREADY_SETTLED")) return "NOT_EXCESS_PATH";
   // The approval of a payment that is itself in flight belongs to the normal Tx2 path, whatever the order says.
-  if (paymentStatus === "CONFIRMING" || paymentStatus === "UNKNOWN") return "NOT_EXCESS_PATH";
+  if (paymentStatus === "CONFIRMING" || paymentStatus === "UNKNOWN")
+    return opts.inFlightReview === true && orderStatus === "REVIEW_REQUIRED" ? "ADDITIONAL_EXCESS" : "NOT_EXCESS_PATH";
   if (paymentStatus !== "FAILED" && paymentStatus !== "CANCELED") return "OUT_OF_SCOPE";
   if (orderStatus === "PAID") return "PAID_EXTRA";
   if (orderStatus === "EXPIRED" || orderStatus === "CANCELED") return "CLOSED_ORDER";
@@ -136,7 +147,7 @@ function refused(reason: ExcessRefusal, ctx: Partial<Omit<Refused, "kind" | "rea
   return { kind: "refused", reason, orderId: ctx.orderId ?? null, paymentId: ctx.paymentId ?? null, orderStatus: ctx.orderStatus ?? null, paymentStatus: ctx.paymentStatus ?? null };
 }
 
-async function body(tx: SqlExecutor, input: ExcessApprovalInput): Promise<ExcessOutcome> {
+async function body(tx: SqlExecutor, input: ExcessApprovalInput, opts: ExcessOptions = {}): Promise<ExcessOutcome> {
   const a = input.approved;
   const [found] = await tx<{ id: string; order_id: string }>(`SELECT "id", "order_id" FROM "payments" WHERE "merchant_payment_ref" = $1`, [a.merchantPaymentRef]);
   if (!found) return refused("PAYMENT_NOT_FOUND");
@@ -149,7 +160,7 @@ async function body(tx: SqlExecutor, input: ExcessApprovalInput): Promise<Excess
   if (!payment) return refused("INCONSISTENT_STATE", ctx);
   if (payment.provider !== input.provider) return refused("PROVIDER_MISMATCH", ctx);
   // The approval of a payment that is itself in flight belongs to the normal Tx2 path (tx2-sale.ts), whatever the order.
-  if (payment.status === "CONFIRMING" || payment.status === "UNKNOWN") {
+  if ((payment.status === "CONFIRMING" || payment.status === "UNKNOWN") && !(opts.inFlightReview === true && order.status === "REVIEW_REQUIRED")) {
     console.error(`[payment-tx2-excess] approval not recorded: NOT_EXCESS_PATH order=${order.id} payment=${payment.id}`);
     return refused("NOT_EXCESS_PATH", ctx);
   }
@@ -174,7 +185,7 @@ async function body(tx: SqlExecutor, input: ExcessApprovalInput): Promise<Excess
     return refused(d.reason === "MERCHANT_ID_UNVERIFIED" ? "NOT_EXCESS_PATH" : d.reason, ctx);
   }
   if (d.kind === "SELL") return refused("NOT_EXCESS_PATH", ctx); // unreachable with FAIL_CLOSED; never sold here
-  const path = excessPathOf(d, order.status, payment.status);
+  const path = excessPathOf(d, order.status, payment.status, opts);
   if (path === "NOT_EXCESS_PATH" || path === "OUT_OF_SCOPE") {
     console.error(`[payment-tx2-excess] approval not recorded: ${path} order=${order.id} payment=${payment.id}`);
     return refused(path, ctx);
@@ -263,11 +274,20 @@ async function body(tx: SqlExecutor, input: ExcessApprovalInput): Promise<Excess
  * quota / order / payment locks; the second finds the payment SUCCEEDED). Never sells, never issues a ticket.
  */
 export async function settleExcessApproval(deps: BookingTxDeps, input: ExcessApprovalInput): Promise<ExcessOutcome> {
+  return settle(deps, input, {});
+}
+
+/** Internal (tx2-sale.ts `applyApproval` only): D4 — an in-flight payment of a REVIEW_REQUIRED order becomes EXCESS. */
+export async function settleInFlightReviewApproval(deps: BookingTxDeps, input: ExcessApprovalInput): Promise<ExcessOutcome> {
+  return settle(deps, input, { inFlightReview: true });
+}
+
+async function settle(deps: BookingTxDeps, input: ExcessApprovalInput, opts: ExcessOptions): Promise<ExcessOutcome> {
   if (!validExcessInput(input)) return refused("INVALID_INPUT");
   try {
     return await runBookingTx(deps, {
       name: "payment.tx2.excess",
-      fn: (tx) => body(tx, input),
+      fn: (tx) => body(tx, input, opts),
       constraints: { unique: { payments_provider_payment_id_uq: () => new KeyConflict(), payments_provider_pg_txn_uq: () => new KeyConflict() } },
     });
   } catch (e) {

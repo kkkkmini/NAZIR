@@ -281,7 +281,7 @@ describe("TX2S not sellable → review / refusal (never PRIMARY, never a ticket)
     }
   });
 
-  it("TX2S-08 amount mismatch / M3 method mismatch / disallowed issuer → EXCESS + REVIEW_REQUIRED; their case rows are NOT written (severity undecided) and reported as skipped", async () => {
+  it("TX2S-08 amount mismatch / M3 method mismatch / disallowed issuer → EXCESS + REVIEW_REQUIRED; their case rows are written CRITICAL / OPEN (D5, 2026-11-29)", async () => {
     for (const [o, reason, type] of [
       [{ approvedAmount: BigInt(1) }, "AMOUNT_MISMATCH", "AMOUNT_MISMATCH"],
       [{ methodType: "EASY_PAY", methodRaw: "간편결제", cardCompany: null, easyPayProvider: "TOSSPAY" }, "METHOD_MISMATCH", "DISALLOWED_METHOD"],
@@ -289,12 +289,12 @@ describe("TX2S not sellable → review / refusal (never PRIMARY, never a ticket)
     ] as const) {
       const c = await confirming(1);
       const r = await sale(approvedFor(c, o as Partial<NormalizedApprovedPayment>));
-      expect(r).toMatchObject({ kind: "review", reasons: [reason], reviewCases: [{ type, id: null, created: false, skipped: "SEVERITY_UNDECIDED" }] });
+      expect(r).toMatchObject({ kind: "review", reasons: [reason], reviewCases: [{ type, created: true }] });
       const s = await full(c.orderId);
       expect(s.status).toBe("REVIEW_REQUIRED");
       expectProtectedUnsold(s, 1);
       expect(s.payments[0]).toMatchObject({ status: "SUCCEEDED", role: "EXCESS" });
-      expect(s.cases).toBeNull();
+      expect(s.cases).toEqual([`${type}:CRITICAL:OPEN:payment:${c.paymentId}`]);
       expect(s.outbox.at(-1)).toMatch(/^ORDER_REVIEW_REQUIRED:/);
     }
   });
@@ -323,14 +323,20 @@ describe("TX2S not sellable → review / refusal (never PRIMARY, never a ticket)
     expect((await sale(approvedFor(c), "PG_REQUERY")).kind).toBe("sold");
   });
 
-  it("TX2S-11 an UNKNOWN payment of an order already REVIEW_REQUIRED (other late approval first): POLICY_UNDECIDED, nothing written, no ticket", async () => {
+  it("TX2S-11 D4: an UNKNOWN payment of an order already REVIEW_REQUIRED → applyApproval records additional EXCESS (order, holds, seats unchanged, no ticket); confirmSale alone writes nothing", async () => {
     quiet();
     const c = await confirming(1, { unknown: true });
     await fx.q(`UPDATE orders SET status = 'REVIEW_REQUIRED' WHERE id = $1`, [c.orderId]); // as after an earlier late approval / escalation
     const before = await full(c.orderId);
-    expect(await sale(approvedFor(c))).toMatchObject({ kind: "refused", reason: "POLICY_UNDECIDED", orderStatus: "REVIEW_REQUIRED", paymentStatus: "UNKNOWN" });
-    expect(await applyApproval(fx.txDeps(), input(approvedFor(c)), POLICY)).toMatchObject({ kind: "refused", reason: "POLICY_UNDECIDED" });
+    expect(await sale(approvedFor(c))).toMatchObject({ kind: "refused", reason: "PAYMENT_STATE_NOT_APPROVABLE", detail: "in_flight_review_excess" });
     expect(await full(c.orderId)).toEqual(before);
+    expect(await applyApproval(fx.txDeps(), input(approvedFor(c)), POLICY)).toMatchObject({ kind: "settled", path: "ADDITIONAL_EXCESS", reviewCaseCreated: true });
+    const s = await full(c.orderId);
+    expect(s.status).toBe("REVIEW_REQUIRED");
+    expectProtectedUnsold(s, 1);
+    expect(s.payments[0]).toMatchObject({ status: "SUCCEEDED", role: "EXCESS" });
+    expect(s.cases).toEqual([`EXCESS_PAYMENT:CRITICAL:OPEN:payment:${c.paymentId}`]);
+    expect(await applyApproval(fx.txDeps(), input(approvedFor(c)), POLICY)).toMatchObject({ kind: "already_applied" });
   });
 
   it("TX2S-12 wrong payment key / reference, other provider, key conflict, malformed input: refused, nothing written", async () => {

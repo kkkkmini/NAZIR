@@ -461,14 +461,14 @@ export type ReviewCaseType = "AMOUNT_MISMATCH" | "DISALLOWED_METHOD" | "UNFULFIL
  * written (severity is NOT NULL and must not be guessed) — the payment evidence and the order transition still are.
  *   EXCESS_PAYMENT / APPROVAL_EVIDENCE_INCOMPLETE: CRITICAL (user decisions 2026-11-28)
  *   UNFULFILLABLE_APPROVAL: CRITICAL (DATABASE §11.7)
- *   AMOUNT_MISMATCH, DISALLOWED_METHOD (incl. M3): undecided
+ *   AMOUNT_MISMATCH, DISALLOWED_METHOD (incl. M3): CRITICAL (D5, user decision 2026-11-29)
  */
 export const REVIEW_CASE_SEVERITY: Readonly<Record<ReviewCaseType, "CRITICAL" | null>> = {
   EXCESS_PAYMENT: "CRITICAL",
   APPROVAL_EVIDENCE_INCOMPLETE: "CRITICAL",
   UNFULFILLABLE_APPROVAL: "CRITICAL",
-  AMOUNT_MISMATCH: null,
-  DISALLOWED_METHOD: null,
+  AMOUNT_MISMATCH: "CRITICAL",
+  DISALLOWED_METHOD: "CRITICAL",
 };
 
 export type ReviewReason =

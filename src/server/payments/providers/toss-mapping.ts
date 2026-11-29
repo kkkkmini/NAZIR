@@ -116,6 +116,9 @@ const TOSS_CARD_ISSUER: Readonly<Record<string, string>> = {
   "4V": "VISA",
 };
 
+/** The normalised card company values NAZIR can receive (payment-method configuration validates against this). */
+export const TOSS_CARD_COMPANIES: ReadonlySet<string> = new Set(Object.values(TOSS_CARD_ISSUER));
+
 /**
  * Easy-pay provider codes (기관 코드 › 간편결제사 코드, Korean and English forms). The response form of
  * `easyPay.provider` is not confirmed (sandbox), so both are accepted. Values are NAZIR's normalised names; for the
