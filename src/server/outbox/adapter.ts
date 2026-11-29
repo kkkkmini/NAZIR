@@ -12,14 +12,18 @@ export interface MirrorRow {
 }
 /** In-memory reference implementation, not a production Sheets adapter. */
 export class MockMirrorAdapter implements MirrorAdapter {
-  private readonly rows = new Map<string, MirrorRow>();
+  private readonly rows = new Map<string, MirrorRow & {lastPatch: Readonly<Record<string, Cell>>}>();
   async apply(patch: OrderPatch): Promise<ApplyResult> {
     const prior = this.rows.get(patch.orderNumber);
     if (prior && prior.version > patch.version) return "SUPERSEDED";
-    if (prior && prior.version === patch.version) return "DUPLICATE";
+    if (prior && prior.version === patch.version) {
+      const keys = Object.keys(patch.fields);
+      if (keys.length !== Object.keys(prior.lastPatch).length || keys.some(k => !Object.hasOwn(prior.lastPatch, k) || prior.lastPatch[k] !== patch.fields[k])) throw new Error("MIRROR_VERSION_CONFLICT");
+      return "DUPLICATE";
+    }
     // Partial snapshots must not skip a predecessor or silently create incomplete rows.
     if (patch.version !== (prior?.version ?? BigInt(0)) + BigInt(1)) throw new Error("MIRROR_VERSION_GAP");
-    this.rows.set(patch.orderNumber, {version: patch.version, fields: {...prior?.fields, ...patch.fields}});
+    this.rows.set(patch.orderNumber, {version: patch.version, fields: {...prior?.fields, ...patch.fields}, lastPatch: {...patch.fields}});
     return "APPLIED";
   }
   read(orderNumber: string): MirrorRow | undefined {

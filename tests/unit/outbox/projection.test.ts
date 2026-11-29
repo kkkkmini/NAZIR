@@ -26,6 +26,23 @@ describe("order mirror", () => {
     expect(() => projectOrderEvent("ORDER_PAID", BigInt(2), {...created,status:"PAID",paidAt:"private"})).toThrow("INVALID_OUTBOX_EVENT");
     expect(() => projectOrderEvent("UNKNOWN", BigInt(1), created)).toThrow("INVALID_OUTBOX_EVENT");
   });
+  it("rejects a conflicting replay at the same version", async () => {
+    const adapter = new MockMirrorAdapter();
+    await adapter.apply(projectOrderEvent("ORDER_CREATED", BigInt(1), created));
+    await expect(adapter.apply(projectOrderEvent("ORDER_CREATED", BigInt(1), {...created,totalAmount:50000}))).rejects.toThrow("MIRROR_VERSION_CONFLICT");
+    expect(adapter.read(orderNumber)?.fields.totalAmount).toBe(40000);
+  });
+  it("concurrent identical applications only apply once", async () => {
+    const adapter = new MockMirrorAdapter();
+    const p = projectOrderEvent("ORDER_CREATED", BigInt(1), created);
+    const results = await Promise.all(Array.from({length:10}, () => adapter.apply(p)));
+    expect(results.filter(r => r === "APPLIED")).toHaveLength(1);
+    expect(results.filter(r => r === "DUPLICATE")).toHaveLength(9);
+  });
+  it("requires a creation event at version 1", () => {
+    expect(() => projectOrderEvent("ORDER_CREATED", BigInt(2), created)).toThrow("INVALID_OUTBOX_EVENT");
+    expect(() => projectOrderEvent("ORDER_EXPIRED", BigInt(1), {orderNumber,status:"EXPIRED",releasedSeats:2})).toThrow("INVALID_OUTBOX_EVENT");
+  });
   it("projects payment snapshots", () => {
     expect(projectOrderEvent("ORDER_PAID", BigInt(2), {orderNumber,status:"PAID",seatCount:2,totalAmount:40000,paidAt:"2026-11-29T00:01:00.000Z"}).fields.status).toBe("PAID");
     expect(projectOrderEvent("ORDER_REVIEW_REQUIRED", BigInt(2), {orderNumber,status:"REVIEW_REQUIRED",caseTypes:["AMOUNT_MISMATCH"]}).fields.caseTypes).toBe("AMOUNT_MISMATCH");

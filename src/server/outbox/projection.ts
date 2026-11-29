@@ -30,6 +30,8 @@ function timestamp(value: unknown): string {
 /** Explicit allowlist: never forward arbitrary payload keys or raw error details. */
 export function projectOrderEvent(type: string, version: bigint, payload: unknown): OrderPatch {
   if (version < BigInt(1) || !payload || typeof payload !== "object" || Array.isArray(payload)) return invalid();
+  // Step 5 always starts the history at ORDER_CREATED/version 1.
+  if ((type === "ORDER_CREATED") !== (version === BigInt(1))) return invalid();
   const p = payload as Record<string, unknown>;
   if (!isOrderNumber(p.orderNumber)) return invalid();
   let fields: Record<string, Cell>;
