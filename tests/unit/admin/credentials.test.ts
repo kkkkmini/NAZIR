@@ -45,3 +45,15 @@ describe('admin session policy', () => {
     expect(adminCan('SUPER_ADMIN', 'UNKNOWN')).toBe(false);
   });
 });
+
+describe('Q-015 approved capability boundaries', () => {
+  it.each(['REFUND_RECORD','REFUND_APPROVE','REFUND_EXECUTE','SALES_CONTROL','CATALOG_EDIT','PII_REVEAL','AUDIT_READ'])('restricts %s to SUPER_ADMIN', action => {
+    expect(adminCan('STAFF', action)).toBe(false);
+    expect(adminCan('SUPER_ADMIN', action)).toBe(true);
+    expect(adminCan('UNKNOWN', action)).toBe(false);
+  });
+  it.each(['READ','SEAT_BLOCK','SEAT_UNBLOCK','PAYMENT_REQUERY','REFUND_REQUEST','OUTBOX_RETRY'])('preserves shared capability %s', action => {
+    expect(adminCan('STAFF', action)).toBe(true);
+    expect(adminCan('SUPER_ADMIN', action)).toBe(true);
+  });
+});
