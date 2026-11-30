@@ -242,8 +242,64 @@ describe("concurrency, leases and crash windows", () => {
   it("RC-09 worker and a late success return at the same time: one sale, one set of tickets", async () => {
     quiet();
     const c = await unknown({ pg: "approved" });
-    await Promise.all([run(), processSuccessReturn({ tx: fx.txDeps(), provider: MOCK, policy: POLICY }, { provider: "MOCK", merchantPaymentRef: c.ref, providerPaymentId: c.key, amount: c.total })]);
+    const lookup = vi.spyOn(MOCK, "getPaymentByKey");
+    const confirm = vi.spyOn(MOCK, "confirm");
+    const [summary, returned] = await Promise.all([run(), processSuccessReturn({ tx: fx.txDeps(), provider: MOCK, policy: POLICY }, { provider: "MOCK", merchantPaymentRef: c.ref, providerPaymentId: c.key, amount: c.total })]);
+    expect(returned.kind).toBe("refused");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(summary.results.error).toBe(0);
+    const first = await st(c);
+    if (first.status === "PAYMENT_UNKNOWN") {
+      // Tx1 may hold the payment row while the worker claims with SKIP LOCKED. A skipped row is
+      // still immediately due; do not reset its schedule, expire its hold, or accept a failed settlement.
+      expect(first).toMatchObject({ pay: "UNKNOWN", requery_count: 0, next_requery_at: null, tickets: 0, paid_events: 0, holds: ["CONFIRMING", "CONFIRMING"], counted: 2 });
+      expect(lookup.mock.calls.filter(([i]) => i.providerPaymentId === c.key)).toHaveLength(0);
+      expect((await run()).results.error).toBe(0);
+    }
+    expect(await st(c)).toMatchObject({ status: "PAID", pay: "SUCCEEDED", role: "PRIMARY", tickets: 2, paid_events: 1, holds: ["CONVERTED", "CONVERTED"], counted: 2 });
+    expect(lookup.mock.calls.filter(([i]) => i.providerPaymentId === c.key)).toHaveLength(1);
+    await run();
     expect(await st(c)).toMatchObject({ status: "PAID", tickets: 2, paid_events: 1 });
+  });
+
+  it("RC-09b late return holds Tx1 locks at claim time: skip, keep seats, recover on the next run", async () => {
+    const c = await unknown({ pg: "approved" });
+    const lookup = vi.spyOn(MOCK, "getPaymentByKey");
+    const confirm = vi.spyOn(MOCK, "confirm");
+    const tx = fx.txDeps();
+    let locked = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const lateTx: typeof tx = {
+      ...tx,
+      // Pause the actual first return transaction after its body, before COMMIT releases its row locks.
+      startTx: (fn, options) => tx.startTx(async (client) => {
+        const result = await fn(client);
+        if (!locked) {
+          locked = true;
+          await gate;
+        }
+        return result;
+      }, options),
+    };
+    const late = processSuccessReturn({ tx: lateTx, provider: MOCK, policy: POLICY }, { provider: "MOCK", merchantPaymentRef: c.ref, providerPaymentId: c.key, amount: c.total });
+    try {
+      await until(() => locked);
+      expect(locked).toBe(true);
+      expect((await run()).results.error).toBe(0);
+      expect(lookup.mock.calls.filter(([i]) => i.providerPaymentId === c.key)).toHaveLength(0);
+      expect(await st(c)).toMatchObject({ status: "PAYMENT_UNKNOWN", pay: "UNKNOWN", requery_count: 0, next_requery_at: null, tickets: 0, paid_events: 0, holds: ["CONFIRMING", "CONFIRMING"], counted: 2 });
+    } finally {
+      release();
+      await late;
+    }
+    expect((await late).kind).toBe("refused");
+    expect(confirm).not.toHaveBeenCalled();
+    expect((await run()).results.error).toBe(0);
+    expect(await st(c)).toMatchObject({ status: "PAID", pay: "SUCCEEDED", role: "PRIMARY", tickets: 2, paid_events: 1, holds: ["CONVERTED", "CONVERTED"], counted: 2 });
+    await run();
+    expect(await st(c)).toMatchObject({ status: "PAID", tickets: 2, paid_events: 1 });
+    expect(lookup.mock.calls.filter(([i]) => i.providerPaymentId === c.key)).toHaveLength(1);
   });
 
   it("RC-10 worker and a direct approval (e.g. a future webhook path) racing: no duplicate ticket / outbox", async () => {
