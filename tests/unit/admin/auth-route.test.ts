@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { issueCsrfToken } from '../../../src/server/lib/csrf';
+import { AppError } from '../../../src/server/lib/errors';
+import { newAdminToken } from '../../../src/server/admin/credentials';
+import { handleAdminLogin, handleAdminLogout, handleAdminMe, type AdminRouteDeps } from '../../../src/server/admin/auth-route';
+import { parsePolicyOverrides, resolvePolicy } from '../../../src/server/rate-limit/policies';
+const binding=newAdminToken();const origin='https://example.test';
+const ring={name:'NAZIR_CSRF',currentVersion:'v1',keys:new Map([['v1',Buffer.alloc(32,7)]])};
+const csrf=issueCsrfToken(ring,binding);
+const headers={'origin':origin,'sec-fetch-site':'same-origin','x-csrf-token':csrf,'cookie':`__Host-nz_bind=${binding}`,'content-type':'application/json'};
+const request=(body:unknown,overrides:Record<string,string>={})=>new Request(`${origin}/api/v1/admin/auth/login`,{method:'POST',headers:{...headers,...overrides},body:JSON.stringify(body)});
+function deps(overrides:Partial<AdminRouteDeps>={}):AdminRouteDeps{return {security:()=>({appOrigin:origin,csrfKeys:ring}),tx:async()=>{throw new Error('DB must not be accessed');},limitLogin:async()=>{throw new Error('Limiter must not be accessed');},allowPasswordOnly:true,...overrides};}
+const body={email:'admin@example.test',password:'test-password'};
+describe('admin HTTP security',()=>{
+  it('rejects missing or invalid CSRF token before DB access',async()=>{expect((await handleAdminLogin(request(body,{'x-csrf-token':'bad'}),deps())).status).toBe(403);});
+  it('rejects cross-origin login',async()=>{expect((await handleAdminLogin(request(body,{origin:'https://evil.example'}),deps())).status).toBe(403);});
+  it('rejects extra login fields and oversized bodies',async()=>{expect((await handleAdminLogin(request({...body,role:'SUPER_ADMIN'}),deps())).status).toBe(400);expect((await handleAdminLogin(request({...body,password:'x'.repeat(5000)}),deps())).status).toBe(400);});
+  it('returns 429 and Retry-After without accessing credential data',async()=>{const result=await handleAdminLogin(request(body),deps({limitLogin:async()=>{throw new AppError('RATE_LIMITED','limited',{retryAfterSeconds:30});}}));expect(result.status).toBe(429);expect(result.headers.get('Retry-After')).toBe('30');});
+  it('fails closed on rate limit store outage',async()=>{expect((await handleAdminLogin(request(body),deps({limitLogin:async()=>{throw new AppError('RATE_LIMIT_UNAVAILABLE','unavailable');}}))).status).toBe(503);});
+  it('blocks password-only access when disabled',async()=>{expect((await handleAdminLogin(request(body),deps({allowPasswordOnly:false}))).status).toBe(503);});
+  it('returns 401 for missing or duplicate admin session cookies without DB access',async()=>{expect((await handleAdminMe(new Request(origin),deps())).status).toBe(401);const t=newAdminToken();expect((await handleAdminMe(new Request(origin,{headers:{cookie:`__Host-nz_admin=${t}; __Host-nz_admin=${t}`}}),deps())).status).toBe(401);});
+  it('logout without an existing session is idempotent but still CSRF-protected',async()=>{const r=await handleAdminLogout(request({}),deps());expect(r.status).toBe(204);expect(r.headers.get('Set-Cookie')).toContain('Max-Age=0');expect((await handleAdminLogout(request({},{'x-csrf-token':'bad'}),deps())).status).toBe(403);});
+  it('admin rate policies require explicit values; existing identity policy unchanged',()=>{expect(()=>resolvePolicy('admin.login.ip',new Map())).toThrow();const p=parsePolicyOverrides({NAZIR_RATE_LIMIT_POLICIES:'admin.login.ip=10/600,admin.login.email=5/900'});expect(resolvePolicy('admin.login.ip',p).limit).toBe(10);expect(resolvePolicy('admin.login.email',p).windowMs).toBe(900000);expect(resolvePolicy('identity.start.ip',p).limit).toBe(60);});
+});
