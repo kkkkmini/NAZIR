@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NAZIR Toss Sandbox</title>
+<!--
+  NAZIR Step 6 Sandbox 실험 페이지 (TEST_PLAN §7.13). 토스페이먼츠 "문서용 테스트 키"(공개 키, 테스트 환경 — 실제 출금 없음)로
+  결제창형 결제창을 연다. 카드 정보는 토스 공식 결제창에만 입력한다. 이 페이지는 승인(confirm)을 하지 않는다: 시크릿 키는
+  브라우저에 두지 않으며, 복귀 값은 화면에 표시만 한다. 실행: 이 파일이 있는 폴더에서 `python3 -m http.server 8080` 후
+  http://localhost:8080/toss-sandbox.html
+-->
+<script src="https://js.tosspayments.com/v2/standard"></script>
+<style>
+  :root { --bg:#fff; --fg:#191f28; --muted:#6b7684; --line:#e5e8eb; --warn:#fff4e5; --ok:#e8f7ee; --bad:#fdecec; --btn:#3182f6; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171c; --fg:#f2f4f6; --muted:#9aa4b2; --line:#33363d; --warn:#3a2f1c; --ok:#17352a; --bad:#3d1f1f; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui, sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:24px 16px 64px; }
+  .banner { background:var(--warn); border:1px solid var(--line); padding:12px 16px; border-radius:8px; }
+  button { font:inherit; padding:12px 16px; border:0; border-radius:8px; background:var(--btn); color:#fff; cursor:pointer; margin:6px 0; width:100%; text-align:left; }
+  button small { display:block; opacity:.85; }
+  pre { white-space:pre-wrap; word-break:break-all; background:var(--line); padding:12px; border-radius:8px; }
+  .ok { background:var(--ok); } .bad { background:var(--bad); }
+  .box { border:1px solid var(--line); border-radius:8px; padding:12px 16px; margin:16px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>NAZIR · 토스 테스트 결제</h1>
+  <p class="banner" id="env"></p>
+  <div id="result"></div>
+  <div class="box">
+    <h2>실험 시작</h2>
+    <button data-case="approve">1. 정상 결제 (승인 실험)<small>결제창에서 카드 결제를 끝까지 진행 → 이 페이지로 돌아오면 표시되는 값을 Claude에게 보내기</small></button>
+    <button data-case="expire">2. 만료 실험 결제<small>1과 같이 결제를 끝까지 진행 → 값을 보내면 Claude가 10분 넘게 기다렸다가 조회·승인을 시도</small></button>
+    <button data-case="cancel">3. 취소 실험<small>결제창이 뜨면 결제하지 말고 결제창을 닫기 → 돌아온 값을 보내기</small></button>
+  </div>
+  <p style="color:var(--muted)">이 페이지는 결제를 승인하지 않습니다. 금액은 1,000원 테스트 결제이며 테스트 환경이라 실제로 출금되지 않습니다.</p>
+</main>
+<script>
+const CLIENT_KEY = "test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm"; // 토스페이먼츠 문서용 공개 테스트 키
+const AMOUNT = 1000;
+const here = location.origin + location.pathname;
+document.getElementById("env").textContent = CLIENT_KEY.startsWith("test_")
+  ? "테스트 환경입니다 (클라이언트 키가 test_ 로 시작). 결제창 상단에도 '테스트' 표시가 보여야 합니다. 보이지 않으면 진행하지 마세요."
+  : "테스트 키가 아닙니다 — 진행하지 마세요.";
+
+function rand(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+
+async function start(kind) {
+  const orderId = "nzp_sbx_" + rand(18);
+  const rn = rand(32);
+  const q = (path) => `${here}?case=${kind}&step=${path}&rn=${rn}`;
+  const tp = TossPayments(CLIENT_KEY);
+  const widgets = tp.widgets({ customerKey: TossPayments.ANONYMOUS });
+  await widgets.setAmount({ currency: "KRW", value: AMOUNT });
+  const win = await widgets.renderPaymentWindow({ orderName: "NAZIR Sandbox " + kind, variantKey: { paymentMethod: "DEFAULT", agreement: "AGREEMENT" } });
+  win.on("paymentRequest", async ({ paymentMethod }) => {
+    sessionStorage.setItem("nazir_sbx_method", JSON.stringify(paymentMethod ?? null));
+    try {
+      await widgets.requestPayment({ orderId, orderName: "NAZIR Sandbox " + kind, successUrl: q("success"), failUrl: q("fail") });
+    } catch (e) { show({ error: String(e && e.code || e) }, true); }
+  });
+  win.on("cancel", () => show({ case: kind, step: "cancel-event", note: "결제창 cancel 이벤트 수신(리다이렉트 없음)" }, true));
+}
+
+function show(obj, bad) {
+  const el = document.getElementById("result");
+  el.innerHTML = "";
+  const box = document.createElement("div");
+  box.className = "box " + (bad ? "bad" : "ok");
+  const h = document.createElement("h2"); h.textContent = "Claude에게 아래 전체를 복사해 보내 주세요"; box.appendChild(h);
+  const pre = document.createElement("pre"); pre.textContent = JSON.stringify(obj, null, 2); box.appendChild(pre);
+  el.appendChild(box);
+}
+
+const p = new URLSearchParams(location.search);
+if (p.has("step")) {
+  const all = {}; for (const [k, v] of p) all[k] = (all[k] === undefined) ? v : [].concat(all[k], v);
+  show({
+    returnedAt: new Date().toISOString(),
+    query: all,
+    rnPreserved: p.getAll("rn").length === 1,
+    paymentRequestMethod: JSON.parse(sessionStorage.getItem("nazir_sbx_method") || "null"),
+  }, p.get("step") !== "success");
+}
+document.querySelectorAll("button[data-case]").forEach((b) => b.addEventListener("click", () => start(b.dataset.case).catch((e) => show({ error: String(e && e.message || e) }, true))));
+</script>
+</body>
+</html>

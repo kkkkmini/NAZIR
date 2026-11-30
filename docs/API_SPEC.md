@@ -345,7 +345,7 @@
 }
 ```
   `checkoutExpiresAt` = `hold_expires_at`(결제창 유효기한은 점유 만료를 넘지 않는다). `orderId`(= `merchant_payment_ref`)는 192bit 암호학적 난수. 브라우저는 SDK V2 `widgets({ customerKey })` → `setAmount(amount)` → `renderPaymentWindow({ orderName, variantKey })` → `requestPayment({ orderId, orderName, successUrl, failUrl })`(Redirect)로 결제창을 연다(D-010, PROVIDERS §1.11).
-- 복귀 nonce: 서버는 단일 사용 nonce의 hash를 `return_nonce_hash`에 저장하지만, **successUrl에 아직 싣지 않는다** — 업체 리다이렉트 후 query 보존이 미확인(TEST SBX-10)이고, 멱등성 응답 스냅샷에 원문이 저장되는 것을 피하기 위해서다(§3.4).
+- 복귀 nonce(2026-11-30 변경): 서버는 256bit nonce를 `successUrl`·`failUrl`에 `?rn=<43자 base64url>`로 싣고 sha256을 `return_nonce_hash`에 저장한다. 원문은 응답이므로 멱등성 응답 스냅샷에도 들어간다(정확한 재요청 재현용). 업체 리다이렉트 후 보존 여부는 SBX-10 실측 전까지 미확인 → 복귀 검증은 §4.7.
 - **rate limit(구현 2026-11-29, 수치는 DRAFT·`NAZIR_RATE_LIMIT_POLICIES`로 변경 가능):** `payment.start.order` 주문당 10분 6회, `payment.start.session` BOOKING 세션당 30분 12회. 초과 429 `RATE_LIMITED`(`details.retryAt`, `details.retryAfterSeconds`, `Retry-After` 헤더). 정확한 멱등 재요청은 세지 않는다. 저장소·설정 오류는 503 `RATE_LIMIT_UNAVAILABLE`(fail-closed).
 - `successUrl`/`failUrl`의 provider 경로 조각은 설정된 provider(`toss` | `mock`)를 따른다.
 
@@ -354,7 +354,7 @@
 1. `GET /payment-methods` → 활성 수단만 표시. `POST /orders/{orderId}/payments`(`Idempotency-Key`, CSRF) → `checkout`.
 2. **Toss(`checkout.provider = "TOSS"`):** `variantKey`는 **문자열 계약 유지**. SDK에 넘길 때 프론트엔드가 객체로 변환한다 — `renderPaymentWindow({ orderName, variantKey: { paymentMethod: checkout.variantKey, agreement: "AGREEMENT" } })`. 공식 SDK 문서상 `variantKey`·`paymentMethod`·`agreement` 모두 선택값이고 예시 기본값은 `"DEFAULT"`/`"AGREEMENT"`(계약 전 Sandbox는 `TOSS_VARIANT_KEY_CARD=DEFAULT`, `TOSS_VARIANT_KEY_EASY_PAY=DEFAULT`).
    - **보조 검사(선택, 서버 판정 대체 아님):** `paymentWindow.on("paymentRequest", ({ paymentMethod }) => …)`에서 `paymentMethod.method`가 시작한 유형과 다르면 `requestPayment`를 부르지 않고 안내. `cancel` 이벤트는 결제 포기. 최종 판정은 서버의 시작 시점 스냅샷(허용 밖 승인은 판매되지 않고 EXCESS + REVIEW_REQUIRED).
-3. **Mock(`checkout.provider = "MOCK"`, local/test 전용):** 결제창 대신 같은 출처 form POST `POST /api/v1/mock/payments/checkout`(`application/x-www-form-urlencoded`, 필드 `orderId` = `checkout.orderId`, `outcome` = `APPROVE` | `APPROVE_EASY_PAY` | `DISALLOWED` | `DECLINE` | `INDETERMINATE` | `CANCEL`). 바인딩 쿠키 필수·주문의 브라우저만·`READY`·`checkout_expires_at` 이전만(401/404/409), Origin 불일치 403, local/test + Mock 외 환경 404. 응답 303 → Toss와 같은 success/fail URL. `DECLINE`/`INDETERMINATE`는 Mock 전역 순서 큐를 쓰므로 동시 결제 테스트에는 쓰지 않는다.
+3. **Mock(`checkout.provider = "MOCK"`, local/test 전용):** 결제창 대신 같은 출처 form POST `POST /api/v1/mock/payments/checkout`(`application/x-www-form-urlencoded`, 필드 `orderId` = `checkout.orderId`, `successUrl`·`failUrl` = `checkout.successUrl`·`checkout.failUrl` 그대로(같은 출처 mock 복귀 경로 + `rn`만 허용, 아니면 400), `outcome` = `APPROVE` | `APPROVE_EASY_PAY` | `DISALLOWED` | `DECLINE` | `INDETERMINATE` | `CANCEL`). 바인딩 쿠키 필수·주문의 브라우저만·`READY`·`checkout_expires_at` 이전만(401/404/409), Origin 불일치 403, local/test + Mock 외 환경 404. 응답 303 → Toss와 같은 success/fail URL. `DECLINE`/`INDETERMINATE`는 Mock 전역 순서 큐를 쓰므로 동시 결제 테스트에는 쓰지 않는다.
 4. 복귀 후 브라우저는 서버의 303으로 **`/booking/orders/{orderId}/result?paymentId={paymentId}`**(승인)에 도착한다. 결과 페이지는 `GET /orders/{orderId}/payments/{paymentId}`(§4.8)를 polling해 `orderStatus`·`message`를 보여 준다(`PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`REVIEW_REQUIRED`는 "다시 결제하지 마세요"). 결제 성공 여부를 화면이 판단하지 않는다.
 5. 결제 시도를 특정할 수 없는 복귀(형식 오류·알 수 없는 시도·다른 provider 경로·다른 브라우저 바인딩)는 **`/booking?paymentReturn=invalid`**(승인) — 프론트엔드가 안내 문구를 표시.
 6. 실패 복귀(`/fail`)는 **바인딩 쿠키가 주문과 일치할 때만** `READY` 시도를 취소한다. 쿠키가 없으면 아무것도 바꾸지 않는다(위조 차단). 어느 경우든 주문은 `PENDING`으로 남아 같은 점유 시간 안에 다시 결제를 시작할 수 있다.
@@ -364,6 +364,7 @@
 **구현(`src/server/payments/return-flow.ts`, `return-route.ts`, `src/app/payments/return/[provider]/{success,fail}/route.ts`):**
 - 경로는 `/payments/return/{toss|mock}/{success|fail}`, GET과 form POST 모두 수용. 결제 시작 응답의 `successUrl`/`failUrl`은 **설정된 provider의 경로**(`toss` 또는 `mock`)다. 다른 provider 경로·형식 오류·중복 파라미터·알 수 없는 `orderId`는 DB 변경·confirm 없이 303 `/booking?paymentReturn=invalid`.
 - 바인딩(A-058): `__Host-nz_bind` 쿠키가 있으면 주문의 인증 세션 바인딩과 같아야 한다(불일치 → 변경 없음·confirm 없음·위 안내 페이지). 쿠키가 없으면 진행.
+- 복귀 nonce `rn`(2026-11-30): 있으면 `return_nonce_hash`와 일치해야 한다(불일치·형식 오류 → 변경·confirm 없음, 안내 페이지). `PAYMENT_RETURN_NONCE_REQUIRED=true`면 success 복귀에 필수(SBX-10에서 보존이 확인된 뒤 켠다). 실패 복귀는 **바인딩 쿠키 또는 일치하는 `rn`**이 있을 때만 `READY` 시도를 취소한다(모바일 취소 지원).
 - 성공 복귀: Tx1 → (커밋 후) confirm(서버 금액, 결제 시도 고정 키 `nazir-confirm-{paymentId}` — A-058 ②) → `APPROVED` Tx2(`applyApproval`, 스냅샷 판정) / `DECLINED` 실패 처리(`applyPaymentFailure`, 점유 남으면 `PENDING`) / `INDETERMINATE`·예외 → `CONFIRMING` 유지(요청 안에서 재전송하지 않음 — Q-003 미확정). Tx2가 거부(MID 불일치 등)해도 `CONFIRMING` 유지.
 - 실패 복귀: **바인딩 쿠키가 주문과 일치할 때만**(2026-11-29 보완 — fail URL에는 PG 서명이 없어 쿠키 없는 요청은 위조와 구별 불가) `READY` 시도만 `CANCELED`(confirm 미호출·청구 없음), 주문 `PENDING`·hold 유지. 쿠키 없음 → 변경 없음. `code`는 `[A-Z0-9_]` 토큰일 때만 상태 로그 note에 기록(아니면 `UNCLASSIFIED`), `message`는 저장하지 않는다.
 - 응답: 항상 303 `/booking/orders/{orderId}/result?paymentId={paymentId}`(서버 id만, `paymentKey` 미포함), `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. `?paymentId=` 쿼리와 `/booking?paymentReturn=invalid`는 2026-11-29 사용자 승인(§4.6.1).
@@ -388,7 +389,7 @@
 
 #### 4.7.1 결제 복구 작업 (Recovery Worker, 구현 2026-11-29)
 
-`GET /api/v1/internal/jobs/payment-recovery` — `Authorization: Bearer <CRON_SECRET>`(없음/불일치 401, 미설정 503), 응답은 건수 요약(`claimed`, `outcomes`, `confirmResent`, `prolonged`), `no-store`. 대상: 보호 3분이 지난 `CONFIRMING`(Tx1 후 서버 종료·Tx2 전 종료)과 `UNKNOWN`. 처리: 임대(`next_requery_at`, `SKIP LOCKED`) → `CONFIRMING`이면 Tx3 → `paymentKey` 조회 → 승인이면 Tx2 → 아니고 `confirm_started_at` 후 9분 안이면 **같은 고정 키로 confirm 재전송** → 거절이면 실패 반영, 그 밖(NOT_FOUND·조회 실패·timeout·ABORTED/EXPIRED 보고·경과 시간)은 **실패 처리하지 않고** 재일정(1·2·5·10·30·60분, 이후 60분). `UNKNOWN` 30분 초과 → `PAYMENT_UNKNOWN_PROLONGED`(CRITICAL) review case 1건 + `[ALERT]` 로그. **실행 일정(Vercel Cron)은 `vercel.json`(추적 제외 유지)에 아직 없다 — Pro 전환 시 1분 주기 추가 필요(A-057과 같은 조건).**
+`GET /api/v1/internal/jobs/payment-recovery` — `Authorization: Bearer <CRON_SECRET>`(없음/불일치 401, 미설정 503), 응답은 건수 요약(`claimed`, `outcomes`, `confirmResent`, `prolonged`), `no-store`. 대상: 보호 3분이 지난 `CONFIRMING`(Tx1 후 서버 종료·Tx2 전 종료)과 `UNKNOWN`. 처리: 임대(`next_requery_at`, `SKIP LOCKED`) → `CONFIRMING`이면 Tx3 → `paymentKey` 조회 → 승인이면 Tx2 → 아니고 `confirm_started_at` 후 9분 안이면 **같은 고정 키로 confirm 재전송** → 거절이면 실패 반영, 그 밖(NOT_FOUND·조회 실패·timeout·ABORTED/EXPIRED 보고·경과 시간)은 **실패 처리하지 않고** 재일정(Q-003: 1·2·5·10·20·30분, 이후 30분, 10분 경과 경고 로그). confirm 재전송은 조회가 `READY`/`IN_PROGRESS` 또는 `NOT_FOUND`일 때만(조회 실패·종료 상태에서는 재전송 없음), 임대 5분·한 건씩 claim·재전송 직전 임대 확인. `UNKNOWN` 30분 초과 → `PAYMENT_UNKNOWN_PROLONGED`(CRITICAL) review case 1건 + `[ALERT]` 로그. **실행 일정(Vercel Cron)은 `vercel.json`(추적 제외 유지)에 아직 없다 — Pro 전환 시 1분 주기 추가 필요(A-057과 같은 조건).**
 
 ### 4.8 결제 상태 조회 [구현 2026-11-29 Step 6 1차-B]
 
@@ -575,5 +576,6 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 | 1.2.3 | 2026-11-26 | §4.4 `orderNumber` 형식·의미(Q-025) 명시. 기존 명세는 변경 없음 |
 | 1.2.4 | 2026-11-26 | §4.4 주문 생성 구현 기록(검사 순서·오류·멱등 재요청·접근 쿠키). 기존 명세는 변경 없음 |
 | 1.2.5 | 2026-11-26 | §4.5 취소 구현 기록, §4.10 내부 점유 만료 작업 추가. 기존 명세는 변경 없음 |
+| 1.2.8 | 2026-11-30 | 복귀 nonce `rn`(successUrl·failUrl, 선택 검증·`PAYMENT_RETURN_NONCE_REQUIRED`), 실패 복귀 권한(쿠키 또는 `rn`), Mock 결제창 `successUrl`·`failUrl` 필드, Recovery 재조회 간격 Q-003 정렬 |
 | 1.2.7 | 2026-11-29 | §4.6 rate limit·§4.6.1 프론트엔드 연동 계약(variantKey 변환, Mock 결제창, 결과 페이지 `paymentId`, `/booking?paymentReturn=invalid`), §4.7 실패 복귀 바인딩 조건, §4.7.1 Recovery Worker |
 | 1.2.6 | 2026-11-29 | §4.6 결제 시작·결제수단 목록 구현 계약(A-058): 본문 `methodType`만, 90초, 멱등성, checkout 응답, 허용 목록 스냅샷 저장, nonce 미전달. §4.7·§4.9 D-010·A-055·E-012 표시 |
