@@ -1,3 +1,5 @@
+import { projectOrderEvent } from "../../../src/server/outbox/projection";
+import { MockMirrorAdapter } from "../../../src/server/outbox/adapter";
 /**
  * CF-01~CF-18 (Step 6 unit 5, DATABASE §11.6, API §4.7) — success return → Tx1 → PG confirm (Mock provider, fault
  * injection) → Tx2 sale / review / proven failure, or protected indeterminate state — against a REAL PostgreSQL 16
@@ -413,5 +415,57 @@ describe("late approval", () => {
       expect(f).toMatchObject({ kind: "refused", reason: "NOT_CONFIRM_STARTED" });
       expect(s).toMatchObject({ status: "PAID", tickets: 2 });
     }
+  });
+});
+
+
+describe("Track F — persisted payment events to order mirror", () => {
+  async function mirror(orderId: string, finalStatus: string) {
+    const rows = await fx.q(
+      `SELECT event_type, aggregate_version::text AS version, payload
+         FROM outbox_events WHERE aggregate_type = 'ORDER' AND aggregate_id = $1
+         ORDER BY aggregate_version`, [orderId],
+    );
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.map(r => r.version)).toEqual(rows.map((_, i) => String(i + 1)));
+    expect(rows[0].event_type).toBe("ORDER_CREATED");
+    const adapter = new MockMirrorAdapter();
+    for (const row of rows) {
+      const patch = projectOrderEvent(row.event_type, BigInt(row.version), row.payload);
+      expect(Object.keys(row.payload).every(k => [
+        "orderNumber", "status", "showSessionId", "seatCount", "totalAmount",
+        "holdExpiresAt", "releasedSeats", "paidAt", "caseTypes", "excessAmount", "path",
+      ].includes(k))).toBe(true);
+      expect(await adapter.apply(patch)).toBe("APPLIED");
+      expect(await adapter.apply(patch)).toBe("DUPLICATE");
+    }
+    const first = projectOrderEvent(rows[0].event_type, BigInt(rows[0].version), rows[0].payload);
+    expect(await adapter.apply(first)).toBe("SUPERSEDED");
+    expect(adapter.read(first.orderNumber)?.fields.status).toBe(finalStatus);
+    return rows.map(r => r.event_type);
+  }
+
+  it("projects actual sale history and does not append on repeated return", async () => {
+    const c = await started();
+    await ret(c);
+    await ret(c);
+    expect(await mirror(c.orderId, "PAID")).toEqual(["ORDER_CREATED", "ORDER_PAID"]);
+  });
+
+  it("projects actual approval mismatch history without issuing tickets", async () => {
+    const c = await started({ approvedAmountOverride: BigInt(1) });
+    expect(await ret(c)).toMatchObject({ kind: "approved", outcome: "review" });
+    expect(await mirror(c.orderId, "REVIEW_REQUIRED")).toContain("ORDER_REVIEW_REQUIRED");
+    expect((await state(c.orderId)).tickets).toBe(0);
+  });
+
+  it("projects expiry after a proven decline and releases quota", async () => {
+    const c = await started();
+    await enterConfirm(fx.txDeps(), { provider: "MOCK", merchantPaymentRef: c.ref, providerPaymentId: c.key, amount: c.total });
+    await fx.q("UPDATE orders SET hold_expires_at = now() - interval '1 second' WHERE id = $1", [c.orderId]);
+    c.mock.control.queueConfirm({ kind: "decline", code: "REJECT_CARD_PAYMENT" });
+    expect(await ret(c)).toMatchObject({ kind: "declined", orderStatus: "EXPIRED" });
+    expect(await mirror(c.orderId, "EXPIRED")).toEqual(["ORDER_CREATED", "ORDER_EXPIRED"]);
+    expect((await state(c.orderId)).counted).toBe(0);
   });
 });
