@@ -6,10 +6,10 @@ import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from "./he
 
 let db: TestDb;
 let repo: SqlOutboxRepository;
+const sql: SqlExecutor = async <T>(query: string, params: unknown[]) => (await db.query(query, params)).rows as T[];
 const policy = {leaseMs: 60000, maxAttempts: 3};
 beforeAll(async () => {
   db = await cloneTestDb(resolveTestServer(), inject("templateDb"));
-  const sql: SqlExecutor = async <T>(query: string, params: unknown[]) => (await db.query(query, params)).rows as T[];
   repo = new SqlOutboxRepository(sql);
 });
 afterAll(async () => { await destroyTestDb(db); });
@@ -22,6 +22,15 @@ async function event(aggregate: string, version: number, status = "PENDING") {
   return rows[0].id;
 }
 describe("OUT-04/05/08: PostgreSQL claims", () => {
+  it("claims only the selected pilot order and leaves other events available", async () => {
+    const unrelated = await event(randomUUID(), 1);
+    const order = randomUUID();
+    const selected = await event(order, 1);
+    const pilot = new SqlOutboxRepository(sql, order);
+    expect((await pilot.claim(policy))?.id).toBe(selected);
+    expect(await pilot.claim(policy)).toBeNull();
+    expect((await repo.claim(policy))?.id).toBe(unrelated);
+  });
   it("claims once across concurrent workers and does not skip an older event", async () => {
     const aggregate = randomUUID();
     const first = await event(aggregate, 1);

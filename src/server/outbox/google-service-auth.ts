@@ -1,9 +1,8 @@
 import { createPrivateKey, createSign, type KeyObject } from "node:crypto";
 
 const endpoint = "https://oauth2.googleapis.com/token";
-const scope = "https://www.googleapis.com/auth/spreadsheets";
 const encode = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
-export interface GoogleServiceConfig { clientEmail: string; privateKey: string; timeoutMs: number; }
+export interface GoogleServiceConfig { clientEmail: string; privateKey: string; timeoutMs: number; readOnly?: boolean; }
 export interface GoogleTokenSource { getToken(): Promise<string>; }
 
 /** Preview service-account token exchange. Credentials are injected from secret storage. */
@@ -27,6 +26,9 @@ export class GoogleServiceAuth implements GoogleTokenSource {
   private async refresh(): Promise<string> {
     const started = this.now();
     const iat = Math.floor(started / 1000);
+    const scope = this.config.readOnly
+      ? "https://www.googleapis.com/auth/spreadsheets.readonly"
+      : "https://www.googleapis.com/auth/spreadsheets";
     const unsigned = encode({ alg: "RS256", typ: "JWT" }) + "." + encode({ iss: this.config.clientEmail, scope, aud: endpoint, iat, exp: iat + 3600 });
     const signature = createSign("RSA-SHA256").update(unsigned).sign(this.key).toString("base64url");
     const body = new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: unsigned + "." + signature });

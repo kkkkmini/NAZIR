@@ -33,7 +33,7 @@ type ClaimRow = {
  * including reclaims made by the same process. The adapter must separately fence external writes.
  */
 export class SqlOutboxRepository implements OutboxClaims {
-  constructor(protected readonly sql: SqlExecutor) {}
+  constructor(protected readonly sql: SqlExecutor, private readonly aggregateId?: string) {}
 
   async claim(policy: ClaimPolicy): Promise<ClaimedEvent | null> {
     if (!positiveInt(policy.leaseMs) || !positiveInt(policy.maxAttempts)) throw new Error("INVALID_OUTBOX_POLICY");
@@ -49,7 +49,7 @@ export class SqlOutboxRepository implements OutboxClaims {
               AND n.aggregate_version > e.aggregate_version AND n.status = 'SENT'
           ) AS newer_sent
         FROM outbox_events e
-        WHERE e.aggregate_type = 'ORDER' AND (
+        WHERE e.aggregate_type = 'ORDER' AND ($4::uuid IS NULL OR e.aggregate_id = $4::uuid) AND (
           (e.status IN ('PENDING', 'RETRY') AND (e.next_retry_at IS NULL OR e.next_retry_at <= statement_timestamp()))
           OR (e.status = 'PROCESSING' AND e.locked_until <= statement_timestamp())
         ) AND (
@@ -74,7 +74,7 @@ export class SqlOutboxRepository implements OutboxClaims {
       FROM candidate c WHERE e.id = c.id
       RETURNING e.id, e.aggregate_id, e.event_type, e.aggregate_version::text AS version,
         e.payload, e.attempt_count, c.newer_sent, c.exhausted`,
-      [policy.leaseMs, policy.maxAttempts, leaseToken],
+      [policy.leaseMs, policy.maxAttempts, leaseToken, this.aggregateId ?? null],
     );
     if (!r) return null;
     return {
