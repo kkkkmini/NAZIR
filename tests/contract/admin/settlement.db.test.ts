@@ -110,7 +110,7 @@ describe("F04 durable settlement event",()=>{
     await db.query("INSERT INTO outbox_events(event_type,aggregate_type,aggregate_id,aggregate_version,payload,status) VALUES ('ORDER_CREATED','ORDER',$1,1,$2::jsonb,'PENDING')",[f.o.id,JSON.stringify({orderNumber:f.o.order_number,status:"PENDING"})]);
     await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,"BLOCKED",appendSettlementEvent));
     await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,"BLOCKED",appendSettlementEvent));
-    const rows=(await db.query("SELECT event_type,aggregate_version::text AS version,payload FROM outbox_events WHERE aggregate_id=$1 ORDER BY aggregate_version",[f.o.id])).rows;
+    const rows=(await db.query<{event_type:string;version:string;payload:unknown}>("SELECT event_type,aggregate_version::text AS version,payload FROM outbox_events WHERE aggregate_id=$1 ORDER BY aggregate_version",[f.o.id])).rows;
     expect(rows.map(x=>x.event_type)).toEqual(["ORDER_CREATED","REFUND_COMPLETED"]);
     expect(projectOrderEvent(rows[1].event_type,BigInt(rows[1].version),rows[1].payload).fields).toMatchObject({status:"REFUNDED",primaryRefunded:100000,validTicketCount:0});
     expect(rows[1].payload).not.toHaveProperty("refundId");

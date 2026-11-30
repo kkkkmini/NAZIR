@@ -56,7 +56,7 @@ export function decodeSheetValues(values: unknown, schema: MirrorSchema = "v1"):
  * No write method: values.update / append do not provide a conditional version CAS.
  * The configured range must cover the complete mirror including its header. */
 export class GoogleSheetsReader {
-  constructor(private readonly config:{spreadsheetId:string;range:string;timeoutMs:number},
+  constructor(private readonly config:{spreadsheetId:string;range:string;timeoutMs:number;schema?:MirrorSchema},
     private readonly token:()=>Promise<string>, private readonly request:typeof fetch = fetch) {}
   async read(): Promise<SheetSnapshot> {
     const {spreadsheetId,range,timeoutMs}=this.config;
@@ -73,6 +73,6 @@ export class GoogleSheetsReader {
     let body:unknown;
     try {body=await response.json();} catch {throw new Error("SHEET_RESPONSE_INVALID");}
     if (!body || typeof body!=="object") throw new Error("SHEET_RESPONSE_INVALID");
-    return decodeSheetValues((body as {values?:unknown}).values);
+    return decodeSheetValues((body as {values?:unknown}).values,this.config.schema);
   }
 }
