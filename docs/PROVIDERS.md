@@ -162,6 +162,45 @@
 - [ ] 라이브 키는 운영 서버에만 주입, 키 접두사 기동 검사
 - [ ] 결제수단 선택적 활성화 가능 여부 문의(D-012)
 
+### 1.11 결제창형 결제(SDK V2 `widgets()`) — D-010 변경 반영 (확인일 2026-11-27)
+
+> 2026-11-27 사용자가 결제창(구버전) 대신 **결제창형 결제**를 승인했다(DECISIONS D-010). §1.4·§1.5의 결제창(구버전) 기록은 이력으로 남기며, 아래가 현재 연동 기준이다. 같은 날 원문을 다시 내려받아 확인했다.
+
+| ID | 문서 | URL | 수준 |
+|---|---|---|---|
+| T17 | 결제창형 결제 JavaScript SDK | https://docs.tosspayments.com/sdk/v2/js/payment-window | 원문 |
+| T18 | 결제창형 연동 가이드 | https://docs.tosspayments.com/guides/v2/payment-widget/integration-window | 원문 |
+| T19 | 결제 UI 어드민 | https://docs.tosspayments.com/guides/v2/payment-widget/admin | 원문 |
+| T20 | 에러 코드 | https://docs.tosspayments.com/reference/error-codes | 원문 |
+| T21 | 기관 코드(카드사·간편결제사) | https://docs.tosspayments.com/codes/org-codes | 원문 |
+
+| 사실 | 출처 | 수준 |
+|---|---|---|
+| `tossPayments.widgets({ customerKey })`로 초기화, 비회원은 `customerKey`에 `ANONYMOUS`. `setAmount({ value, currency: "KRW" })`는 `renderPaymentWindow()` **전에** 호출 | T17 | 원문 |
+| `renderPaymentWindow({ orderName, variantKey? })` — 결제창은 한 번에 하나(`PaymentWindowAlreadyRenderedError`). `orderName`은 `requestPayment()`와 같아야 함(`InvalidParametersError`) | T17 | 원문 |
+| 이벤트 `paymentRequest`(콜백 `{ paymentMethod, paymentInfo }`, 이 안에서 `widgets.requestPayment()` 호출, `paymentInfo`는 전달하지 않음)와 `cancel`(창 닫기·포기, 파라미터 없음). 콜백 안에서 `setAmount()`로 금액이 바뀌면 결제를 요청하지 말 것 | T17 | 원문 |
+| `requestPayment({ orderId(6~64자), orderName(≤100자), successUrl, failUrl, windowTarget?, … })`. Redirect·Promise 지원, **Promise는 모바일 불가**. `windowTarget: iframe`은 모바일 불가(모바일 기본 `self`) | T17 | 원문 |
+| successUrl 쿼리 `paymentKey`·`orderId`·`amount`(+ `paymentType`, 일반결제 `NORMAL`). failUrl 쿼리 `code`·`message`·`orderId`(T18 예시 URL) | T17, T18 | 원문 |
+| **`PAY_PROCESS_CANCELED`(구매자 취소)이면 failUrl에 `orderId`가 전달되지 않는다** — 이 문장은 **결제창(구버전) 가이드(T2)에만** 있다. 결제창형 문서(T17·T18)는 이 오류에 대해 "취소 안내 후 재결제 유도"만 기술하고 `orderId` 생략 여부를 말하지 않는다 | T2 | 원문(구버전) / **결제창형 적용 여부 미확인(Sandbox 검증 필요)** — 구현은 "fail 복귀에 `orderId`가 없을 수 있다"는 보수적 가정을 유지 |
+| 결제창형 키 `test_gck`/`live_gck`(클라이언트), `test_gsk`/`live_gsk`(시크릿, 승인·취소·paymentKey 조회). API 버전 `2024-06-01` 고정 | T5 | 원문 |
+| **`gsk`로는 `GET /v1/payments/orders/{orderId}` 호출 불가**(§1.3). 서버 조회는 `GET /v1/payments/{paymentKey}`만 — 문서상 "승인된 결제를 조회" | T3, T5 | 원문 |
+| **보안 키는 "API 개별 연동 키에만 발급", 지급대행 JWE와 웹훅 서명 검증에 사용.** 결제창형 키(`gck`/`gsk`)에 대한 보안 키 발급·웹훅 서명 검증 방법은 기술되어 있지 않음. **NAZIR 적용(2026-11-29):** 결제 인증·승인·조회에 쓰는 키(결제창형 `gck`/`gsk`, 기동 검사가 `ck`/`sk` 거부)와 웹훅 서명 검증(E-012)은 별개 문제로 다룬다 — production Toss는 E-012 확인 전까지 기동 거부, 서명 없는 웹훅 fallback 없음 | T5 | 원문 / **결제창형 적용 미확인(DECISIONS E-012)** |
+| Payment 객체 `mId`(상점아이디)는 결제 조회·웹훅 교차 확인 대상(`orderId`·`totalAmount`·`mId`·`status`, T9). Adapter는 `merchantId`로 원문 그대로 전달하고 누락·비정상이면 `unmapped`로 표시한다. **기대 MID와의 비교는 도메인 책임이다.** 2026-11-28 사용자 결정(DECISIONS A-042 ④): 환경별 허용 목록 `TOSS_EXPECTED_MIDS`(쉼표 구분, 여러 개, staging·production에서 필수), 정확히 일치할 때만 정상 판매. `mId`가 없으면 증거 누락(`APPROVAL_EVIDENCE_INCOMPLETE`) | T3, T9 | 원문 / 설정 확정 |
+| 결제수단·카드사 노출·디자인은 결제 어드민의 결제 UI에서 설정하고 `variantKey`로 선택. 하나의 결제 UI에 여러 MID 결제서비스를 넣을 수 있음 | T19 | 원문 |
+| 간편결제사 코드: 토스페이 `TOSSPAY`, 네이버페이 `NAVERPAY`(요청은 한글·영문). 카드사 응답은 항상 두 자리 코드(예: 신한 `41`, 국민 `11`, 우리 `33`/`W1`) | T21 | 원문 |
+| 결제 승인 에러 코드(예: `ALREADY_PROCESSED_PAYMENT`, `PROVIDER_ERROR`, `REJECT_CARD_PAYMENT`, `NOT_FOUND_PAYMENT_SESSION`, 500 `FAILED_PAYMENT_INTERNAL_SYSTEM_PROCESSING`), 결제 조회 에러 코드(`NOT_FOUND_PAYMENT`, 403 `FORBIDDEN_CONSECUTIVE_REQUEST` 등) | T20 | 원문 |
+| 멱등키 처리 중 재요청은 409 `IDEMPOTENT_REQUEST_PROCESSING`(§1.6의 [검색] → 원문 확인), 300자 초과는 400 `INVALID_IDEMPOTENCY_KEY` | T6 | 원문 |
+| 웹훅: 모든 이벤트에 서명 헤더, `transmission-time`이 수신 시각과 5분 넘게 차이 나면 처리하지 않을 것을 권장, **`PAYMENT_STATUS_CHANGED` 본문에는 `eventId`가 없음** | T7 | 원문 |
+| 개발자센터 테스트 상점에서 카드·토스페이·네이버페이만 노출하도록 구성할 수 있는지 | — | **미확인** |
+| 카드사 심사 미완료 카드사를 결제 UI·어드민에서 숨기거나 막을 수 있는지(D-012) | — | **미확인** |
+| 테스트 결제 UI와 라이브 결제 UI·`variantKey`의 관계 | — | **미확인**. NAZIR는 `TOSS_VARIANT_KEY`(선택, `[A-Za-z0-9_-]{1,100}`)를 `renderPaymentWindow({variantKey: {paymentMethod}})`에 그대로 넘긴다(Step 6 unit 4) |
+| `paymentRequest`의 `paymentMethod` 형태(**SDK 타입 정의로 확인, 2026-11-29**): `@tosspayments/tosspayments-sdk` 2.10.0 `types/index.d.ts`의 `WidgetSelectedPaymentMethod` — `method`가 경로(`CARD`·`FOREIGN_EASY_PAY`·`TRANSFER`·`VIRTUAL_ACCOUNT`·`MOBILE_PHONE`·상품권·`BRANDPAY`·`KEYIN`·`CUSTOM` 등)이고 **간편결제와 앱카드도 `method: "CARD"`**, 간편결제사는 `card.easyPay`(영문 코드 `TOSSPAY`·`NAVERPAY`·`KAKAOPAY`…), 카드사는 `card.cardCompany`(영문 코드 `SHINHAN`…), 앱카드는 `card.useAppCardOnly`·`card.appCard`. `code`는 deprecated(어드민 노출 방식에 따라 `CARD`/`SHINHAN` 등으로 달라짐). 콜백은 `async`(Promise 반환), `paymentInfo`는 `requestPayment()`에 넘기지 않는다. `on("cancel")`은 구매자가 결제창을 닫은 뒤 호출(`destroy()`로 닫으면 호출 안 됨) | SDK 패키지 타입 정의(npm) | 패키지 원문 / **실제 Sandbox 값으로는 미확인** |
+| 위 `paymentMethod`와 **승인 응답** `method`·`card`·`easyPay` 필드의 대응(예: 결제창에서 토스페이를 고르면 승인 응답 `method`가 `간편결제`·`easyPay.provider`가 무엇인지) | — | **미확인**(SBX — Tx2가 승인 응답을 다시 검증하므로 불일치는 자동 확정되지 않음) |
+| 승인 응답 `easyPay.provider`가 한글(`토스페이`)인지 영문 코드인지 | — | **미확인**(adapter는 둘 다 허용) |
+| 승인 전(`IN_PROGRESS`)·만료 결제를 `paymentKey` 조회가 어떻게 반환하는지 | — | **미확인**(SBX-06/07) |
+
+서버·브라우저 책임 분리와 Provider 계약은 ARCHITECTURE §6.2, 응답 정규화 구현은 `src/server/payments/providers/toss-mapping.ts`(순수 함수, 네트워크 없음).
+
 ---
 
 ## 2. NICE아이디 (휴대폰 본인확인)
@@ -278,3 +317,10 @@
 | 버전 | 일자 | 변경 내용 |
 |---|---|---|
 | 1.2 | 2026-11-15 | 신규 작성. 토스페이먼츠·NICE아이디 공식 문서 원문 확인 결과, 확인 수준 구분, 계약·심사 정보, 연동 체크리스트, W1 대비 정정 |
+| 1.2.1 | 2026-11-27 | §1.11 신설: 결제창형 결제(D-010 변경) 원문 확인 — SDK V2 `widgets()` 흐름, `gck`/`gsk`와 orderId 조회 불가, 보안 키 적용 미확인(E-012), failUrl `PAY_PROCESS_CANCELED`의 orderId 누락(구버전 T2 근거, 결제창형 미확인), 에러·기관 코드, 미확인 항목. §1.1~§1.10은 이력으로 유지 |
+| 1.2.2 | 2026-11-27 | §1.11 정정: `PAY_PROCESS_CANCELED`의 `orderId` 생략은 T2(결제창(구버전)) 근거이며 결제창형 적용은 미확인(Sandbox)으로 수정. 결제창형 승인 응답 `mId` 정규화(`merchantId`)와 기대 MID 설정 부재 기록 |
+| 1.2.3 | 2026-11-28 | §1.11 `mId`: 기대 MID 허용 목록 `TOSS_EXPECTED_MIDS` 확정 반영(A-042 ④). 원문 확인 내용은 변경 없음 |
+| 1.2.4 | 2026-11-29 | §1.11 보안 키 행: 결제창형 키와 웹훅 서명(E-012)을 별개로 다루는 NAZIR 적용 기록(기동 검사 반영). 원문 확인 내용은 변경 없음 |
+| 1.2.5 | 2026-11-29 | §1.11 Step 6 unit 4: SDK V2(`@tosspayments/tosspayments-sdk` 2.10.0, 정확 버전 고정) 타입 정의로 `paymentRequest`의 `paymentMethod` 형태 확인(간편결제·앱카드도 `method: "CARD"`, `card.easyPay` 영문 코드) — 이전 "간편결제 코드 문자열 미확인"(§1.5)은 결제창형 SDK 요청 쪽에 한해 해소. 승인 응답과의 대응, 어드민·variantKey로 CARD/TOSSPAY/NAVERPAY만 노출·미승인 카드사 숨김 가능 여부는 계속 미확인. SDK는 런타임에 `https://js.tosspayments.com/v2/standard`를 불러온다(현재 NAZIR에 CSP 없음 — CSP 도입 시 허용 필요) |
+| 1.2.6 | 2026-11-29 | Step 6 unit 5: 토스 HTTP adapter(`providers/toss.ts`) 구현 — 사용 엔드포인트는 `POST /v1/payments/confirm`·`GET /v1/payments/{paymentKey}`뿐(gsk로 불가한 orderId 조회 미사용), 응답 분류는 기존 매핑 그대로. 실제 Sandbox 응답으로는 아직 확인하지 않음(SBX) |
+| 1.2.7 | 2026-11-30 | E-012 재확인(공식 문서, 2026-11-30): 모든 웹훅 이벤트에 `tosspayments-webhook-signature`; 서명 = `{payload}:{transmission-time}`의 HMAC-SHA256(보안 키), `v1:` base64 값 여러 개 가능, 5분 넘는 시각 차이는 처리하지 않을 것 권장; 보안 키는 "API 개별 연동 키에만 발급" — 결제창형 gck/gsk 항목에는 보안 키 없음(결제창형 MID의 서명 검증 방법 미확인 유지); `PAYMENT_STATUS_CHANGED`는 `eventId` 없음(중복 제거 기준 미기술, `transmission-id`는 중복 처리에 쓰지 말 것); 10초 안 200, 실패 시 최대 7회 재전송(1·4·16·64·256·1024·4096분); 서명 검증 뒤에도 결제 조회 API로 금액·상태 재확인. 이 환경은 api.tosspayments.com 접근이 막혀 있고 테스트 키가 없어 Sandbox 미실행 |

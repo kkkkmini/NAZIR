@@ -56,13 +56,13 @@ export async function bootstrap(force = false): Promise<string> {
   return csrfToken;
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+async function post<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const token = await bootstrap(attempt > 0);
     try {
       return await call<T>(path, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+        headers: { ...headers, "Content-Type": "application/json", "X-CSRF-Token": token },
         body: JSON.stringify(body),
       });
     } catch (e) {
@@ -70,6 +70,14 @@ async function post<T>(path: string, body: unknown): Promise<T> {
       throw e;
     }
   }
+}
+
+/**
+ * 같은 출처 JSON POST(CSRF·바인딩 재시도 포함). 추가 헤더(예: Idempotency-Key)는 재시도에도 같은 값으로 보낸다.
+ * 결제 시작(POST /orders/{id}/payments)처럼 본인인증 세션 쿠키를 쓰는 다른 API도 이 경로를 쓴다.
+ */
+export function apiPost<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
+  return post<T>(path, body, headers);
 }
 
 export async function startVerification(purpose: ApiIdentityPurpose): Promise<ApiStartVerificationResponse> {
