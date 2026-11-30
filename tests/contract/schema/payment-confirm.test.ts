@@ -455,7 +455,7 @@ describe("Track F — persisted payment events to order mirror", () => {
   it("projects actual approval mismatch history without issuing tickets", async () => {
     const c = await started({ approvedAmountOverride: BigInt(1) });
     expect(await ret(c)).toMatchObject({ kind: "approved", outcome: "review" });
-    expect(await mirror(c.orderId, "REVIEW_REQUIRED")).toContain("ORDER_REVIEW_REQUIRED");
+    expect(await mirror(c.orderId, "REVIEW_REQUIRED")).toEqual(["ORDER_CREATED", "ORDER_PAYMENT_EXCESS", "ORDER_REVIEW_REQUIRED"]);
     expect((await state(c.orderId)).tickets).toBe(0);
   });
 
@@ -467,5 +467,42 @@ describe("Track F — persisted payment events to order mirror", () => {
     expect(await ret(c)).toMatchObject({ kind: "declined", orderStatus: "EXPIRED" });
     expect(await mirror(c.orderId, "EXPIRED")).toEqual(["ORDER_CREATED", "ORDER_EXPIRED"]);
     expect((await state(c.orderId)).counted).toBe(0);
+  });
+
+  it("projects a late approval after a declined attempt exactly once", async () => {
+    const c = await started();
+    c.mock.control.queueConfirm({ kind: "decline", code: "REJECT_CARD_PAYMENT" });
+    await ret(c);
+    const approved = {
+      providerPaymentId: c.key, merchantPaymentRef: c.ref, merchantId: "mock_mid",
+      approvedAmount: c.total, currency: "KRW", approvedAt: new Date(),
+      pgTransactionId: `mirror_late_${randomUUID()}`, methodType: "CARD" as const,
+      methodRaw: "카드", cardCompany: "SHINHAN", easyPayProvider: null, unmapped: [],
+    };
+    const input = { provider: "MOCK" as const, approved, source: "PG_REQUERY" as const };
+    expect(await applyApproval(fx.txDeps(), input, POLICY)).toMatchObject({ kind: "settled", path: "PENDING_REVIEW" });
+    await applyApproval(fx.txDeps(), input, POLICY);
+    expect(await mirror(c.orderId, "REVIEW_REQUIRED")).toEqual(["ORDER_CREATED", "ORDER_PAYMENT_EXCESS", "ORDER_REVIEW_REQUIRED"]);
+    expect((await state(c.orderId)).tickets).toBe(0);
+  });
+
+  it("projects recovery after a lost approval response without a duplicate sale", async () => {
+    quiet();
+    const c = await started();
+    c.mock.control.queueConfirm({ kind: "lost_response" });
+    expect(await ret(c)).toMatchObject({ kind: "indeterminate" });
+    expect((await state(c.orderId)).outbox).toEqual(["ORDER_CREATED"]);
+    expect(await ret(c)).toMatchObject({ kind: "approved", outcome: "sold" });
+    expect(await mirror(c.orderId, "PAID")).toEqual(["ORDER_CREATED", "ORDER_PAID"]);
+    expect((await state(c.orderId)).tickets).toBe(2);
+  });
+
+  it("does not publish a partial sale when the outbox insert itself fails", async () => {
+    quiet();
+    const c = await started();
+    expect(await withFailingInsert("outbox_events", () => ret(c))).toMatchObject({ kind: "indeterminate", reason: "record_failed" });
+    expect(await state(c.orderId)).toMatchObject({ status: "PAYMENT_CONFIRMING", tickets: 0, holds: ["CONFIRMING", "CONFIRMING"], outbox: ["ORDER_CREATED"] });
+    expect(await ret(c)).toMatchObject({ kind: "approved", outcome: "sold" });
+    expect(await mirror(c.orderId, "PAID")).toEqual(["ORDER_CREATED", "ORDER_PAID"]);
   });
 });
