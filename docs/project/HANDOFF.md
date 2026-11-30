@@ -1,5 +1,10 @@
 # NAZIR — SESSION HANDOFF
 
+## Track F latest verified baseline and next batch — 2026-11-30
+
+Verified integration `1bd1a9d`: CI [46435733421](https://github.com/kkkkmini/NAZIR/actions/runs/46435733421), 1136 unit + 963 PostgreSQL tests (2099 total), all check/db and Vercel success. F01/F02 automated validation complete, F03 main persisted-history/worker tests pass; remaining excess paths not fully covered. C `d2bc218` policy copied and canonical decisions updated. This subsequent batch adds SUPER_ADMIN-only PG execution recording endpoint (not actual PG cancellation or refund completion) and approved retry parameters without runtime activation; CI pending. F04 cumulative mirror v2 migration/settlement, F05 MFA/approval/verification, F06 replay persistence still open. See INTEGRATION_BACKLOG.md. D/E sequencing and production gates unchanged.
+
+
 ## 최신 세션 인수인계 — 2026-11-30 (아래 과거 스냅샷보다 우선)
 
 Step 1~9 공식 병합 완료. 검증된 코드 기준 `6eeac1e8577144867bb524dc8c79a45fb97ce146` / `claude/nazir-integration`. CI 46425973478 성공 (Unit 1121, PostgreSQL 953). 현재 상태 및 남은 게이트의 최신 요약은 `docs/project/CURRENT_STATE.md`의 2026-11-30 절을 따른다.

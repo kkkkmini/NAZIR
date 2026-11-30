@@ -1,5 +1,10 @@
 # NAZIR — CURRENT STATE
 
+## Track F latest verified baseline and next batch — 2026-11-30
+
+Verified integration `1bd1a9d`: CI [46435733421](https://github.com/kkkkmini/NAZIR/actions/runs/46435733421), 1136 unit + 963 PostgreSQL tests (2099 total), all check/db and Vercel success. F01/F02 automated validation complete, F03 main persisted-history/worker tests pass; remaining excess paths not fully covered. C `d2bc218` policy copied and canonical decisions updated. This subsequent batch adds SUPER_ADMIN-only PG execution recording endpoint (not actual PG cancellation or refund completion) and approved retry parameters without runtime activation; CI pending. F04 cumulative mirror v2 migration/settlement, F05 MFA/approval/verification, F06 replay persistence still open. See INTEGRATION_BACKLOG.md. D/E sequencing and production gates unchanged.
+
+
 ## Track F 집중 작업 — 2026-11-30
 
 사용자 승인: A/B/C/G 계속, D 외부 계약·환경 사전 준비만, E 테스트 계획·기준 준비만 진행. 실제 D 연동 및 E 독립 QA는 F 통합 보완 기준점 이후 순차 진행한다(G의 격리된 결제 검증은 계속). 상세 작업/게이트: `docs/project/INTEGRATION_BACKLOG.md`. Step 9 브랜치 및 활성/고유 작업 보존. 현재 연결 도구에는 브랜치 삭제 기능이 없어 실제 삭제하지 않았다.

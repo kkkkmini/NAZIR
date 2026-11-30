@@ -5,6 +5,8 @@ export interface RetryPolicy extends ClaimPolicy {
   baseDelayMs: number;
   maxDelayMs: number;
 }
+/** Approved operational policy (Track C d2bc218). Not applied to isolated pilot or enabled schedules. */
+export const APPROVED_SHEETS_RETRY_POLICY: Readonly<RetryPolicy> = Object.freeze({leaseMs: 60_000, maxAttempts: 8, baseDelayMs: 60_000, maxDelayMs: 1_800_000});
 export const FAILURE_CODES = ["INVALID_OUTBOX_EVENT", "MIRROR_WRITE_FAILED", "LEASE_ATTEMPTS_EXHAUSTED"] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
 export type FailureDecision =

@@ -7,7 +7,8 @@ import { type AdminRouteDeps,response,unauthorized,unavailable,failure,token,csr
 import { UUID } from './queries';
 import { RefundLimitError,createRefundRequest,parseRefundRequest,withdrawRefund,refundReason } from './refund-request';
 import { acknowledgeReview,parseReviewAction,reviewCapability } from './review-actions';
-export type RecoveryTarget='refund-request'|'refund-withdraw'|'review-action';
+import { parsePgExecution, recordPgExecution } from './refund-verification';
+export type RecoveryTarget='refund-request'|'refund-withdraw'|'refund-pg-executed'|'review-action';
 async function body(request:Request):Promise<unknown>{
   const invalid=()=>new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');
   if((request.headers.get('content-type')??'').split(';')[0].trim().toLowerCase()!=='application/json')throw invalid();
@@ -31,6 +32,14 @@ export async function handleAdminRecovery(request:Request,deps:AdminRouteDeps,id
         return {body:data,status:201};
       });
       return result?response(result.body,result.status):unauthorized();
+    }
+    if(target==='refund-pg-executed'){
+      const input=parsePgExecution(raw);
+      const data=await deps.tx(async tx=>{
+        const admin=await requireAdminInTx(tx,sessionToken,'REFUND_RECORD',deps.allowPasswordOnly);
+        return admin?recordPgExecution(tx,id,admin.id,input.providerRefundId):null;
+      });
+      return data?response(data,200):unauthorized();
     }
     if(target==='refund-withdraw'){
       if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==1||!Object.hasOwn(raw,'reason'))throw new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');

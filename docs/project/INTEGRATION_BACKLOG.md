@@ -4,12 +4,12 @@ Baseline: aa4b26d (CI 46427581163 success), integrated Step 1–9 code at 6eeac1
 
 | ID | Work | Evidence / gate |
 |---|---|---|
-| F01 | Quota read API | API_SPEC §4.3 existed, route absent; BOOKING-only read and DB tests authored; CI pending |
-| F02 | Integration Sheets Preview guard | hardcoded legacy branch; explicit integration opt-in, approved target, existing auth/DB/write gates retained; CI pending |
-| F03 | Producer/projection contract | records.ts emits 3 payment events; projection.ts accepts those and 3 Step 5 events. Add producer-to-projection coverage for all cases/paths and actual DB event history |
-| F04 | Refund and review settlement events | settlement.ts requires durable event sink, REFUND_COMPLETED/REVIEW_SEATS_RELEASED not supported by projection; define versioned event/column contract with C (Q-012/Q-014/E-011), then wire atomically |
-| F05 | Admin refund execution/verify and review actions | pg-executed/verify routes absent; recovery-route.ts only ACKNOWLEDGE wired; provider evidence and Q-005/Q-012/Q-015 gates |
-| F06 | Admin Outbox DEAD list/retry | API_SPEC routes absent; requeue must preserve ordering, audit, lease fencing, attempt history; agree operator policy |
+| F01 | Quota read API | API_SPEC §4.3 existed, route absent; BOOKING-only read and DB tests authored; CI 46430283651 success |
+| F02 | Integration Sheets Preview guard | hardcoded legacy branch; explicit integration opt-in, approved target, existing auth/DB/write gates retained; CI 46430283651 success |
+| F03 | Producer/projection contract | records.ts emits 3 payment events; projection.ts accepts those and 3 Step 5 events. NORMAL_REVIEW fixed; 7 persisted-history tests including SQL worker pass at 1bd1a9d; remaining excess paths need coverage |
+| F04 | Refund and review settlement events | settlement.ts requires durable event sink, REFUND_COMPLETED/REVIEW_SEATS_RELEASED not supported by projection; C policy approved d2bc218; exact versioned physical contract and atomic settlement wiring pending |
+| F05 | Admin refund execution/verify and review actions | pg-executed route added with SUPER_ADMIN gate; verify route absent; recovery-route.ts only ACKNOWLEDGE wired; provider evidence and Q-005/Q-012/Q-015 gates |
+| F06 | Admin Outbox DEAD list/retry | API_SPEC routes absent; requeue must preserve ordering, audit, lease fencing, attempt history; operator policy approved d2bc218; retry constant authored; manual replay persistence pending |
 | F07 | Recovery, scheduler and consistency | expire/recover routes exist, outbox operations unwired; Q-003/Q-038, E-007, production MOCK review mapping; no schedule activation without approval |
 | F08 | External security and payment branch integration | E-012 blocks webhook and production Toss; reconcile G's unpushed work before merging; no unsigned fallback |
 | F09 | Other launch blockers | Q-035 failed-request rate limit, Q-037, runtime/DB migration/security, Step 10 and public API/frontend integration audit; verify scope against latest docs |
@@ -18,3 +18,5 @@ Baseline: aa4b26d (CI 46427581163 success), integrated Step 1–9 code at 6eeac1
 A/B/C/G continue. C prioritize blocking policy decisions. D preparation only (provider contracts, credentials/permissions, environment design); defer shared runtime activation and actual integration until F hands off stable interfaces, except G's isolated payment work. E test plan/criteria only until F and D integration baseline; F owns incremental regression tests. No automatic cross-chat synchronization; GitHub is shared source of truth.
 
 Branch retention: keep Step 9 until pilot migration verified; preserve active/unique Claude work and Track B/D. GitHub connector lacks branch-delete action; no deletion performed. Recheck tips/ancestry and active sessions before deletion through an authorized Git client.
+
+2026-11-30: Verified baseline `1bd1a9d` CI 46435733421: 1136 unit + 963 DB, check/db and Vercel success. Track C d2bc218 copied into integration and canonical policy appended; this batch not yet verified. No production activation. CI list via GET /repos/kkkkmini/NAZIR/actions/runs?branch=claude%2Fnazir-integration, then jobs/logs for exact HEAD. Do not confuse PR-only workflow lookup with push history.
