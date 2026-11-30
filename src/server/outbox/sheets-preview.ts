@@ -3,12 +3,16 @@ import { GoogleServiceAuth } from "./google-service-auth";
 import { GoogleSheetsReader } from "./sheets-reader";
 
 const timeoutMs = 5000;
-const branch = "gpt/nazir-step9-outbox";
+const legacyBranch = "gpt/nazir-step9-outbox";
+const integrationBranch = "claude/nazir-integration";
 const sheetName = "Orders";
 type Env = Record<string, string | undefined>;
 
 export function isSheetsPilotPreview(env: Env): boolean {
-  return env.VERCEL_ENV === "preview" && env.VERCEL_GIT_COMMIT_REF === branch;
+  if (env.VERCEL_ENV !== "preview") return false;
+  if (env.VERCEL_GIT_COMMIT_REF === legacyBranch) return true;
+  return env.VERCEL_GIT_COMMIT_REF === integrationBranch &&
+    env.NAZIR_SHEETS_INTEGRATION_PREVIEW_ENABLED === "true";
 }
 
 export function sheetsPreviewConfig(env: Env) {
@@ -36,6 +40,10 @@ export async function handleSheetsPreviewSmoke(
   let stage = "configuration";
   try {
     const config = sheetsPreviewConfig(env);
+    if (env.VERCEL_GIT_COMMIT_REF === integrationBranch &&
+        config.spreadsheetId !== env.NAZIR_SHEETS_PILOT_APPROVED_SPREADSHEET_ID) {
+      throw new Error("SHEETS_PREVIEW_TARGET_INVALID");
+    }
     const auth = new GoogleServiceAuth({ ...config, readOnly: true }, fetchGoogle);
     stage = "token";
     const token = await auth.getToken();

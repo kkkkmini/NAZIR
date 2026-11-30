@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { handleSheetsPreviewSmoke } from "../../../src/server/outbox/sheets-preview";
+import { handleSheetsPreviewSmoke, isSheetsPilotPreview } from "../../../src/server/outbox/sheets-preview";
 import { PILOT_HEADER } from "../../../src/server/outbox/sheets-writer";
 
 const secret = "synthetic-smoke-secret-for-testing-only";
@@ -15,6 +15,23 @@ const request = (bearer: string) => new Request("https://example.test", {
 });
 
 describe("Sheets Preview smoke", () => {
+  const integration = { ...preview, VERCEL_GIT_COMMIT_REF: "claude/nazir-integration",
+    NAZIR_SHEETS_INTEGRATION_PREVIEW_ENABLED: "true" };
+  it("allows only explicit integration Preview opt-in, never production or arbitrary branches", () => {
+    expect(isSheetsPilotPreview(preview)).toBe(true);
+    expect(isSheetsPilotPreview(integration)).toBe(true);
+    expect(isSheetsPilotPreview({ ...integration, NAZIR_SHEETS_INTEGRATION_PREVIEW_ENABLED: undefined })).toBe(false);
+    expect(isSheetsPilotPreview({ ...integration, VERCEL_ENV: "production" })).toBe(false);
+    expect(isSheetsPilotPreview({ ...integration, VERCEL_GIT_COMMIT_REF: "other" })).toBe(false);
+  });
+  it("rejects an unapproved integration spreadsheet before Google access", async () => {
+    const google = vi.fn<typeof fetch>();
+    const env = { ...integration, GOOGLE_SHEETS_CLIENT_EMAIL: "pilot@example.test",
+      GOOGLE_SHEETS_PRIVATE_KEY: "synthetic", GOOGLE_SHEETS_SPREADSHEET_ID: "wrong-sheet",
+      NAZIR_SHEETS_PILOT_APPROVED_SPREADSHEET_ID: "approved-sheet" };
+    expect((await handleSheetsPreviewSmoke(request(secret), env, google)).status).toBe(502);
+    expect(google).not.toHaveBeenCalled();
+  });
   it("rejects other environments, branches, and callers before contacting Google", async () => {
     const google = vi.fn<typeof fetch>();
     for (const env of [{ ...preview, VERCEL_ENV: "production" },
@@ -29,7 +46,8 @@ describe("Sheets Preview smoke", () => {
   it("exchanges a read-only token, reads only the header, and returns status only", async () => {
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const env = {
-      ...preview,
+      ...integration,
+      NAZIR_SHEETS_PILOT_APPROVED_SPREADSHEET_ID: "synthetic-sheet",
       GOOGLE_SHEETS_CLIENT_EMAIL: "pilot@example.iam.gserviceaccount.com",
       GOOGLE_SHEETS_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
       GOOGLE_SHEETS_SPREADSHEET_ID: "synthetic-sheet",

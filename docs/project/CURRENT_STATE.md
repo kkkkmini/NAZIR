@@ -1,5 +1,9 @@
 # NAZIR — CURRENT STATE
 
+## Track F 집중 작업 — 2026-11-30
+
+사용자 승인: A/B/C/G 계속, D 외부 계약·환경 사전 준비만, E 테스트 계획·기준 준비만 진행. 실제 D 연동 및 E 독립 QA는 F 통합 보완 기준점 이후 순차 진행한다(G의 격리된 결제 검증은 계속). 상세 작업/게이트: `docs/project/INTEGRATION_BACKLOG.md`. Step 9 브랜치 및 활성/고유 작업 보존. 현재 연결 도구에는 브랜치 삭제 기능이 없어 실제 삭제하지 않았다.
+
 ## 최신 통합 기준 — 2026-11-30 (아래 모든 과거 스냅샷보다 우선)
 
 공식 통합 브랜치 `claude/nazir-integration`의 검증된 코드 기준점은 `6eeac1e8577144867bb524dc8c79a45fb97ce146`이다. Step 1~9 코드 병합 완료. [CI 46425973478](https://github.com/kkkkmini/NAZIR/actions/runs/46425973478)에서 check/db 모두 성공, 로그 기준 Unit 1,121/1,121 (59 files), PostgreSQL 953/953 (47 files), lint/typecheck/build/bundle/Prisma validate 성공. 이는 자동 테스트 성공이지 실서비스 운영 준비 완료가 아니다.

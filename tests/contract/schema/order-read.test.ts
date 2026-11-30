@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { PrismaClient } from "../../../src/generated/prisma/client";
 import { loadDbPoolConfig } from "../../../src/server/config/db-pool-config";
 import { buildPgPoolConfig } from "../../../src/server/db/pg-adapter";
+import { getMyQuota, handleMyQuota } from "../../../src/server/booking/quota-read";
+import { cancelOrder } from "../../../src/server/booking/order-lifecycle";
 import { handleOrderRead } from "../../../src/server/booking/order-read-route";
 import { readCredentials } from "../../../src/server/booking/order-read-access";
 import { getOrder, getConfirmation, listOrders } from "../../../src/server/booking/order-read";
@@ -210,5 +212,39 @@ describe("audience order reads on PostgreSQL", () => {
     expect(partial.confirmation?.items[0].ticketNumber).not.toBe(voided.ticketNumber);
     expect(partial.confirmation?.totalAmount).toBe(210000);
     expect(partial.confirmation?.validTicketAmount).toBe(210000 - voided.price);
+  });
+});
+
+
+describe("BOOKING quota read on PostgreSQL", () => {
+  it("does not create a quota on read; reports committed active order and snapshotted limit", async () => {
+    const w = await fx.world({ session: { max_seats_per_identity: 4 } });
+    const p = await fx.person();
+    expect(await getMyQuota(deps(), creds(p), w.sessionId)).toEqual({ seatLimit: 4, countedSeats: 0, remaining: 4, activeOrderId: null });
+    expect(await fx.q("SELECT 1 FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2", [p.subjectId, w.sessionId])).toHaveLength(0);
+    const r = await fx.createFor(p, w, w.seats.slice(0, 2));
+    expect(await getMyQuota(deps(), creds(p), w.sessionId)).toEqual({ seatLimit: 4, countedSeats: 2, remaining: 2, activeOrderId: r.body.orderId });
+    const other = await fx.person();
+    expect(await getMyQuota(deps(), creds(other), w.sessionId)).toEqual({ seatLimit: 4, countedSeats: 0, remaining: 4, activeOrderId: null });
+    await cancelOrder(deps(), r.body.orderId, { tokenHash: sha256Hex(p.token), bindingHash: sha256Hex(p.binding) });
+    expect(await getMyQuota(deps(), creds(p), w.sessionId)).toEqual({ seatLimit: 4, countedSeats: 0, remaining: 4, activeOrderId: null });
+  });
+  it("rejects LOOKUP, order-only credentials, copied tokens and unknown sessions", async () => {
+    const a = await order();
+    await expect(getMyQuota(deps(), await lookup(a.p.subjectId), a.w.sessionId)).rejects.toMatchObject({ code: "SESSION_PURPOSE_MISMATCH" });
+    await expect(getMyQuota(deps(), readCredentials(a.bindingCookie + "; " + a.accessCookie, a.id), a.w.sessionId)).rejects.toMatchObject({ code: "IDENTITY_SESSION_REQUIRED" });
+    const other = await fx.person();
+    await expect(getMyQuota(deps(), readCredentials(cookies({ token: a.p.token, binding: other.binding })), a.w.sessionId)).rejects.toMatchObject({ code: "BROWSER_BINDING_MISMATCH" });
+    await expect(getMyQuota(deps(), creds(a.p), randomUUID())).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+  it("returns private quota response and rejects malformed or unauthenticated requests", async () => {
+    const a = await order();
+    const req = new Request("https://example.test", { headers: { cookie: cookies(a.p) } });
+    const response = await handleMyQuota(req, deps, a.w.sessionId);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({ countedSeats: 2, activeOrderId: a.id });
+    expect((await handleMyQuota(req, deps, "invalid")).status).toBe(400);
+    expect((await handleMyQuota(new Request("https://example.test"), deps, a.w.sessionId)).status).toBe(401);
   });
 });

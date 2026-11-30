@@ -219,7 +219,7 @@
 ### 4.3 공연·회차·좌석 조회
 
 - 공개 API. `GET /sessions/{id}/seats`는 DATABASE §11.1 우선순위로 `AVAILABLE`/`HELD`/`SOLD`/`BLOCKED`를 계산한다. 개별 점유 주체 정보는 노출하지 않는다.
-- `GET /sessions/{id}/my-quota` → `{ "seatLimit": 4, "countedSeats": 2, "remaining": 2, "activeOrderId": "uuid|null" }`.
+- `GET /sessions/{id}/my-quota` (BOOKING + 브라우저 바인딩 필수, LOOKUP/주문 접근 쿠키만으로는 거부, `no-store`) → `{ "seatLimit": 4, "countedSeats": 2, "remaining": 2, "activeOrderId": "uuid|null" }`. 기존 quota 한도 스냅샷과 커밋된 카운터/활성 주문을 단일 SQL 스냅샷으로 조회한다. quota가 없으면 현재 회차 한도와 0을 반환하며 생성하지 않는다. 만료 시각이 지난 PENDING도 실제 만료 트랜잭션 전까지 카운트한다. 공개 카탈로그에 보이는 회차만 조회 가능. 최종 구매 판단은 주문 생성 트랜잭션에서 수행한다.
 - IP 기반 rate limit 및 짧은 캐시를 허용한다(좌석 상태는 최종 판단 근거가 아님).
 
 **구현(Step 3, 2026-11-22)** — `src/server/catalog/`(서비스 `public-catalog.ts`, HTTP `http.ts`), 경로 `src/app/api/v1/…`:

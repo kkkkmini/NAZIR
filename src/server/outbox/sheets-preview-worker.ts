@@ -13,7 +13,8 @@ import { runOutboxBatch } from "./worker";
 export async function runSheetsPreviewOrder(orderId: string) {
   const env = process.env;
   if (!isSheetsPilotPreview(env) || env.NAZIR_RUNTIME_ENV !== "test" ||
-      env.NAZIR_SHEETS_PILOT_WRITE_ENABLED !== "true") {
+      env.NAZIR_SHEETS_PILOT_WRITE_ENABLED !== "true" ||
+      orderId !== env.NAZIR_SHEETS_PILOT_ORDER_ID) {
     throw new Error("SHEETS_PILOT_DISABLED");
   }
   const db = assertDatabaseMatchesEnv("test", env.DATABASE_URL);
