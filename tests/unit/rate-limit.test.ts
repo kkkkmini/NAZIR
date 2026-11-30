@@ -147,3 +147,5 @@ describe("RL-U05 service outcomes", () => {
 });
 
  it("uses approved admin login limits",()=>{expect(resolvePolicy("admin.login.ip",new Map())).toMatchObject({limit:60,windowMs:600000});expect(resolvePolicy("admin.login.email",new Map())).toMatchObject({limit:5,windowMs:600000});});
+
+it("uses independent request limits without modifying success quotas",()=>{expect(resolvePolicy("order.request.ip",new Map())).toMatchObject({limit:120,windowMs:600000});expect(resolvePolicy("order.request.session",new Map())).toMatchObject({limit:10,windowMs:60000});expect(resolvePolicy("order.create.session",new Map()).limit).toBe(3);});

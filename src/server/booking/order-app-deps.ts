@@ -1,7 +1,9 @@
 import "server-only";
 import { getSecurityConfig } from "../identity/app-deps";
 import { loadKeyring } from "../lib/secrets";
-import { getRateLimit } from "../rate-limit/app-deps";
+import { getRateLimit, prismaExecutor } from "../rate-limit/app-deps";
+import { resolveClientIp } from "../rate-limit/client-ip";
+import { AppError } from "../lib/errors";
 import { bookingTxDeps } from "./app-deps";
 import type { CreateOrderDeps } from "./create-order";
 import { RateLimitConfigUnavailable, type OrderRouteDeps } from "./order-route";
@@ -13,6 +15,16 @@ import { RateLimitConfigUnavailable, type OrderRouteDeps } from "./order-route";
  */
 export const orderAppDeps: OrderRouteDeps = {
   security: getSecurityConfig,
+  limitRequest: async (request, tokenHash, bindingHash) => {
+    let rate:ReturnType<typeof getRateLimit>, ip:string;
+    try { rate=getRateLimit(); ip=resolveClientIp(request.headers,rate.config.ipSource); }
+    catch { throw new RateLimitConfigUnavailable(); }
+    await rate.limiter.enforce('order.request.ip',[['ip',ip]]);
+    let rows:{id:string}[];
+    try { rows=await prismaExecutor<{id:string}>(`SELECT id FROM identity_sessions WHERE token_hash=$1 AND browser_binding_hash=$2 AND status='ACTIVE' AND purpose='BOOKING' AND expires_at>clock_timestamp()`,[tokenHash,bindingHash]); }
+    catch { throw new AppError('RATE_LIMIT_UNAVAILABLE','일시적으로 요청을 처리할 수 없습니다.'); }
+    if(rows.length===1)await rate.limiter.enforce('order.request.session',[['session',rows[0].id]]);
+  },
   order: (): CreateOrderDeps => {
     let rateLimit: CreateOrderDeps["rateLimit"];
     try {

@@ -28,6 +28,8 @@ export interface OrderRouteDeps {
   security: () => SecurityConfig;
   /** Throws on a configuration problem; a rate-limit configuration failure must surface as RateLimitConfigUnavailable. */
   order: () => CreateOrderDeps;
+  /** App wiring must enforce independent abuse counters before business processing. */
+  limitRequest?: (request:Request, tokenHash:string, bindingHash:string) => Promise<void>;
 }
 
 /** Thrown by `order()` when the rate-limit configuration is unusable: fail closed with 503 RATE_LIMIT_UNAVAILABLE. */
@@ -77,6 +79,7 @@ export async function handleCreateOrder(request: Request, deps: OrderRouteDeps):
     assertCsrf(request.headers, security.appOrigin, security.csrfKeys, binding);
     const token = readCookie(cookies, IDENTITY_SESSION_COOKIE);
     if (!isValidToken(token)) throw new AppError("IDENTITY_SESSION_REQUIRED", "본인인증이 필요합니다.");
+    await deps.limitRequest?.(request,sha256Hex(token),sha256Hex(binding!));
     const key = parseIdempotencyKey(request.headers.get("idempotency-key"));
     const body = parseCreateOrderBody(await readJson(request));
 

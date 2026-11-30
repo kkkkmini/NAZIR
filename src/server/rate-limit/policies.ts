@@ -23,6 +23,9 @@ export const POLICY_DRAFTS = {
   "order.create.session": { limit: 3, windowSec: 1800 },
   /** CONFIRMED A-053 ④: orders per identity subject and show session = 5 per hour. */
   "order.create.subject_session": { limit: 5, windowSec: 3600 },
+  /** Q-035: independent request abuse counters, outside booking rollback. */
+  "order.request.ip": { limit: 120, windowSec: 600 },
+  "order.request.session": { limit: 10, windowSec: 60 },
   /** Q-013/Q-015 approved 2026-11-30. */
   "admin.login.ip": { limit: 60, windowSec: 600 },
   "admin.login.email": { limit: 5, windowSec: 600 },
