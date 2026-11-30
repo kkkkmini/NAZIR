@@ -1,3 +1,6 @@
+import { RecoverableOutboxRepository } from "../../../src/server/outbox/failure-repository";
+import { runOutboxBatch } from "../../../src/server/outbox/worker";
+import type { SqlExecutor } from "../../../src/server/db/sql";
 import { projectOrderEvent } from "../../../src/server/outbox/projection";
 import { MockMirrorAdapter } from "../../../src/server/outbox/adapter";
 /**
@@ -504,5 +507,28 @@ describe("Track F — persisted payment events to order mirror", () => {
     expect(await state(c.orderId)).toMatchObject({ status: "PAYMENT_CONFIRMING", tickets: 0, holds: ["CONFIRMING", "CONFIRMING"], outbox: ["ORDER_CREATED"] });
     expect(await ret(c)).toMatchObject({ kind: "approved", outcome: "sold" });
     expect(await mirror(c.orderId, "PAID")).toEqual(["ORDER_CREATED", "ORDER_PAID"]);
+  });
+
+  it("delivers actual normal-review events through the SQL worker in version order", async () => {
+    const c = await started({ approvedAmountOverride: BigInt(1) });
+    expect(await ret(c)).toMatchObject({ kind: "approved", outcome: "review" });
+    const sql: SqlExecutor = async <T>(query: string, params: unknown[]) =>
+      (await db.query(query, params)).rows as T[];
+    const repo = new RecoverableOutboxRepository(sql, c.orderId);
+    const adapter = new MockMirrorAdapter();
+    const policy = { leaseMs: 60000, maxAttempts: 2, baseDelayMs: 60000, maxDelayMs: 120000 };
+    expect(await runOutboxBatch(repo, adapter, policy, 10)).toEqual({
+      claimed: 3, sent: 3, superseded: 0, retry: 0, dead: 0, lostLease: 0,
+    });
+    const rows = await fx.q(
+      "SELECT status, payload, sent_at IS NOT NULL AS sent FROM outbox_events WHERE aggregate_id=$1 ORDER BY aggregate_version",
+      [c.orderId],
+    );
+    expect(rows.map(r => r.status)).toEqual(["SENT", "SENT", "SENT"]);
+    expect(rows.every(r => r.sent)).toBe(true);
+    expect(adapter.read(rows[0].payload.orderNumber)).toMatchObject({
+      version: BigInt(3), fields: { status: "REVIEW_REQUIRED", excessPath: "NORMAL_REVIEW" },
+    });
+    expect((await runOutboxBatch(repo, adapter, policy, 10)).claimed).toBe(0);
   });
 });
