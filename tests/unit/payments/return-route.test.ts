@@ -39,11 +39,11 @@ describe("recovery decisions (provisional Q-003)", async () => {
   const { planRecoveryAction, backoffMs, CONFIRM_RESEND_WINDOW_MS, RECOVERY_LEASE_MS } = await import("@/server/payments/recovery");
   const { TOSS_CONFIRM_TIMEOUT_MS, TOSS_LOOKUP_TIMEOUT_MS } = await import("@/server/payments/providers/toss");
   const rep = (state: "READY" | "AUTH_ONLY" | "ABORTED" | "EXPIRED" | "CANCELED" | "PARTIAL_CANCELED" | "WAITING_FOR_DEPOSIT") => ({ kind: "REPORTED" as const, state, providerPaymentId: "pk", merchantPaymentRef: null });
-  it("resend only for an authenticated-unapproved PG state or NOT_FOUND, inside the window; never on unknown or ended PG states", () => {
+  it("resend only for an authenticated-unapproved PG state (READY / IN_PROGRESS) inside the window; NOT_FOUND waits; never on unknown or ended PG states", () => {
     const inW = 60_000;
     expect(planRecoveryAction(rep("AUTH_ONLY"), inW)).toBe("RESEND_CONFIRM");
     expect(planRecoveryAction(rep("READY"), inW)).toBe("RESEND_CONFIRM");
-    expect(planRecoveryAction({ kind: "NOT_FOUND" }, inW)).toBe("RESEND_CONFIRM");
+    expect(planRecoveryAction({ kind: "NOT_FOUND" }, inW)).toBe("WAIT"); // not decided until SBX-06/03 (2026-11-30)
     for (const s of ["ABORTED", "EXPIRED", "CANCELED", "PARTIAL_CANCELED", "WAITING_FOR_DEPOSIT"] as const) expect(planRecoveryAction(rep(s), inW)).toBe("WAIT");
     expect(planRecoveryAction({ kind: "INDETERMINATE", reason: "timeout" }, inW)).toBe("WAIT");
     expect(planRecoveryAction({ kind: "UNREADABLE", reason: "x" }, inW)).toBe("WAIT");

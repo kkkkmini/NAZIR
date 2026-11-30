@@ -31,37 +31,43 @@
   <div id="result"></div>
   <div class="box">
     <h2>실험 시작</h2>
-    <button data-case="approve">1. 정상 결제 (승인 실험)<small>결제창에서 카드 결제를 끝까지 진행 → 이 페이지로 돌아오면 표시되는 값을 Claude에게 보내기</small></button>
-    <button data-case="expire">2. 만료 실험 결제<small>1과 같이 결제를 끝까지 진행 → 값을 보내면 Claude가 10분 넘게 기다렸다가 조회·승인을 시도</small></button>
-    <button data-case="cancel">3. 취소 실험<small>결제창이 뜨면 결제하지 말고 결제창을 닫기 → 돌아온 값을 보내기</small></button>
+    <button data-case="approve">1. 정상 결제 (승인 실험)<small>결제창에서 카드 결제 인증을 끝까지 진행 → 돌아오면 표시되는 짧은 값을 Claude에게 보내기 (10분 안에)</small></button>
+    <button data-case="expire">2. 만료 실험 결제<small>1과 같이 인증까지 진행 → 값을 보내면 Claude가 인증 10분 경과 후 조회·승인 시도</small></button>
+    <button data-case="cancel">3. 결제창 닫기 (cancel 이벤트)<small>PC 화면에서 결제창이 뜨면 결제하지 말고 닫기 → 표시되는 값 보내기</small></button>
+    <button data-case="fail">4. failUrl 복귀 검증 (모바일 화면)<small>Chrome 개발자도구(F12) → 기기 툴바(Ctrl+Shift+M)로 모바일 화면 전환 → 새로고침 → 이 버튼 → 결제창에서 닫기/취소 → 돌아온 값 보내기</small></button>
   </div>
   <p style="color:var(--muted)">이 페이지는 결제를 승인하지 않습니다. 금액은 1,000원 테스트 결제이며 테스트 환경이라 실제로 출금되지 않습니다.</p>
 </main>
 <script>
 const CLIENT_KEY = "test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm"; // 토스페이먼츠 문서용 공개 테스트 키
 const AMOUNT = 1000;
+const STORE = "nazir_sbx_attempts"; // orderId → { case, rn, startedAt } (이 브라우저에만 저장, 서버 전송 없음)
 const here = location.origin + location.pathname;
 document.getElementById("env").textContent = CLIENT_KEY.startsWith("test_")
-  ? "테스트 환경입니다 (클라이언트 키가 test_ 로 시작). 결제창 상단에도 '테스트' 표시가 보여야 합니다. 보이지 않으면 진행하지 마세요."
+  ? "테스트 환경입니다 (클라이언트 키가 test_ 로 시작). 결제창 안에도 '테스트 환경이에요' 표시가 보여야 합니다. 보이지 않으면 진행하지 마세요."
   : "테스트 키가 아닙니다 — 진행하지 마세요.";
 
 function rand(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function load() { try { return JSON.parse(localStorage.getItem(STORE) || "{}"); } catch { return {}; } }
+function save(all) { try { localStorage.setItem(STORE, JSON.stringify(all)); } catch {} }
 
 async function start(kind) {
   const orderId = "nzp_sbx_" + rand(18);
   const rn = rand(32);
-  const q = (path) => `${here}?case=${kind}&step=${path}&rn=${rn}`;
+  const all = load(); all[orderId] = { case: kind, rn, startedAt: new Date().toISOString() }; save(all);
+  const url = (step) => `${here}?case=${kind}&step=${step}&rn=${rn}`;
   const tp = TossPayments(CLIENT_KEY);
   const widgets = tp.widgets({ customerKey: TossPayments.ANONYMOUS });
   await widgets.setAmount({ currency: "KRW", value: AMOUNT });
   const win = await widgets.renderPaymentWindow({ orderName: "NAZIR Sandbox " + kind, variantKey: { paymentMethod: "DEFAULT", agreement: "AGREEMENT" } });
   win.on("paymentRequest", async ({ paymentMethod }) => {
-    sessionStorage.setItem("nazir_sbx_method", JSON.stringify(paymentMethod ?? null));
+    const a = load(); if (a[orderId]) { a[orderId].method = paymentMethod && typeof paymentMethod.method === "string" ? paymentMethod.method : null; save(a); }
     try {
-      await widgets.requestPayment({ orderId, orderName: "NAZIR Sandbox " + kind, successUrl: q("success"), failUrl: q("fail") });
-    } catch (e) { show({ error: String(e && e.code || e) }, true); }
+      await widgets.requestPayment({ orderId, orderName: "NAZIR Sandbox " + kind, successUrl: url("success"), failUrl: url("fail") });
+    } catch (e) { show({ case: kind, orderId, step: "request-error", code: String(e && e.code || "UNKNOWN") }, true); }
   });
-  win.on("cancel", () => show({ case: kind, step: "cancel-event", note: "결제창 cancel 이벤트 수신(리다이렉트 없음)" }, true));
+  // cancel 이벤트: 결제창을 닫았을 때 SDK가 페이지에 알리는 것 — failUrl 리다이렉트와는 다른 경로(구분해서 기록)
+  win.on("cancel", () => show({ case: kind, orderId, step: "cancel-event", at: new Date().toISOString() }, true));
 }
 
 function show(obj, bad) {
@@ -69,22 +75,32 @@ function show(obj, bad) {
   el.innerHTML = "";
   const box = document.createElement("div");
   box.className = "box " + (bad ? "bad" : "ok");
-  const h = document.createElement("h2"); h.textContent = "Claude에게 아래 전체를 복사해 보내 주세요"; box.appendChild(h);
-  const pre = document.createElement("pre"); pre.textContent = JSON.stringify(obj, null, 2); box.appendChild(pre);
+  const h = document.createElement("h2"); h.textContent = "아래 값만 Claude에게 보내 주세요 (카드·개인정보는 포함되지 않습니다)"; box.appendChild(h);
+  const pre = document.createElement("pre"); pre.textContent = JSON.stringify(obj); box.appendChild(pre);
   el.appendChild(box);
 }
 
+// 복귀 처리: 실험에 필요한 필드만 추린다. message 등 나머지 query는 표시하지 않는다.
 const p = new URLSearchParams(location.search);
 if (p.has("step")) {
-  const all = {}; for (const [k, v] of p) all[k] = (all[k] === undefined) ? v : [].concat(all[k], v);
-  show({
+  const orderId = p.getAll("orderId").length === 1 ? p.get("orderId") : null;
+  const saved = orderId ? load()[orderId] : undefined;
+  const rns = p.getAll("rn");
+  const out = {
+    case: p.get("case"),
+    step: p.get("step"),
+    orderId,
     returnedAt: new Date().toISOString(),
-    query: all,
-    rnPreserved: p.getAll("rn").length === 1,
-    paymentRequestMethod: JSON.parse(sessionStorage.getItem("nazir_sbx_method") || "null"),
-  }, p.get("step") !== "success");
+    startedAt: saved ? saved.startedAt : null,
+    // 최초 생성한 nonce와 복귀 값이 정확히 일치하는지 (SBX-10)
+    rnMatch: !!saved && rns.length === 1 && rns[0] === saved.rn,
+    rnCount: rns.length,
+  };
+  if (p.get("step") === "success") Object.assign(out, { paymentKey: p.get("paymentKey"), amount: p.get("amount"), method: saved ? saved.method ?? null : null });
+  else Object.assign(out, { code: p.get("code"), queryKeys: [...new Set([...p.keys()])].sort() });
+  show(out, p.get("step") !== "success");
 }
-document.querySelectorAll("button[data-case]").forEach((b) => b.addEventListener("click", () => start(b.dataset.case).catch((e) => show({ error: String(e && e.message || e) }, true))));
+document.querySelectorAll("button[data-case]").forEach((b) => b.addEventListener("click", () => start(b.dataset.case).catch((e) => show({ case: b.dataset.case, step: "start-error", code: String(e && e.code || "UNKNOWN") }, true))));
 </script>
 </body>
 </html>

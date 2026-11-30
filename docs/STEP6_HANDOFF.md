@@ -6,6 +6,7 @@
 
 - 작업 위치: **로컬** `claude/nazir-integration` (push 안 함 — 사용자 조율 대상).
 - 기준: `5981256`(origin/claude/nazir-integration, 2026-11-29 기준점). 이후 로컬 커밋 **22개** — Step 6 기초 계층 병합 `d95c850`(브랜치 `claude/nazir-step6-payments` `555f8de`까지) + 그 위 Step 6 커밋 13개. HEAD는 `git log -1`로 확인(이 문서 커밋 직전 HEAD `5a56584`).
+- **분기 처리 원칙(2026-11-30 사용자 지시):** 이 세션은 merge·rebase·force push를 하지 않는다. 아래 분기는 통합 관리 세션이 조율한다.
 - **주의(2026-11-30 확인):** origin/claude/nazir-integration이 `dc743bf`로 전진(문서 2커밋: `ebb4512`, `dc743bf`). 로컬 브랜치와 **분기**되어 있고, 두 쪽 모두 `docs/project/CURRENT_STATE.md`·`docs/project/HANDOFF.md`를 수정했다 → 통합 시 이 두 파일 충돌 예상. 이 세션은 병합하지 않았다(금지).
 - 원격 HANDOFF의 Step 6 브랜치 표기(`claude/nazir-step6-payments` `f2105eb`)와 실제 작업 위치(로컬 통합 브랜치)가 다르다. 사용자 지시(2026-11-29: Step 6 기초 계층을 통합 브랜치에 병합 후 그 위에서 개발)에 따른 것.
 
@@ -82,13 +83,13 @@ API_SPEC **§4.6.1**이 정본: variantKey 문자열 → SDK 객체 변환, `pay
 
 - **E-012 미해결:** 결제창형 MID 웹훅 서명 키. 웹훅 수신 Route 없음. 비의존 운영 대안(Recovery + 대사 + 설정 모듈)은 구현됐으나 기동 검사 미연결.
 - **Sandbox 실측 완료:** 오류 응답 형식·매핑(문서용 키), 거래 조회 API gsk 호출 가능, 결제창 렌더링(문서용 클라이언트 키, 테스트 배너 확인).
-- **Sandbox 미검증(사용자 테스트 결제 필요, §9):** SBX-01 승인 응답·`mId`(SBX-14), SBX-03/04 같은 키 재전송, SBX-06 IN_PROGRESS 조회, SBX-07 EXPIRED, SBX-10 `rn` 보존, SBX-12 fail 파라미터, SBX-13 거래 객체 형식. 결과에 따라 Q-003 9분 재전송·`PAYMENT_RETURN_NONCE_REQUIRED`·Tx1 전 조회 검증 확정.
+- **Sandbox 미검증(사용자 테스트 결제 필요, §9):** SBX-01 승인 응답·`mId`(SBX-14), SBX-03/04 같은 키 재전송, SBX-06 IN_PROGRESS 조회, SBX-07 EXPIRED, SBX-10 `rn` 보존, SBX-12 fail 파라미터, SBX-13 거래 객체 형식. 결과에 따라 Q-003 9분 재전송·**`NOT_FOUND` 재전송(현재 하지 않음, `RESEND_ON_NOT_FOUND = false`)**·`PAYMENT_RETURN_NONCE_REQUIRED`·Tx1 전 조회 검증 확정.
 - **상점 키 미검증:** 상점 테스트 키 형식이 NAZIR 키 검사와 맞는지, 앱 환경변수 경로의 실제 인증 — Preview 환경변수 방식으로 Step 7~9 통합 뒤 검증(사용자 결정 2026-11-30).
 - **잔여 위험:** 쿠키·`rn` 없이 merchant ref(192bit)와 위조 paymentKey로 success 요청 시 시도가 CONFIRMING→UNKNOWN으로 묶임(판매·실패 없음, 30분 경보). `rn` 필수화(SBX-10 후)로 해소 예정. Vercel 요청 로그에는 복귀 URL query(paymentKey·orderId·`rn`)가 남을 수 있다(앱 로그에는 남기지 않음).
 
 ## 9. 사용자 테스트 결제 절차 (문서용 테스트 키)
 
-실험 페이지 `docs/sandbox/toss-sandbox.html`, 자동 실험 `scripts/sandbox/toss-sbx.ts`(TEST_PLAN §7.13). 페이지는 승인하지 않고 시크릿 키를 갖지 않는다.
+실험 페이지 `docs/sandbox/toss-sandbox.html`, 자동 실험 `scripts/sandbox/toss-sbx.ts record|resume`(TEST_PLAN §7.13 — 인증 2회 + 카드 입력 없는 2회). 페이지는 승인하지 않고 시크릿 키를 갖지 않으며 실험 필드만 표시한다. 만료 실험 상태는 `.sbx-state/`(git 제외)에 남는다.
 
 ## 10. Preview 배포 전 필수 조건
 

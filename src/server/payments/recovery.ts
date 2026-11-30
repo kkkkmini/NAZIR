@@ -102,8 +102,10 @@ interface Claimed {
  *   APPROVED                         → apply (Tx2)
  *   REPORTED READY / AUTH_ONLY       → the PG holds an authenticated, unapproved payment → resend confirm (same key) while
  *                                      inside the window
- *   NOT_FOUND                        → the lookup cannot see an unapproved payment (documented: lookup = approved
- *                                      payments) → resend inside the window; the same key makes it safe either way
+ *   NOT_FOUND                        → NOT decided (2026-11-30): whether an authenticated-unapproved payment is
+ *                                      visible to the lookup, and how a resend behaves after an earlier answer, are
+ *                                      Sandbox SBX-06/03 questions → no resend until then (RESEND_ON_NOT_FOUND = false):
+ *                                      the attempt stays UNKNOWN, seats protected, prolonged alert after 30 minutes
  *   REPORTED ABORTED / EXPIRED / CANCELED / PARTIAL_CANCELED / WAITING_FOR_DEPOSIT
  *                                    → the PG already ended it → no resend (it cannot succeed); keep UNKNOWN for review
  *   INDETERMINATE / UNREADABLE       → PG state unknown → no resend this round (no blind retries); wait
@@ -111,11 +113,13 @@ interface Claimed {
  * resend itself yields the previous request's result (DECLINED → failure evidence, APPROVED → Tx2).
  */
 export type RecoveryAction = "APPLY" | "RESEND_CONFIRM" | "WAIT";
+/** Provisional switch, flipped only after SBX-06/03 show resending on NOT_FOUND is safe (user decision 2026-11-30). */
+export const RESEND_ON_NOT_FOUND = false;
 export function planRecoveryAction(lookup: ProviderLookupResult, confirmAgeMs: number): RecoveryAction {
   if (lookup.kind === "APPROVED") return "APPLY";
   const inWindow = Number.isFinite(confirmAgeMs) && confirmAgeMs >= 0 && confirmAgeMs < CONFIRM_RESEND_WINDOW_MS;
   if (!inWindow) return "WAIT";
-  if (lookup.kind === "NOT_FOUND") return "RESEND_CONFIRM";
+  if (lookup.kind === "NOT_FOUND") return RESEND_ON_NOT_FOUND ? "RESEND_CONFIRM" : "WAIT";
   if (lookup.kind === "REPORTED" && (lookup.state === "READY" || lookup.state === "AUTH_ONLY")) return "RESEND_CONFIRM";
   return "WAIT";
 }

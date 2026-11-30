@@ -96,12 +96,12 @@ describe("Recovery Worker", () => {
     expect((await row(a.paymentId)).order_status).toBe("PAID");
   });
 
-  it("PRC-03 PG never saw the payment (lookup NOT_FOUND, confirm indeterminate) → stays UNKNOWN, seats protected, rescheduled with backoff; never FAILED", async () => {
+  it("PRC-03 PG never saw the payment (lookup NOT_FOUND) → stays UNKNOWN, seats protected, rescheduled with backoff; never FAILED", async () => {
     const a = await afterTx1({ authorize: false });
     await elapseProtection(a.orderId);
-    mock.control.queueConfirm({ kind: "timeout_unprocessed" });
     const s = await runRecoveryBatch(deps());
     expect(s.outcomes.PENDING).toBe(1);
+    expect(mock.control.confirmCalls).toBe(0); // NOT_FOUND: no resend while undecided
     const r = await row(a.paymentId);
     expect(r).toMatchObject({ status: "UNKNOWN", order_status: "PAYMENT_UNKNOWN", requery_count: 1 });
     expect(r.last_verified_at).not.toBeNull(); // the PG answered (NOT_FOUND)
@@ -143,12 +143,12 @@ describe("Recovery Worker", () => {
     },
   );
 
-  it("PRC-06b lookup NOT_FOUND (unapproved payments may be invisible) → resend inside the window; resend indeterminate → UNKNOWN kept", async () => {
+  it("PRC-06b lookup NOT_FOUND → NO confirm resend while the NOT_FOUND policy is undecided (SBX-06/03); UNKNOWN kept, nothing failed", async () => {
     const a = await afterTx1();
     await elapseProtection(a.orderId);
     mock.control.queueLookup({ kind: "not_found" });
-    mock.control.queueConfirm({ kind: "server_error" });
-    expect((await runRecoveryBatch(deps())).confirmResent).toBe(1);
+    expect((await runRecoveryBatch(deps())).confirmResent).toBe(0);
+    expect(mock.control.confirmCalls).toBe(0);
     expect(await row(a.paymentId)).toMatchObject({ status: "UNKNOWN", order_status: "PAYMENT_UNKNOWN" });
   });
 
@@ -169,7 +169,7 @@ describe("Recovery Worker", () => {
       confirm: (i) => mock.confirm(i),
       getPaymentByKey: async () => {
         await fx.q(`UPDATE payments SET next_requery_at = now() + interval '7 minutes' WHERE id = $1`, [a.paymentId]); // another worker's lease
-        return { kind: "NOT_FOUND" };
+        return { kind: "REPORTED", state: "AUTH_ONLY", providerPaymentId: "pk", merchantPaymentRef: null };
       },
     };
     vi.spyOn(console, "error").mockImplementation(() => {});
