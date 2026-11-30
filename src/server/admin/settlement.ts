@@ -75,9 +75,16 @@ export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:st
     if(holds.length!==items.length||holds.some(h=>h.status!=='CONVERTED'))throw conflict('HOLD_INCONSISTENT');
     const tickets=await tx<{id:string;order_item_id:string;status:string}>(`SELECT id,order_item_id,status FROM tickets WHERE order_item_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,[items.map(i=>i.id)]);
     if(tickets.length!==items.length||tickets.some(t=>t.status!=='ISSUED'))throw conflict('TICKET_NOT_ELIGIBLE');
+    // Never return inventory to sale after closure or performance start. A caller's
+    // AVAILABLE request is only an upper bound; paper-ticket eligibility remains external.
+    const [sale]=await tx<{sellable:boolean}>(`SELECT (ss.sales_status='ON_SALE' AND ss.starts_at>clock_timestamp()
+      AND sh.status='PUBLISHED' AND (sh.sales_opens_at IS NULL OR sh.sales_opens_at<=clock_timestamp())
+      AND (sh.sales_closes_at IS NULL OR sh.sales_closes_at>clock_timestamp())) AS sellable
+      FROM show_sessions ss JOIN shows sh ON sh.id=ss.show_id WHERE ss.id=$1::uuid`,[o.show_session_id]);
+    const returnStatus=policy==='AVAILABLE'&&sale?.sellable===true?'AVAILABLE':'BLOCKED';
     for(const i of items){
-      await exactly(tx,`UPDATE session_seats SET status=$2,sold_order_item_id=NULL,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='SOLD' AND sold_order_item_id=$3::uuid RETURNING id`,[i.session_seat_id,policy,i.id]);
-      await tx(`INSERT INTO seat_status_logs(session_seat_id,from_status,to_status,order_item_id,actor_type,admin_id) VALUES ($1::uuid,'SOLD',$2,$3::uuid,'ADMIN',$4::uuid) RETURNING id`,[i.session_seat_id,policy,i.id,adminId]);
+      await exactly(tx,`UPDATE session_seats SET status=$2,sold_order_item_id=NULL,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='SOLD' AND sold_order_item_id=$3::uuid RETURNING id`,[i.session_seat_id,returnStatus,i.id]);
+      await tx(`INSERT INTO seat_status_logs(session_seat_id,from_status,to_status,order_item_id,actor_type,admin_id) VALUES ($1::uuid,'SOLD',$2,$3::uuid,'ADMIN',$4::uuid) RETURNING id`,[i.session_seat_id,returnStatus,i.id,adminId]);
     }
     await exactly(tx,`UPDATE tickets SET status='VOID',voided_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=ANY($1::uuid[]) AND status='ISSUED' RETURNING id`,[tickets.map(t=>t.id)],tickets.length);
     await returnQuota(tx,o,items.length);

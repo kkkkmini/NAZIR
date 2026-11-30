@@ -121,3 +121,5 @@ describe("F04 durable settlement event",()=>{
     expect(await state(f)).toMatchObject({orderStatus:"PAID",seatStatus:"SOLD",quota:1,refunded:"0",ticketStatus:"ISSUED"});
   });
 });
+
+it.each(['CLOSED','CANCELED','PAUSED'])('Q-012 never reopens a %s session after refund',async sales_status=>{const f=await world('paid'),{r,observation}=await refund(f,'SEAT');await update(db,'show_sessions',f.w.s1.id,{sales_status});await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,'AVAILABLE',event));expect(await state(f)).toMatchObject({seatStatus:'BLOCKED',ticketStatus:'VOID',quota:0,refunded:'100000'});});

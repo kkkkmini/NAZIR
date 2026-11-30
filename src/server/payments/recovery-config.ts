@@ -1,10 +1,10 @@
 /**
- * Recovery worker settings (Step 6 unit 6). The numbers are NOT decided policy (DECISIONS Q-003 / Q-038 are open):
+ * Recovery worker settings (Step 6 unit 6). Q-003 approved elapsed offsets are converted to inter-attempt delays:
  * the defaults are Q-003's recommendation and every value can be set per environment. There is no "give up" setting —
  * reaching the end of the schedule only repeats its last interval; it never fails a payment or releases a seat (D-003).
  *
  *   NAZIR_PAYMENT_REQUERY_SCHEDULE_SEC  delay before re-query n (n = requery_count), comma list of seconds.
- *                                       Default "0,60,120,300,600,1200,1800" (Q-003: right after UNKNOWN, +1, +2, +5,
+ *                                       Default "0,60,60,180,300,600,600,1800" (Q-003: right after UNKNOWN, +1, +2, +5,
  *                                       +10, +20, +30 min, then every 30 min). Each 0..86400, ascending not required.
  *   NAZIR_PAYMENT_REQUERY_LEASE_SEC     how long a claim keeps others away (worker crash ⇒ reclaimable after it).
  *                                       Default 120 (> lookup timeout 10 s + recording). 30..3600.
@@ -22,7 +22,7 @@ export interface RecoveryConfig {
 }
 
 export const DEFAULT_RECOVERY_CONFIG: RecoveryConfig = {
-  scheduleSec: [0, 60, 120, 300, 600, 1200, 1800],
+  scheduleSec: [0, 60, 60, 180, 300, 600, 600, 1800],
   leaseSec: 120,
   batchSize: 5,
   prolongedAfterSec: 1800,

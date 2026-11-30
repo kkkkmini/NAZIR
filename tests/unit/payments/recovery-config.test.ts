@@ -4,7 +4,7 @@ import { DEFAULT_RECOVERY_CONFIG, loadRecoveryConfig, RecoveryConfigError, reque
 
 describe("recovery config", () => {
   it("RCC-01 defaults are Q-003's recommendation (0, +1, +2, +5, +10, +20, +30 min), lease 120 s, batch 5, prolonged 30 min", () => {
-    expect(loadRecoveryConfig({})).toEqual({ scheduleSec: [0, 60, 120, 300, 600, 1200, 1800], leaseSec: 120, batchSize: 5, prolongedAfterSec: 1800 });
+    expect(loadRecoveryConfig({})).toEqual({ scheduleSec: [0, 60, 60, 180, 300, 600, 600, 1800], leaseSec: 120, batchSize: 5, prolongedAfterSec: 1800 });
     expect(DEFAULT_RECOVERY_CONFIG.batchSize).toBe(5);
   });
   it("RCC-02 explicit values; invalid ones refused (fail closed)", () => {
@@ -30,3 +30,5 @@ describe("recovery config", () => {
     expect([0, 1, 2, 3, 50, 10_000].map((n) => requeryDelaySec(cfg, n))).toEqual([0, 60, 1800, 1800, 1800, 1800]);
   });
 });
+
+it("Q-003 default cumulative offsets and 30 minute steady-state retries",()=>{let elapsed=0;expect(Array.from({length:10},(_,n)=>elapsed+=requeryDelaySec(DEFAULT_RECOVERY_CONFIG,n))).toEqual([0,60,120,300,600,1200,1800,3600,5400,7200]);});
