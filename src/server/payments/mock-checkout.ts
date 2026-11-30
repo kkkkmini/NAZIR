@@ -12,7 +12,10 @@
  *   - 401 without the browser binding cookie; 404 when the binding is not the order's (same access rule as the
  *     payment start: the order's own browser) or the attempt is unknown;
  *   - 409 unless the attempt is READY (single use), MOCK, and its checkout has not expired (DB clock).
- * Form fields: `orderId` (= checkout.orderId, merchant reference) and `outcome`:
+ * Form fields: `orderId` (= checkout.orderId, merchant reference), `successUrl` / `failUrl` (= checkout.successUrl /
+ * checkout.failUrl, exactly as the browser would hand them to the Toss SDK — accepted only when they are this origin's
+ * mock return paths; the PG-style parameters are appended to them, so the server's return nonce travels like with Toss)
+ * and `outcome`:
  *   APPROVE (card, SHINHAN) | APPROVE_EASY_PAY (TOSSPAY) | DISALLOWED (virtual account — must end in review) |
  *   DECLINE (confirm answers REJECT_CARD_COMPANY) | INDETERMINATE (confirm times out, PG did not process) |
  *   CANCEL (buyer closes the window → fail URL, code PAY_PROCESS_CANCELED).
@@ -56,6 +59,9 @@ export async function handleMockCheckout(request: Request, deps: MockCheckoutDep
   const outcome = form?.get("outcome");
   if (typeof ref !== "string" || !MERCHANT_PAYMENT_REF.test(ref) || typeof outcome !== "string" || !(MOCK_CHECKOUT_OUTCOMES as readonly string[]).includes(outcome))
     return text(400, "Bad Request");
+  const successUrl = returnUrl(form?.get("successUrl"), `${origin}/payments/return/mock/success`);
+  const failUrl = returnUrl(form?.get("failUrl"), `${origin}/payments/return/mock/fail`);
+  if (!successUrl || !failUrl) return text(400, "Bad Request");
 
   const rows = await runBookingTx(deps.tx(), {
     name: "payment.mock.checkout",
@@ -71,11 +77,12 @@ export async function handleMockCheckout(request: Request, deps: MockCheckoutDep
   if (!p || p.binding_hash !== sha256Hex(binding)) return text(404, "Not Found");
   if (p.provider !== "MOCK" || p.status !== "READY" || !p.live) return text(409, "Payment attempt is not open");
 
-  const successUrl = `${origin}/payments/return/mock/success`;
-  const failUrl = `${origin}/payments/return/mock/fail`;
-  const go = (url: string) => new Response(null, { status: 303, headers: { ...HEADERS, Location: url } });
+  const go = (url: URL, add: Record<string, string>) => {
+    for (const [k, v] of Object.entries(add)) url.searchParams.set(k, v);
+    return new Response(null, { status: 303, headers: { ...HEADERS, Location: url.toString() } });
+  };
   const o = outcome as MockCheckoutOutcome;
-  if (o === "CANCEL") return go(`${failUrl}?${new URLSearchParams({ code: "PAY_PROCESS_CANCELED", message: "사용자가 결제를 취소했습니다.", orderId: ref })}`);
+  if (o === "CANCEL") return go(failUrl, { code: "PAY_PROCESS_CANCELED", message: "사용자가 결제를 취소했습니다.", orderId: ref });
 
   const mock = deps.mock();
   const paymentKey = `mock_pk_${(deps.random ?? randomBytes)(18).toString("base64url")}`;
@@ -88,5 +95,21 @@ export async function handleMockCheckout(request: Request, deps: MockCheckoutDep
   await mock.control.authorize({ providerPaymentId: paymentKey, merchantPaymentRef: ref, amount: BigInt(p.amount), method });
   if (o === "DECLINE") mock.control.queueConfirm({ kind: "decline", code: "REJECT_CARD_COMPANY" });
   if (o === "INDETERMINATE") mock.control.queueConfirm({ kind: "timeout_unprocessed" });
-  return go(`${successUrl}?${new URLSearchParams({ paymentKey, orderId: ref, amount: p.amount })}`);
+  return go(successUrl, { paymentKey, orderId: ref, amount: p.amount });
+}
+
+/** A client-supplied return URL is used only when it is exactly `expected` plus an optional `rn` query (no open redirect). */
+function returnUrl(raw: FormDataEntryValue | null | undefined, expected: string): URL | null {
+  if (raw === null || raw === undefined) return new URL(expected);
+  if (typeof raw !== "string" || raw.length > 300) return null;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (`${u.origin}${u.pathname}` !== expected || u.hash !== "") return null;
+  const keys = [...u.searchParams.keys()];
+  if (keys.some((k) => k !== "rn") || keys.length > 1) return null;
+  return u;
 }

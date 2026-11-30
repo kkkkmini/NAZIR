@@ -24,6 +24,7 @@
  *
  * Browser return parameters are never evidence of a payment result (§4.7): only the server's confirm answer is.
  */
+import { createHash, timingSafeEqual } from "node:crypto";
 import { runBookingTx, type BookingTxDeps } from "../booking/tx";
 import type { SqlExecutor } from "../db/sql";
 import type { PaymentProvider, PaymentProviderName } from "./providers/types";
@@ -37,6 +38,20 @@ export interface ReturnFlowDeps {
   tx: BookingTxDeps;
   provider: PaymentProvider;
   policy: SalePolicy;
+  /**
+   * PAYMENT_RETURN_NONCE_REQUIRED. false (default) until Sandbox SBX-10 shows the PG keeps the extra `rn` query on the
+   * redirect: then a present nonce must match, an absent one is tolerated. true: a success return without a matching
+   * nonce is refused (nothing written, no confirm).
+   */
+  nonceRequired?: boolean;
+}
+
+/** Name of the return nonce query parameter the server puts into successUrl / failUrl (start-payment.ts). */
+export const RETURN_NONCE_PARAM = "rn";
+const NONCE = /^[A-Za-z0-9_-]{43}$/;
+
+export function returnNonceHash(nonce: string): string {
+  return createHash("sha256").update(nonce, "utf8").digest("hex");
 }
 
 /** A-058 ②: ONE fixed confirm idempotency key per payment attempt (derived, so every retry / recovery sends the same). */
@@ -47,7 +62,7 @@ export function confirmIdempotencyKey(paymentId: string): string {
 export type ReturnResult =
   /** Where the browser goes next: the order's result page, or (no order known / refused) the generic notice. */
   | { kind: "order"; orderId: string; paymentId: string; outcome: ReturnOutcome }
-  | { kind: "invalid"; reason: "INVALID_INPUT" | "PAYMENT_NOT_FOUND" | "PROVIDER_MISMATCH" | "BINDING_MISMATCH" };
+  | { kind: "invalid"; reason: "INVALID_INPUT" | "PAYMENT_NOT_FOUND" | "PROVIDER_MISMATCH" | "BINDING_MISMATCH" | "NONCE_MISMATCH" | "NONCE_MISSING" };
 
 export type ReturnOutcome =
   | "PAID" //          Tx2 sold
@@ -65,6 +80,8 @@ export interface SuccessReturnInput {
   amountRaw: string;
   /** sha256 of the binding cookie when the browser sent one, else null. */
   bindingHash: string | null;
+  /** The `rn` query value when present (repeated / absent → null). */
+  nonce: string | null;
 }
 
 export interface FailReturnInput {
@@ -72,6 +89,7 @@ export interface FailReturnInput {
   merchantPaymentRef: string;
   code: string | null;
   bindingHash: string | null;
+  nonce: string | null;
 }
 
 const AMOUNT = /^[1-9][0-9]{0,15}$/;
@@ -82,18 +100,19 @@ interface AttemptRef {
   orderId: string;
   provider: string;
   bindingHash: string;
+  nonceHash: string;
 }
 
 /** Immutable facts of the attempt (no lock): its order and the binding of the order's identity session. */
 async function findAttempt(tx: SqlExecutor, merchantPaymentRef: string): Promise<AttemptRef | null> {
-  const rows = await tx<{ payment_id: string; order_id: string; provider: string; browser_binding_hash: string }>(
-    `SELECT p."id" AS "payment_id", p."order_id", p."provider", s."browser_binding_hash"
+  const rows = await tx<{ payment_id: string; order_id: string; provider: string; browser_binding_hash: string; return_nonce_hash: string }>(
+    `SELECT p."id" AS "payment_id", p."order_id", p."provider", s."browser_binding_hash", p."return_nonce_hash"
        FROM "payments" p JOIN "orders" o ON o."id" = p."order_id" JOIN "identity_sessions" s ON s."id" = o."identity_session_id"
       WHERE p."merchant_payment_ref" = $1`,
     [merchantPaymentRef],
   );
   const r = rows[0];
-  return r ? { paymentId: r.payment_id, orderId: r.order_id, provider: r.provider, bindingHash: r.browser_binding_hash } : null;
+  return r ? { paymentId: r.payment_id, orderId: r.order_id, provider: r.provider, bindingHash: r.browser_binding_hash, nonceHash: r.return_nonce_hash } : null;
 }
 
 async function resolveAttempt(
@@ -101,13 +120,22 @@ async function resolveAttempt(
   provider: PaymentProviderName,
   merchantPaymentRef: string,
   bindingHash: string | null,
+  nonce: string | null,
 ): Promise<AttemptRef | Extract<ReturnResult, { kind: "invalid" }>> {
+  if (nonce !== null && !NONCE.test(nonce)) return { kind: "invalid", reason: "NONCE_MISMATCH" };
   if (typeof merchantPaymentRef !== "string" || !MERCHANT_PAYMENT_REF.test(merchantPaymentRef)) return { kind: "invalid", reason: "INVALID_INPUT" };
   const a = await runBookingTx(deps.tx, { name: "payment.return.find", fn: (tx) => findAttempt(tx, merchantPaymentRef) });
   if (!a) return { kind: "invalid", reason: "PAYMENT_NOT_FOUND" };
   if (a.provider !== provider) return { kind: "invalid", reason: "PROVIDER_MISMATCH" };
   if (bindingHash !== null && bindingHash !== a.bindingHash) return { kind: "invalid", reason: "BINDING_MISMATCH" };
+  if (nonce !== null && !nonceMatches(nonce, a.nonceHash)) return { kind: "invalid", reason: "NONCE_MISMATCH" };
   return a;
+}
+
+function nonceMatches(nonce: string, storedHash: string): boolean {
+  const a = Buffer.from(returnNonceHash(nonce), "hex");
+  const b = Buffer.from(storedHash, "hex");
+  return a.length === 32 && b.length === 32 && timingSafeEqual(a, b);
 }
 
 function tx1Outcome(o: Extract<Tx1Outcome, { kind: "refused" }>): ReturnOutcome {
@@ -120,7 +148,8 @@ function tx1Outcome(o: Extract<Tx1Outcome, { kind: "refused" }>): ReturnOutcome 
 
 export async function processSuccessReturn(deps: ReturnFlowDeps, input: SuccessReturnInput): Promise<ReturnResult> {
   if (typeof input.amountRaw !== "string" || !AMOUNT.test(input.amountRaw)) return { kind: "invalid", reason: "INVALID_INPUT" };
-  const a = await resolveAttempt(deps, input.provider, input.merchantPaymentRef, input.bindingHash);
+  if (deps.nonceRequired && input.nonce === null) return { kind: "invalid", reason: "NONCE_MISSING" };
+  const a = await resolveAttempt(deps, input.provider, input.merchantPaymentRef, input.bindingHash, input.nonce);
   if ("kind" in a) return a;
   const at = { kind: "order" as const, orderId: a.orderId, paymentId: a.paymentId };
 
@@ -187,10 +216,11 @@ async function cancelReadyBody(tx: SqlExecutor, a: AttemptRef, code: string | nu
 }
 
 export async function processFailReturn(deps: { tx: BookingTxDeps }, input: FailReturnInput): Promise<ReturnResult> {
-  const a = await resolveAttempt(deps, input.provider, input.merchantPaymentRef, input.bindingHash);
+  const a = await resolveAttempt(deps, input.provider, input.merchantPaymentRef, input.bindingHash, input.nonce);
   if ("kind" in a) return a;
-  // No binding cookie: an unauthenticated fail request must not cancel a live attempt (forgery / race with success).
-  if (input.bindingHash === null) return { kind: "order", orderId: a.orderId, paymentId: a.paymentId, outcome: "NOT_STARTED" };
+  // Authority to cancel: the order's binding cookie, or the attempt's own return nonce (verified above). Neither →
+  // nothing changes (forgery / race with success).
+  if (input.bindingHash === null && input.nonce === null) return { kind: "order", orderId: a.orderId, paymentId: a.paymentId, outcome: "NOT_STARTED" };
   await runBookingTx(deps.tx, { name: "payment.return.fail", fn: (tx) => cancelReadyBody(tx, a, input.code) });
   return { kind: "order", orderId: a.orderId, paymentId: a.paymentId, outcome: "NOT_STARTED" };
 }

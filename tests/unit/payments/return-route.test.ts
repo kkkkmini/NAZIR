@@ -34,3 +34,25 @@ describe("payment status message", () => {
     expect(paymentStatusMessage("SOMETHING", "X")).toBe("주문 상태를 확인하고 있습니다.");
   });
 });
+
+describe("recovery decisions (provisional Q-003)", async () => {
+  const { planRecoveryAction, backoffMs, CONFIRM_RESEND_WINDOW_MS, RECOVERY_LEASE_MS } = await import("@/server/payments/recovery");
+  const { TOSS_CONFIRM_TIMEOUT_MS, TOSS_LOOKUP_TIMEOUT_MS } = await import("@/server/payments/providers/toss");
+  const rep = (state: "READY" | "AUTH_ONLY" | "ABORTED" | "EXPIRED" | "CANCELED" | "PARTIAL_CANCELED" | "WAITING_FOR_DEPOSIT") => ({ kind: "REPORTED" as const, state, providerPaymentId: "pk", merchantPaymentRef: null });
+  it("resend only for an authenticated-unapproved PG state or NOT_FOUND, inside the window; never on unknown or ended PG states", () => {
+    const inW = 60_000;
+    expect(planRecoveryAction(rep("AUTH_ONLY"), inW)).toBe("RESEND_CONFIRM");
+    expect(planRecoveryAction(rep("READY"), inW)).toBe("RESEND_CONFIRM");
+    expect(planRecoveryAction({ kind: "NOT_FOUND" }, inW)).toBe("RESEND_CONFIRM");
+    for (const s of ["ABORTED", "EXPIRED", "CANCELED", "PARTIAL_CANCELED", "WAITING_FOR_DEPOSIT"] as const) expect(planRecoveryAction(rep(s), inW)).toBe("WAIT");
+    expect(planRecoveryAction({ kind: "INDETERMINATE", reason: "timeout" }, inW)).toBe("WAIT");
+    expect(planRecoveryAction({ kind: "UNREADABLE", reason: "x" }, inW)).toBe("WAIT");
+    expect(planRecoveryAction(rep("AUTH_ONLY"), CONFIRM_RESEND_WINDOW_MS)).toBe("WAIT");
+    expect(planRecoveryAction({ kind: "NOT_FOUND" }, Number.NaN)).toBe("WAIT");
+  });
+  it("Q-003 schedule 1·2·5·10·20·30 then 30 minutes; the lease outlasts the worst case of one item", () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 50].map((n) => backoffMs(n) / 60_000)).toEqual([1, 2, 5, 10, 20, 30, 30, 30]);
+    const worstItemMs = TOSS_LOOKUP_TIMEOUT_MS + TOSS_CONFIRM_TIMEOUT_MS + 3 * 20_000;
+    expect(RECOVERY_LEASE_MS).toBeGreaterThan(worstItemMs * 2);
+  });
+});

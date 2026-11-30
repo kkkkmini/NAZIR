@@ -12,7 +12,7 @@
 import { BINDING_COOKIE, isValidBindingValue, readCookie } from "../lib/cookies";
 import { sha256Hex } from "../lib/crypto/hmac";
 import type { PaymentProviderName } from "./providers/types";
-import { processFailReturn, processSuccessReturn, type ReturnFlowDeps, type ReturnResult } from "./return-flow";
+import { processFailReturn, processSuccessReturn, RETURN_NONCE_PARAM, type ReturnFlowDeps, type ReturnResult } from "./return-flow";
 
 export interface ReturnRouteDeps {
   appOrigin: () => string;
@@ -65,6 +65,7 @@ export async function handlePaymentReturn(request: Request, segment: string, kin
     const p = await params(request);
     const merchantPaymentRef = one(p, "orderId");
     const bindingHash = bindingHashOf(request);
+    const nonce = one(p, RETURN_NONCE_PARAM);
     if (merchantPaymentRef === null) return redirect(returnLocation(origin, { kind: "invalid", reason: "INVALID_INPUT" }));
     const flow = deps.flow();
     const r =
@@ -73,9 +74,9 @@ export async function handlePaymentReturn(request: Request, segment: string, kin
             const paymentKey = one(p, "paymentKey");
             const amount = one(p, "amount");
             if (paymentKey === null || amount === null) return { kind: "invalid", reason: "INVALID_INPUT" } as const;
-            return processSuccessReturn(flow, { provider, merchantPaymentRef, providerPaymentId: paymentKey, amountRaw: amount, bindingHash });
+            return processSuccessReturn(flow, { provider, merchantPaymentRef, providerPaymentId: paymentKey, amountRaw: amount, bindingHash, nonce });
           })()
-        : await processFailReturn(flow, { provider, merchantPaymentRef, code: one(p, "code"), bindingHash });
+        : await processFailReturn(flow, { provider, merchantPaymentRef, code: one(p, "code"), bindingHash, nonce });
     if (r.kind === "invalid") console.warn(`[payment-return] ${kind} refused: ${r.reason}`);
     return redirect(returnLocation(origin, r));
   } catch (e) {

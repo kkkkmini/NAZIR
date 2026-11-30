@@ -14,9 +14,11 @@
  *      payment logs, idempotency COMPLETED with the response snapshot.
  * The amount never comes from the client. No provider is called (the browser SDK opens the payment window itself).
  *
- * return_nonce_hash (NOT NULL): the hash of a fresh 256-bit server nonce. The nonce is NOT put in successUrl yet:
- * whether Toss keeps an extra query parameter on the redirect is unconfirmed (TEST SBX-10, API §3.4), and putting it in
- * the stored idempotency snapshot would store the raw nonce. The first-line check stays merchant_payment_ref + READY.
+ * Return nonce (2026-11-30, Step 6 stabilisation): a fresh 256-bit nonce goes into successUrl / failUrl as `rn`, its
+ * sha256 into return_nonce_hash. The return route checks it when present (a wrong one is refused) and, with
+ * PAYMENT_RETURN_NONCE_REQUIRED=true, requires it. Whether Toss keeps the extra query on the redirect is unverified
+ * (SBX-10) — hence optional by default. The raw nonce is part of the response, so it is also in the stored idempotency
+ * snapshot (needed for an exact replay); anyone who can read that table can read merchant references too.
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { SqlExecutor } from "../db/sql";
@@ -166,7 +168,8 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
 
   const random = deps.random ?? randomBytes;
   const merchantRef = newMerchantPaymentRef(random);
-  const nonceHash = createHash("sha256").update(random(32)).digest("hex");
+  const nonce = random(32).toString("base64url");
+  const nonceHash = createHash("sha256").update(nonce, "utf8").digest("hex");
   const [p] = await tx<{ id: string; checkout_expires_at: Date }>(
     `INSERT INTO "payments" ("order_id", "provider", "merchant_payment_ref", "status", "method_type", "requested_method_type",
                              "requested_amount", "currency", "return_nonce_hash", "checkout_expires_at", "method_policy_snapshot")
@@ -189,8 +192,8 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
       orderName: deps.orderName(holds.length),
       amount: { value: amount, currency: "KRW" },
       variantKey: method.variantKey,
-      successUrl: `${deps.appOrigin}/payments/return/${deps.provider.toLowerCase()}/success`,
-      failUrl: `${deps.appOrigin}/payments/return/${deps.provider.toLowerCase()}/fail`,
+      successUrl: `${deps.appOrigin}/payments/return/${deps.provider.toLowerCase()}/success?rn=${nonce}`,
+      failUrl: `${deps.appOrigin}/payments/return/${deps.provider.toLowerCase()}/fail?rn=${nonce}`,
     },
   };
   await completeIdempotency(tx, idem.recordId, { resourceType: "PAYMENT", resourceId: p.id, responseStatus: 201, responseBody });

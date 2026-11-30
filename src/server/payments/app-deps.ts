@@ -79,11 +79,22 @@ function expectedMerchantIds(): string[] {
   return rc.payment.kind === "toss" && rc.payment.toss ? [...rc.payment.toss.expectedMerchantIds] : [MOCK_MERCHANT_ID];
 }
 
+/**
+ * PAYMENT_RETURN_NONCE_REQUIRED: "true" | "false" (unset = false until SBX-10). Any other value fails the return request
+ * closed (ConfigError → generic invalid page; nothing written) — it is not a startup condition.
+ */
+export function returnNonceRequired(): boolean {
+  const v = process.env.PAYMENT_RETURN_NONCE_REQUIRED?.trim();
+  if (v === undefined || v === "" || v === "false") return false;
+  if (v === "true") return true;
+  throw new ConfigError(['PAYMENT_RETURN_NONCE_REQUIRED must be "true" or "false"']);
+}
+
 /** Wiring of /payments/return/{provider}/success|fail. */
 export const returnAppDeps: ReturnRouteDeps = {
   appOrigin: () => getSecurityConfig().appOrigin,
   provider: () => (getRuntimeConfig().payment.kind === "toss" ? "TOSS" : "MOCK"),
-  flow: () => ({ tx: bookingTxDeps(), provider: getPaymentProvider(), policy: { expectedMerchantIds: expectedMerchantIds() } }),
+  flow: () => ({ tx: bookingTxDeps(), provider: getPaymentProvider(), policy: { expectedMerchantIds: expectedMerchantIds() }, nonceRequired: returnNonceRequired() }),
 };
 
 /** Wiring of GET /api/v1/orders/{orderId}/payments/{paymentId}. */

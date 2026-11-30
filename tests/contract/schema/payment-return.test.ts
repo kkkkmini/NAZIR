@@ -3,7 +3,7 @@
  * the Mock provider (Mock E2E: create order → start payment → simulated payment window → success / fail return → status).
  * No real PG is called.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 import { PrismaClient } from "../../../src/generated/prisma/client";
@@ -91,7 +91,7 @@ describe("success return → Tx1 → confirm → Tx2 (Mock E2E)", () => {
     const w = world();
     const mock = w.provider as MockPaymentProvider;
     const o = await started(2);
-    expect(o.checkout.successUrl).toBe(`${ORIGIN}/payments/return/mock/success`);
+    expect(o.checkout.successUrl).toMatch(new RegExp(`^${ORIGIN}/payments/return/mock/success\\?rn=[A-Za-z0-9_-]{43}$`));
     const key = await authorize(mock, o);
     const spy = vi.spyOn(mock, "confirm");
     const res = await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }, cookie(o.p)), "mock", "success", w.routes);
@@ -388,7 +388,7 @@ describe("Mock payment window (local/test only)", () => {
   it("PR-50 APPROVE → 303 to the attempt's success URL; following it through the REAL return route pays the order", async () => {
     const w = world();
     const o = await started();
-    const res = await post({ orderId: o.ref, outcome: "APPROVE" }, { cookie: cookie(o.p) });
+    const res = await post({ orderId: o.ref, outcome: "APPROVE", successUrl: o.checkout.successUrl, failUrl: o.checkout.failUrl }, { cookie: cookie(o.p) });
     expect(res.status).toBe(303);
     const loc = new URL(res.headers.get("location")!);
     expect(`${loc.origin}${loc.pathname}`).toBe(`${ORIGIN}/payments/return/mock/success`);
@@ -435,5 +435,70 @@ describe("payment start rate limit (DRAFT numbers)", () => {
     for (let i = 0; i < 3; i++) await go(key); // replays: not counted
     for (let i = 0; i < 4; i++) await go(); // 3rd..6th
     await expect(go()).rejects.toMatchObject({ code: "RATE_LIMITED", status: 429, details: { retryAfterSeconds: expect.any(Number) } });
+  });
+});
+
+describe("return nonce (rn)", () => {
+  const nonceOf = (u: string) => new URL(u).searchParams.get("rn")!;
+  const flowWith = (required: boolean) => {
+    const w = world();
+    return { ...w, routes: { ...w.routes, flow: () => ({ ...w.flow, nonceRequired: required }) } };
+  };
+  it("PR-70 the start response carries a fresh rn whose sha256 is stored; an exact replay returns the same rn", async () => {
+    const o = await started();
+    const rn = nonceOf(o.checkout.successUrl);
+    expect(nonceOf(o.checkout.failUrl)).toBe(rn);
+    const [r] = await fx.q(`SELECT return_nonce_hash FROM payments WHERE id = $1`, [o.paymentId]);
+    expect(r.return_nonce_hash).toBe(createHash("sha256").update(rn).digest("hex"));
+  });
+
+  it("PR-71 correct rn without any cookie (mobile) → paid; wrong / malformed rn → refused before Tx1, nothing written", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const key = await authorize(mock, o);
+    const q = { paymentKey: key, orderId: o.ref, amount: String(o.amount) };
+    for (const bad of ["A".repeat(43), "short", nonceOf((await started()).checkout.successUrl)])
+      expect((await handlePaymentReturn(successReq({ ...q, rn: bad }), "mock", "success", w.routes)).headers.get("location")).toBe(INVALID);
+    expect(await row(o.paymentId)).toMatchObject({ status: "READY" });
+    expect(mock.control.confirmCalls).toBe(0);
+    expect((await handlePaymentReturn(successReq({ ...q, rn: nonceOf(o.checkout.successUrl) }), "mock", "success", w.routes)).headers.get("location")).toBe(resultUrl(o));
+    expect((await row(o.paymentId)).order_status).toBe("PAID");
+  });
+
+  it("PR-72 PAYMENT_RETURN_NONCE_REQUIRED: a success return without rn is refused (nothing written); with it → paid", async () => {
+    const w = flowWith(true);
+    const mock = w.provider as MockPaymentProvider;
+    const o = await started();
+    const key = await authorize(mock, o);
+    const q = { paymentKey: key, orderId: o.ref, amount: String(o.amount) };
+    expect((await handlePaymentReturn(successReq(q, cookie(o.p)), "mock", "success", w.routes)).headers.get("location")).toBe(INVALID);
+    expect((await row(o.paymentId)).status).toBe("READY");
+    await handlePaymentReturn(successReq({ ...q, rn: nonceOf(o.checkout.successUrl) }), "mock", "success", w.routes);
+    expect((await row(o.paymentId)).order_status).toBe("PAID");
+  });
+
+  it("PR-73 fail return: the attempt's rn authorises the cancel without a cookie (mobile); a wrong rn does nothing", async () => {
+    const w = world();
+    const o = await started();
+    expect((await handlePaymentReturn(failReq({ code: "PAY_PROCESS_CANCELED", orderId: o.ref, rn: "B".repeat(43) }), "mock", "fail", w.routes)).headers.get("location")).toBe(INVALID);
+    expect((await row(o.paymentId)).status).toBe("READY");
+    await handlePaymentReturn(failReq({ code: "PAY_PROCESS_CANCELED", orderId: o.ref, rn: nonceOf(o.checkout.failUrl) }), "mock", "fail", w.routes);
+    expect(await row(o.paymentId)).toMatchObject({ status: "CANCELED", order_status: "PENDING" });
+  });
+
+  it("PR-74 Mock payment window keeps rn like the PG: full flow in required mode without cookies on the return; foreign return URLs refused", async () => {
+    const w = flowWith(true);
+    const o = await started();
+    const md: MockCheckoutDeps = { enabled: () => true, appOrigin: () => ORIGIN, tx: () => fx.txDeps(), mock: () => sharedMock };
+    const post = (f: Record<string, string>) =>
+      handleMockCheckout(new Request(`${ORIGIN}/api/v1/mock/payments/checkout`, { method: "POST", headers: { origin: ORIGIN, cookie: cookie(o.p), "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(f).toString() }), md);
+    for (const bad of ["https://evil.example/payments/return/mock/success", `${ORIGIN}/payments/return/toss/success`, `${ORIGIN}/payments/return/mock/success?rn=x&next=/a`, "not a url"])
+      expect((await post({ orderId: o.ref, outcome: "APPROVE", successUrl: bad, failUrl: o.checkout.failUrl })).status).toBe(400);
+    const res = await post({ orderId: o.ref, outcome: "APPROVE", successUrl: o.checkout.successUrl, failUrl: o.checkout.failUrl });
+    const loc = new URL(res.headers.get("location")!);
+    expect(loc.searchParams.get("rn")).toBe(nonceOf(o.checkout.successUrl));
+    await handlePaymentReturn(new Request(loc), "mock", "success", w.routes);
+    expect((await row(o.paymentId)).order_status).toBe("PAID");
   });
 });

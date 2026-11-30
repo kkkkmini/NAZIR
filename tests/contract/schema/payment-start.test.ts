@@ -100,8 +100,8 @@ describe("startPayment", () => {
         orderName: "테스트 공연 2매",
         amount: { value: Number(ord.total_amount), currency: "KRW" },
         variantKey: DEV_PAYMENT_METHOD_CONFIG.easyPay!.variantKey,
-        successUrl: `${ORIGIN}/payments/return/mock/success`,
-        failUrl: `${ORIGIN}/payments/return/mock/fail`,
+        successUrl: expect.stringMatching(new RegExp(`^${ORIGIN}/payments/return/mock/success\\?rn=[A-Za-z0-9_-]{43}$`)),
+        failUrl: expect.stringMatching(new RegExp(`^${ORIGIN}/payments/return/mock/fail\\?rn=[A-Za-z0-9_-]{43}$`)),
       },
     });
   });
@@ -272,7 +272,8 @@ describe("POST /api/v1/orders/{orderId}/payments (HTTP layer)", () => {
     expect(a.status).toBe(201);
     expect(a.headers.get("cache-control")).toBe("no-store");
     const body = await a.json();
-    expect(body.checkout).toMatchObject({ customerKey: "ANONYMOUS", successUrl: `${ORIGIN}/payments/return/mock/success` });
+    expect(body.checkout).toMatchObject({ customerKey: "ANONYMOUS" });
+    expect(body.checkout.successUrl).toMatch(new RegExp(`^${ORIGIN}/payments/return/mock/success\\?rn=`));
     const b = await call(o.orderId, { binding: o.p.binding, token: o.p.token, csrf, key });
     expect(await b.json()).toEqual(body);
   });

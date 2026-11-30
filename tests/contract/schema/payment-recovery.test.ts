@@ -131,17 +131,61 @@ describe("Recovery Worker", () => {
     expect(await holds(a.orderId)).toEqual(["ACTIVE"]);
   });
 
-  it.each([["timeout"], ["transport_error"], ["server_error"], ["rate_limited"], ["unreadable"], ["not_found"]] as const)(
-    "PRC-06 lookup %s + resend indeterminate → UNKNOWN kept, nothing failed",
+  it.each([["timeout"], ["transport_error"], ["server_error"], ["rate_limited"], ["unreadable"]] as const)(
+    "PRC-06 lookup %s (PG state unknown) → no blind confirm resend, UNKNOWN kept, nothing failed",
     async (fault) => {
-      const a = await afterTx1({ authorize: false });
+      const a = await afterTx1();
       await elapseProtection(a.orderId);
       mock.control.queueLookup({ kind: fault });
-      mock.control.queueConfirm({ kind: "server_error" });
-      await runRecoveryBatch(deps());
+      expect((await runRecoveryBatch(deps())).confirmResent).toBe(0);
+      expect(mock.control.confirmCalls).toBe(0);
       expect(await row(a.paymentId)).toMatchObject({ status: "UNKNOWN", order_status: "PAYMENT_UNKNOWN" });
     },
   );
+
+  it("PRC-06b lookup NOT_FOUND (unapproved payments may be invisible) → resend inside the window; resend indeterminate → UNKNOWN kept", async () => {
+    const a = await afterTx1();
+    await elapseProtection(a.orderId);
+    mock.control.queueLookup({ kind: "not_found" });
+    mock.control.queueConfirm({ kind: "server_error" });
+    expect((await runRecoveryBatch(deps())).confirmResent).toBe(1);
+    expect(await row(a.paymentId)).toMatchObject({ status: "UNKNOWN", order_status: "PAYMENT_UNKNOWN" });
+  });
+
+  it("PRC-06c the PG reports the payment EXPIRED / ABORTED → no resend (cannot succeed), never failed automatically (A-058 ③)", async () => {
+    const a = await afterTx1();
+    await elapseProtection(a.orderId);
+    await fx.q(`UPDATE payments SET confirm_started_at = now() - interval '11 minutes' WHERE id = $1`, [a.paymentId]);
+    await runRecoveryBatch(deps()); // outside the window: lookup only
+    expect(mock.control.confirmCalls).toBe(0);
+    expect((await row(a.paymentId)).status).toBe("UNKNOWN");
+  });
+
+  it("PRC-16 lease fencing: a worker whose lease was taken over sends no confirm", async () => {
+    const a = await afterTx1({ authorize: false });
+    await elapseProtection(a.orderId);
+    const lookupThenSteal: PaymentProvider = {
+      name: "MOCK",
+      confirm: (i) => mock.confirm(i),
+      getPaymentByKey: async () => {
+        await fx.q(`UPDATE payments SET next_requery_at = now() + interval '7 minutes' WHERE id = $1`, [a.paymentId]); // another worker's lease
+        return { kind: "NOT_FOUND" };
+      },
+    };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = await runRecoveryBatch(deps(lookupThenSteal));
+    expect(s.outcomes.ERROR).toBe(1);
+    expect(mock.control.confirmCalls).toBe(0);
+  });
+
+  it("PRC-17 claims one row at a time and stops at the run budget (later rows keep their lease-free state for the next run)", async () => {
+    const as = await Promise.all([1, 2].map(() => afterTx1()));
+    for (const a of as) await elapseProtection(a.orderId);
+    const s = await runRecoveryBatch({ ...deps(), runBudgetMs: 0 });
+    expect(s.claimed).toBe(0);
+    for (const a of as) expect((await row(a.paymentId)).next_requery_at).toBeNull();
+    expect((await runRecoveryBatch(deps())).claimed).toBe(2);
+  });
 
   it("PRC-07 late approval after the hold expired → Tx2 rules (no automatic loss): approval recorded, never a silent failure", async () => {
     const a = await afterTx1();
