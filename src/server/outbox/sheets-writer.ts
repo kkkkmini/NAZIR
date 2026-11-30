@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import { isOrderNumber } from "../booking/order-number";
 import type { ApplyResult, MirrorAdapter } from "./adapter";
 import type { Cell, OrderPatch } from "./projection";
-import { decodeSheetValues, MIRROR_FIELDS } from "./sheets-reader";
+import { decodeSheetValues, MIRROR_FIELDS, MIRROR_FIELDS_V2, mirrorFields, type MirrorSchema } from "./sheets-reader";
 
 export const PILOT_HEADER = ["orderNumber", "version", ...MIRROR_FIELDS];
+export const PILOT_HEADER_V2 = ["orderNumber", "version", ...MIRROR_FIELDS_V2];
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 export type SlotRange = { sheetId: number; startRowIndex: number; endRowIndex: number; startColumnIndex: number; endColumnIndex: number };
 export interface EventMarker { name: string; namedRangeId: string; range: SlotRange; }
@@ -14,7 +15,7 @@ export interface AtomicSheetStore {
   /** A batch must atomically reserve every unique marker and update the row. */
   writeSlot(rowIndex: number, row: Cell[], markers: EventMarker[]): Promise<void>;
 }
-export interface SheetPilotConfig { sheetId: number; firstSequence: bigint; rowCapacity: number; environment: "preview" | "test"; }
+export interface SheetPilotConfig { sheetId: number; firstSequence: bigint; rowCapacity: number; environment: "preview" | "test"; schema?: MirrorSchema; }
 function sameRange(a: SlotRange, b: SlotRange): boolean {
   return Object.keys(b).every(k => a?.[k as keyof SlotRange] === b[k as keyof SlotRange]);
 }
@@ -25,12 +26,13 @@ function marker(s: SlotSnapshot, name: string, r: SlotRange, id?: string): Event
     throw new Error("SHEET_MARKER_CONFLICT");
   return found[0];
 }
-function validate(p: OrderPatch) {
+function validate(p: OrderPatch, schema: MirrorSchema) {
+  const fields = mirrorFields(schema), header = schema === "v2" ? PILOT_HEADER_V2 : PILOT_HEADER;
   if (!isOrderNumber(p.orderNumber) || typeof p.version !== "bigint" || p.version < BigInt(1) || p.version > BigInt("9223372036854775807") ||
-      !p.fields || typeof p.fields !== "object" || Object.keys(p.fields).some(k => !MIRROR_FIELDS.includes(k as typeof MIRROR_FIELDS[number])))
+      !p.fields || typeof p.fields !== "object" || Object.keys(p.fields).some(k => !(fields as readonly string[]).includes(k)))
     throw new Error("SHEET_PATCH_INVALID");
   if (Object.values(p.fields).some(v => typeof v !== "string" && typeof v !== "number")) throw new Error("SHEET_PATCH_INVALID");
-  if (decodeSheetValues([PILOT_HEADER, [p.orderNumber, p.version.toString(), ...MIRROR_FIELDS.map(k => p.fields[k] ?? "")]]).malformedRows !== 0)
+  if (decodeSheetValues([header, [p.orderNumber, p.version.toString(), ...fields.map(k => p.fields[k] ?? "")]],schema).malformedRows !== 0)
     throw new Error("SHEET_PATCH_INVALID");
   if (typeof p.fields.status !== "string" || !["PENDING","PAYMENT_CONFIRMING","PAYMENT_UNKNOWN","REVIEW_REQUIRED","UNFULFILLED","PAID","CANCELED","EXPIRED","REFUNDED"].includes(p.fields.status))
     throw new Error("SHEET_PATCH_INVALID");
@@ -47,23 +49,26 @@ export class PilotGoogleSheetsAdapter implements MirrorAdapter {
       config.rowCapacity < 1 || config.rowCapacity > 100000) throw new Error("SHEET_PILOT_CONFIG_INVALID");
   }
   async apply(p: OrderPatch): Promise<ApplyResult> {
-    validate(p);
+    const schema = this.config.schema ?? "v1";
+    const header = schema === "v2" ? PILOT_HEADER_V2 : PILOT_HEADER;
+    const fields = mirrorFields(schema);
+    validate(p,schema);
     const offset = BigInt(p.orderNumber.split("-")[2]) - this.config.firstSequence;
     if (offset < BigInt(0) || offset >= BigInt(this.config.rowCapacity)) throw new Error("SHEET_SLOT_OUT_OF_RANGE");
     const i = Number(offset) + 1;
-    const range: SlotRange = { sheetId: this.config.sheetId, startRowIndex: i, endRowIndex: i+1, startColumnIndex: 0, endColumnIndex: PILOT_HEADER.length };
+    const range: SlotRange = { sheetId: this.config.sheetId, startRowIndex: i, endRowIndex: i+1, startColumnIndex: 0, endColumnIndex: header.length };
     const slot: EventMarker = { name: "nz_slot_" + range.sheetId + "_" + i, namedRangeId: "nz_" + hash("slot:" + range.sheetId + ":" + i + ":" + p.orderNumber), range };
     const event: EventMarker = { name: eventName(p), namedRangeId: "nz_" + hash(JSON.stringify([p.orderNumber,p.version.toString(),Object.entries(p.fields).sort(([a],[b])=>a<b?-1:a>b?1:0)])), range };
     const inspect = (s: SlotSnapshot): { outcome: ApplyResult | null; row: Cell[]; markers: EventMarker[] } => {
-      if (s.header.length !== PILOT_HEADER.length || !PILOT_HEADER.every((h,j)=>h===s.header[j])) throw new Error("SHEET_HEADER_INVALID");
+      if (s.header.length !== header.length || !header.every((h,j)=>h===s.header[j])) throw new Error("SHEET_HEADER_INVALID");
       const reserved = marker(s,slot.name,range,slot.namedRangeId);
       const applied = marker(s,event.name,range,event.namedRangeId);
       if (!s.row.some(v=>v!=="" && v!=null)) {
         if (reserved || applied) throw new Error("SHEET_MARKER_WITHOUT_ROW");
         if (p.version !== BigInt(1)) throw new Error("MIRROR_VERSION_GAP");
-        return { outcome: null, row: [p.orderNumber,p.version.toString(),...MIRROR_FIELDS.map(k=>p.fields[k]??"")], markers:[slot,event] };
+        return { outcome: null, row: [p.orderNumber,p.version.toString(),...fields.map(k=>p.fields[k]??"")], markers:[slot,event] };
       }
-      const decoded = decodeSheetValues([PILOT_HEADER,s.row]);
+      const decoded = decodeSheetValues([header,s.row],schema);
       const row = decoded.rows[0];
       if (decoded.malformedRows || !row || row.orderNumber !== p.orderNumber || !reserved) throw new Error("SHEET_SLOT_CONFLICT");
       if (!marker(s,eventName(p,row.version),range)) throw new Error("SHEET_MARKER_MISSING");
@@ -74,7 +79,7 @@ export class PilotGoogleSheetsAdapter implements MirrorAdapter {
         return { outcome: row.version === p.version ? "DUPLICATE" : "SUPERSEDED", row:[], markers:[] };
       }
       if (applied || row.version + BigInt(1) !== p.version) throw new Error("MIRROR_VERSION_GAP");
-      return { outcome:null,row:[p.orderNumber,p.version.toString(),...MIRROR_FIELDS.map(k=>p.fields[k]??row.fields[k]??"")],markers:[event] };
+      return { outcome:null,row:[p.orderNumber,p.version.toString(),...fields.map(k=>p.fields[k]??row.fields[k]??"")],markers:[event] };
     };
     const plan = inspect(await this.store.readSlot(i));
     if (plan.outcome) return plan.outcome;

@@ -1,8 +1,12 @@
+import { SETTLEMENT_SNAPSHOT_FIELDS } from "./settlement-snapshot";
 import { isOrderNumber } from "../booking/order-number";
 import type { Cell } from "./projection";
 
 export const MIRROR_FIELDS = ["status","showSessionId","seatCount","totalAmount","holdExpiresAt","releasedSeats","paidAt","caseTypes","excessAmount","excessPath"] as const;
-export type MirrorField = typeof MIRROR_FIELDS[number];
+export const MIRROR_FIELDS_V2 = [...MIRROR_FIELDS,...SETTLEMENT_SNAPSHOT_FIELDS,"latestRefundCompletedAt"] as const;
+export type MirrorSchema = "v1" | "v2";
+export const mirrorFields = (schema: MirrorSchema = "v1") => schema === "v2" ? MIRROR_FIELDS_V2 : MIRROR_FIELDS;
+export type MirrorField = typeof MIRROR_FIELDS_V2[number];
 export interface SheetMirrorRow {
   orderNumber: string;
   version: bigint;
@@ -14,10 +18,11 @@ export interface SheetSnapshot {
 }
 /** Provisional logical column names, not an approved operational sheet schema.
  * Ignore extra columns; never include raw invalid cells in diagnostics. */
-export function decodeSheetValues(values: unknown): SheetSnapshot {
+export function decodeSheetValues(values: unknown, schema: MirrorSchema = "v1"): SheetSnapshot {
   if (!Array.isArray(values) || !Array.isArray(values[0])) throw new Error("SHEET_HEADER_INVALID");
   const header: unknown[] = values[0];
-  const keys = ["orderNumber","version",...MIRROR_FIELDS];
+  const fieldsForSchema = mirrorFields(schema);
+  const keys = ["orderNumber","version",...fieldsForSchema];
   const index = new Map(keys.map(k => [k,header.indexOf(k)]));
   if (keys.some(k => index.get(k) === -1 || header.filter(x => x === k).length !== 1)) throw new Error("SHEET_HEADER_INVALID");
   const rows: SheetMirrorRow[] = [];
@@ -33,10 +38,10 @@ export function decodeSheetValues(values: unknown): SheetSnapshot {
     }
     const fields: SheetMirrorRow["fields"] = {};
     let valid = true;
-    for (const k of MIRROR_FIELDS) {
+    for (const k of fieldsForSchema) {
       const v: unknown = raw[index.get(k)!];
       if (v === "" || v == null) continue;
-      if (["seatCount","totalAmount","releasedSeats","excessAmount"].includes(k)) {
+      if (["seatCount","totalAmount","releasedSeats","excessAmount",...SETTLEMENT_SNAPSHOT_FIELDS].includes(k)) {
         if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0) {valid=false;break;}
       } else if (typeof v !== "string" || v.length > 256) {valid=false;break;}
       fields[k] = v as Cell;

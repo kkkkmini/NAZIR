@@ -1,3 +1,5 @@
+import { appendSettlementEvent } from "../../../src/server/outbox/settlement-event";
+import { projectOrderEvent } from "../../../src/server/outbox/projection";
 import { readSettlementSnapshot } from '../../../src/server/outbox/settlement-snapshot';
 import { afterAll,beforeAll,describe,expect,inject,it } from 'vitest';
 import { cloneTestDb,destroyTestDb,resolveTestServer,type TestDb } from '../schema/helpers/pg';
@@ -99,5 +101,23 @@ describe('F04 cumulative snapshot of actual settlement ledger',()=>{
     const {r,observation}=await refund(f,'PAYMENT_EXCESS');
     await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,'BLOCKED',event));
     expect(await tx(q=>readSettlementSnapshot(q,f.o.id))).toMatchObject({status:'REFUNDED',refundedSeatCount:0,validTicketCount:0,primaryRefunded:0,excessApproved:100000,excessRefunded:100000,latestRefundCompletedAt:expect.any(String)});
+  });
+});
+
+describe("F04 durable settlement event",()=>{
+  it("appends a cumulative event after real settlement and preserves history on replay",async()=>{
+    const f=await world("paid"),{r,observation}=await refund(f,"SEAT");
+    await db.query("INSERT INTO outbox_events(event_type,aggregate_type,aggregate_id,aggregate_version,payload,status) VALUES ('ORDER_CREATED','ORDER',$1,1,$2::jsonb,'PENDING')",[f.o.id,JSON.stringify({orderNumber:f.o.order_number,status:"PENDING"})]);
+    await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,"BLOCKED",appendSettlementEvent));
+    await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,"BLOCKED",appendSettlementEvent));
+    const rows=(await db.query("SELECT event_type,aggregate_version::text AS version,payload FROM outbox_events WHERE aggregate_id=$1 ORDER BY aggregate_version",[f.o.id])).rows;
+    expect(rows.map(x=>x.event_type)).toEqual(["ORDER_CREATED","REFUND_COMPLETED"]);
+    expect(projectOrderEvent(rows[1].event_type,BigInt(rows[1].version),rows[1].payload).fields).toMatchObject({status:"REFUNDED",primaryRefunded:100000,validTicketCount:0});
+    expect(rows[1].payload).not.toHaveProperty("refundId");
+  });
+  it("rolls back the entire settlement when predecessor history is missing",async()=>{
+    const f=await world("paid"),{r,observation}=await refund(f,"SEAT");
+    await expect(tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,"BLOCKED",appendSettlementEvent))).rejects.toThrow("SETTLEMENT_EVENT_HISTORY_MISSING");
+    expect(await state(f)).toMatchObject({orderStatus:"PAID",seatStatus:"SOLD",quota:1,refunded:"0",ticketStatus:"ISSUED"});
   });
 });

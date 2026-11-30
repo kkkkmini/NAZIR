@@ -1,3 +1,4 @@
+import { validateSettlementSnapshot, SETTLEMENT_SNAPSHOT_FIELDS } from "./settlement-snapshot";
 import { isOrderNumber } from "../booking/order-number";
 
 export type Cell = string | number;
@@ -54,6 +55,16 @@ export function projectOrderEvent(type: string, version: bigint, payload: unknow
     case "ORDER_PAYMENT_EXCESS":
       fields = { status: choice(p.status, statuses), excessAmount: integer(p.excessAmount), excessPath: choice(p.path, paths) };
       break;
+    case "REFUND_COMPLETED":
+    case "REVIEW_SEATS_RELEASED": {
+      try {
+        const s = validateSettlementSnapshot(p);
+        if (type === "REVIEW_SEATS_RELEASED" && s.status !== "UNFULFILLED") return invalid();
+        if (type === "REFUND_COMPLETED" && s.latestRefundCompletedAt === null) return invalid();
+        fields = {status:s.status, ...Object.fromEntries(SETTLEMENT_SNAPSHOT_FIELDS.map(k=>[k,s[k]])), latestRefundCompletedAt:s.latestRefundCompletedAt??""};
+      } catch { return invalid(); }
+      break;
+    }
     default: return invalid();
   }
   return { orderNumber: p.orderNumber, version, fields };
