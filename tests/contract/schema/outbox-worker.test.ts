@@ -1,3 +1,5 @@
+import { requeueDeadOutbox,listDeadOutbox } from "../../../src/server/admin/outbox-admin";
+import { mkAdmin } from "./helpers/fixtures";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 import { MockMirrorAdapter, type MirrorAdapter } from "../../../src/server/outbox/adapter";
@@ -99,5 +101,26 @@ describe("OUT-03/05/06/07: DB retry and delivery", () => {
     expect(await repo.fail(first,{kind:"DEAD",code:"MIRROR_WRITE_FAILED"})).toBe(false);
     expect((await db.query("SELECT id FROM review_cases WHERE dedupe_key=$1",["outbox:"+id])).rows).toHaveLength(0);
     expect(await row(id)).toMatchObject({status:"PROCESSING",locked_by:second.leaseToken});
+  });
+});
+
+describe("F06 authorized retry transaction",()=>{
+  it("preserves original event and records prior attempt cycle, then sends once",async()=>{
+    const id=await event(), admin=await mkAdmin(db);
+    await runOutboxBatch(repo,failing,{...policy,maxAttempts:1},1);
+    const before=(await db.query("SELECT payload,aggregate_version FROM outbox_events WHERE id=$1",[id])).rows[0];
+    const c=await db.pool.connect();
+    try {
+      await c.query("BEGIN");
+      const tx:SqlExecutor=async <T>(q:string,p:unknown[])=>(await c.query(q,p)).rows as T[];
+      expect(await listDeadOutbox(tx,10)).toHaveLength(1);
+      await requeueDeadOutbox(tx,id,admin.id,"장애 복구 확인");
+      await c.query("COMMIT");
+    }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+    expect((await db.query("SELECT payload,aggregate_version FROM outbox_events WHERE id=$1",[id])).rows[0]).toEqual(before);
+    expect(await row(id)).toMatchObject({status:"PENDING",attempt_count:0});
+    expect((await db.query("SELECT before_data FROM admin_audit_logs WHERE target_id=$1",[id])).rows[0].before_data).toMatchObject({attemptCount:1,failureCode:"MIRROR_WRITE_FAILED"});
+    expect(await runOutboxBatch(repo,new MockMirrorAdapter(),policy,1)).toMatchObject({sent:1});
+    expect(await row(id)).toMatchObject({status:"SENT",attempt_count:1});
   });
 });

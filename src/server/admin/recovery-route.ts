@@ -8,7 +8,8 @@ import { UUID } from './queries';
 import { RefundLimitError,createRefundRequest,parseRefundRequest,withdrawRefund,refundReason } from './refund-request';
 import { acknowledgeReview,parseReviewAction,reviewCapability } from './review-actions';
 import { parsePgExecution, recordPgExecution } from './refund-verification';
-export type RecoveryTarget='refund-request'|'refund-withdraw'|'refund-pg-executed'|'review-action';
+import { requeueDeadOutbox } from './outbox-admin';
+export type RecoveryTarget='refund-request'|'refund-withdraw'|'refund-pg-executed'|'outbox-retry'|'review-action';
 async function body(request:Request):Promise<unknown>{
   const invalid=()=>new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');
   if((request.headers.get('content-type')??'').split(';')[0].trim().toLowerCase()!=='application/json')throw invalid();
@@ -39,6 +40,12 @@ export async function handleAdminRecovery(request:Request,deps:AdminRouteDeps,id
         const admin=await requireAdminInTx(tx,sessionToken,'REFUND_RECORD',deps.allowPasswordOnly);
         return admin?recordPgExecution(tx,id,admin.id,input.providerRefundId):null;
       });
+      return data?response(data,200):unauthorized();
+    }
+    if(target==='outbox-retry'){
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==1||!Object.hasOwn(raw,'reason'))throw new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');
+      const reason=refundReason((raw as {reason:unknown}).reason);
+      const data=await deps.tx(async tx=>{const a=await requireAdminInTx(tx,sessionToken,'OUTBOX_RETRY',deps.allowPasswordOnly);return a?requeueDeadOutbox(tx,id,a.id,reason):null;});
       return data?response(data,200):unauthorized();
     }
     if(target==='refund-withdraw'){

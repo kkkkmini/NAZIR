@@ -145,3 +145,5 @@ describe("RL-U05 service outcomes", () => {
     expect(await err(limiter(async () => [] as never).enforce("identity.start.ip", [["ip", "1.2.3.4"]]))).toBe("RATE_LIMIT_UNAVAILABLE:503");
   });
 });
+
+ it("uses approved admin login limits",()=>{expect(resolvePolicy("admin.login.ip",new Map())).toMatchObject({limit:60,windowMs:600000});expect(resolvePolicy("admin.login.email",new Map())).toMatchObject({limit:5,windowMs:600000});});

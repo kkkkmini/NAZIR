@@ -5,7 +5,7 @@ import { refundReason } from "./refund-request";
 /** No payloads, payment identifiers or raw errors leave this read model. */
 export async function listDeadOutbox(tx:SqlExecutor,limit:number){
   if(!Number.isInteger(limit)||limit<1||limit>100)throw new AppError("VALIDATION_FAILED","조회 범위가 올바르지 않습니다.");
-  return tx(`SELECT id,aggregate_id AS "orderId",event_type AS "eventType",aggregate_version::text AS version,attempt_count AS "attemptCount",last_error AS "failureCode",updated_at AS "updatedAt" FROM outbox_events WHERE aggregate_type='ORDER' AND status='DEAD' ORDER BY updated_at,id LIMIT $1::int`,[limit]);
+  return tx(`SELECT id,aggregate_id AS "orderId",event_type AS "eventType",aggregate_version::text AS version,attempt_count AS "attemptCount",CASE WHEN last_error IN ('INVALID_OUTBOX_EVENT','MIRROR_WRITE_FAILED','LEASE_ATTEMPTS_EXHAUSTED') THEN last_error ELSE NULL END AS "failureCode",updated_at AS "updatedAt" FROM outbox_events WHERE aggregate_type='ORDER' AND status='DEAD' ORDER BY updated_at,id LIMIT $1::int`,[limit]);
 }
 /** Caller authorizes OUTBOX_RETRY in the same transaction. Preserve prior cycle in immutable audit;
  * never alter event body/version, bypass predecessors or clear review on mere requeue.

@@ -23,9 +23,9 @@ export const POLICY_DRAFTS = {
   "order.create.session": { limit: 3, windowSec: 1800 },
   /** CONFIRMED A-053 ④: orders per identity subject and show session = 5 per hour. */
   "order.create.subject_session": { limit: 5, windowSec: 3600 },
-  /** Step 8, Q-013: explicit overrides required until administrator login thresholds are approved. */
-  "admin.login.ip": null,
-  "admin.login.email": null,
+  /** Q-013/Q-015 approved 2026-11-30. */
+  "admin.login.ip": { limit: 60, windowSec: 600 },
+  "admin.login.email": { limit: 5, windowSec: 600 },
 } as const satisfies Record<string, { limit: number; windowSec: number } | null>;
 
 /** Policies whose numbers are confirmed (A-047). The rest are drafts (Q-013). */
