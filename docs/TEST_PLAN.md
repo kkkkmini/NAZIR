@@ -1058,6 +1058,17 @@ Q-011 확정(60초, 정확히 60초 허용), D-016(결제창에서 수단 선택
 
 **실행 결과(2026-11-29, 로컬):** Unit 38개 파일 941 passed(첫 실행에서 알려진 BOOT-05 1회 실패, 단독 3회·전체 재실행 통과 — 수정은 다른 브랜치), DB 37개 파일 895 passed, lint(기존 경고 1), typecheck, prisma validate, build(새 Route), 번들 검사 통과.
 
+### 7.14 Step 6 unit 7: 최종 검증 (RC-19~20) — 2026-11-30
+
+| ID | 시나리오 | 기대 결과 |
+|---|---|---|
+| RC-19 | lease 만료 뒤 새 worker가 판매, 늦게 깨어난 이전 worker는 ABORTED | 실패 Tx가 `NOT_CONFIRM_STARTED`로 거부, 판매·티켓·`ORDER_PAID` 그대로 |
+| RC-20 | 새 worker가 실패 확정, 이전 worker는 APPROVED | 늦은 승인 정책(EXCESS + `REVIEW_REQUIRED`), 티켓·`ORDER_PAID` 없음 |
+
+claim 토큰은 재예약만 막는다. 정산 안전성은 각 정산 트랜잭션이 전역 잠금 순서로 다시 잠그고 DB 상태로 다시 판정하는 것(멱등·`already_applied`·`NOT_CONFIRM_STARTED`·늦은 승인 경로)에서 나온다 — 코드 변경 없음.
+
+**Sandbox(SBX-00~): 미실행.** 테스트 키 없음, api.tosspayments.com 접근이 이 환경의 네트워크에서 거부됨(403), 결제창 인증에는 실제 브라우저 필요. Mock·stub fetch 결과는 Sandbox 검증이 아니다.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1271,3 +1282,4 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.30 | 2026-11-29 | §7.11 신설: Step 6 unit 4 결제 시작 API·결제창(SP-01~16 실제 PostgreSQL, SP-U01~12 단위, 변형 검증 9/10 검출·동치 1). §17 SBX 키를 결제창형 `test_gck`/`test_gsk`로 정정(이전 `test_ck`/`test_sk`는 D-010 변경 전 기록), SBX-00 추가. (이 변경 이력 번호 1.2.23 이후는 BOOT-05 수정 브랜치와 겹칠 수 있어 통합 시 재번호 필요) |
 | 1.2.31 | 2026-11-29 | §7.12 신설: Step 6 unit 5 PG confirm 연결(TP-01~12, CF-01~18, RT-01~08, PS-01~04, 변형 13/14·동치 1). Mock·stub 기준, Sandbox 미실행 |
 | 1.2.32 | 2026-11-29 | §7.13 신설: Step 6 unit 6 UNKNOWN 복구 worker(RC-01~18, RCC-01~03, 변형 9/9) |
+| 1.2.33 | 2026-11-30 | §7.14 신설: Step 6 unit 7 RC-19~20, Sandbox 미실행 사유 |

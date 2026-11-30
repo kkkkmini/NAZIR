@@ -366,6 +366,47 @@ describe("claim scope", () => {
   });
 });
 
+describe("divergent answers after a lease expiry (settlement safety beyond the reschedule fence)", () => {
+  const approvedOf = async (c: C) => {
+    const r = await MOCK.getPaymentByKey({ providerPaymentId: c.key });
+    if (r.kind !== "APPROVED") throw new Error("setup");
+    return r;
+  };
+  it("RC-19 new worker sells; the stale worker then reports ABORTED → the failure transaction refuses (NOT_CONFIRM_STARTED), sale intact", async () => {
+    quiet();
+    const c = await unknown({ pg: "approved" });
+    const g = gatedProvider();
+    const stale = run({ provider: g.p });
+    await until(() => g.waiting.some((w) => w.key === c.key));
+    await due(c);
+    await run();
+    expect(await st(c)).toMatchObject({ status: "PAID", tickets: 2 });
+    for (const w of g.waiting) w.answer({ kind: "REPORTED", state: "ABORTED", providerPaymentId: w.key, merchantPaymentRef: c.ref });
+    const s = await stale;
+    expect(s.reasons["failure_refused_not_confirm_started"]).toBeGreaterThanOrEqual(1);
+    expect(await st(c)).toMatchObject({ status: "PAID", pay: "SUCCEEDED", role: "PRIMARY", tickets: 2, paid_events: 1 });
+  });
+
+  it("RC-20 new worker records a proven failure; the stale worker then reports APPROVED → late-approval policy (EXCESS + REVIEW_REQUIRED), never a sale on released seats", async () => {
+    quiet();
+    const c = await unknown({ pg: "approved" });
+    const approved = await approvedOf(c);
+    const g = gatedProvider();
+    const stale = run({ provider: g.p });
+    await until(() => g.waiting.some((w) => w.key === c.key));
+    await due(c);
+    const g2 = gatedProvider();
+    const fresh = run({ provider: g2.p });
+    await until(() => g2.waiting.some((w) => w.key === c.key));
+    for (const w of g2.waiting) w.answer(w.key === c.key ? { kind: "REPORTED", state: "ABORTED", providerPaymentId: w.key, merchantPaymentRef: c.ref } : "real");
+    await fresh;
+    expect(await st(c)).toMatchObject({ status: "PENDING", pay: "FAILED" });
+    for (const w of g.waiting) w.answer(w.key === c.key ? approved : "real");
+    await stale;
+    expect(await st(c)).toMatchObject({ status: "REVIEW_REQUIRED", pay: "SUCCEEDED", role: "EXCESS", tickets: 0, paid_events: 0 });
+  });
+});
+
 describe("job route and diagnostics", () => {
   it("RC-16 Bearer CRON_SECRET: 503 without a secret, 401 wrong token, 200 summary (counts only); prolonged UNKNOWN is counted, not changed", async () => {
     quiet();
