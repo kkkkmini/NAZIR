@@ -1,0 +1,2 @@
+# Draft authoring package
+Not executable seed or approved operating data. Blank/null means unknown. CSV files are UTF-8. Session keys are authoring identifiers only; F assigns database UUIDs. Before import verify operator-approved inventory, exclusions, zone coverage, integer KRW prices, explicit +09:00 timestamps, valid sales windows, matching map version and unique keys; reject DEV or unresolved fields. F owns import execution. See parent B_PERFORMANCE_DATA.md for proposed price precedence and open questions.

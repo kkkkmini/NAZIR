@@ -319,3 +319,6 @@ Use reference JPG, preserve A–I aisle boundaries and irregular row starts; J c
 - No operational import until user approves actual data and F approves execution.
 
 Status: draft inventory, operator request, input templates, draft A handoff and validation checklist prepared. Actual approval, standalone export, final SVG geometry and current integration contract review pending.
+
+## 8. Standalone draft package
+See `b-performance-data/` for seat CSV, show/session/price/zone/exclusion templates and Track A handoff. Reviewed seat-map.tsx, seat-adapter.ts and catalog.ts: API key maps to svgSeatId, API id maps to sessionSeatId; map version/assetUrl exist but reviewed loader does not propagate them. Coordinate with F before live binding. Draft only; no production import or UI changes.
