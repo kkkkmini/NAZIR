@@ -1,5 +1,23 @@
 # NAZIR — CURRENT STATE
 
+## 최신 통합 기준 — 2026-11-30 (아래 모든 과거 스냅샷보다 우선)
+
+공식 통합 브랜치 `claude/nazir-integration`의 검증된 코드 기준점은 `6eeac1e8577144867bb524dc8c79a45fb97ce146`이다. Step 1~9 코드 병합 완료. [CI 46425973478](https://github.com/kkkkmini/NAZIR/actions/runs/46425973478)에서 check/db 모두 성공, 로그 기준 Unit 1,121/1,121 (59 files), PostgreSQL 953/953 (47 files), lint/typecheck/build/bundle/Prisma validate 성공. 이는 자동 테스트 성공이지 실서비스 운영 준비 완료가 아니다.
+
+| 영역 | 병합 근거 | 남은 게이트 |
+|---|---|---|
+| Step 6·7 | 290b23d, CI 46413512018 | 실제 Toss/NICE, 프론트 E2E, 복구·접근 경합 |
+| Step 8 | 1d41e03, RC-09/09b 검증 보완 2db47e3, CI 46425202291 성공 | 실제 환불 실행/재검증, 관리자 MFA/정책, Outbox 계약 |
+| Step 9 | 6942516 포함, merge 6eeac1e, CI 46425973478 성공 | Preview 환경 이전, 실제 Sheets 인증/쓰기, 운영 안정성, PG 대사 및 Cron |
+
+### Step 9 이관 및 브랜치 보존 (사용자 전달 최종 인수인계)
+- PostgreSQL 정본, Sheets 비동기 미러. Preview 쓰기는 운영용 구현이 아니다. 서비스 계정과 테스트 Sheet 편집 권한 및 anyone 권한 없음은 Drive 메타데이터로 확인; NAZIR 서버 토큰/읽기/쓰기, 격리 DB, 가상 주문, 전송 완료/중복/복구는 미검증. 키 교체 여부 확인 필요. 비밀값을 조회·출력·저장하지 않는다.
+- `src/server/outbox/sheets-preview.ts`는 현재 `gpt/nazir-step9-outbox` 브랜치에 고정되어 있다. 통합 Preview에서 실행 가능하게 조정할 때 인증, 격리된 승인 DB/Sheet, 승인된 가상 주문, Production 차단, 기본 쓰기 비활성화를 유지한다. Vercel 환경 설정 이전 및 실제 E2E 검증 전까지 **`gpt/nazir-step9-outbox` 삭제 금지**.
+- Track F: Step 6~9 계약(결제 projection, 조회/확인서, 환불 이벤트, DEAD 재처리/audit/lease/순서), Preview guard, 문서 및 회귀 검증. Track D: Vercel/Neon/Sheets 실제 인증·연동, PG 대사 및 인프라. Track C: Q-014/Q-038/E-011, review/보존/접근 정책. Track E: 실제 E2E, 동시성/중복/장애/관리자 재처리 검증.
+- 운영 Sheets의 고정 행/영구 이벤트 표식, 지연 요청·버전·Named Range 용량·시퀀스·시트 교체·직접 수정 위험 검증 필요. 실제 PG report retrieval 및 review 연결, Production MOCK CRITICAL 처리 미완료. Production 활성화/배포 별도 승인.
+- 17개 브랜치 조사 기준: 병합 이력 포함 11개 중 Step 9는 환경 의존으로 보존, 나머지도 활성 세션/미푸시 작업 확인 후 삭제. 고유 커밋이 있는 `claude/elegant-pasteur-i0mjlt`, `claude/vigilant-bardeen-h47xhi`는 보존. `main`, 공식 통합 및 Track B/D 활성 브랜치 보존. Track G 기존 Claude 실제 결제 안정화 로컬 작업의 정확한 원격 반영/브랜치 확인 전 삭제 금지.
+- 다음 단계: 통합 보완(Preview guard 및 계약 감사), Track D 환경 이전/실연동, 정책 확정, 전체 검증. 참고 `docs/STEP9_OUTBOX_HANDOFF.md`, `docs/STEP9_SHEETS_LIVE_PLAN.md`, `docs/STEP8_ADMIN_HANDOFF.md`, `docs/STEP6_7_INTEGRATION.md`.
+
 ## 최신 병렬 개발 현황 — 2026-11-29 (이 절이 아래의 과거 스냅샷보다 우선)
 
 이 절은 2026-11-29에 원격 GitHub 브랜치와 Step 7 CI 실행을 확인해 갱신했다. 아래의 2026-11-28 기준 기록 중 Step 6~9가 미착수라고 적힌 부분은 당시 스냅샷이며 현재 상태로 사용하지 않는다. 브랜치별 코드가 통합되었다는 뜻은 아니다.

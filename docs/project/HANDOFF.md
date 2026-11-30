@@ -1,5 +1,13 @@
 # NAZIR — SESSION HANDOFF
 
+## 최신 세션 인수인계 — 2026-11-30 (아래 과거 스냅샷보다 우선)
+
+Step 1~9 공식 병합 완료. 검증된 코드 기준 `6eeac1e8577144867bb524dc8c79a45fb97ce146` / `claude/nazir-integration`. CI 46425973478 성공 (Unit 1121, PostgreSQL 953). 현재 상태 및 남은 게이트의 최신 요약은 `docs/project/CURRENT_STATE.md`의 2026-11-30 절을 따른다.
+
+Step 9 독립 개발 종료, 실제 외부 연동 및 운영 검증 미완료. **`gpt/nazir-step9-outbox`는 Preview 환경 의존성 때문에 삭제하지 않는다.** 통합 Preview guard와 환경 이전, 승인된 격리 DB/Sheet의 실제 인증·쓰기·복구 검증 후에만 삭제를 재검토한다. Production 차단 및 기본 쓰기 비활성화 유지. 비밀값 조회/출력/기록 금지, 노출 가능 키 교체 여부 확인.
+
+Track F가 Step 6~9 계약과 Preview guard를 조율하고, D가 외부 환경/실연동, C가 운영 정책, E가 QA를 담당한다. A 프론트, B 실제 공연 데이터, G 기존 Claude 결제 안정화는 별도 작업 유지. G 미푸시 작업 및 고유 커밋이 있는 브랜치를 보호한다. 공통 문서와 공식 브랜치는 F가 관리한다. main/Production은 별도 승인 없이 변경하지 않는다.
+
 ## 최신 세션 인수인계 — 2026-11-29 (아래 2026-11-28 스냅샷보다 우선)
 
 ### 현재 독립 개발 브랜치
