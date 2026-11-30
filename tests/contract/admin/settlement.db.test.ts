@@ -1,3 +1,4 @@
+import { readSettlementSnapshot } from '../../../src/server/outbox/settlement-snapshot';
 import { afterAll,beforeAll,describe,expect,inject,it } from 'vitest';
 import { cloneTestDb,destroyTestDb,resolveTestServer,type TestDb } from '../schema/helpers/pg';
 import { mkWorld,mkAdmin,mkOrder,mkOrderItem,mkPayment,mkTicket,mkHold,confirmOrder,update } from '../schema/helpers/fixtures';
@@ -82,5 +83,21 @@ describe('settlement atomicity (real PostgreSQL, mock evidence)',()=>{
     await mkPayment(db,f.o.id,{status:'UNKNOWN',provider_payment_id:'unknown-'+f.o.id,unknown_since:new Date()});
     await expect(tx(q=>releaseReviewSeats(q,f.o.id,f.a.id,'확인',event))).rejects.toMatchObject({code:'PAYMENT_IN_PROGRESS'});
     expect(await state(f)).toMatchObject({orderStatus:'REVIEW_REQUIRED',quota:1,holdStatus:'CONFIRMING'});
+  });
+});
+
+describe('F04 cumulative snapshot of actual settlement ledger',()=>{
+  it('captures full primary refund without changing original order values',async()=>{
+    const f=await world('paid'),{r,observation}=await refund(f,'SEAT');
+    await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,'BLOCKED',event));
+    expect(await tx(q=>readSettlementSnapshot(q,f.o.id))).toMatchObject({schemaVersion:2,status:'REFUNDED',originalSeatCount:1,refundedSeatCount:1,validTicketCount:0,primaryApproved:100000,primaryRefunded:100000,primaryRemaining:0,excessApproved:0,excessRefunded:0,latestRefundCompletedAt:expect.any(String)});
+  });
+  it('distinguishes review release from an excess refund',async()=>{
+    const f=await world('review');
+    await tx(q=>releaseReviewSeats(q,f.o.id,f.a.id,'승인 예외 확인',event));
+    expect(await tx(q=>readSettlementSnapshot(q,f.o.id))).toMatchObject({status:'UNFULFILLED',originalSeatCount:1,refundedSeatCount:0,validTicketCount:0,primaryApproved:0,primaryRefunded:0,excessApproved:100000,excessRefunded:0,latestRefundCompletedAt:null});
+    const {r,observation}=await refund(f,'PAYMENT_EXCESS');
+    await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,'BLOCKED',event));
+    expect(await tx(q=>readSettlementSnapshot(q,f.o.id))).toMatchObject({status:'REFUNDED',refundedSeatCount:0,validTicketCount:0,primaryRefunded:0,excessApproved:100000,excessRefunded:100000,latestRefundCompletedAt:expect.any(String)});
   });
 });
