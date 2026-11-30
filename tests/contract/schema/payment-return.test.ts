@@ -13,6 +13,7 @@ import { buildPgPoolConfig } from "../../../src/server/db/pg-adapter";
 import { BINDING_COOKIE, IDENTITY_SESSION_COOKIE } from "../../../src/server/lib/cookies";
 import { sha256Hex } from "../../../src/server/lib/crypto/hmac";
 import { handlePaymentStatus } from "../../../src/server/payments/payment-status";
+import { handleOrderRead } from "../../../src/server/booking/order-read-route";
 import { TossPaymentProvider, type FetchLike } from "../../../src/server/payments/providers/toss";
 import { handleTossReturn } from "../../../src/server/payments/return-route";
 import { startPayment } from "../../../src/server/payments/start-payment";
@@ -70,6 +71,7 @@ interface Case {
   ref: string;
   total: number;
   key: string;
+  accessCookie: string;
 }
 async function started(): Promise<Case> {
   const w = await fx.world();
@@ -80,7 +82,7 @@ async function started(): Promise<Case> {
     { tx: fx.txDeps(), provider: "toss", clientKey: "test_gck_fixture_only", variantKey: null, methods: { enabled: ["CARD"], cardCompanies: ["SHINHAN"] }, appOrigin: ORIGIN },
     { orderId, sessionTokenHash: sha256Hex(p.token), bindingHash: sha256Hex(p.binding), idempotencyKeyHash: idempotencyKeyHash(randomUUID()), method: { methodType: "CARD" } },
   );
-  return { p, orderId, paymentId: st.body.paymentId, ref: st.body.checkout.orderId, total: r.body.totalAmount as number, key: `tgen_${randomUUID().replace(/-/g, "")}` };
+  return { p, orderId, paymentId: st.body.paymentId, ref: st.body.checkout.orderId, total: r.body.totalAmount as number, key: `tgen_${randomUUID().replace(/-/g, "")}`, accessCookie: r.access!.cookieName + "=" + r.access!.token };
 }
 const back = async (result: string, qs: string, f: FetchLike | null) => {
   const res = await handleTossReturn(new Request(`${ORIGIN}/api/v1/payments/return/toss/${result}?${qs}`), { result }, {
@@ -195,9 +197,10 @@ describe("Toss success / fail return route", () => {
 });
 
 describe("payment status API (§4.8)", () => {
-  const get = async (p: BookingPerson | null, orderId: string, paymentId: string, o: { binding?: string } = {}) => {
+  const get = async (p: BookingPerson | null, orderId: string, paymentId: string, o: { binding?: string; cookie?: string } = {}) => {
     const h = new Headers();
-    if (p) h.set("cookie", `${BINDING_COOKIE}=${o.binding ?? p.binding}; ${IDENTITY_SESSION_COOKIE}=${p.token}`);
+    if (o.cookie !== undefined) h.set("cookie", o.cookie);
+    else if (p) h.set("cookie", `${BINDING_COOKIE}=${o.binding ?? p.binding}; ${IDENTITY_SESSION_COOKIE}=${p.token}`);
     const res = await handlePaymentStatus(new Request(`${ORIGIN}/api/v1/orders/${orderId}/payments/${paymentId}`, { headers: h }), { orderId, paymentId }, { tx: () => fx.txDeps() });
     const body = await res.json();
     return { status: res.status, body, code: body?.error?.code, cache: res.headers.get("cache-control") };
@@ -247,6 +250,53 @@ describe("payment status API (§4.8)", () => {
     expect((await get(c.p, c.orderId, c.paymentId)).body).toMatchObject({ status: "CONFIRMING", orderStatus: "PAYMENT_CONFIRMING" });
     await fx.q(`UPDATE orders SET confirm_protected_until = now() - interval '1 second' WHERE id = $1`, [c.orderId]);
     expect((await get(c.p, c.orderId, c.paymentId)).body).toMatchObject({ status: "UNKNOWN", orderStatus: "PAYMENT_UNKNOWN" });
+    expect(await state(c.orderId)).toMatchObject({ status: "PAYMENT_UNKNOWN", holds: ["CONFIRMING", "CONFIRMING"], tickets: 0 });
+  });
+
+  it("INT67-01 successful confirm is visible through order-bound payment status and confirmation after identity expiry", async () => {
+    const c = await started();
+    await back("success", okQs(c), pg().f);
+    await fx.q("UPDATE identity_sessions SET expires_at=now()-interval '1 second' WHERE id=$1", [c.p.sessionId]);
+    const cookie = `${BINDING_COOKIE}=${c.p.binding}; ${c.accessCookie}`;
+    const r = await get(null, c.orderId, c.paymentId, { cookie });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: "SUCCEEDED", orderStatus: "PAID" });
+    const confirmation = await handleOrderRead(new Request(`${ORIGIN}/api/v1/orders/${c.orderId}/confirmation`, {
+      headers: { cookie },
+    }), () => fx.txDeps(), "confirmation", c.orderId);
+    expect(confirmation.status).toBe(200);
+    const body = await confirmation.json();
+    expect(body.status).toBe("PAID");
+    expect(body.confirmation.items).toHaveLength(2);
+    expect(body.confirmation.items.every((item: {ticketStatus: string}) => item.ticketStatus === "ISSUED")).toBe(true);
+    expect(JSON.stringify(body)).not.toContain(c.key);
+    expect(JSON.stringify(body)).not.toContain(c.ref);
+  });
+
+  it("INT67-02 an order cookie never authorizes another order/payment or a copied, expired or revoked credential", async () => {
+    const c = await started();
+    const d = await started();
+    const cookie = `${BINDING_COOKIE}=${c.p.binding}; ${c.accessCookie}`;
+    expect((await get(null, c.orderId, c.paymentId, { cookie })).status).toBe(200);
+    expect((await get(null, c.orderId, d.paymentId, { cookie })).status).toBe(404);
+    expect((await get(null, d.orderId, d.paymentId, { cookie })).status).toBe(401);
+    const copied = `${BINDING_COOKIE}=${d.p.binding}; ${c.accessCookie}`;
+    expect((await get(null, c.orderId, c.paymentId, { cookie: copied })).code).toBe("BROWSER_BINDING_MISMATCH");
+    await fx.q("UPDATE order_access_sessions SET expires_at=now()-interval '1 second' WHERE order_id=$1", [c.orderId]);
+    expect((await get(null, c.orderId, c.paymentId, { cookie })).status).toBe(401);
+    await fx.q("UPDATE order_access_sessions SET expires_at=now()+interval '1 hour',status='REVOKED',revoked_at=now() WHERE order_id=$1", [c.orderId]);
+    expect((await get(null, c.orderId, c.paymentId, { cookie })).status).toBe(401);
+  });
+
+  it("INT67-03 order-cookie polling may run the existing Tx3 maintenance but never releases seats", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const c = await started();
+    await back("success", okQs(c), pg(() => new Response("", { status: 502 })).f);
+    await fx.q("UPDATE identity_sessions SET expires_at=now()-interval '1 second' WHERE id=$1", [c.p.sessionId]);
+    await fx.q("UPDATE orders SET confirm_protected_until=now()-interval '1 second' WHERE id=$1", [c.orderId]);
+    const cookie = `${BINDING_COOKIE}=${c.p.binding}; ${c.accessCookie}`;
+    const r = await get(null, c.orderId, c.paymentId, { cookie });
+    expect(r.body).toMatchObject({ status: "UNKNOWN", orderStatus: "PAYMENT_UNKNOWN" });
     expect(await state(c.orderId)).toMatchObject({ status: "PAYMENT_UNKNOWN", holds: ["CONFIRMING", "CONFIRMING"], tickets: 0 });
   });
 });

@@ -416,7 +416,7 @@
 
 **구현(Step 6 unit 5, 2026-11-29)** — `src/server/payments/payment-status.ts`, Route `src/app/api/v1/orders/[orderId]/payments/[paymentId]/route.ts`.
 - 200 `{paymentId, orderId, status(결제), orderStatus(주문), holdExpiresAt, serverNow, message}`(`no-store`, `no-referrer`). `message`는 주문 상태별 고정 문구. `paymentKey`·`merchant_payment_ref`·승인 원문·실패 코드·개인정보 없음.
-- 자격(주문 접근의 부분집합, fail closed): 바인딩 쿠키 + 이 브라우저의 ACTIVE·미만료 BOOKING/LOOKUP 인증 세션, 주문과 같은 주체, 결제가 그 주문의 것. **주문 접근 세션(주문 쿠키)은 아직 받지 않는다** — Step 7의 공유 접근 모듈(미병합, `docs/STEP7_HANDOFF.md`)로 통합 시 교체. 세션 `last_used_at`은 갱신하지 않는다(읽기 전용).
+- 자격(Step 6·7 통합 후보): Step 7 공통 `requireOrderReadAccess` 사용. 바인딩 쿠키 + 같은 주체의 ACTIVE·미만료 BOOKING/LOOKUP 세션 또는 해당 주문의 ACTIVE·미만료 주문 접근 세션. 결제는 반드시 해당 주문에 속해야 한다. 사용 기록만 갱신하고 만료를 연장하지 않는다. Tx3는 읽기 트랜잭션 밖에서 실행하며 응답 전 재인증한다. 이 변경은 통합 후보 CI 및 통합 검증 대상이다.
 - 오류: 바인딩·세션 없음 401, 복사된 세션 401 `BROWSER_BINDING_MISMATCH`, ID 형식 400, 다른 주체·다른 주문의 결제 404.
 - PG 재조회는 하지 않는다(Unit 6). 대신 주문이 `PAYMENT_CONFIRMING`이고 3분 보호가 끝났으면 기존 Tx3(`markConfirmUnknown`, 멱등)를 실행한 뒤 답한다 → `PAYMENT_UNKNOWN`(좌석 보호 유지).
 - 결과 화면(`/booking/orders/{id}/result`, DB 출처)은 주문 상태를 그대로 표시하고 `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`이면 이 API를 polling해 주문 상태가 바뀌면 다시 그린다.
