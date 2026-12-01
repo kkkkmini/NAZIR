@@ -13,6 +13,26 @@
 **정책·계약이 서로 다른 지점(예):** 결제 시작 최소 잔여 점유(이 세션 90초 = A-058 ① 사용자 확정 / 원격 문서 60초), 복귀 경로(`/payments/return/{toss|mock}/…` vs `/api/v1/payments/return/toss/…`), 실패 복귀(쿠키·`rn` 일치 시 READY 취소 vs 쓰기 없음), Recovery 경로(`/internal/jobs/payment-recovery` vs `/internal/jobs/recover-payments`), 환경변수 이름(`PAYMENT_METHODS_ENABLED`·`TOSS_VARIANT_KEY_CARD|EASY_PAY` vs `NAZIR_PAYMENT_METHODS`·`TOSS_VARIANT_KEY`), 복귀 nonce·Tx1 전 PG 조회·만료 증거·카카오페이(이 세션에만 있음, 원격 Q-017은 "미결정").
 → **두 구현 중 무엇을 기준으로 할지, 또는 어떻게 합칠지는 통합 관리 세션과 사용자가 결정한다.** 이 세션의 Sandbox 실측(§3)과 2026-12-01 사용자 결정(§2)은 어느 쪽을 택해도 반영해야 할 사실·정책이다. 이 세션은 원격 변경을 받아오거나 덮어쓰지 않았다.
 
+## 0.1 보존 위치
+
+- GitHub 브랜치 **`claude/nazir-step6-sandbox-final`** — 이 세션의 로컬 `claude/nazir-integration`을 그대로 올린 보존용 브랜치(2026-12-01). 기존 원격 브랜치는 수정하지 않았다. 통합은 Track F가 원격 integration을 기반으로 이 브랜치에서 **선별 반영**한다(사용자 결정 2026-12-01).
+- 올리지 않은 것: `vercel.json`(추적 제외 유지), `.sbx-state/`(Sandbox 임시 데이터, git 제외), 환경변수·키.
+
+## 0.2 전체 구현 범위 (이 세션)
+
+| 영역 | 파일 | 요점 |
+|---|---|---|
+| Toss adapter·키 | `providers/toss.ts`, `providers/toss-mapping.ts`, `config/runtime-config.ts` | 결제창형 gck/gsk만, Basic 인증, timeout(confirm 60 s / 조회 10 s), 응답 정규화(REPORTED에 금액·통화·MID), `EXPIRED_PAYMENT` → `expired` |
+| 결제수단·스냅샷 | `method-config.ts`, `policy-snapshot.ts`, migration `20261201120000_payment_method_policy_snapshot` | 단일 설정 모듈, 카드·카카오페이·토스페이·네이버페이, A-030 시작 시점 스냅샷(불변) |
+| 결제 시작 | `start-payment.ts`, `start-route.ts`, Route `orders/[orderId]/payments`, `payment-methods` | 90 s, 멱등, 192-bit ref, `rn` nonce, rate limit |
+| 복귀·승인 | `return-flow.ts`, `return-route.ts`, `expiry-evidence.ts`, Route `payments/return/[provider]/{success,fail}` | 바인딩·nonce·Tx1 전 PG 조회 → Tx1 → confirm(고정 키) → Tx2 / 거절 / 만료 증거 / CONFIRMING |
+| 상태 조회 | `status.ts`, `status-route.ts` | BOOKING/LOOKUP 세션 주체만 |
+| Recovery | `recovery.ts`, `recovery-route.ts`, Route `internal/jobs/payment-recovery` | 한 건씩 임대·fencing, PG 상태별 재전송/probe, 간격·경보 |
+| 거래 대사 | `reconciliation/*`, `docs/drafts/payment_reconciliation.migration.sql` | 기록 전용 모듈(Route 없음) |
+| 웹훅 대안 | `webhook-config.ts` | 설정·서명 검증 모듈(미연결) |
+| Mock·Sandbox | `mock-checkout.ts`, Route `mock/payments/checkout`, `docs/sandbox/toss-sandbox.html`, `scripts/sandbox/toss-sbx.ts` | local/test 결제창, 실측 도구 |
+| 기초 계층(공유) | `state-machine.ts`, `tx1.ts`, `tx2-*.ts`, `tx3.ts`, `tx-failure.ts`, `records.ts` | `555f8de`까지 원격과 공유, 이후 이 세션 수정(`PAYMENT_UNKNOWN_PROLONGED` 등) |
+
 ## 1. 커밋 범위 (로컬, `5981256..HEAD`)
 
 공유 기초 계층 `1bb398a`…`555f8de`(원격에도 있음) 위에 이 세션의 커밋:
@@ -98,3 +118,39 @@ API_SPEC §4.6.1(이 세션 기준): variantKey 문자열 → SDK `{ paymentMeth
 5. Recovery 일정(Vercel Pro 1분 또는 대체 스케줄러)과 경보 수신 경로. `vercel.json`은 추적 제외 유지 중.
 6. Preview에서 §4 항목 검증(휴대폰·간편결제·거래 조회).
 7. Production 전: E-012 결론 또는 웹훅 비의존 운영 설정 연결(§6 ①), 운영 키, 계약 후 카카오페이 활성화.
+
+## 10. 변경된 API 계약 (이 세션 기준, API_SPEC §4.6~§4.8)
+
+| API | 내용 |
+|---|---|
+| `GET /api/v1/payment-methods` | 활성 수단만(`easyPayProviders`에 `KAKAOPAY` 가능) |
+| `POST /api/v1/orders/{orderId}/payments` | 본문 `{methodType}`, 90 s, 멱등, 429 `RATE_LIMITED`, `checkout.variantKey` 문자열, `successUrl`/`failUrl`에 `?rn=` |
+| `GET/POST /payments/return/{toss|mock}/{success|fail}` | 303 → `/booking/orders/{orderId}/result?paymentId=` 또는 `/booking?paymentReturn=invalid` |
+| `GET /api/v1/orders/{orderId}/payments/{paymentId}` | 주문 주체 세션만(주문 접근 세션 미수용) |
+| `POST /api/v1/mock/payments/checkout` | local/test + Mock만 |
+| `GET /api/v1/internal/jobs/payment-recovery` | `CRON_SECRET`, 요약에 `expiryProbes` |
+
+## 11. Step 7~9 의존성·충돌 가능성
+
+- **Step 7(주문 조회·접근):** 결제 상태 API의 접근 판정을 Step 7 공용 주문 접근 모듈로 교체해야 함(원격 구현은 이미 `payment-status.ts`에서 이를 전제). Tx2 티켓 발급과 Step 7 티켓 projection 정합.
+- **Step 8(관리자·환불):** `PAYMENT_UNKNOWN_PROLONGED`·`EXCESS_PAYMENT`·`DISALLOWED_METHOD` 등 review case 소비, 대사 finding(`EXTERNAL_CANCEL`·`REFUND_MISMATCH`) 처리 화면, `refunded_amount`는 이 세션이 쓰지 않음. 원격 `cc21fa8`의 excess-only settlement·환불 실행 기록과 결제 상태 전이 정합 확인.
+- **Step 9(Outbox·Sheets):** Tx2가 쓰는 `ORDER_PAID`·`ORDER_REVIEW_REQUIRED`·`ORDER_PAYMENT_EXCESS` 이벤트 형식이 원격 outbox worker(`58e082d` 등)와 일치하는지.
+- **충돌 파일:** §0 표 + `src/server/rate-limit/policies.ts`(결제 시작 정책 2개 — 원격 `7d83a34` booking abuse limits와 충돌 가능), `src/server/db/constants.ts`, `prisma/schema.prisma`, `tests/contract/schema/manifest.ts`, `.env.example`, 정본 문서 전부.
+
+## 12. 실제 실행한 테스트 (2026-12-01, 이 세션 로컬)
+
+- `npx vitest run`(unit): 39 files, **967 passed**.
+- `npx vitest run --config vitest.db.config.ts`(실제 PostgreSQL, 테스트별 격리 DB): 40 files, **916 passed**.
+- `npx tsc --noEmit`, `npx eslint src tests scripts`(경고 1 — 기존 `catalog.test.ts`), `npm run build` 성공.
+- Sandbox(토스 문서용 테스트 키) 실측 #1~#4(§3).
+- GitHub Actions: 보존 브랜치 push 후 결과는 최종 보고 시점 기준(아래 §13).
+
+## 13. 미완료·출시 차단 요소
+
+1. §0 두 구현의 통합 기준 결정·선별 반영(Track F).
+2. 토스 전자결제 계약 → 상점 테스트 키·운영 키·카카오페이.
+3. Preview 검증: 실제 휴대폰·간편결제 앱 복귀, `rn` 필수화, 거래 조회 실데이터, 상점 키 형식.
+4. Recovery·대사 실행 일정(Vercel Pro 또는 대체)·경보 수신, 대사 테이블 채택.
+5. E-012 결론 또는 웹훅 비의존 운영 설정의 기동 검사 연결(production `TOSS_SECURITY_KEY` 조건 변경 — 조율).
+6. 커스텀 결제 UI(유형별 variantKey) 제한 검증.
+7. 프론트엔드 SDK 연결(API_SPEC §4.6.1).
