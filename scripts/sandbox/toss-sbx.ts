@@ -27,6 +27,7 @@ if (!/^test_gsk_[A-Za-z0-9_]+$/.test(key)) throw new Error("SBX_TOSS_SECRET_KEY 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 type Exp = { case: string | null; step: string | null; orderId: string | null; paymentKey: string | null; amount: string | null; code: string | null; rnMatch: boolean | null; rnCount: number | null; startedAt: string | null; returnedAt: string | null; method: string | null };
+const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2);
 const DIR = ".sbx-state";
 const mode = process.argv[2];
 const pick = (o: Record<string, unknown>): Exp => {
@@ -36,7 +37,7 @@ const pick = (o: Record<string, unknown>): Exp => {
 const file = (id: string) => `${DIR}/${id.replace(/[^A-Za-z0-9_=-]/g, "_")}.json`;
 type State = { exp: Exp; results: Record<string, unknown>; done: boolean };
 const read = (id: string): State | null => (existsSync(file(id)) ? (JSON.parse(readFileSync(file(id), "utf8")) as State) : null);
-const write = (st: State) => { mkdirSync(DIR, { recursive: true }); writeFileSync(file(st.exp.orderId!), JSON.stringify(st, null, 2)); };
+const write = (st: State) => { mkdirSync(DIR, { recursive: true }); writeFileSync(file(st.exp.orderId!), json(st)); };
 const auth = `Basic ${Buffer.from(`${key}:`).toString("base64")}`;
 const raw: { at: string; path: string; status: number; body: unknown }[] = [];
 const redact = (b: unknown) => JSON.parse(JSON.stringify(b, (k, v) => (["number", "approveNo", "customerName", "customerMobilePhone", "customerEmail", "receiptUrl", "checkout", "url"].includes(k) ? "[redacted]" : v)));
@@ -55,7 +56,6 @@ const step = async (name: string, fn: () => Promise<unknown>) => {
   const before = raw.length;
   try { out[name] = { mapped: await fn(), http: raw.slice(before) }; } catch (e) { out[name] = { error: String(e), http: raw.slice(before) }; }
 };
-const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2);
 const EXPIRE_AFTER_MS = 10 * 60_000 + 30_000;
 
 async function runApprove(e: Exp) {

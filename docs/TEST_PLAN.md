@@ -1051,6 +1051,21 @@ TX2S-08·TX2S-11은 A-058 ④⑤에 따라 기대값을 갱신했다(§7.9 표 �
    | 4 | failUrl 복귀 | Chrome 개발자도구 모바일 화면에서 결제창 닫기/취소 → 값 전달 | failUrl 파라미터·`rn` 보존 기록(SBX-12, PG 호출 없음). 리다이렉트가 일어나지 않으면 "failUrl 미발생"으로 기록 |
 5. 카드 인증 2회(1·2), 카드 입력 없음 2회(3·4). 결과로 Q-003 9분 재전송·`NOT_FOUND` 재전송 여부·`PAYMENT_RETURN_NONCE_REQUIRED` 확정을 제안한다.
 
+**사용자 테스트 결제 실측 #1 (승인, 2026-12-01 10:32Z, 문서용 테스트 키, 1,000원, 카드):**
+
+| 항목 | 결과 |
+|---|---|
+| SBX-10 `rn` 보존 | **보존됨** — successUrl의 `rn`이 리다이렉트 후 그대로, 생성값과 정확히 일치(`rnMatch: true`, 1개) |
+| SBX-01 승인 응답 | 200 `DONE`, NAZIR 매핑 `APPROVED`·`unmapped` 없음: `mId`·금액·KRW·`approvedAt`·`lastTransactionKey`·`카드`·카드사 `TOSSBANK`(issuerCode 24) |
+| SBX-14 테스트 MID | 문서용 키 상점 `mId = "tgen_docs"`(문서 예시 `tosspayments`와 다름). 상점 테스트 키의 MID는 별도 확인 필요 |
+| SBX-03 같은 키 재전송(승인 후) | 200, 첫 승인과 **같은 응답**(같은 `lastTransactionKey`) → 중복 승인 없음 |
+| SBX-04 같은 키 동시 2회(승인 후) | 둘 다 200 같은 응답(409 아님) |
+| 다른 키로 confirm | 400 `ALREADY_PROCESSED_PAYMENT` → `INDETERMINATE(already_processed)`(실패 아님 — 키 변경 시 첫 결과를 받을 수 없음: 고정 키 근거) |
+| 승인 후 조회 | 200 `DONE`, 승인과 같은 매핑 |
+| SBX-13 거래 조회 | 문서용 키는 승인 직후·당일 전체·UTC/KST 어느 구간도 `[]` → **문서용 상점은 거래 조회에 나오지 않음**, 객체 형식은 상점 테스트 키로 확인 필요 |
+| SBX-06 승인 전 조회 | **관측 실패** — 실험 스크립트 저장 버그(BigInt 직렬화)로 첫 실행 결과가 유실, 재실행 시점에는 이미 승인됨(`DONE`). 만료 실험(#2)의 기록 시점 조회로 다시 관측 |
+
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
