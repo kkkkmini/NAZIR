@@ -458,6 +458,7 @@ export interface ApprovalPolicy {
 
 /** review_cases.case_type values that exist (src/server/db/constants.ts). */
 export type ReviewCaseType =
+  | "PAYMENT_UNKNOWN_PROLONGED"
   | "AMOUNT_MISMATCH"
   | "DISALLOWED_METHOD"
   | "UNFULFILLABLE_APPROVAL"
@@ -471,6 +472,7 @@ export type ReviewCaseType =
  * UNFULFILLABLE_APPROVAL: DATABASE §11.7). Every applicable case row is written.
  */
 export const REVIEW_CASE_SEVERITY: Readonly<Record<ReviewCaseType, "CRITICAL">> = {
+  PAYMENT_UNKNOWN_PROLONGED: "CRITICAL",
   EXCESS_PAYMENT: "CRITICAL",
   APPROVAL_EVIDENCE_INCOMPLETE: "CRITICAL",
   UNFULFILLABLE_APPROVAL: "CRITICAL",

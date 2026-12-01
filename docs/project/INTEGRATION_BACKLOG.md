@@ -51,3 +51,5 @@ Branch retention: keep Step 9 until pilot migration verified; preserve active/un
 - `56f4a37` CI 46635025259 success. F07 recovery now opens deduplicated CRITICAL PAYMENT_UNKNOWN_PROLONGED review after 30 minutes under quota/order/payment locks; returns 10-minute and within-24h alert eligibility counts (diagnostics only, not delivery or persistent alert dedupe). No order/hold state change or cron activation. Tests authored; CI pending.
 
 - Preview migration authorized by user after successful exact-HEAD CI; Production excluded. Live read-only inspection confirms Neon project nazir-preview / database nazir_preview_test has 6 applied migrations, no failed rows. CI 46635416848 failed only DB-02 journal timestamp default; corrected to CURRENT_TIMESTAMP to conform to repository contract, before shared application. Current full CI required before Preview deploy.
+
+- CI 46635611923 also found missing PAYMENT_UNKNOWN_PROLONGED in payment-domain review type/severity mapping; added it to existing mapping (DB vocabulary already includes it). Fixes both typecheck and review insertion failing on undefined severity. No preview write yet; wait for exact-HEAD CI.
