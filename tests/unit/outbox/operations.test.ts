@@ -38,3 +38,17 @@ describe("operational safeguards",()=>{
     expect(await auditMirror(bad,reader,10)).toMatchObject({checked:0,incompleteAggregates:1,issues:{}});
   });
 });
+
+
+it("gates disabled jobs before database or adapter and uses approved eight-attempt policy",async()=>{
+  const sql=vi.fn<OperationalDeps["sql"]>(), delivery=vi.fn<NonNullable<OperationalDeps["delivery"]>>();
+  const d:OperationalDeps={cronSecret:()=>secret,sql,environment:()=>"preview",delivery,enabled:()=>false};
+  expect((await handleOutboxJob(request(secret),"consistency",d)).status).toBe(503);
+  expect((await handleOutboxJob(request(secret),"outbox",d)).status).toBe(503);
+  expect(sql).not.toHaveBeenCalled();expect(delivery).not.toHaveBeenCalled();
+  const claim=vi.fn(async()=>null);
+  const repository={claim,complete:vi.fn(async()=>true),fail:vi.fn(async()=>true)};
+  const r=await handleOutboxJob(request(secret),"outbox",{...d,enabled:()=>true,delivery:async()=>({repository,mirror:{apply:async()=>"APPLIED"},batchSize:1})});
+  expect(r.status).toBe(200);
+  expect(claim).toHaveBeenCalledWith({leaseMs:60000,maxAttempts:8,baseDelayMs:60000,maxDelayMs:1800000});
+});

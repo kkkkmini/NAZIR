@@ -10,6 +10,7 @@ import { parseKeyring } from "../../../src/server/lib/secrets";
 import { parsePolicyOverrides } from "../../../src/server/rate-limit/policies";
 import { resolveClientIp } from "../../../src/server/rate-limit/client-ip";
 import { RateLimiter, rateLimitKey } from "../../../src/server/rate-limit/service";
+import {handleGetSeats,handleListShows} from "../../../src/server/catalog/http";
 import { deleteExpiredCounters, hitCounter, type SqlExecutor } from "../../../src/server/rate-limit/store";
 import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from "./helpers/pg";
 
@@ -343,7 +344,6 @@ describe("RL-12 boundary instants (one transaction = one fixed now())", () => {
 
 describe("Q-031 public HTTP catalog guard",()=>{
   it("counts malformed IDs before validation, caps across IDs and returns Retry-After without catalog access",async()=>{
-    const {handleGetSeats}=await import("../../../src/server/catalog/http");
     const l=limiter("catalog.seats.ip=2/60");
     const guard=async()=>{await l.enforce("catalog.seats.ip",[["ip",IP]]);};
     const dbDeps=vi.fn(()=>{throw new Error("catalog must not be reached");});
@@ -361,7 +361,6 @@ describe("Q-031 public HTTP catalog guard",()=>{
     expect(JSON.stringify(rows)).not.toContain(IP);
   });
   it("separates seat polling and other public reads, and fails closed on store error",async()=>{
-    const {handleListShows}=await import("../../../src/server/catalog/http");
     const l=limiter("catalog.seats.ip=1/60,catalog.read.ip=1/60");
     await l.enforce("catalog.seats.ip",[["ip",IP]]);
     expect((await l.consume("catalog.read.ip",[["ip",IP]])).allowed).toBe(true);

@@ -6,7 +6,7 @@ import { compareMirror } from "./mirror-consistency";
 import type { SheetSnapshot } from "./sheets-reader";
 import type { OutboxRepository } from "./failure-repository";
 import type { MirrorAdapter } from "./adapter";
-import type { RetryPolicy } from "./retry";
+import { APPROVED_SHEETS_RETRY_POLICY } from "./retry";
 import { runOutboxBatch } from "./worker";
 
 type Environment=Parameters<typeof inspectConsistency>[1];
@@ -34,18 +34,20 @@ export interface OperationalDeps {
   cronSecret:()=>string|undefined;
   sql:()=>SqlExecutor;
   environment:()=>Environment;
-  delivery?:()=>{repository:OutboxRepository;mirror:MirrorAdapter;policy:RetryPolicy;batchSize:number};
+  delivery?:()=>Promise<{repository:OutboxRepository;mirror:MirrorAdapter;batchSize:number}|null>;
   audit?:()=>{reader:MirrorReader;maxEvents:number};
+  enabled?:(kind:JobKind)=>boolean;
 }
 export type JobKind="outbox"|"consistency"|"mirror-audit";
 const headers={"Cache-Control":"no-store"};
-/** Unwired handlers: scheduling, runtime dependencies and production adapter approval
+/** Operational handlers: scheduling, runtime dependencies and production adapter approval
  * are separate gates. Authentication runs before any DB/provider access. */
 export async function handleOutboxJob(request:Request,kind:JobKind,deps:OperationalDeps):Promise<Response>{
   const auth=checkCronAuthorization(request.headers,deps.cronSecret());
   if(!auth.ok)return Response.json({error:{code:auth.code}},{status:auth.status,headers});
   if(request.method!=="GET")return Response.json({error:{code:"METHOD_NOT_ALLOWED"}},{status:405,headers});
   try{
+    if(deps.enabled&&!deps.enabled(kind))return Response.json({error:{code:"JOB_UNAVAILABLE"}},{status:503,headers});
     if(kind==="consistency"){
       const summary:ConsistencySummary=await inspectConsistency(deps.sql(),deps.environment());
       return Response.json(summary,{headers});
@@ -53,8 +55,9 @@ export async function handleOutboxJob(request:Request,kind:JobKind,deps:Operatio
     if(kind==="outbox"&&deps.delivery){
       // Defense in depth: delivery is never enabled in production by this unwired milestone.
       if(deps.environment()==="production")return Response.json({error:{code:"JOB_UNAVAILABLE"}},{status:503,headers});
-      const d=deps.delivery();
-      return Response.json(await runOutboxBatch(d.repository,d.mirror,d.policy,d.batchSize),{headers});
+      const d=await deps.delivery();
+      if(!d)return Response.json({error:{code:"JOB_UNAVAILABLE"}},{status:503,headers});
+      return Response.json(await runOutboxBatch(d.repository,d.mirror,APPROVED_SHEETS_RETRY_POLICY,d.batchSize),{headers});
     }
     if(kind==="mirror-audit"&&deps.audit){
       const a=deps.audit();

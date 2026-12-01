@@ -234,13 +234,12 @@ describe("CAT-08 seat rows → counts → status: expired holds do not make a se
     expect(status(seatRows)).toBe(expected);
   });
 
-  // OPEN POLICY (TEST_PLAN §2.4): these pin the CURRENT behaviour only. BLOCKED is a reversible admin state (and the
-  // recommended state for refunded seats, Q-012), so whether "only BLOCKED seats left" should read 매진 is undecided.
+  // Q-032/Q-033: blocked inventory and unregistered inventory are not sales.
   it.each([
-    ["every seat BLOCKED", [{ status: "BLOCKED", holds: [] }, { status: "BLOCKED", holds: [] }]],
-    ["SOLD + the rest BLOCKED", [{ status: "SOLD", holds: [] }, { status: "BLOCKED", holds: [] }]],
-    ["a session with no seats at all", []],
-  ] as [string, SeatDisplayInput[]][])("current behaviour, policy pending: %s → SOLD_OUT", (_label, seatRows) => {
-    expect(status(seatRows)).toBe("SOLD_OUT");
+    ["every seat BLOCKED", [{ status: "BLOCKED", holds: [] }, { status: "BLOCKED", holds: [] }], "UNAVAILABLE"],
+    ["SOLD + the rest BLOCKED", [{ status: "SOLD", holds: [] }, { status: "BLOCKED", holds: [] }], "UNAVAILABLE"],
+    ["a session with no seats at all", [], "PREPARING"],
+  ] as [string, SeatDisplayInput[],SalesDisplayStatus][])("%s", (_label, seatRows, expected) => {
+    expect(status(seatRows)).toBe(expected);
   });
 });
