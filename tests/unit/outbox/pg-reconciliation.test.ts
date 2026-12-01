@@ -35,3 +35,20 @@ describe("PG daily report reconciliation",()=>{
     await expect(readReportLedger(sql,"TOSS",[report],1)).rejects.toThrow("MIXED_REPORT_PROVIDER");
   });
 });
+
+
+import {inspectScopedReport,type ReportScope,type ScopedReport} from "../../../src/server/outbox/scoped-reconciliation";
+it("rejects duplicate merchant references with different payment keys",()=>{
+ expect(reconcilePgReport([report,{...report,providerPaymentId:"other-key"}],[payment])).toEqual([{code:"DUPLICATE_REPORT_ENTRY"}]);
+});
+it("scoped report refuses incomplete, mixed merchant and wrong date windows before querying ledger",async()=>{
+ const scope:ReportScope={provider:"MOCK",merchantId:"mock_mid",from:"2026-11-28T00:00:00.000Z",to:"2026-11-29T00:00:00.000Z"};
+ const good:ScopedReport={scope,complete:true,entries:[{...report,merchantId:scope.merchantId}]};
+ let calls=0;
+ const sql:SqlExecutor=async<T>()=>{calls++;return [] as T[];};
+ for(const bad of [{...good,complete:false},{...good,scope:{...scope,to:"2026-11-30T00:00:00.000Z"}},{...good,entries:[{...report,merchantId:"other"}]}]){
+  await expect(inspectScopedReport(sql,{read:async()=>bad},scope,10)).rejects.toThrow("REPORT_SCOPE_UNVERIFIED");
+ }
+ expect(calls).toBe(0);
+ expect(await inspectScopedReport(sql,{read:async()=>good},scope,10)).toEqual({reportEntries:1,matchedLedgerRows:0,issues:{UNMATCHED_APPROVAL:1}});
+});

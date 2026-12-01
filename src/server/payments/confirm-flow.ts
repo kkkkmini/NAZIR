@@ -96,6 +96,8 @@ export async function processSuccessReturn(deps: ConfirmFlowDeps, input: Tx1Inpu
 
   try {
     if (result.kind === "APPROVED") {
+      if(result.payment.providerPaymentId!==attempt.providerPaymentId||result.payment.merchantPaymentRef!==attempt.merchantPaymentRef)
+        return {kind:"indeterminate",orderId:attempt.orderId,paymentId:attempt.paymentId,reason:"approval_binding_mismatch"};
       const r = await applyApproval(deps.tx, { provider: deps.provider.name, approved: result.payment, source: "RETURN" }, deps.policy);
       if (r.kind === "refused") console.error(`[payment-confirm] approval not applied: ${r.reason} payment=${attempt.paymentId}`);
       return { kind: "approved", orderId: attempt.orderId, paymentId: attempt.paymentId, outcome: r.kind === "refused" ? `refused:${r.reason}` : r.kind };

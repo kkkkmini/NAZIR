@@ -47,13 +47,14 @@ export function reconcilePgReport(report:readonly PgReportEntry[],ledger:readonl
       byKey.set(k,p);
     }
   }
-  const issues:PgIssue[]=[];const counts=new Map<string,number>();
-  for(const e of report)if(valid(e)){const k=key(e.provider,e.providerPaymentId);counts.set(k,(counts.get(k)??0)+1);}
+  const issues:PgIssue[]=[];const counts=new Map<string,number>();const refs=new Map<string,number>();
+  for(const e of report)if(valid(e)){const k=key(e.provider,e.providerPaymentId),r=key(e.provider,e.merchantPaymentRef);counts.set(k,(counts.get(k)??0)+1);refs.set(r,(refs.get(r)??0)+1);}
   const seen=new Set<string>();
   for(const e of report){
     if(!valid(e)){issues.push({code:"INVALID_REPORT_ENTRY"});continue;}
     const k=key(e.provider,e.providerPaymentId);
-    if((counts.get(k)??0)>1){if(!seen.has(k))issues.push({code:"DUPLICATE_REPORT_ENTRY"});seen.add(k);continue;}
+    const refKey=key(e.provider,e.merchantPaymentRef);
+    if((counts.get(k)??0)>1||(refs.get(refKey)??0)>1){const conflict=(counts.get(k)??0)>1?"key:"+k:"ref:"+refKey;if(!seen.has(conflict))issues.push({code:"DUPLICATE_REPORT_ENTRY"});seen.add(conflict);continue;}
     const ref=byRef.get(key(e.provider,e.merchantPaymentRef));const match=byKey.get(k);
     if(!ref&&!match){issues.push({code:"UNMATCHED_APPROVAL"});continue;}
     if(!ref||!match||ref.id!==match.id){issues.push({code:"IDENTITY_MISMATCH",paymentId:(match??ref)?.id});continue;}
@@ -76,7 +77,7 @@ export async function readReportLedger(sql:SqlExecutor,provider:PaymentProviderN
   const eligible=report.filter(valid);
   const rows=await sql<DbPayment>(`SELECT p.id,p.provider,p.provider_payment_id,p.merchant_payment_ref,p.status,p.requested_amount::text,
     p.approved_amount::text,p.refunded_amount::text,p.currency,
-    (SELECT coalesce(sum(r.total_amount),0)::text FROM refunds r WHERE r.payment_id=p.id AND r.status IN ('REQUESTED','VERIFYING')) AS pending_refund_amount
+    (SELECT coalesce(sum(r.total_amount),0)::text FROM refunds r WHERE r.payment_id=p.id AND r.status = 'VERIFYING') AS pending_refund_amount
     FROM payments p WHERE p.provider=$1 AND (p.provider_payment_id=ANY($2::text[]) OR p.merchant_payment_ref=ANY($3::text[]))`,
     [provider,eligible.map(e=>e.providerPaymentId),eligible.map(e=>e.merchantPaymentRef)]);
   return rows.map(r=>({id:r.id,provider:r.provider,providerPaymentId:r.provider_payment_id,merchantPaymentRef:r.merchant_payment_ref,status:r.status,requestedAmount:BigInt(r.requested_amount),approvedAmount:r.approved_amount===null?null:BigInt(r.approved_amount),refundedAmount:BigInt(r.refunded_amount),pendingRefundAmount:BigInt(r.pending_refund_amount),currency:r.currency}));

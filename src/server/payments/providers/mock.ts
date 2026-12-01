@@ -112,6 +112,8 @@ export class MockPaymentControl {
   /** @internal */ readonly answers = new Map<string, IdempotentAnswer>();
   /** @internal */ readonly confirmFaults: MockConfirmFault[] = [];
   /** @internal */ readonly lookupFaults: MockLookupFault[] = [];
+  private readonly scopedConfirmFaults = new Map<string,MockConfirmFault[]>();
+  private readonly scopedLookupFaults = new Map<string,MockLookupFault[]>();
   /** @internal */ txSeq = 0;
   /** Calls that reached the provider object (for assertions). */
   confirmCalls = 0;
@@ -125,7 +127,7 @@ export class MockPaymentControl {
     if (a.method.methodType === "DISALLOWED" && !a.method.methodRaw) throw new Error("mock: a DISALLOWED method needs methodRaw");
     const authenticatedAt = await this.clock.now();
     if (this.ledger.has(a.providerPaymentId)) throw new Error("mock: payment key already authorized");
-    this.ledger.set(a.providerPaymentId, { auth: a, authenticatedAt, state: "AUTH_ONLY", approved: null });
+    this.ledger.set(a.providerPaymentId, { auth: {...a,method:{...a.method}}, authenticatedAt:new Date(authenticatedAt), state: "AUTH_ONLY", approved: null });
   }
 
   queueConfirm(...faults: MockConfirmFault[]): void {
@@ -136,13 +138,30 @@ export class MockPaymentControl {
     this.lookupFaults.push(...faults);
   }
 
+  /** Test-only fault injection scoped to a specific authorized payment. The caller cannot steer another checkout. */
+  queueConfirmFor(paymentKey:string,...faults:MockConfirmFault[]):void {
+    if(!this.ledger.has(paymentKey))throw new Error("mock: payment not authorized");
+    this.scopedConfirmFaults.set(paymentKey,[...(this.scopedConfirmFaults.get(paymentKey)??[]),...faults]);
+  }
+  queueLookupFor(paymentKey:string,...faults:MockLookupFault[]):void {
+    if(!this.ledger.has(paymentKey))throw new Error("mock: payment not authorized");
+    this.scopedLookupFaults.set(paymentKey,[...(this.scopedLookupFaults.get(paymentKey)??[]),...faults]);
+  }
+  private nextFault<T>(key:string,scoped:Map<string,T[]>,legacy:T[]):T|undefined {
+    const queue=scoped.get(key);
+    if(!queue?.length)return legacy.shift();
+    const fault=queue.shift();if(!queue.length)scoped.delete(key);return fault;
+  }
+  nextConfirmFault(key:string){return this.nextFault(key,this.scopedConfirmFaults,this.confirmFaults);}
+  nextLookupFault(key:string){return this.nextFault(key,this.scopedLookupFaults,this.lookupFaults);}
+
   /** The simulated PG state of a payment (tests assert "the PG did / did not approve"). */
   pgState(providerPaymentId: string): PgState | "UNKNOWN_KEY" {
     return this.ledger.get(providerPaymentId)?.state ?? "UNKNOWN_KEY";
   }
 
   pendingFaults(): number {
-    return this.confirmFaults.length + this.lookupFaults.length;
+    return this.confirmFaults.length + this.lookupFaults.length + [...this.scopedConfirmFaults.values(),...this.scopedLookupFaults.values()].reduce((n,q)=>n+q.length,0);
   }
 }
 
@@ -174,7 +193,7 @@ export class MockPaymentProvider implements PaymentProvider {
     assertConfirmInput(input);
     const c = this.control;
     c.confirmCalls++;
-    const fault = c.confirmFaults.shift(); // consumed synchronously, so faults follow call order
+    const fault = c.nextConfirmFault(input.providerPaymentId); // scoped faults take priority; legacy test queue retained
     const now = await this.clock.now();
 
     const notProcessed = fault ? NOT_PROCESSED[fault.kind] : undefined;
@@ -212,7 +231,7 @@ export class MockPaymentProvider implements PaymentProvider {
     assertProviderPaymentId(input.providerPaymentId);
     const c = this.control;
     c.lookupCalls++;
-    const fault = c.lookupFaults.shift();
+    const fault = c.nextLookupFault(input.providerPaymentId);
     if (fault) {
       if (fault.kind === "unreadable") return { kind: "UNREADABLE", reason: "mock_unreadable" };
       if (fault.kind === "not_found") return { kind: "NOT_FOUND" };

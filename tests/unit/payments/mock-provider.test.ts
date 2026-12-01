@@ -316,3 +316,18 @@ describe("determinism and hygiene", () => {
     });
   });
 });
+
+
+it("isolates faults by payment key even when the unrelated checkout calls first",async()=>{
+ const other={...AUTH,providerPaymentId:"mock_pk_concurrent",merchantPaymentRef:"nzp_mock_order_concurrent"};
+ await mock.control.authorize(other);
+ mock.control.queueConfirmFor(AUTH.providerPaymentId,{kind:"decline",code:"REJECT_CARD_PAYMENT"});
+ const [b,a]=await Promise.all([mock.confirm({...CONFIRM,providerPaymentId:other.providerPaymentId,merchantPaymentRef:other.merchantPaymentRef,idempotencyKey:OTHER_KEY}),mock.confirm(CONFIRM)]);
+ expect(b.kind).toBe("APPROVED");expect(a).toEqual({kind:"DECLINED",code:"REJECT_CARD_PAYMENT"});
+ expect(mock.control.pgState(other.providerPaymentId)).toBe("DONE");
+ expect(mock.control.pgState(AUTH.providerPaymentId)).toBe("ABORTED");
+ mock.control.queueLookupFor(AUTH.providerPaymentId,{kind:"timeout"});
+ const [readB,readA]=await Promise.all([mock.getPaymentByKey({providerPaymentId:other.providerPaymentId}),mock.getPaymentByKey({providerPaymentId:AUTH.providerPaymentId})]);
+ expect(readB.kind).toBe("APPROVED");expect(readA).toEqual({kind:"INDETERMINATE",reason:"timeout"});
+ expect(mock.control.pendingFaults()).toBe(0);
+});

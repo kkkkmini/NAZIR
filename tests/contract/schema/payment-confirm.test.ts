@@ -533,3 +533,14 @@ describe("Track F — persisted payment events to order mirror", () => {
     expect((await runOutboxBatch(repo, adapter, policy, 10)).claimed).toBe(0);
   });
 });
+
+
+it("never applies a confirm response bound to another checkout",async()=>{
+ quiet();const a=await started(),b=await started();
+ const approval=await b.mock.confirm({providerPaymentId:b.key,merchantPaymentRef:b.ref,amount:b.total,idempotencyKey:confirmIdempotencyKey(b.paymentId)});
+ expect(approval.kind).toBe("APPROVED");
+ const result=await processSuccessReturn({...a.deps,provider:{name:"MOCK",confirm:async()=>approval,getPaymentByKey:i=>a.mock.getPaymentByKey(i)}},{provider:"MOCK",merchantPaymentRef:a.ref,providerPaymentId:a.key,amount:a.total});
+ expect(result).toMatchObject({kind:"indeterminate",reason:"approval_binding_mismatch"});
+ expect(await state(a.orderId)).toMatchObject({status:"PAYMENT_CONFIRMING",tickets:0});
+ expect(await state(b.orderId)).toMatchObject({status:"PENDING",tickets:0});
+});
