@@ -1,5 +1,10 @@
 # NAZIR — CURRENT STATE
 
+## Track F verified code checkpoint — 2026-12-01
+
+`c3664209676f30f6f0740ca74c061e3b43a4925c`: [CI 46658718313](https://github.com/kkkkmini/NAZIR/actions/runs/46658718313), 1183 unit + 1005 PostgreSQL tests passed; check/db success. This is a verified code checkpoint, not final integration acceptance or launch readiness. Track C production-team proposals received (NOT approved for implementation): see [pending policy intake and preliminary impact map](tracks/F_PENDING_C_CHANGES_20261201.md). Continue existing approved-policy integration; no implementation or migration change for proposals.
+
+
 ## Track F latest verified baseline and next batch — 2026-11-30
 
 Verified integration `1bd1a9d`: CI [46435733421](https://github.com/kkkkmini/NAZIR/actions/runs/46435733421), 1136 unit + 963 PostgreSQL tests (2099 total), all check/db and Vercel success. F01/F02 automated validation complete, F03 main persisted-history/worker tests pass; remaining excess paths not fully covered. C `d2bc218` policy copied and canonical decisions updated. This subsequent batch adds SUPER_ADMIN-only PG execution recording endpoint (not actual PG cancellation or refund completion) and approved retry parameters without runtime activation; CI pending. F04 cumulative mirror v2 migration/settlement, F05 MFA/approval/verification, F06 replay persistence still open. See INTEGRATION_BACKLOG.md. D/E sequencing and production gates unchanged.
