@@ -17,12 +17,10 @@ import { computeSalesStatus, isSellableStatus, type SalesDisplayStatus } from ".
 import { computeSeatDisplayStatus, countSeatDisplay, type SeatDisplayInput, type SeatDisplayStatus } from "./seat-display";
 
 /**
- * Shows visible to the public (list, detail, sessions, seats). PROVISIONAL DEFAULT, not an approved policy:
- * whether a CLOSED show stays publicly visible is undecided (DECISIONS Q-030). Until decided only PUBLISHED shows are
- * public — the conservative choice (a CLOSED show answers 404 exactly like a DRAFT one). Changing this one constant is
- * the whole switch; `computeSalesStatus` already reports a CLOSED show's sessions as CLOSED.
+ * Q-030: PUBLISHED and CLOSED are public catalog states. DRAFT remains private;
+ * CLOSED shows are read-only and never sellable. The current booking entry separately selects PUBLISHED only.
  */
-export const PUBLIC_SHOW_STATUSES: readonly string[] = ["PUBLISHED"];
+export const PUBLIC_SHOW_STATUSES: readonly string[] = ["PUBLISHED", "CLOSED"];
 
 export type CatalogDb = Pick<PrismaClient, "show" | "showSession" | "$queryRaw">;
 
@@ -44,6 +42,7 @@ export interface PublicShowSummary {
   id: string;
   slug: string;
   title: string;
+  status: "PUBLISHED" | "CLOSED";
   description: string | null;
   posterUrl: string | null;
   venue: PublicVenue;
@@ -198,11 +197,13 @@ function buildSessions(show: ShowRow, sessions: SessionRow[], seatRows: SeatRow[
 }
 
 function summarize(show: ShowRow, seatRows: SeatRow[]): PublicShowSummary {
+  if (show.status !== "PUBLISHED" && show.status !== "CLOSED") throw new Error("Non-public show in public catalog");
   const prices = seatRows.map((r) => toPrice(r.price));
   return {
     id: show.id,
     slug: show.slug,
     title: show.title,
+    status: show.status,
     description: show.description,
     posterUrl: show.posterUrl,
     venue: venueOf(show.venue),

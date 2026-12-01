@@ -64,3 +64,5 @@ Branch retention: keep Step 9 until pilot migration verified; preserve active/un
 
 - 대사 초안의 `payment_reconciliation_state`는 기한 만료 뒤 이전 작업자가 새 임대를 해제하거나 체크포인트를 덮어쓸 수 있다. `payment_reconciliation_findings`의 중복 제거 키는 결제사/상점 범위를 포함하지 않고, 조회는 PG 키와 가맹점 주문번호 중 하나만 일치해도 행을 선택한다. 통합의 `outbox/pg-reconciliation.ts`는 두 식별자가 같은 행인지 확인하므로 이 규칙을 후속 거래 원장 어댑터에도 적용한다. 거래 목록과 취소 금액은 상점 테스트 키로 확인한 후 스키마를 확정한다.
 - 보존 Mock 결제창의 거절/타임아웃은 프로세스 공용 호출 순서 큐를 사용한다. 동시 체크아웃 간 결과 혼선을 막으려면 해당 결제 키에 테스트 결과를 귀속시켜야 한다. 웹훅 대안 플래그는 실제 스케줄 실행·실패 알림을 확인하지 않으므로 E-012 및 운영 기동 검사를 유지한다.
+
+- Exact integration `e443198` CI 46639928118 success verified. Preview target still requires 7 pending migrations; no shared DB write because direct guarded Prisma execution unavailable in this session (container DNS unavailable, no existing Vercel sandbox; no new billable resources or fabricated migration ledger). F09 Q-030/Q-032/Q-033 implemented read-only CLOSED catalog visibility, PUBLISHED-only current booking selection and distinct PREPARING/UNAVAILABLE display with API/view-model labels and regression tests. New exact HEAD CI pending.

@@ -87,6 +87,7 @@ beforeAll(async () => {
   await mkSeatIn("expiredonly", "SOLD");
   await mkSeatIn("expiredonly", "EXPIRED_ACTIVE");
 
+  await mkSessionRow(pub.id, "empty", { starts_at: minutes(37 * DAY) });
   await mkSessionRow(pub.id, "blockedonly", { starts_at: minutes(34 * DAY) });
   await mkSeatIn("blockedonly", "BLOCKED");
 
@@ -115,7 +116,8 @@ const EXPECTED_SESSION_STATUS: Record<string, string> = {
   temp: "TEMPORARILY_UNAVAILABLE",
   soldout: "SOLD_OUT",
   expiredonly: "ON_SALE",
-  blockedonly: "SOLD_OUT", // current behaviour; the BLOCKED-only display policy is undecided (TEST_PLAN §2.4)
+  blockedonly: "UNAVAILABLE",
+  empty: "PREPARING",
   paused: "PAUSED",
   started: "CLOSED",
   canceled: "CANCELED",
@@ -156,18 +158,18 @@ async function get(res: Promise<Response>) {
 
 const seats = (key: string) => get(app.http.handleGetSeats({ sessionId: sessions[key].id }, app.deps));
 
-describe("CAT-API-01 show list and detail expose PUBLISHED shows only", () => {
-  it("lists only the PUBLISHED show", async () => {
+describe("CAT-API-01 show list and detail expose PUBLISHED and CLOSED shows", () => {
+  it("lists published and closed shows but never draft", async () => {
     const { status, body } = await get(app.http.handleListShows(app.deps));
     expect(status).toBe(200);
-    expect(body.items.map((s: Row) => s.slug)).toEqual(["cat-public"]);
-    expect(body.pagination).toEqual({ page: 1, limit: 1, total: 1 });
-    expect(body.items[0]).toMatchObject({ title: "공개 공연", venue: { name: "카탈로그 테스트 공연장", timezone: "Asia/Seoul" }, priceRange: { min: 100000, max: 150000 } });
+    expect(body.items.map((s: Row) => s.slug).sort()).toEqual(["cat-closed","cat-public"]);
+    expect(body.items.find((s: Row)=>s.slug==="cat-closed")).toMatchObject({status:"CLOSED"});
+    expect(body.pagination).toEqual({ page: 1, limit: 2, total: 2 });
+    expect(body.items.find((s:Row)=>s.slug==="cat-public")).toMatchObject({ title: "공개 공연", venue: { name: "카탈로그 테스트 공연장", timezone: "Asia/Seoul" }, priceRange: { min: 100000, max: 150000 } });
   });
 
   it.each([
     ["DRAFT", () => draft.id],
-    ["CLOSED (provisional default, Q-030)", () => closed.id],
     ["unknown", () => "00000000-0000-4000-8000-000000000000"],
   ])("detail and sessions of a %s show answer 404", async (_label, id) => {
     for (const res of [app.http.handleGetShow({ showId: id() }, app.deps), app.http.handleListSessions({ showId: id() }, app.deps)]) {
@@ -177,6 +179,12 @@ describe("CAT-API-01 show list and detail expose PUBLISHED shows only", () => {
     }
   });
 
+  it("closed show remains visible and never sellable",async()=>{
+    const detail=await get(app.http.handleGetShow({showId:closed.id},app.deps));
+    expect(detail.status).toBe(200);expect(detail.body.status).toBe("CLOSED");
+    expect(detail.body.sessions[0]).toMatchObject({status:"CLOSED",sellable:false});
+    expect((await seats("closedshow")).body.session).toMatchObject({status:"CLOSED",sellable:false});
+  });
   it.each(["not-a-uuid", "1; DROP TABLE shows", ""])("a malformed id (%j) answers 400 VALIDATION_FAILED", async (id) => {
     const { status, body } = await get(app.http.handleGetShow({ showId: id }, app.deps));
     expect(status).toBe(400);
@@ -198,8 +206,8 @@ describe("CAT-API-02 seat map: every seat's status matches DATABASE.md §11.1", 
     expect([by["mixed-5"], by["mixed-6"], by["mixed-7"]]).toEqual(["HELD", "AVAILABLE", "AVAILABLE"]);
   });
 
-  it("seats of a DRAFT or CLOSED show, an unknown session and a malformed id are not served", async () => {
-    for (const key of ["draft", "closedshow"]) expect((await seats(key)).status).toBe(404);
+  it("seats of a DRAFT show, an unknown session and a malformed id are not served", async () => {
+    for (const key of ["draft"]) expect((await seats(key)).status).toBe(404);
     expect((await get(app.http.handleGetSeats({ sessionId: "00000000-0000-4000-8000-000000000000" }, app.deps))).status).toBe(404);
     expect((await get(app.http.handleGetSeats({ sessionId: "x" }, app.deps))).status).toBe(400);
   });

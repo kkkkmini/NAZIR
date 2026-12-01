@@ -596,3 +596,7 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 | 1.2.6 | 2026-11-29 | Step 6 unit 4: §4.6 결제 시작 구현 기록을 정식 계약으로(결제창 `paymentRequest` 시점 호출, 엄격 본문, 검사·잠금 순서, Q-011 60초 확정·정확히 60초 허용·DB 시각, 201 응답 필드, 토스 SDK V2 호출 순서·`paymentMethod` 매핑), `GET /payment-methods` 응답(`selection`·`providerActivation: UNVERIFIED`), §4.7 복귀 Route 기반(상태 변경 없음·중립 303), §4.0 표 주석. 초안의 `flowMode`/`cardCompany` 지정은 결제창형 위젯 흐름에서 쓰지 않음 |
 | 1.2.7 | 2026-11-29 | Step 6 unit 5: §4.7 복귀 처리 구현(Tx1 → COMMIT → 트랜잭션 밖 confirm → Tx2/실패 확정/보호, 중복 복귀 재개, `maxDuration` 90·E-007 미확인), §3.4 failUrl은 상태 변경 없음(사용자 지시, 이전 "FAILED/CANCELED로" 대체), §4.8 결제 상태 조회 구현(주문 접근 부분집합, Tx3 hook) |
 | 1.2.8 | 2026-11-29 | Step 6 unit 6: §4.10a 내부 작업 `GET /internal/jobs/recover-payments`(UNKNOWN 결제 복구, CRON_SECRET) 추가 |
+
+
+### Q-030 / Q-032 / Q-033 catalog implementation (Track F)
+Public show list/detail include PUBLISHED and CLOSED (DRAFT excluded); show summaries expose `status: PUBLISHED | CLOSED`. CLOSED sessions are read-only/non-sellable. Booking entry selects only PUBLISHED shows to prevent historical shows blocking current selection. Operational/time status takes precedence over inventory. When the sales window is open, available > 0 = ON_SALE; held > 0 without available = TEMPORARILY_UNAVAILABLE; any blocked without available/held = UNAVAILABLE; zero inventory = PREPARING; all sold = SOLD_OUT. All except ON_SALE are non-sellable. No write-path sellability rules changed.

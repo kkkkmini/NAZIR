@@ -12,6 +12,8 @@ export const SALES_STATUS_LABEL: Record<Exclude<SalesDisplayStatus, "NOT_PUBLIC"
   ON_SALE: "예매 가능",
   TEMPORARILY_UNAVAILABLE: "일시 품절",
   SOLD_OUT: "매진",
+  PREPARING: "준비 중",
+  UNAVAILABLE: "판매 불가",
   UPCOMING: "판매 예정",
   PAUSED: "판매 중지",
   CLOSED: "판매 종료",

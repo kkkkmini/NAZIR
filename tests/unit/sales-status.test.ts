@@ -29,6 +29,8 @@ function input(over: {
   startsAt?: Date;
   available?: number;
   held?: number;
+  sold?: number;
+  blocked?: number;
   now: Date;
 }): SalesStatusInput {
   return {
@@ -38,7 +40,7 @@ function input(over: {
       salesClosesAt: over.closesAt === undefined ? CLOSES : over.closesAt,
     },
     session: { salesStatus: over.sessionStatus ?? "ON_SALE", startsAt: over.startsAt ?? STARTS },
-    seats: { available: over.available ?? 10, held: over.held ?? 0 },
+    seats: { available: over.available ?? 10, held: over.held ?? 0, sold: over.sold ?? 1, blocked: over.blocked ?? 0 },
     now: over.now,
   };
 }
@@ -128,6 +130,12 @@ describe("CAT-04 on sale vs temporarily unavailable vs sold out (user decision 2
     expect(computeSalesStatus(input(over))).toBe(expected);
   });
 
+  it("Q-032/Q-033 separate blocked and unregistered inventory from sold out",()=>{
+    expect(computeSalesStatus(input({now:MID,available:0,held:0,sold:0,blocked:0}))).toBe("PREPARING");
+    expect(computeSalesStatus(input({now:MID,available:0,held:0,sold:1,blocked:1}))).toBe("UNAVAILABLE");
+    expect(computeSalesStatus(input({now:MID,available:0,held:0,sold:0,blocked:1}))).toBe("UNAVAILABLE");
+    expect(computeSalesStatus(input({now:MID,available:0,held:1,sold:0,blocked:1}))).toBe("TEMPORARILY_UNAVAILABLE");
+  });
   it("only ON_SALE is sellable (TEMPORARILY_UNAVAILABLE is not)", () => {
     expect(SALES_DISPLAY_STATUS.filter(isSellableStatus)).toEqual(["ON_SALE"]);
     expect(isSellableStatus("TEMPORARILY_UNAVAILABLE")).toBe(false);
@@ -187,11 +195,11 @@ describe("CAT-06 invalid input fails loudly instead of guessing", () => {
     ["invalid start", { ...ok, session: { ...ok.session, startsAt: new Date(Number.NaN) } }],
     ["invalid open", { ...ok, show: { ...ok.show, salesOpensAt: new Date("x") } }],
     ["invalid close", { ...ok, show: { ...ok.show, salesClosesAt: new Date("x") } }],
-    ["negative available count", { ...ok, seats: { available: -1, held: 0 } }],
-    ["fractional available count", { ...ok, seats: { available: 1.5, held: 0 } }],
-    ["NaN available count", { ...ok, seats: { available: Number.NaN, held: 0 } }],
-    ["negative held count", { ...ok, seats: { available: 0, held: -1 } }],
-    ["fractional held count", { ...ok, seats: { available: 0, held: 0.5 } }],
+    ["negative available count", { ...ok, seats: { available: -1, held: 0, sold: 1, blocked: 0 } }],
+    ["fractional available count", { ...ok, seats: { available: 1.5, held: 0, sold: 1, blocked: 0 } }],
+    ["NaN available count", { ...ok, seats: { available: Number.NaN, held: 0, sold: 1, blocked: 0 } }],
+    ["negative held count", { ...ok, seats: { available: 0, held: -1, sold: 1, blocked: 0 } }],
+    ["fractional held count", { ...ok, seats: { available: 0, held: 0.5, sold: 1, blocked: 0 } }],
     ["missing held count", { ...ok, seats: { available: 0 } as unknown as SalesStatusInput["seats"] }],
     ["missing seats", { ...ok, seats: undefined as unknown as SalesStatusInput["seats"] }],
   ] as [string, SalesStatusInput][])("%s", (_label, bad) => {

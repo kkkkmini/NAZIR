@@ -21,12 +21,13 @@
  *   5. UPCOMING    now < sales_opens_at           → 판매 예정
  *   6. ON_SALE     all of §11.11 and >= 1 AVAILABLE seat           → 예매 가능
  *   7. TEMPORARILY_UNAVAILABLE  no AVAILABLE seat, >= 1 HELD seat   → 일시 품절
- *   8. SOLD_OUT    no AVAILABLE seat and no HELD seat             → 매진
+ *   8. UNAVAILABLE no AVAILABLE/HELD seats and at least one BLOCKED → 판매 불가
+ *   9. PREPARING no registered seats → 준비 중
+ *  10. SOLD_OUT every registered seat is SOLD → 매진
  *
  * Seat counts follow DATABASE.md §11.1 (src/server/catalog/seat-display.ts → `countSeatDisplay`): HELD means a VALID
  * hold only (CONFIRMING, or ACTIVE with hold_expires_at > now); a seat with an expired, not yet cleaned-up ACTIVE hold
- * is AVAILABLE. SOLD_OUT therefore currently also covers "every remaining seat is BLOCKED" (and a session with no
- * seats at all) — whether BLOCKED-only should read 매진 is an OPEN policy question (TEST_PLAN §2.4).
+ * is AVAILABLE. Q-032/Q-033 distinguish blocked inventory and empty inventory from actual sold-out sessions.
  *
  * Time boundaries (half-open window, as §11.11): opens_at itself is ON SALE, closes_at itself is CLOSED, and the
  * session's start instant itself is CLOSED (§11.11 needs starts_at > now).
@@ -48,6 +49,8 @@ export const SALES_DISPLAY_STATUS = [
   "ON_SALE",
   "TEMPORARILY_UNAVAILABLE",
   "SOLD_OUT",
+  "PREPARING",
+  "UNAVAILABLE",
 ] as const;
 export type SalesDisplayStatus = (typeof SALES_DISPLAY_STATUS)[number];
 
@@ -64,9 +67,9 @@ export interface SalesStatusInput {
   /**
    * Seats of this session by DATABASE.md §11.1 display status, from `countSeatDisplay()`:
    * `available` = not SOLD, not BLOCKED, no valid hold; `held` = not SOLD/BLOCKED with a VALID hold.
-   * (`countSeatDisplay` also returns `sold` / `blocked`; they are accepted and not needed here.)
+   * Sold and blocked counts distinguish actual sell-out from unavailable or empty inventory.
    */
-  seats: { available: number; held: number };
+  seats: { available: number; held: number; sold: number; blocked: number };
   /** "Now" from the caller's Clock (DbClock in production, FixedClock in tests). */
   now: Date;
 }
@@ -99,7 +102,7 @@ export function computeSalesStatus(input: SalesStatusInput): SalesDisplayStatus 
   assertValidDate(session.startsAt, "session.startsAt");
   if (show.salesOpensAt !== null) assertValidDate(show.salesOpensAt, "show.salesOpensAt");
   if (show.salesClosesAt !== null) assertValidDate(show.salesClosesAt, "show.salesClosesAt");
-  for (const key of ["available", "held"] as const) {
+  for (const key of ["available", "held", "sold", "blocked"] as const) {
     const n = seats?.[key];
     if (!Number.isInteger(n) || n < 0) {
       throw new SalesStatusInputError(`seats.${key} must be a non-negative integer`);
@@ -122,6 +125,8 @@ export function computeSalesStatus(input: SalesStatusInput): SalesDisplayStatus 
   if (show.salesOpensAt !== null && t < show.salesOpensAt.getTime()) return "UPCOMING";
   if (seats.available > 0) return "ON_SALE";
   if (seats.held > 0) return "TEMPORARILY_UNAVAILABLE";
+  if (seats.blocked > 0) return "UNAVAILABLE";
+  if (seats.sold === 0) return "PREPARING";
   return "SOLD_OUT";
 }
 

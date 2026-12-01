@@ -69,7 +69,7 @@ describe("PAGE-01 home: one public show → that show's page, several → a list
     expect(out).toContain(`href="/shows/page-a/sessions/${sessionA.id}"`);
   });
 
-  it("with several public shows the home page lists them; DRAFT and CLOSED shows are not listed", async () => {
+  it("with several public shows the home page lists them; DRAFT is hidden and CLOSED remains visible", async () => {
     const showB = await mkShow(db.pool, venue.id, { title: "공연 B", slug: "page-b", status: "PUBLISHED" });
     const draft = await mkShow(db.pool, venue.id, { title: "초안", slug: "page-draft", status: "DRAFT" });
     const closed = await mkShow(db.pool, venue.id, { title: "종료", slug: "page-closed", status: "CLOSED" });
@@ -79,7 +79,10 @@ describe("PAGE-01 home: one public show → that show's page, several → a list
       expect(out).toContain('href="/shows/page-a"');
       expect(out).toContain('href="/shows/page-b"');
       expect(out).not.toContain("page-draft");
-      expect(out).not.toContain("page-closed");
+      expect(out).toContain("page-closed");
+      expect(out).toContain("판매 종료");
+      const historical=html(await content.ShowContent(params({slug:"page-closed"})));
+      expect(historical).toContain("판매 종료");
       expect(out).not.toContain("data-show-id"); // not the single-show page
     } finally {
       await db.query(`DELETE FROM shows WHERE id = ANY($1::uuid[])`, [[showB.id, draft.id, closed.id]]);

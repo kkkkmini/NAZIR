@@ -35,6 +35,7 @@ export async function HomeContent() {
             <Link href={`/shows/${s.slug}`} className="font-medium underline-offset-4 hover:underline">
               {s.title}
             </Link>
+            {s.status === "CLOSED" && <SalesStatusBadge status="CLOSED" />}
             <p className="text-sm text-neutral-600">
               {s.venue.name}
               {s.priceRange && ` · ${formatKrw(s.priceRange.min)}~`}

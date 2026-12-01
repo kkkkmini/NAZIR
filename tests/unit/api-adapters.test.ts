@@ -22,6 +22,7 @@ const show: ApiShowDetail = {
   id: "show-1",
   slug: "example",
   title: "예시",
+  status: "PUBLISHED",
   description: null,
   posterUrl: null,
   venue: { name: "예시 공연장", address: null, timezone: "Asia/Seoul" },

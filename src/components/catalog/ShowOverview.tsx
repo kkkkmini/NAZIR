@@ -11,6 +11,8 @@ const BADGE_CLASS: Record<Exclude<SalesDisplayStatus, "NOT_PUBLIC">, string> = {
   ON_SALE: "border-neutral-900 bg-neutral-900 text-white",
   TEMPORARILY_UNAVAILABLE: "border-amber-600 text-amber-900",
   SOLD_OUT: "border-neutral-400 text-neutral-600",
+  PREPARING: "border-neutral-400 text-neutral-600",
+  UNAVAILABLE: "border-neutral-400 text-neutral-600",
   UPCOMING: "border-neutral-400 text-neutral-700",
   PAUSED: "border-neutral-400 text-neutral-600",
   CLOSED: "border-neutral-300 text-neutral-500",
@@ -80,6 +82,7 @@ export function ShowOverview({ show }: { show: PublicShowDetail }) {
     <article className="flex flex-col gap-8" data-show-id={show.id}>
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">{show.title}</h1>
+        {show.status === "CLOSED" && <SalesStatusBadge status="CLOSED" />}
         <p className="text-neutral-700">
           {show.venue.name}
           {show.venue.address && <span className="text-neutral-500"> · {show.venue.address}</span>}

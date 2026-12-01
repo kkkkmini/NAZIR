@@ -7,7 +7,7 @@
  */
 
 /** 회차 판매 표시 상태. 서버가 계산한다. NOT_PUBLIC은 서버 내부 값이며 공개 API는 404로 응답한다(응답에 오지 않음). */
-export const API_SESSION_STATUSES = ["ON_SALE", "TEMPORARILY_UNAVAILABLE", "SOLD_OUT", "UPCOMING", "PAUSED", "CLOSED", "CANCELED"] as const;
+export const API_SESSION_STATUSES = ["ON_SALE", "TEMPORARILY_UNAVAILABLE", "SOLD_OUT", "PREPARING", "UNAVAILABLE", "UPCOMING", "PAUSED", "CLOSED", "CANCELED"] as const;
 export type ApiSessionStatus = (typeof API_SESSION_STATUSES)[number];
 
 /** 좌석 표시 상태(DATABASE §11.1). */
@@ -23,6 +23,7 @@ export interface ApiShowSummary {
   id: string;
   slug: string;
   title: string;
+  status: "PUBLISHED" | "CLOSED";
   description: string | null;
   posterUrl: string | null;
   venue: ApiVenue;
