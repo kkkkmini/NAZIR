@@ -212,19 +212,17 @@ describe("CO-01~03 a created order", () => {
 });
 
 describe("CO-04~09 rejections (nothing is written)", () => {
-  it("CO-04 purchase limit: counted + n over the snapshot limit → 422 with remaining; more than the session maximum → 422", async () => {
-    const w = await world();
-    const p = await person();
-    const first = await order(p, w, [w.seats[0], w.seats[1], w.seats[2]]);
-    await q(`UPDATE seat_holds SET status = 'CONVERTED', ended_at = now(), updated_at = now() WHERE order_id = $1`, [first.body.orderId]); // the 3 seats stay counted (A-053, §5.7)
-    await q(`UPDATE orders SET status = 'EXPIRED', closed_at = now(), updated_at = now() WHERE id = $1`, [first.body.orderId]); // inactive, counter untouched
-    const e = await order(p, w, [w.seats[3], w.seats[4]]).catch((x) => x);
-    expect([e.code, e.details]).toEqual(["PURCHASE_LIMIT_EXCEEDED", { remaining: 1 }]);
-    expect((await order(p, w, [w.seats[3]])).status).toBe(201); // exactly up to 4
-    const other = await person();
-    const five = await order(other, w, w.seats.slice(0, 5)).catch((x) => x);
-    expect([five.code, five.details]).toEqual(["PURCHASE_LIMIT_EXCEEDED", { remaining: 4 }]);
-    expect(await footprint(other, w)).toMatchObject({ orders: 0 });
+  it("CO-04 ten per order, repeated ten allowed, eleventh rejected at API and DB", async () => {
+    const w=await world({prices:Array.from({length:21},()=>100000)}),p=await person();
+    const first=await order(p,w,w.seats.slice(0,10));
+    expect(first.status).toBe(201);
+    // Retain the original counted ledger while ending the first order, as in the historical CO-04 fixture.
+    await q("UPDATE seat_holds SET status='CONVERTED',ended_at=now(),updated_at=now() WHERE order_id=$1",[first.body.orderId]);
+    await q("UPDATE orders SET status='EXPIRED',closed_at=now(),updated_at=now() WHERE id=$1",[first.body.orderId]);
+    expect((await order(p,w,w.seats.slice(10,20))).status).toBe(201);
+    expect(await footprint(p,w)).toMatchObject({orders:2,counted:20});
+    expect(()=>parseCreateOrderBody({sessionId:w.sessionId,sessionSeatIds:w.seats.slice(0,11)})).toThrow();
+    await expect(db.query("INSERT INTO order_items(order_id,show_session_id,session_seat_id,price) VALUES($1,$2,$3,100000)",[first.body.orderId,w.sessionId,w.seats[20]])).rejects.toMatchObject({code:"23514",constraint:"order_items_per_order_limit_ck"});
   });
 
   it("CO-05 an active order of the same subject and session → 409 ACTIVE_ORDER_EXISTS with its id", async () => {

@@ -15,7 +15,7 @@ const SECTIONS = [
   { name: "R", rows: ["D", "E", "F", "G"], seatsPerRow: 12, price: 110_000 },
 ] as const;
 
-const SEAT_LIMIT = 4; // D-006
+const SEAT_LIMIT = 10; // D-006
 export const DEV_HOLD_MS = 7 * 60_000; // D-002, 연장 없음
 export const DEV_CONFIRM_PROTECT_MS = 3 * 60_000; // D-003 결제 확인 보호 3분
 export const DEV_CONFIRM_RESOLVE_MS = 5_000; // [DEV] "확인 중 → 성공" 시나리오에서 승인 확인까지 걸리는 시간
@@ -25,7 +25,7 @@ const BLOCKED = new Set(["R-G-1", "R-G-12"]);
 const PROTECTING: OrderStatus[] = ["PENDING", "PAYMENT_CONFIRMING", "PAYMENT_UNKNOWN", "REVIEW_REQUIRED"];
 /** 활성 주문(D-008, D-014) — 같은 회차에 1건만 */
 const ACTIVE: OrderStatus[] = ["PENDING", "PAYMENT_CONFIRMING", "PAYMENT_UNKNOWN", "REVIEW_REQUIRED"];
-/** 구매 한도에 계산되는 주문 */
+/** 회차별 점유 및 판매 수량을 집계하는 주문 */
 const COUNTED: OrderStatus[] = [...ACTIVE, "PAID"];
 
 type DevPayment = { id: string; status: PaymentStatus };
@@ -130,7 +130,7 @@ function stateOf(seat: BaseSeat, orders: DevOrder[], now: number): SeatState {
 function quota(orders: DevOrder[]): QuotaView {
   const counted = orders.filter((o) => COUNTED.includes(o.status)).reduce((n, o) => n + o.seatIds.length, 0);
   const active = orders.find((o) => ACTIVE.includes(o.status)) ?? null;
-  return { seatLimit: SEAT_LIMIT, countedSeats: counted, remaining: Math.max(0, SEAT_LIMIT - counted), activeOrderId: active?.id ?? null };
+  return { seatLimit: SEAT_LIMIT, countedSeats: counted, remaining: SEAT_LIMIT, activeOrderId: active?.id ?? null };
 }
 
 export function devSeatMap(sessionId: string, now: number): { seats: SeatView[]; quota: QuotaView } {

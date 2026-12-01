@@ -15,7 +15,7 @@ import { useSeatSelection } from "./use-seat-selection";
  * - 실패 시 어떤 좌석도 점유되지 않는다(원자적). 실패 좌석을 안내하고, 서버가 최신 좌석 상태를 다시 내려주며,
  *   선택은 모두 비워 사용자가 다시 고르게 한다.
  * - readOnly(실제 공개 좌석, Step 5 연결 전): 좌석 상태·가격 조회만. 선택·확보 요청을 하지 않고, 구매 한도(quota)를
- *   추측하지 않는다. seatLimit은 회차의 1인 최대 좌석 수(서버 값)만 표시한다.
+ *   추측하지 않는다. seatLimit은 회차의 1회 주문 최대 좌석 수(서버 값)만 표시한다.
  */
 
 type Notice = { tone: "error" | "info"; title: string; body?: string; failedLabels?: string[]; action?: { href: string; label: string } };
@@ -67,7 +67,7 @@ export function SeatPicker(props: SeatPickerProps) {
   function onToggle(seat: SeatView) {
     const r = toggle(seat);
     if (r === "limit") {
-      setNotice({ tone: "info", title: `이 회차에서는 최대 ${remaining}석까지 선택할 수 있습니다.`, body: "1인 최대 4석 기준은 본인인증 정보로 적용됩니다." });
+      setNotice({ tone: "info", title: `한 주문에서는 최대 ${remaining}석까지 선택할 수 있습니다.`, body: "한 주문당 최대 10석이며, 주문 완료 후 추가 예매할 수 있습니다." });
     } else if (notice?.tone === "info") {
       setNotice(null);
     }
@@ -109,7 +109,7 @@ export function SeatPicker(props: SeatPickerProps) {
         action: { href: `/booking/order?hold=${encodeURIComponent(quota!.activeOrderId!)}`, label: "진행 중인 예매 보기" },
       }
     : noQuota
-      ? { tone: "info", title: "이 회차에서 더 선택할 수 있는 좌석이 없습니다.", body: "1인 최대 4석 기준은 본인인증 정보로 적용됩니다." }
+      ? { tone: "info", title: "이 회차에서 더 선택할 수 있는 좌석이 없습니다.", body: "한 주문당 최대 10석이며, 주문 완료 후 추가 예매할 수 있습니다." }
       : null;
 
   const holdButton = (size: "lg" | "sm") =>
@@ -160,10 +160,10 @@ export function SeatPicker(props: SeatPickerProps) {
             </div>
             <p className="text-[0.8125rem] text-char-3">
               {readOnly ? (
-                <>1인 최대 {seatLimit}석 · 지금은 좌석 조회만 가능합니다</>
+                <>1회 주문 최대 {seatLimit}석 · 지금은 좌석 조회만 가능합니다</>
               ) : (
                 <>
-                  1인 최대 {seatLimit}석 · 이 회차에서 <strong className="font-semibold text-char">{remaining}석</strong>까지 선택할 수 있습니다
+                  1회 주문 최대 {seatLimit}석 · 이 회차에서 <strong className="font-semibold text-char">{remaining}석</strong>까지 선택할 수 있습니다
                 </>
               )}
             </p>
@@ -304,7 +304,7 @@ function failureNotice(r: Exclude<HoldSeatsResult, { ok: true }>, labels: Map<st
         failedLabels: r.unavailableSeatIds.map((id) => labels.get(id) ?? id),
       };
     case "PURCHASE_LIMIT_EXCEEDED":
-      return { tone: "error", title: `이 회차에서 더 예매할 수 있는 좌석은 ${r.remaining}석입니다.`, body: "좌석이 확보되지 않았습니다. 좌석 수를 줄여 다시 선택해 주세요." };
+      return { tone: "error", title: `한 주문에서 예매할 수 있는 좌석은 ${r.remaining}석입니다.`, body: "좌석이 확보되지 않았습니다. 좌석 수를 줄여 다시 선택해 주세요." };
     case "ACTIVE_ORDER_EXISTS":
       return {
         tone: "error",

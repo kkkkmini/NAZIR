@@ -26,7 +26,7 @@ describe("[DEV] 좌석 확보", () => {
     expect(seats).toHaveLength(78);
     expect(new Set(seats.filter((s) => s.section === "VIP").map((s) => s.price))).toEqual(new Set([150_000]));
     expect(new Set(seats.filter((s) => s.section === "R").map((s) => s.price))).toEqual(new Set([110_000]));
-    expect(quota).toEqual({ seatLimit: 4, countedSeats: 0, remaining: 4, activeOrderId: null });
+    expect(quota).toEqual({ seatLimit: 10, countedSeats: 0, remaining: 10, activeOrderId: null });
   });
 
   it("전체 성공: PENDING 주문, 7분 만료, 좌석 HELD, 구매 가능 수 차감", () => {
@@ -36,7 +36,7 @@ describe("[DEV] 좌석 확보", () => {
     expect(Date.parse(v.holdExpiresAt) - T0).toBe(DEV_HOLD_MS);
     expect(v.totalAmount).toBe(v.items.reduce((a, i) => a + i.price, 0));
     expect(stateOf(s, ids)).toEqual(["HELD", "HELD", "HELD"]);
-    expect(devSeatMap(s, T0).quota).toMatchObject({ remaining: 1, activeOrderId: id });
+    expect(devSeatMap(s, T0).quota).toMatchObject({ remaining: 10, activeOrderId: id });
   });
 
   it("원자성: 한 좌석이라도 불가하면 아무 좌석도 점유하지 않음", () => {
@@ -45,7 +45,7 @@ describe("[DEV] 좌석 확보", () => {
     const sold = devSeatMap(s, T0).seats.find((x) => x.state !== "AVAILABLE")!.sessionSeatId;
     expect(devHoldSeats(s, [...free, sold], "auto", T0)).toEqual({ ok: false, code: "SEAT_UNAVAILABLE", unavailableSeatIds: [sold] });
     expect(available(s)).toEqual(expect.arrayContaining(free));
-    expect(devSeatMap(s, T0).quota.remaining).toBe(4);
+    expect(devSeatMap(s, T0).quota.remaining).toBe(10);
   });
 
   it("다른 고객 선점 시뮬레이션: 전체 실패, 해당 좌석만 HELD", () => {
@@ -55,10 +55,10 @@ describe("[DEV] 좌석 확보", () => {
     expect(stateOf(s, ids)).toEqual(["AVAILABLE", "AVAILABLE", "HELD"]);
   });
 
-  it("4석 초과·중복·빈 요청 거부", () => {
+  it("10석 초과·중복·빈 요청 거부", () => {
     const s = sid();
     const ids = available(s);
-    expect(devHoldSeats(s, ids.slice(0, 5), "auto", T0)).toEqual({ ok: false, code: "INVALID_REQUEST" });
+    expect(devHoldSeats(s, ids.slice(0, 11), "auto", T0)).toEqual({ ok: false, code: "INVALID_REQUEST" });
     expect(devHoldSeats(s, [ids[0], ids[0]], "auto", T0)).toEqual({ ok: false, code: "INVALID_REQUEST" });
     expect(devHoldSeats(s, [], "auto", T0)).toEqual({ ok: false, code: "INVALID_REQUEST" });
   });
@@ -69,7 +69,7 @@ describe("[DEV] 좌석 확보", () => {
     const later = T0 + DEV_HOLD_MS;
     expect(devOrderView(id, later)!.status).toBe("EXPIRED");
     expect(stateOf(s, ids, later)).toEqual(["AVAILABLE"]);
-    expect(devSeatMap(s, later).quota).toMatchObject({ remaining: 4, activeOrderId: null });
+    expect(devSeatMap(s, later).quota).toMatchObject({ remaining: 10, activeOrderId: null });
   });
 
   it("취소(좌석 다시 고르기): CANCELED, 좌석 반환, 다시 취소해도 멱등", () => {
@@ -81,13 +81,13 @@ describe("[DEV] 좌석 확보", () => {
 });
 
 describe("[DEV] 결제 결과 시뮬레이션", () => {
-  it("성공: PAID, 좌석 SOLD, 구매 한도에 계속 포함, 활성 주문 아님", () => {
+  it("성공: PAID, 좌석 SOLD, 누적 집계에 계속 포함, 활성 주문 아님", () => {
     const { s, ids, id } = order(2);
     expect(devSimulatePayment(id, "success", T0 + 1)).toEqual({ ok: true, status: "PAID" });
     expect(devOrderView(id, T0 + DEV_HOLD_MS * 2)!).toMatchObject({ status: "PAID", latestPayment: { status: "SUCCEEDED" } });
     expect(stateOf(s, ids, T0 + DEV_HOLD_MS * 2)).toEqual(["SOLD", "SOLD"]);
-    expect(devSeatMap(s, T0 + 2).quota).toMatchObject({ countedSeats: 2, remaining: 2, activeOrderId: null });
-    // PAID 이후 같은 회차 추가 예매는 활성 주문 제한이 아니라 남은 수로 판단
+    expect(devSeatMap(s, T0 + 2).quota).toMatchObject({ countedSeats: 2, remaining: 10, activeOrderId: null });
+    // PAID 이후 같은 회차 추가 예매는 활성 주문 제한이 아니라 1회 주문 한도로 판단
     expect(devHoldSeats(s, available(s, T0 + 3).slice(0, 2), "auto", T0 + 3).ok).toBe(true);
   });
 
@@ -106,7 +106,7 @@ describe("[DEV] 결제 결과 시뮬레이션", () => {
     expect(devSimulatePayment(id, "fail-expired", T0 + 1)).toEqual({ ok: true, status: "EXPIRED" });
     expect(devOrderView(id, T0 + 2)).toMatchObject({ status: "EXPIRED", latestPayment: { status: "CANCELED" } });
     expect(stateOf(s, ids, T0 + 2)).toEqual(["AVAILABLE", "AVAILABLE"]);
-    expect(devSeatMap(s, T0 + 2).quota.remaining).toBe(4);
+    expect(devSeatMap(s, T0 + 2).quota.remaining).toBe(10);
     expect(devSimulatePayment(id, "success", T0 + 3)).toMatchObject({ ok: false, code: "HOLD_EXPIRED" });
   });
 
@@ -138,7 +138,7 @@ describe("[DEV] 결제 결과 시뮬레이션", () => {
     expect(stateOf(s, ids, late)).toEqual(["HELD", "HELD"]);
     expect(devSimulatePayment(id, "success", late)).toMatchObject({ ok: false, code: "INVALID_STATE_TRANSITION" });
     expect(devCancelOrder(id, late)).toMatchObject({ ok: false, code: "PAYMENT_IN_PROGRESS" });
-    expect(devSeatMap(s, late).quota).toMatchObject({ remaining: 2, activeOrderId: id });
+    expect(devSeatMap(s, late).quota).toMatchObject({ remaining: 10, activeOrderId: id });
   });
 
   it("발권 불가: UNFULFILLED, 좌석·한도 반환, 활성 주문 아님", () => {
@@ -146,7 +146,7 @@ describe("[DEV] 결제 결과 시뮬레이션", () => {
     expect(devSimulatePayment(id, "unfulfilled", T0 + 1)).toEqual({ ok: true, status: "UNFULFILLED" });
     expect(devOrderView(id, T0 + 2)!).toMatchObject({ status: "UNFULFILLED", latestPayment: { status: "SUCCEEDED" } });
     expect(stateOf(s, ids, T0 + 2)).toEqual(["AVAILABLE", "AVAILABLE"]);
-    expect(devSeatMap(s, T0 + 2).quota).toMatchObject({ remaining: 4, activeOrderId: null });
+    expect(devSeatMap(s, T0 + 2).quota).toMatchObject({ remaining: 10, activeOrderId: null });
   });
 
   it("중복 요청: 같은 주문에 결과 요청이 두 번 와도 상태는 한 번만 바뀜", () => {

@@ -218,16 +218,16 @@ describe("audience order reads on PostgreSQL", () => {
 
 describe("BOOKING quota read on PostgreSQL", () => {
   it("does not create a quota on read; reports committed active order and snapshotted limit", async () => {
-    const w = await fx.world({ session: { max_seats_per_identity: 4 } });
+    const w = await fx.world({ session: { max_seats_per_order: 10 } });
     const p = await fx.person();
-    expect(await getMyQuota(deps(), creds(p), w.sessionId)).toEqual({ seatLimit: 4, countedSeats: 0, remaining: 4, activeOrderId: null });
+    expect(await getMyQuota(deps(), creds(p), w.sessionId)).toEqual({ seatLimit: 10, countedSeats: 0, remaining: 10, activeOrderId: null });
     expect(await fx.q("SELECT 1 FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2", [p.subjectId, w.sessionId])).toHaveLength(0);
     const r = await fx.createFor(p, w, w.seats.slice(0, 2));
-    expect(await getMyQuota(deps(), creds(p), w.sessionId)).toEqual({ seatLimit: 4, countedSeats: 2, remaining: 2, activeOrderId: r.body.orderId });
+    expect(await getMyQuota(deps(), creds(p), w.sessionId)).toEqual({ seatLimit: 10, countedSeats: 2, remaining: 10, activeOrderId: r.body.orderId });
     const other = await fx.person();
-    expect(await getMyQuota(deps(), creds(other), w.sessionId)).toEqual({ seatLimit: 4, countedSeats: 0, remaining: 4, activeOrderId: null });
+    expect(await getMyQuota(deps(), creds(other), w.sessionId)).toEqual({ seatLimit: 10, countedSeats: 0, remaining: 10, activeOrderId: null });
     await cancelOrder(deps(), r.body.orderId, { tokenHash: sha256Hex(p.token), bindingHash: sha256Hex(p.binding) });
-    expect(await getMyQuota(deps(), creds(p), w.sessionId)).toEqual({ seatLimit: 4, countedSeats: 0, remaining: 4, activeOrderId: null });
+    expect(await getMyQuota(deps(), creds(p), w.sessionId)).toEqual({ seatLimit: 10, countedSeats: 0, remaining: 10, activeOrderId: null });
   });
   it("rejects LOOKUP, order-only credentials, copied tokens and unknown sessions", async () => {
     const a = await order();

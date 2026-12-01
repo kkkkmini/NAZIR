@@ -24,8 +24,11 @@ export type SeatView = {
 
 /** GET /sessions/{id}/my-quota */
 export type QuotaView = {
+  /** Per-order maximum; no cumulative cap. */
   seatLimit: number;
+  /** Accounting only; not subtracted from the per-order maximum. */
   countedSeats: number;
+  /** Per-order selection ceiling; activeOrderId separately gates new orders. */
   remaining: number;
   activeOrderId: string | null;
 };
@@ -35,7 +38,7 @@ export type SeatMapResult =
   | { kind: "invalid-session" }
   /**
    * 실제 공개 좌석(Step 3, 읽기 전용). 구매 한도(my-quota)와 좌석 확보(Step 5)가 연결되지 않았으므로 quota가 없다.
-   * seatLimit은 회차의 maxSeatsPerIdentity(서버 값)이며 남은 구매 가능 수가 아니다.
+   * seatLimit은 회차의 maxSeatsPerOrder(서버 값)이며 남은 구매 가능 수가 아니다.
    */
   | { kind: "live-readonly"; sessionId: string; sessionStartsAt: string; seats: SeatView[]; seatLimit: number; testData: boolean }
   | { kind: "dev-fixture"; sessionId: string; sessionStartsAt: string; seats: SeatView[]; quota: QuotaView };
