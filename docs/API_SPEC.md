@@ -600,3 +600,7 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 
 ### Q-030 / Q-032 / Q-033 catalog implementation (Track F)
 Public show list/detail include PUBLISHED and CLOSED (DRAFT excluded); show summaries expose `status: PUBLISHED | CLOSED`. CLOSED sessions are read-only/non-sellable. Booking entry selects only PUBLISHED shows to prevent historical shows blocking current selection. Operational/time status takes precedence over inventory. When the sales window is open, available > 0 = ON_SALE; held > 0 without available = TEMPORARILY_UNAVAILABLE; any blocked without available/held = UNAVAILABLE; zero inventory = PREPARING; all sold = SOLD_OUT. All except ON_SALE are non-sellable. No write-path sellability rules changed.
+
+
+### Q-031 public catalog rate limit (Track F technical default)
+All four public catalog GET routes enforce trusted IP before ID validation, with HMAC counters across IDs: `catalog.read.ip=120/60`, `catalog.seats.ip=300/60`. Configurable via existing `NAZIR_RATE_LIMIT_POLICIES`, proposed initial values pending launch traffic validation (5-second polling is 12 requests/min/client). Rejected requests return 429 RATE_LIMITED with Retry-After and no-store; unavailable configuration/IP/store returns 503 RATE_LIMIT_UNAVAILABLE, never unlimited. No changes to booking write guards or SSR read services; frontend should stop overlapping/background polling and respect Retry-After.

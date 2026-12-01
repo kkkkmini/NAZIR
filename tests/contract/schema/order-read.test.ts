@@ -6,7 +6,7 @@ import { PrismaClient } from "../../../src/generated/prisma/client";
 import { loadDbPoolConfig } from "../../../src/server/config/db-pool-config";
 import { buildPgPoolConfig } from "../../../src/server/db/pg-adapter";
 import { getMyQuota, handleMyQuota } from "../../../src/server/booking/quota-read";
-import { cancelOrder } from "../../../src/server/booking/order-lifecycle";
+import { cancelOrder,expireOrder } from "../../../src/server/booking/order-lifecycle";
 import { handleOrderRead } from "../../../src/server/booking/order-read-route";
 import { readCredentials } from "../../../src/server/booking/order-read-access";
 import { getOrder, getConfirmation, listOrders } from "../../../src/server/booking/order-read";
@@ -246,5 +246,24 @@ describe("BOOKING quota read on PostgreSQL", () => {
     expect(await response.json()).toMatchObject({ countedSeats: 2, activeOrderId: a.id });
     expect((await handleMyQuota(req, deps, "invalid")).status).toBe(400);
     expect((await handleMyQuota(new Request("https://example.test"), deps, a.w.sessionId)).status).toBe(401);
+  });
+});
+
+
+describe("Q-037 terminal order reads",()=>{
+  it.each(["CANCELED","EXPIRED"] as const)("preserves read-only access for %s until the existing credential expires",async(status)=>{
+    const a=await order();
+    if(status==="CANCELED")await cancelOrder(deps(),a.id,{tokenHash:sha256Hex(a.p.token),bindingHash:sha256Hex(a.p.binding)});
+    else{await fx.makeDue(a.id);await expireOrder(deps(),a.id);}
+    const before=await fx.state(a.id);
+    const existing=creds(a.p);
+    expect(await getOrder(deps(),existing,a.id)).toMatchObject({status,canPay:false,canCancel:false});
+    expect(await getConfirmation(deps(),existing,a.id)).toEqual({orderId:a.id,status,confirmation:null});
+    const access=readCredentials(a.bindingCookie+"; "+a.accessCookie,a.id);
+    expect(await getOrder(deps(),access,a.id)).toMatchObject({status,canPay:false,canCancel:false,viewer:{purpose:"ORDER_ACCESS"}});
+    expect(await getOrder(deps(),await lookup(a.p.subjectId),a.id)).toMatchObject({status,canPay:false,canCancel:false});
+    expect(await fx.state(a.id)).toEqual(before);
+    await fx.q("UPDATE order_access_sessions SET expires_at=now()-interval '1 second' WHERE order_id=$1",[a.id]);
+    await expect(getOrder(deps(),access,a.id)).rejects.toMatchObject({code:"IDENTITY_SESSION_REQUIRED"});
   });
 });

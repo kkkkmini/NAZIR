@@ -285,7 +285,7 @@ describe("TZ-05 sales status computed from app reads is correct on a Seoul-defau
         return app.computeSalesStatus({
           show: { status: s.show.status, salesOpensAt: s.show.salesOpensAt, salesClosesAt: s.show.salesClosesAt },
           session: { salesStatus: s.salesStatus, startsAt: s.startsAt },
-          seats: { available: 1, held: 0 },
+          seats: { available: 1, held: 0, sold: 0, blocked: 0 },
           now: await app.clock.now(),
         });
       };

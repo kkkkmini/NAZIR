@@ -339,3 +339,38 @@ describe("RL-12 boundary instants (one transaction = one fixed now())", () => {
     expect((await db.query(`SELECT key_hash FROM rate_limit_counters`)).rows.map((r) => r.key_hash)).toEqual([b]);
   });
 });
+
+
+describe("Q-031 public HTTP catalog guard",()=>{
+  it("counts malformed IDs before validation, caps across IDs and returns Retry-After without catalog access",async()=>{
+    const {handleGetSeats}=await import("../../../src/server/catalog/http");
+    const l=limiter("catalog.seats.ip=2/60");
+    const guard=async()=>{await l.enforce("catalog.seats.ip",[["ip",IP]]);};
+    const dbDeps=vi.fn(()=>{throw new Error("catalog must not be reached");});
+    expect((await handleGetSeats({sessionId:"bad-1"},dbDeps,guard)).status).toBe(400);
+    expect((await handleGetSeats({sessionId:"bad-2"},dbDeps,guard)).status).toBe(400);
+    const denied=await handleGetSeats({sessionId:"bad-3"},dbDeps,guard);
+    expect(denied.status).toBe(429);
+    expect(Number(denied.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(denied.headers.get("cache-control")).toBe("no-store");
+    expect((await denied.json()).error.code).toBe("RATE_LIMITED");
+    expect(dbDeps).not.toHaveBeenCalled();
+    const rows=(await db.query("SELECT policy,count,key_hash FROM rate_limit_counters")).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({policy:"catalog.seats.ip",count:3});
+    expect(JSON.stringify(rows)).not.toContain(IP);
+  });
+  it("separates seat polling and other public reads, and fails closed on store error",async()=>{
+    const {handleListShows}=await import("../../../src/server/catalog/http");
+    const l=limiter("catalog.seats.ip=1/60,catalog.read.ip=1/60");
+    await l.enforce("catalog.seats.ip",[["ip",IP]]);
+    expect((await l.consume("catalog.read.ip",[["ip",IP]])).allowed).toBe(true);
+    expect((await l.consume("catalog.seats.ip",[["ip",IP]])).allowed).toBe(false);
+    const broken=limiter("",async()=>{throw new Error("private db detail");});
+    const dbDeps=vi.fn(()=>{throw new Error("catalog must not be reached");});
+    const denied=await handleListShows(dbDeps,async()=>{await broken.enforce("catalog.read.ip",[["ip",IP]]);});
+    expect(denied.status).toBe(503);
+    expect((await denied.json()).error.code).toBe("RATE_LIMIT_UNAVAILABLE");
+    expect(dbDeps).not.toHaveBeenCalled();
+  });
+});
