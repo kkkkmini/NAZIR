@@ -32,7 +32,7 @@
 
 | D-009 | **PG는 토스페이먼츠, 휴대폰 본인인증은 NICE아이디**로 한다. 두 업체 모두 Provider Adapter로 격리한다. (2026-11-15) | ARCH §6 / PROVIDERS |
 | D-010 | **토스 연동 제품: 결제창형 결제(JavaScript SDK V2 `widgets()` + `renderPaymentWindow()`), 결제창형 키 `test_gck`/`test_gsk`·`live_gck`/`live_gsk`** (사용자 승인 2026-11-27, 이전 결정을 대체). 비회원 결제는 `customerKey: "ANONYMOUS"`, 결제수단 노출은 토스 결제 어드민(결제 UI·`variantKey`)에서 설정, 브라우저는 Redirect 방식. **알려진 결과:** ① `gsk`로는 `GET /v1/payments/orders/{orderId}`를 호출할 수 없다(원문 — API 개별 연동 `sk` 전용). 서버 복구는 **고정 confirm `Idempotency-Key` 재시도 + `paymentKey` 조회**로 설계하며, `paymentKey`는 success 복귀 후 Tx1에서 저장·커밋한 뒤 confirm한다. 승인 전 결제의 `paymentKey` 조회 응답은 미확인(sandbox). ② 웹훅 서명 검증용 **보안 키는 원문상 API 개별 연동 키에만 발급** — 결제창형 MID의 웹훅 서명 검증 가능 여부는 **미확인(E-012), 웹훅 구현·토스 실연동의 차단 게이트**. ③ 이 결정의 영향으로 **재검토가 필요한 채택안**: A-030(카드사 `cardCompany`·`DIRECT`+`easyPay` 호출 → 어드민 설정 + 승인 응답 검증), A-031·Q-003·Q-005(orderId 조회 → paymentKey 조회), Q-021(통합결제창 간편결제 노출 → 어드민 노출 설정). 승인 후 검증(A-030 ③·A-034·A-039)은 그대로 유지. ④ 기동 검사(`runtime-config.ts`)는 아직 `gck`/`gsk`를 거부하고 production에서 `TOSS_SECURITY_KEY`를 요구한다 — E-012 결론과 함께 별도 단위에서 갱신(그때까지 `PAYMENT_PROVIDER=toss`는 기동 거부 = fail-closed). **이전 결정(2026-11-15):** 결제창 API 개별 연동(`test_ck`/`test_sk`, 결제창(구버전) SDK `payment()`), 사유는 orderId 서버 조회 경로 확보. | ARCH §6.2 / PROVIDERS §1.11 |
-| D-011 | **1차 결제수단: 카드, 토스페이, 네이버페이.** 카카오페이는 계약 및 테스트 가능 여부 확인 후 추가 검토(Q-017). **페이코는 Phase 1 제외.** 가상계좌 제외(D-005) 유지. (2026-11-15) | DATABASE §7.1 / API §4.6 / TEST PAY-26 |
+| D-011 | **1차 결제수단: 카드, 카카오페이, 토스페이, 네이버페이**(2026-12-01 사용자 결정으로 카카오페이 추가 — Q-017 확정; 이전: 카드·토스페이·네이버페이). 휴대폰 소액결제·가상계좌 등 다른 수단은 추가하지 않는다. 지원 코드와 운영 활성화는 별개 — 카카오페이는 계약·실제 테스트 전에는 `PAYMENT_EASY_PAY_PROVIDERS`에 넣지 않는다. **페이코는 Phase 1 제외.** 가상계좌 제외(D-005) 유지. (2026-11-15) | DATABASE §7.1 / API §4.6 / TEST PAY-26 |
 | D-012 | **판매 개시 조건(결제):** 카드사 심사가 일부만 완료된 경우 조건부 개시 가능. 단 (1) 승인된 결제수단만 관객에게 노출, (2) 승인되지 않은 카드사·결제수단은 사용할 수 없도록 처리, (3) 주요 결제수단의 사용 가능 여부와 PG의 선택적 활성화 가능 여부를 확인, (4) 결제 가능 범위가 지나치게 제한되면 판매 연기(기준은 Q-018). (2026-11-15) | API §4.6 / TEST §15 |
 | D-013 | **NICE아이디 승인이 늦어지면 실판매를 연기한다. Mock 인증을 실제 판매에 사용하는 것은 절대 허용하지 않는다.** (2026-11-15) | ARCH §6.5 / TEST PRV-* / §15 |
 | D-014 | **활성 주문 범위 확정(Q-004 해소):** 활성 주문 = `PENDING`, `PAYMENT_CONFIRMING`, `PAYMENT_UNKNOWN`, `REVIEW_REQUIRED`. `REVIEW_REQUIRED`는 좌석이 보호 중이거나 결제 결과가 미해결인 경우로 한정한다. 좌석 해제가 끝나고 결제 결과가 확정된 발권 불가 주문은 **`UNFULFILLED`(비활성)**로 전이하며, 남은 초과 결제 환불은 `refunds`·`review_cases`가 추적한다. 정상 `PAID` 주문의 초과 승인은 주문을 `PAID`로 유지한다. (2026-11-15) | DATABASE §5.1, §11.8, §12.1 / API §5.4 / TEST QTA-22~25 |
@@ -162,7 +162,12 @@
   - 회차 시작 24시간 이내 주문은 즉시 경보 단계로 상향.
 - **근거:** PG 장애 대부분은 수 분 내 복구되며, 과도한 재조회는 PG rate limit에 걸릴 수 있다. 수치는 PG 조회 API 제한 확인 후 조정.
 - **상태:** **부분 확정(2026-11-29) → A-058 ②**: 결제 시도별 고정 `Idempotency-Key`는 확정. confirm 재시도 조건·재조회 간격·경보 기준은 Sandbox 검증(SBX) 전까지 **미확정**.
-- **구현된 보수적 운영값(2026-11-29, Recovery Worker — 확정 아님, 설정 상수):** 보호 3분 경과 `CONFIRMING`·`UNKNOWN`을 1분 단위 작업이 임대 처리. `paymentKey` 조회 → 미승인이고 `confirm_started_at` 후 **9분 이내**면 같은 고정 키로 confirm 재전송(그 밖에는 재전송 안 함). 재조회 간격 ~~1·2·5·10·30·60분~~ → **2026-11-30 Q-003 권장안에 정렬: 1·2·5·10·20·30분, 이후 30분**(A-057의 1분 주기 실행과 일치), 10분 경과 경고 로그. 재전송 조건은 "미승인"이 아니라 PG 보고 상태로 판단(`READY`/`IN_PROGRESS`만, 9분 창 — 잠정). **`NOT_FOUND` 시 재전송은 미확정(2026-11-30 사용자 결정): 승인 전 조회(SBX-06)·이전 응답 재반환(SBX-03) 실측 후 결정, 그때까지 재전송하지 않음(`RESEND_ON_NOT_FOUND = false`).** 30분 초과 `PAYMENT_UNKNOWN_PROLONGED`(CRITICAL) + 경보. NOT_FOUND·조회 실패·timeout·ABORTED/EXPIRED 보고·경과 시간으로는 실패 처리하지 않음(A-058 ③). 요청 처리 중(복귀 Route) confirm 재전송 없음.
+- **확정(2026-12-01, Sandbox 실측 근거 — 사용자 결정):**
+  - 결제 시도별 고정 confirm 키 유지. **`NOT_FOUND` 시 confirm 재전송 금지 확정**(실측: 인증·미승인 결제는 `IN_PROGRESS`로 조회되므로 NOT_FOUND는 미인증·위조 키).
+  - 같은 키 confirm은 **PG 보고 상태로만**: `IN_PROGRESS`/`READY`이고 confirm 시작 9분 이내 → 재전송, 11분 이후 또는 `ABORTED`/`EXPIRED` 보고 → 만료 확인 probe 1회, 그 외(`CANCELED`·`PARTIAL_CANCELED`·`WAITING_FOR_DEPOSIT`·조회 실패·timeout·판독 불가·NOT_FOUND) → 보내지 않음. 경과 시간만으로 실패 처리 금지.
+  - 재조회 1·2·5·10·20·30분 후 30분 간격, 10분 경고, 30분 CRITICAL 사안. 임대·fencing 유지.
+  - **Sandbox 확인 범위:** 승인 후 같은 키 재전송·동시 재전송 = 첫 응답, 다른 키 = `ALREADY_PROCESSED_PAYMENT`, 승인 전 조회 `IN_PROGRESS`, 10분 후 조회 `IN_PROGRESS`·confirm `EXPIRED_PAYMENT`·이후 `ABORTED`. **미확인:** 인증 9~10분 사이 재전송의 실제 결과, 승인 전 같은 키 동시 confirm(409 여부), 상점 키·실제 모바일·간편결제(Preview 단계).
+- **구현된 보수적 운영값(2026-11-29, Recovery Worker — 위 확정으로 대체):** 보호 3분 경과 `CONFIRMING`·`UNKNOWN`을 1분 단위 작업이 임대 처리. `paymentKey` 조회 → 미승인이고 `confirm_started_at` 후 **9분 이내**면 같은 고정 키로 confirm 재전송(그 밖에는 재전송 안 함). 재조회 간격 ~~1·2·5·10·30·60분~~ → **2026-11-30 Q-003 권장안에 정렬: 1·2·5·10·20·30분, 이후 30분**(A-057의 1분 주기 실행과 일치), 10분 경과 경고 로그. 재전송 조건은 "미승인"이 아니라 PG 보고 상태로 판단(`READY`/`IN_PROGRESS`만, 9분 창 — 잠정). **`NOT_FOUND` 시 재전송은 미확정(2026-11-30 사용자 결정): 승인 전 조회(SBX-06)·이전 응답 재반환(SBX-03) 실측 후 결정, 그때까지 재전송하지 않음(`RESEND_ON_NOT_FOUND = false`).** 30분 초과 `PAYMENT_UNKNOWN_PROLONGED`(CRITICAL) + 경보. NOT_FOUND·조회 실패·timeout·ABORTED/EXPIRED 보고·경과 시간으로는 실패 처리하지 않음(A-058 ③). 요청 처리 중(복귀 Route) confirm 재전송 없음.
 - **Sandbox 근거(2026-11-29, 문서용 테스트 키):** 없는 결제 confirm = 404 `NOT_FOUND_PAYMENT_SESSION`, 없는 결제 조회 = 404 `NOT_FOUND_PAYMENT`, 5xx·`PROVIDER_ERROR`·`ALREADY_PROCESSED_PAYMENT` 응답 형식 확인. **승인된 결제에 대한 같은 키 재전송(첫 응답 재반환), IN_PROGRESS·EXPIRED 조회 응답은 실제 결제 인증이 필요해 미검증** → 확정 제안은 그 검증 후. **제안:** 검증되면 (a) 9분 창 유지, (b) EXPIRED 조회 + `NOT_FOUND_PAYMENT_SESSION` confirm 조합을 실패 증거로 쓸지 별도 결정(현재는 쓰지 않음).
 
 ### Q-004. 활성 주문의 정확한 상태 범위
@@ -181,6 +186,7 @@
      - 승인 없음/실패 확정 → 결제 `FAILED`. 점유 7분이 아직 남았으면 `PENDING` 복귀, 지났으면 hold `EXPIRED`·주문 `EXPIRED`·한도 복구.
      - PG가 "승인 대기(인증만 완료)"로 응답 → confirm을 **같은 PG 멱등 키로 재시도**하거나(PG가 멱등 confirm을 지원하는 경우) 승인 유효시간 경과 후 실패로 확정. 토스: 상태 `IN_PROGRESS`, 멱등키 지원·10분 승인 유효(원문). `IN_PROGRESS` 결제의 조회 가능 여부는 **미확인**.
      - PG 조회 자체 불가 → UNKNOWN 유지, 경보 단계 상향.
+     - **[확정 2026-12-01] 만료 증거:** 같은 결제 시도에 대한 confirm 응답 `EXPIRED_PAYMENT`(서버가 받은 PG 응답) + 이후 같은 `paymentKey` 조회가 `ABORTED`/`EXPIRED`이고 `orderId`(= merchant reference)·금액·KRW·기대 MID가 모두 일치하며 결제가 승인 상태가 아님 → **확정 실패**(source RETURN 또는 PG_REQUERY, `failure_code` `REPORTED:ABORTED`). 이후 좌석은 Step 5 규칙: 점유 시간이 남았으면 `PENDING`·hold 유지, 지났으면 `EXPIRED`·해제. 점유 연장·임의 해제 없음. 조건 하나라도 불명확 → UNKNOWN·운영자 검토 유지.
   3. 30분 경과 → `review_cases` 생성. 관리자는 `REQUERY` action으로 재조회하거나, PG 조회 API 장애가 지속되면 SUPER_ADMIN이 PG 관리자 페이지 증빙(거래 조회 결과)을 첨부해 `RESOLVE_AS_FAILED_WITH_EVIDENCE` / `RESOLVE_AS_APPROVED_WITH_EVIDENCE`를 실행한다. 증빙 기반 처리 후에도 PG 조회가 복구되면 자동 재검증해 불일치 시 새 review case를 연다.
   4. 공연 시작 시각까지 미해결이면 운영 매뉴얼의 현장 처리 절차(좌석 확보 유지, 현장 확인)를 따른다.
 - **상태:** **부분 확정(2026-11-29) → A-058 ③**: `NOT_FOUND`·`UNREADABLE`·`INDETERMINATE`는 자동 실패 처리하지 않는다(확정). 실패 증거로 쓰는 조회 상태의 실제 Toss 대응(ABORTED·EXPIRED 등)과 증빙 기반 수동 처리(관리자 권한)는 **미확정**(Sandbox SBX-06/07, Step 8).
@@ -250,8 +256,7 @@
 
 ### Q-017. 카카오페이 추가 시점
 - **사실(원문):** 카카오페이는 전자결제 계약 이후 MID로 발급받은 테스트 키로만 테스트 가능(PROVIDERS §1.5).
-- **권장안:** 토스 계약 후 테스트 가능해지면 sandbox 검증(SBX-*) 통과 시 추가. 개시 조건에는 포함하지 않는다.
-- **상태:** 미결정.
+- **상태:** **확정(2026-12-01) → D-011 개정.** 카카오페이를 1차 출시 결제수단에 포함(예상 사용자 대부분이 간편결제). 코드 지원(어휘 `KAKAOPAY`·토스 매핑·A-030 스냅샷·승인 허용 목록 검증)은 구현, **운영 활성화는 계약 후 상점 테스트 키로 실제 검증한 뒤** 환경변수로 켠다. 기존 결제 시도의 스냅샷은 바꾸지 않는다.
 
 ### Q-018. "결제 가능 범위가 지나치게 제한"의 판정 기준(D-012)
 - **권장안(사용자 결정 필요):** 다음 중 하나라도 충족하지 못하면 판매 연기를 검토한다 — (a) 9개 주요 카드사 중 과반(5개) 이상 라이브 사용 가능, (b) 토스페이·네이버페이 중 1개 이상 라이브 사용 가능, (c) 승인된 수단만 노출·미승인 수단 차단이 sandbox·라이브에서 검증됨.
@@ -468,6 +473,7 @@
 | 1.2.29 | 2026-11-28 | A-057 신설(Q-038 확정: Production Schedules 1분·`requestMethod: "GET"`·Pro 업그레이드 전 비활성, Preview 기간 한정 활성화, `CRON_SECRET` 환경별 분리·staging/production 기동 필수). Q-038 상태를 확정으로 변경 |
 | 1.2.30 | 2026-11-29 | A-058 신설(D1~D6: Q-011 90초 확정, Q-003·Q-005 부분 확정, REVIEW 주문 진행 중 결제 EXCESS, severity CRITICAL, 결제수단 설정·variantKey 2개, Sandbox 조건부 항목과 A-030 스냅샷 공백 명시). Q-011·Q-003·Q-005 상태 갱신 |
 | 1.2.31 | 2026-11-29 | A-058의 A-030 설계 공백 해소 기록(결제 시작 시점 허용 목록 스냅샷 컬럼·불변·fail-closed 판독, backfill 없음) |
+| 1.2.34 | 2026-12-01 | Sandbox 결과 반영(사용자 결정): Q-017 확정·D-011 개정(카카오페이 1차 포함, 활성화는 계약·실측 후), Q-003 재전송 조건 확정(NOT_FOUND 금지, PG 상태별 동작), Q-005 만료 증거(EXPIRED_PAYMENT + 일치하는 ABORTED 조회) 확정, 복귀 nonce Preview 필수화 준비 |
 | 1.2.33 | 2026-11-29 | Q-003에 구현된 보수적 운영값(Recovery Worker)과 Sandbox 근거·제안 기록(확정 아님). `PAYMENT_UNKNOWN_PROLONGED` severity CRITICAL(구현 선택 — 확인 요청). E-012 대안의 설정 모듈(미연결)·거래 대사 모듈(초안 테이블) 구현 기록 |
 | 1.2.32 | 2026-11-29 | Step 6 1차-B 구현 기록(복귀 Route·confirm 연결·상태 API — 기존 확정 범위, 새 정책 없음). E-012에 웹훅 비의존 운영 대안 **제안**(미승인·미해결) 기록 |
 | 1.2.19 | 2026-11-26 | 주문 생성 API 구현 기록(A-053 ④⑤⑥). Q-034(`ends_at` 없는 회차의 접근 세션 만료)·Q-035(거절된 요청의 주문 생성 횟수 집계)·Q-036(멱등성 소유 주체 해시) 신설. 기존 결정은 변경 없음 |

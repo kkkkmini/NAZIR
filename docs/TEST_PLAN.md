@@ -1078,6 +1078,26 @@ TX2S-08·TX2S-11은 A-058 ④⑤에 따라 기대값을 갱신했다(§7.9 표 �
 | #4 모바일 화면(개발자도구)에서 닫기 | 역시 `cancel` 이벤트만 → **SBX-12 failUrl 파라미터 미검증**(실기기·Preview에서 재확인) |
 
 
+### 7.14 Step 6 최종: 카카오페이 지원·Tx1 전 PG 조회·만료 증거·Q-003 확정 — 2026-12-01
+
+| ID | 시나리오 |
+|---|---|
+| 단위 `method-config`·`policy-snapshot`·`state-machine` | `KAKAOPAY`가 허용 어휘(설정·스냅샷·승인 검증), 미지원 값 예시는 `PAYCO`로 교체 |
+| 단위 `toss-mapping` | `EXPIRED_PAYMENT` → `INDETERMINATE(expired)`, REPORTED 조회에 금액·통화·MID 포함 |
+| 단위 `mock-provider` | 인증 10분 경과: 조회는 `AUTH_ONLY`(=`IN_PROGRESS`) 유지, confirm → `expired`, 이후 `ABORTED`(Sandbox SBX-07과 동일) |
+| 단위 `return-route` | Q-003 동작 표(재전송·probe·대기), Tx1 전 판정 표, 만료 증거 판정 표 |
+| PR-04·10·41 갱신 | 금액·MID 불일치·위조 키(NOT_FOUND)는 이제 Tx1 **전에** 거부(쓰기·confirm 없음) |
+| PR-11 갱신 | 조회 실패는 진행(정상 복귀 방해 없음) |
+| PR-80 | 다른 주문의 키 거부 / 조회 timeout이어도 정상 결제 / 이미 끝난 인증은 READY 유지·confirm 없음 |
+| PR-81 | 10분 지난 복귀: `expired` + 일치하는 `ABORTED` → FAILED, 점유 남음 → PENDING·hold ACTIVE, `REPORTED:ABORTED` |
+| PR-82 | 만료 응답이지만 조회 MID 불일치 → 실패 아님, CONFIRMING 유지 |
+| PRC-06c | 재전송 창 밖이지만 PG 인증이 아직 유효 → probe가 승인 → Tx2 |
+| PRC-20 | Tx1 후 종료 + PG 만료: probe → `expired` → `ABORTED` → FAILED, 점유 만료면 EXPIRED(Step 5) |
+| PRC-21 | 9~11분 사이·NOT_FOUND·조회 실패 → confirm 없음 |
+| PRC-22 | 거절 후 `ABORTED` → probe가 첫 응답(거절) 재반환 → 실패 반영 |
+
+실행 결과(2026-12-01): unit 967 passed, DB 916 passed, `next build` 성공.
+
 ## 8. P0 Webhook
 
 | ID | 시나리오 | 기대 결과 |
@@ -1289,6 +1309,7 @@ NICE는 무료 테스트 건수가 없으므로(원문) NIC-01~04는 Mock, NIC-0
 | 1.2.27 | 2026-11-28 | §7.8 신설(Step 6 단위 3c Checkpoint A: 기대 MID·승인 증거·사안 유형·티켓 번호·outbox)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.28 | 2026-11-28 | §7.9 신설(Step 6 단위 3c Checkpoint B: Tx2 정상 판매 TX2S-01~21)과 실행 결과·변형 검증. 기존 실행 기록은 변경 없음 |
 | 1.2.29 | 2026-11-29 | §7.10 신설(Step 6 1차-A: PFAIL·PS·PSN·단위 테스트, Sandbox 전용 항목 구분) |
+| 1.2.33 | 2026-12-01 | §7.13 Sandbox 실측 #1~#4 기록, §7.14 신설(카카오페이 지원·Tx1 전 조회·만료 증거·Q-003 확정) |
 | 1.2.32 | 2026-11-30 | §7.13 신설(안정화 테스트, 사용자 테스트 결제 절차) |
 | 1.2.31 | 2026-11-29 | §7.12 신설(복귀 보완·Recovery·Mock 결제창·rate limit·거래 대사·웹훅 설정, Sandbox 실측 결과) |
 | 1.2.30 | 2026-11-29 | §7.11 신설(Step 6 1차-B: PR-01~31 Mock E2E, 실행 결과), SBX-13·14 추가 |

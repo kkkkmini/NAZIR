@@ -309,8 +309,9 @@
 
 **결제수단 목록:** `GET /payment-methods` — 공개(쿠키 없음), `no-store`. 단일 결제수단 설정(A-058 ⑥)에서 **활성화된 수단만** 반환한다(D-012). `variantKey`는 여기서 노출하지 않는다.
 ```json
-{ "methods": [ { "methodType": "CARD", "cardCompanies": ["SHINHAN", "KOOKMIN"] }, { "methodType": "EASY_PAY", "easyPayProviders": ["TOSSPAY", "NAVERPAY"] } ] }
+{ "methods": [ { "methodType": "CARD", "cardCompanies": ["SHINHAN", "KOOKMIN"] }, { "methodType": "EASY_PAY", "easyPayProviders": ["KAKAOPAY", "TOSSPAY", "NAVERPAY"] } ] }
 ```
+`easyPayProviders` 값: `KAKAOPAY`·`TOSSPAY`·`NAVERPAY`(D-011 개정 2026-12-01). 설정(`PAYMENT_EASY_PAY_PROVIDERS`)에 있는 것만 나온다 — 카카오페이는 계약·실측 전 비활성.
 설정 오류면 500(아무 수단도 제공하지 않음).
 
 **결제 시작:** `POST /orders/{orderId}/payments` — 브라우저 바인딩 쿠키, Origin + CSRF, BOOKING 인증 세션, **`Idempotency-Key`** 필수. 검사 순서(실패 시 쓰기 없음): 바인딩(401 `BROWSER_BINDING_REQUIRED`) → CSRF(403) → 세션 쿠키(401) → `Idempotency-Key`(400 `IDEMPOTENCY_KEY_INVALID`) → `orderId` 형식(400) → 본문.
@@ -364,7 +365,9 @@
 **구현(`src/server/payments/return-flow.ts`, `return-route.ts`, `src/app/payments/return/[provider]/{success,fail}/route.ts`):**
 - 경로는 `/payments/return/{toss|mock}/{success|fail}`, GET과 form POST 모두 수용. 결제 시작 응답의 `successUrl`/`failUrl`은 **설정된 provider의 경로**(`toss` 또는 `mock`)다. 다른 provider 경로·형식 오류·중복 파라미터·알 수 없는 `orderId`는 DB 변경·confirm 없이 303 `/booking?paymentReturn=invalid`.
 - 바인딩(A-058): `__Host-nz_bind` 쿠키가 있으면 주문의 인증 세션 바인딩과 같아야 한다(불일치 → 변경 없음·confirm 없음·위 안내 페이지). 쿠키가 없으면 진행.
-- 복귀 nonce `rn`(2026-11-30): 있으면 `return_nonce_hash`와 일치해야 한다(불일치·형식 오류 → 변경·confirm 없음, 안내 페이지). `PAYMENT_RETURN_NONCE_REQUIRED=true`면 success 복귀에 필수(SBX-10에서 보존이 확인된 뒤 켠다). 실패 복귀는 **바인딩 쿠키 또는 일치하는 `rn`**이 있을 때만 `READY` 시도를 취소한다(모바일 취소 지원).
+- **Tx1 전 PG 조회(2026-12-01):** `paymentKey`를 조회해 `orderId`·금액(복귀 `amount`)·KRW·기대 MID가 맞는 `IN_PROGRESS`/`READY`일 때만 진행. `NOT_FOUND`·다른 주문·다른 금액/MID → 변경·confirm 없음(`/booking?paymentReturn=invalid`), 이미 끝난 인증(`ABORTED` 등) → 변경 없음(결과 페이지), 이 주문의 이미 승인된 결제 → 진행(재복귀·복구 경합). 조회 실패·timeout → nonce·reference 검증만으로 진행(로그).
+- **만료 응답:** confirm이 `EXPIRED_PAYMENT`면 즉시 같은 키를 조회해 위 Q-005 만료 증거 조건을 만족할 때만 실패 반영(점유 남음 → `PENDING`, 지남 → `EXPIRED`), 아니면 `PAYMENT_CONFIRMING` 유지.
+- 복귀 nonce `rn`(2026-11-30): 있으면 `return_nonce_hash`와 일치해야 한다(불일치·형식 오류 → 변경·confirm 없음, 안내 페이지). `PAYMENT_RETURN_NONCE_REQUIRED=true`면 success 복귀에 필수 — Sandbox에서 보존 확인(2026-12-01). **Preview에서 `true` 적용 후 실제 모바일 브라우저·간편결제 앱 복귀를 검증하고, 통과하면 Production도 `true`**(사용자 결정 2026-12-01). 누락·불일치 요청은 어떤 상태도 바꾸지 않는다. 실패 복귀는 **바인딩 쿠키 또는 일치하는 `rn`**이 있을 때만 `READY` 시도를 취소한다(모바일 취소 지원).
 - 성공 복귀: Tx1 → (커밋 후) confirm(서버 금액, 결제 시도 고정 키 `nazir-confirm-{paymentId}` — A-058 ②) → `APPROVED` Tx2(`applyApproval`, 스냅샷 판정) / `DECLINED` 실패 처리(`applyPaymentFailure`, 점유 남으면 `PENDING`) / `INDETERMINATE`·예외 → `CONFIRMING` 유지(요청 안에서 재전송하지 않음 — Q-003 미확정). Tx2가 거부(MID 불일치 등)해도 `CONFIRMING` 유지.
 - 실패 복귀: **바인딩 쿠키가 주문과 일치할 때만**(2026-11-29 보완 — fail URL에는 PG 서명이 없어 쿠키 없는 요청은 위조와 구별 불가) `READY` 시도만 `CANCELED`(confirm 미호출·청구 없음), 주문 `PENDING`·hold 유지. 쿠키 없음 → 변경 없음. `code`는 `[A-Z0-9_]` 토큰일 때만 상태 로그 note에 기록(아니면 `UNCLASSIFIED`), `message`는 저장하지 않는다.
 - 응답: 항상 303 `/booking/orders/{orderId}/result?paymentId={paymentId}`(서버 id만, `paymentKey` 미포함), `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. `?paymentId=` 쿼리와 `/booking?paymentReturn=invalid`는 2026-11-29 사용자 승인(§4.6.1).
@@ -389,7 +392,7 @@
 
 #### 4.7.1 결제 복구 작업 (Recovery Worker, 구현 2026-11-29)
 
-`GET /api/v1/internal/jobs/payment-recovery` — `Authorization: Bearer <CRON_SECRET>`(없음/불일치 401, 미설정 503), 응답은 건수 요약(`claimed`, `outcomes`, `confirmResent`, `prolonged`), `no-store`. 대상: 보호 3분이 지난 `CONFIRMING`(Tx1 후 서버 종료·Tx2 전 종료)과 `UNKNOWN`. 처리: 임대(`next_requery_at`, `SKIP LOCKED`) → `CONFIRMING`이면 Tx3 → `paymentKey` 조회 → 승인이면 Tx2 → 아니고 `confirm_started_at` 후 9분 안이면 **같은 고정 키로 confirm 재전송** → 거절이면 실패 반영, 그 밖(NOT_FOUND·조회 실패·timeout·ABORTED/EXPIRED 보고·경과 시간)은 **실패 처리하지 않고** 재일정(Q-003: 1·2·5·10·20·30분, 이후 30분, 10분 경과 경고 로그). confirm 재전송은 조회가 `READY`/`IN_PROGRESS`일 때만(`NOT_FOUND`는 SBX-06/03 검증 전까지 재전송하지 않음 — 2026-11-30 사용자 결정, 조회 실패·종료 상태에서도 재전송 없음), 임대 5분·한 건씩 claim·재전송 직전 임대 확인. `UNKNOWN` 30분 초과 → `PAYMENT_UNKNOWN_PROLONGED`(CRITICAL) review case 1건 + `[ALERT]` 로그. **실행 일정(Vercel Cron)은 `vercel.json`(추적 제외 유지)에 아직 없다 — Pro 전환 시 1분 주기 추가 필요(A-057과 같은 조건).**
+`GET /api/v1/internal/jobs/payment-recovery` — `Authorization: Bearer <CRON_SECRET>`(없음/불일치 401, 미설정 503), 응답은 건수 요약(`claimed`, `outcomes`, `confirmResent`, `prolonged`), `no-store`. 대상: 보호 3분이 지난 `CONFIRMING`(Tx1 후 서버 종료·Tx2 전 종료)과 `UNKNOWN`. 처리: 임대(`next_requery_at`, `SKIP LOCKED`) → `CONFIRMING`이면 Tx3 → `paymentKey` 조회 → 승인이면 Tx2 → 아니고 `confirm_started_at` 후 9분 안이면 **같은 고정 키로 confirm 재전송** → 거절이면 실패 반영, 그 밖(NOT_FOUND·조회 실패·timeout·ABORTED/EXPIRED 보고·경과 시간)은 **실패 처리하지 않고** 재일정(Q-003: 1·2·5·10·20·30분, 이후 30분, 10분 경과 경고 로그). 같은 키 confirm은 PG 보고 상태로만(DECISIONS Q-003 확정 2026-12-01): `IN_PROGRESS`/`READY` + 9분 이내 → 재전송, 11분 이후 또는 `ABORTED`/`EXPIRED` → 만료 확인 probe(응답 `EXPIRED_PAYMENT` + 일치하는 조회 → 실패 반영), `NOT_FOUND`·조회 실패·그 밖의 상태 → 보내지 않음. 응답 요약에 `expiryProbes` 추가, 임대 5분·한 건씩 claim·재전송 직전 임대 확인. `UNKNOWN` 30분 초과 → `PAYMENT_UNKNOWN_PROLONGED`(CRITICAL) review case 1건 + `[ALERT]` 로그. **실행 일정(Vercel Cron)은 `vercel.json`(추적 제외 유지)에 아직 없다 — Pro 전환 시 1분 주기 추가 필요(A-057과 같은 조건).**
 
 ### 4.8 결제 상태 조회 [구현 2026-11-29 Step 6 1차-B]
 
@@ -576,6 +579,7 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 | 1.2.3 | 2026-11-26 | §4.4 `orderNumber` 형식·의미(Q-025) 명시. 기존 명세는 변경 없음 |
 | 1.2.4 | 2026-11-26 | §4.4 주문 생성 구현 기록(검사 순서·오류·멱등 재요청·접근 쿠키). 기존 명세는 변경 없음 |
 | 1.2.5 | 2026-11-26 | §4.5 취소 구현 기록, §4.10 내부 점유 만료 작업 추가. 기존 명세는 변경 없음 |
+| 1.2.9 | 2026-12-01 | §4.7 Tx1 전 PG 조회 검증·만료 응답 처리, nonce Preview/Production 필수화 방침, §4.7.1 Q-003 확정 동작, 카카오페이 지원(활성화는 설정) |
 | 1.2.8 | 2026-11-30 | 복귀 nonce `rn`(successUrl·failUrl, 선택 검증·`PAYMENT_RETURN_NONCE_REQUIRED`), 실패 복귀 권한(쿠키 또는 `rn`), Mock 결제창 `successUrl`·`failUrl` 필드, Recovery 재조회 간격 Q-003 정렬 |
 | 1.2.7 | 2026-11-29 | §4.6 rate limit·§4.6.1 프론트엔드 연동 계약(variantKey 변환, Mock 결제창, 결과 페이지 `paymentId`, `/booking?paymentReturn=invalid`), §4.7 실패 복귀 바인딩 조건, §4.7.1 Recovery Worker |
 | 1.2.6 | 2026-11-29 | §4.6 결제 시작·결제수단 목록 구현 계약(A-058): 본문 `methodType`만, 90초, 멱등성, checkout 응답, 허용 목록 스냅샷 저장, nonce 미전달. §4.7·§4.9 D-010·A-055·E-012 표시 |
