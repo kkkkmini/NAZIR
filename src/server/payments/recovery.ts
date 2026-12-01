@@ -44,7 +44,7 @@ export interface RecoveryDeps {
 export type RequeryResultKind = "approved" | "failed" | "rescheduled" | "lost_claim" | "error";
 
 export interface RecoverySummary {
-  tx3: { scanned: number; unknown: number; other: number };
+  tx3: { scanned: number; unknown: number; other: number; errors: number };
   claimed: number;
   results: Record<RequeryResultKind, number>;
   /** Fixed reason tokens of the rescheduled / refused ones (no PG text, no ids). */
@@ -81,6 +81,7 @@ async function sweepTx3(deps: RecoveryDeps, s: RecoverySummary): Promise<void> {
       else s.tx3.other++;
     } catch (e) {
       s.tx3.other++;
+      s.tx3.errors++;
       console.error("[payment-recovery] tx3 failed:", e instanceof Error ? e.name : typeof e);
     }
   }
@@ -181,7 +182,7 @@ async function requeryOne(deps: RecoveryDeps, provider: PaymentProvider, c: Clai
 
 function emptySummary(deps:RecoveryDeps):RecoverySummary {
   return {
-    tx3: { scanned: 0, unknown: 0, other: 0 },
+    tx3: { scanned: 0, unknown: 0, other: 0, errors: 0 },
     claimed: 0,
     results: { approved: 0, failed: 0, rescheduled: 0, lost_claim: 0, error: 0 },
     reasons: {},

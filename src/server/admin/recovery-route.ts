@@ -54,7 +54,9 @@ export async function handleAdminRecovery(request:Request,deps:AdminRecoveryRout
       const input=parsePgExecution(raw);
       const data=await deps.tx(async tx=>{
         const admin=await requireAdminInTx(tx,sessionToken,'REFUND_RECORD',deps.allowPasswordOnly);
-        return admin?recordPgExecution(tx,id,admin.id,input.providerRefundId):null;
+        if(!admin)return null;
+        await requireSeatRefundIntake(tx,id);
+        return recordPgExecution(tx,id,admin.id,input.providerRefundId);
       });
       return data?response(data,200):unauthorized();
     }

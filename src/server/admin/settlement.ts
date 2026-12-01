@@ -9,6 +9,7 @@ import { lockSeatsSorted } from '../booking/locks';
 import { assessCancelEvidence,type CancelObservation } from './refund-verification';
 import { releaseEligibility } from './recovery-policy';
 import { refundReason } from './refund-request';
+import {verifyRecordedSeatIntake} from './seat-refund-intake';
 export type SeatReturnPolicy='AVAILABLE'|'BLOCKED';
 export interface SettlementEvent {
   kind:'REFUND_COMPLETED'|'REVIEW_SEATS_RELEASED';
@@ -46,13 +47,13 @@ async function audit(tx:SqlExecutor,adminId:string,action:string,targetType:stri
  * No provider calls inside this function. No writes on inconsistent ownership; preserve VERIFYING for review.
  * Converted hold history remains immutable in meaning: completed refund_items remove it from derived quota.
  */
-export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:string,observation:CancelObservation,policy:SeatReturnPolicy,event: SettlementEventSink,expectedExcess?:{paymentId:string;cancelId:string;totalAmount:string;executedBy:string}){
+export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:string,observation:CancelObservation,policy:SeatReturnPolicy,event: SettlementEventSink,expectedExcess?:{paymentId:string;cancelId:string;totalAmount:string;executedBy:string;refundType?:'SEAT'|'PAYMENT_EXCESS'}){
   if((policy!=='AVAILABLE'&&policy!=='BLOCKED')||typeof event!=='function')throw conflict('INTEGRATION_NOT_CONFIGURED');
   const [ref]=await tx<{order_id:string}>(`SELECT order_id FROM refunds WHERE id=$1::uuid`,[id]);if(!ref)throw missing();
   const {order:o,payments,quota}=await lockOrder(tx,ref.order_id);
   const refunds=await tx<RefundRow>(`SELECT id,payment_id,provider,provider_refund_id,refund_type,status,total_amount,pg_executed_by_admin_id FROM refunds WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[o.id]);
   const r=refunds.find(x=>x.id===id);if(!r)throw missing();
-  if(expectedExcess&&(r.refund_type!=='PAYMENT_EXCESS'||r.payment_id!==expectedExcess.paymentId||r.provider_refund_id!==expectedExcess.cancelId||String(r.total_amount)!==expectedExcess.totalAmount||r.pg_executed_by_admin_id!==expectedExcess.executedBy))throw conflict('REFUND_CHANGED');
+  if(expectedExcess&&(r.refund_type!==(expectedExcess.refundType??'PAYMENT_EXCESS')||r.payment_id!==expectedExcess.paymentId||r.provider_refund_id!==expectedExcess.cancelId||String(r.total_amount)!==expectedExcess.totalAmount||r.pg_executed_by_admin_id!==expectedExcess.executedBy))throw conflict('REFUND_CHANGED');
   const p=payments.find(x=>x.id===r.payment_id);
   if(!p||p.status!=='SUCCEEDED'||p.approved_amount===null||!p.provider_payment_id||r.provider!==p.provider||!r.provider_refund_id||r.pg_executed_by_admin_id===null)throw conflict('PAYMENT_NOT_VERIFIABLE');
   if(r.refund_type!=='SEAT'&&r.refund_type!=='PAYMENT_EXCESS'||p.role!==(r.refund_type==='SEAT'?'PRIMARY':'EXCESS'))throw conflict('ROLE_MISMATCH');
@@ -76,6 +77,7 @@ export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:st
     if(holds.length!==items.length||holds.some(h=>h.status!=='CONVERTED'))throw conflict('HOLD_INCONSISTENT');
     const tickets=await tx<{id:string;order_item_id:string;status:string}>(`SELECT id,order_item_id,status FROM tickets WHERE order_item_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,[items.map(i=>i.id)]);
     if(tickets.length!==items.length||tickets.some(t=>t.status!=='ISSUED'))throw conflict('TICKET_NOT_ELIGIBLE');
+    if(expectedExcess?.refundType==='SEAT')await verifyRecordedSeatIntake(tx,id);
     // Never return inventory to sale after closure or performance start. A caller's
     // AVAILABLE request is only an upper bound; paper-ticket eligibility remains external.
     const [sale]=await tx<{sellable:boolean}>(`SELECT (ss.sales_status='ON_SALE' AND ss.starts_at>clock_timestamp()

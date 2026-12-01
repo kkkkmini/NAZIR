@@ -60,6 +60,10 @@ export async function recordSeatRefundIntake(tx:SqlExecutor,id:string,adminId:st
 export async function requireSeatRefundIntake(tx:SqlExecutor,id:string){
  const r=await lockedRefund(tx,id);
  if(r.refund_type!=="SEAT")return;
+ await verifyRecordedSeatIntake(tx,id);
+}
+/** Caller already holds quota/order/payment/refund locks in the settlement path. */
+export async function verifyRecordedSeatIntake(tx:SqlExecutor,id:string){
  const intake=await priorIntake(tx,id);
  if(!intake)throw conflict("INTAKE_REQUIRED");
  await verifyIntake(tx,id,intake);
