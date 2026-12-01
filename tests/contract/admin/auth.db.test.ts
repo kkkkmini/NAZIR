@@ -84,3 +84,35 @@ it('consumes an MFA counter exactly once across concurrent transactions and roll
 });
 
 it('enforces MFA counter database constraints',async()=>{const a=await account();await expect(db.query('UPDATE admins SET mfa_last_counter=1 WHERE id=$1',[a.id])).rejects.toMatchObject({code:'23514'});await expect(db.query("UPDATE admins SET mfa_secret_encrypted='test',mfa_last_counter=-1 WHERE id=$1",[a.id])).rejects.toMatchObject({code:'23514'});});
+
+
+describe('MFA login integration (local/test gate only)',()=>{
+ async function enrolled(){
+  const a=await account(),key=randomBytes(32),secret=randomBytes(20);
+  await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(key,a.id,secret)]);
+  const now=(await db.query<{ms:string}>(`SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms`)).rows[0].ms;
+  return {a,key,code:totpAtCounter(secret,Math.floor(Number(now)/30000))};
+ }
+ it('requires the encrypted secret and consumes the code with session and audit atomically',async()=>{
+  const {a,key,code}=await enrolled();
+  expect(await loginAdmin(deps(),a.email,password,null,code)).toBeNull();
+  expect(await loginAdmin({...deps(),mfaKey:key},a.email,password,null)).toBeNull();
+  expect(await loginAdmin({...deps(),mfaKey:key},a.email,'wrong',null,code)).toBeNull();
+  await expect(loginAdmin({...deps(runner(true)),mfaKey:key},a.email,password,null,code)).rejects.toThrow();
+  expect(await sessionCount(a.id)).toBe(0);
+  expect((await db.query<{mfa_last_counter:unknown}>('SELECT mfa_last_counter FROM admins WHERE id=$1',[a.id])).rows[0].mfa_last_counter).toBeNull();
+  const results=await Promise.all([1,2].map(()=>loginAdmin({...deps(),mfaKey:key},a.email,password,null,code)));
+  expect(results.filter(Boolean)).toHaveLength(1);
+  const result=results.find(Boolean)!;
+  expect(await sessionCount(a.id)).toBe(1);
+  expect((await db.query<{mfa_verified_at:unknown}>('SELECT mfa_verified_at FROM admin_sessions WHERE id=$1',[result.admin.sessionId])).rows[0].mfa_verified_at).not.toBeNull();
+  expect(await runner()(tx=>requireAdminInTx(tx,result.token,'READ',true))).not.toBeNull();
+  expect(await runner()(tx=>requireAdminInTx(tx,result.token,'READ',false))).toBeNull();
+  expect(await loginAdmin({...deps(),mfaKey:key},a.email,password,null,code)).toBeNull();
+ });
+ it('invalidates a password-only session when the account becomes enrolled',async()=>{
+  const a=await account(),session=(await loginAdmin(deps(),a.email,password,null))!;
+  await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(randomBytes(32),a.id,randomBytes(20))]);
+  expect(await runner()(tx=>requireAdminInTx(tx,session.token,'READ',true))).toBeNull();
+ });
+});

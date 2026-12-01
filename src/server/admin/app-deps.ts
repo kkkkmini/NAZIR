@@ -6,14 +6,20 @@ import { getRateLimit } from '../rate-limit/app-deps';
 import { resolveClientIp } from '../rate-limit/client-ip';
 import { AppError } from '../lib/errors';
 import type { AdminRouteDeps } from './auth-route';
+import { parseMfaKey } from './mfa-secret';
 
 export function adminRouteDeps(request: Request): AdminRouteDeps {
   const {runtimeEnv}=resolveRuntimeEnv(process.env);
+  const localAuth=runtimeEnv==='local'||runtimeEnv==='test';
+  const raw=localAuth?process.env.NAZIR_ADMIN_MFA_KEY:undefined;
+  let mfaKey:Buffer|undefined;
+  if(raw){try{mfaKey=parseMfaKey(raw);}catch{/* Enrolled accounts fail closed on missing/invalid key. */}}
   return {
+    mfaKey,
     security:getSecurityConfig,
     tx:prismaTx,
     // Q-015 unresolved: never permit password-only administrator sessions in staging/production.
-    allowPasswordOnly: runtimeEnv==='local'||runtimeEnv==='test',
+    allowPasswordOnly: localAuth,
     limitLogin: async email=>{
       let rate: ReturnType<typeof getRateLimit>; let ip: string;
       try { rate=getRateLimit(); ip=resolveClientIp(request.headers,rate.config.ipSource); }

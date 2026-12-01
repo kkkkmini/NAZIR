@@ -33,20 +33,21 @@ export async function limitedText(request: Request): Promise<string> {
   try { for (;;) { const {done,value}=await reader.read(); if (done) break; size+=value.byteLength; if(size>4096){await reader.cancel();throw invalid();} result+=decoder.decode(value,{stream:true}); } return result+decoder.decode(); }
   catch { throw invalid(); } finally { reader.releaseLock(); }
 }
-async function loginBody(request: Request): Promise<{email:string;password:string}> {
+async function loginBody(request: Request): Promise<{email:string;password:string;mfaCode?:string}> {
   if ((request.headers.get('content-type')??'').split(';')[0].trim().toLowerCase()!=='application/json') throw invalid();
   let data: unknown; try{data=JSON.parse(await limitedText(request));}catch{throw invalid();}
-  if (!data || typeof data!=='object' || Array.isArray(data) || Object.keys(data).length!==2) throw invalid();
-  const {email,password}=data as {email?:unknown;password?:unknown};
+  if (!data || typeof data!=='object' || Array.isArray(data) || Object.keys(data).some(key=>!['email','password','mfaCode'].includes(key))) throw invalid();
+  const {email,password,mfaCode}=data as {email?:unknown;password?:unknown;mfaCode?:unknown};
   if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||typeof password!=='string'||!password.length||Buffer.byteLength(password,'utf8')>1024) throw invalid();
-  return {email,password};
+  if(mfaCode!==undefined&&(typeof mfaCode!=='string'||!/^\d{6}$/.test(mfaCode))) throw invalid();
+  return {email,password,mfaCode};
 }
 export async function handleAdminLogin(request: Request,deps: AdminRouteDeps): Promise<Response> {
   try {
     if (!deps.allowPasswordOnly) return unavailable();
     csrf(request,deps);
-    const {email,password}=await loginBody(request);
-    const result=await loginAdmin(deps,email,password,token(request));
+    const {email,password,mfaCode}=await loginBody(request);
+    const result=await loginAdmin(deps,email,password,token(request),mfaCode);
     if(!result) return unauthorized();
     const {id,name,role}=result.admin;
     return response({id,name,role},200,adminCookie(result.token,ADMIN_ABSOLUTE_MS/1000));

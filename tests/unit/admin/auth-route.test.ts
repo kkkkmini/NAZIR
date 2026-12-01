@@ -22,3 +22,9 @@ describe('admin HTTP security',()=>{
   it('logout without an existing session is idempotent but still CSRF-protected',async()=>{const r=await handleAdminLogout(request({}),deps());expect(r.status).toBe(204);expect(r.headers.get('Set-Cookie')).toContain('Max-Age=0');expect((await handleAdminLogout(request({},{'x-csrf-token':'bad'}),deps())).status).toBe(403);});
   it('admin rate policies use approved defaults and configurable overrides; existing identity policy unchanged',()=>{expect(resolvePolicy('admin.login.ip',new Map()).limit).toBe(60);expect(resolvePolicy('admin.login.email',new Map()).limit).toBe(5);const p=parsePolicyOverrides({NAZIR_RATE_LIMIT_POLICIES:'admin.login.ip=10/600,admin.login.email=5/900'});expect(resolvePolicy('admin.login.ip',p).limit).toBe(10);expect(resolvePolicy('admin.login.email',p).windowMs).toBe(900000);expect(resolvePolicy('identity.start.ip',p).limit).toBe(60);});
 });
+
+it('validates MFA input without accessing credentials and retains the environment gate',async()=>{
+ for(const mfaCode of [null,123456,'12345','1234567','abcdef']) expect((await handleAdminLogin(request({...body,mfaCode}),deps())).status).toBe(400);
+ expect((await handleAdminLogin(request({...body,mfaCode:'123456'}),deps({limitLogin:async()=>{throw new AppError('RATE_LIMITED','limited',{retryAfterSeconds:30});}}))).status).toBe(429);
+ expect((await handleAdminLogin(request({...body,mfaCode:'123456'}),deps({allowPasswordOnly:false,mfaKey:Buffer.alloc(32)}))).status).toBe(503);
+});
