@@ -293,7 +293,7 @@ describe("CAT-API-05 only allow-listed public fields leave the API", () => {
     "address", "timezone", "salesOpensAt", "salesClosesAt", "priceRange", "min", "max", "sessions", "priceTable",
     "section", "price",
     // sessions
-    "startsAt", "endsAt", "status", "sellable", "maxSeatsPerIdentity", "seats", "available", "held", "sold", "blocked",
+    "startsAt", "endsAt", "status", "sellable", "maxSeatsPerOrder", "seats", "available", "held", "sold", "blocked",
     // seat map
     "show", "session", "seatMap", "version", "assetUrl", "key", "row", "number", "label",
   ]);

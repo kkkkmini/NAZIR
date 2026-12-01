@@ -419,46 +419,23 @@ describe("rule 10 — cumulative refunds never exceed the approved amount", () =
     }));
 });
 
-describe("rule 11 — purchase quota counters stay within 0..limit (≤ 4)", () => {
-  it("rejects counted_seats outside 0..seat_limit on INSERT and UPDATE", () =>
-    db.rolledBack(async (c) => {
-      const w = await mkWorld(c);
-      await expectInsertError(c, () => mkQuota(c, w.u1.id, w.s1.id, { counted_seats: 5 }), { code: PG.checkViolation, constraint: "purchase_quotas_counted_seats_ck" });
-      await expectInsertError(c, () => mkQuota(c, w.u1.id, w.s1.id, { counted_seats: -1 }), { code: PG.checkViolation, constraint: "purchase_quotas_counted_seats_ck" });
-      await expectInsertError(c, () => mkQuota(c, w.u1.id, w.s1.id, { seat_limit: 2, counted_seats: 3 }), { code: PG.checkViolation, constraint: "purchase_quotas_counted_seats_ck" });
-
-      await mkQuota(c, w.u1.id, w.s1.id, { counted_seats: 4 }); // exactly at the limit is allowed
-      const where = [w.u1.id, w.s1.id];
-      await expectDbError(c, `UPDATE purchase_quotas SET counted_seats = counted_seats + 1 WHERE identity_subject_id = $1 AND show_session_id = $2`, where, {
-        code: PG.checkViolation,
-        constraint: "purchase_quotas_counted_seats_ck",
-      });
-      await c.query(`UPDATE purchase_quotas SET counted_seats = counted_seats - 4 WHERE identity_subject_id = $1 AND show_session_id = $2`, where);
-      await expectDbError(c, `UPDATE purchase_quotas SET counted_seats = counted_seats - 1 WHERE identity_subject_id = $1 AND show_session_id = $2`, where, {
-        code: PG.checkViolation,
-        constraint: "purchase_quotas_counted_seats_ck",
-      });
-    }));
-
-  it("limits: seat_limit and show_sessions.max_seats_per_identity are 1..4 (D-006); one counter row per subject+session", () =>
-    db.rolledBack(async (c) => {
-      const w = await mkWorld(c);
-      for (const bad of [0, 5]) {
-        await expectInsertError(c, () => mkQuota(c, w.u2.id, w.s2.id, { seat_limit: bad }), { code: PG.checkViolation, constraint: "purchase_quotas_seat_limit_ck" });
-        await expectInsertError(c, () => mkSession(c, w.show.id, w.v1.id, { max_seats_per_identity: bad }), {
-          code: PG.checkViolation,
-          constraint: "show_sessions_max_seats_per_identity_ck",
-        });
-      }
-      await mkQuota(c, w.u2.id, w.s2.id, { seat_limit: 1 });
-      await expectInsertError(c, () => mkQuota(c, w.u2.id, w.s2.id), { code: PG.uniqueViolation, constraint: "purchase_quotas_pkey" });
-      // lowering the limit below the counter is refused (counter would exceed the limit)
-      await c.query(`UPDATE purchase_quotas SET counted_seats = 1 WHERE identity_subject_id = $1 AND show_session_id = $2`, [w.u2.id, w.s2.id]);
-      await expectDbError(c, `UPDATE purchase_quotas SET seat_limit = 1, counted_seats = 2 WHERE identity_subject_id = $1 AND show_session_id = $2`, [w.u2.id, w.s2.id], {
-        code: PG.checkViolation,
-        constraint: "purchase_quotas_counted_seats_ck",
-      });
-    }));
+describe("rule 11 — per-order limit, nonnegative cumulative accounting",()=>{
+ it("allows more than ten accumulated seats and retains historical quota metadata",()=>db.rolledBack(async c=>{
+   const w=await mkWorld(c);
+   await expectInsertError(c,()=>mkQuota(c,w.u1.id,w.s1.id,{counted_seats:-1}),{code:PG.checkViolation,constraint:"purchase_quotas_counted_seats_ck"});
+   await mkQuota(c,w.u1.id,w.s1.id,{seat_limit:4,counted_seats:20});
+   const where=[w.u1.id,w.s1.id];
+   await c.query("UPDATE purchase_quotas SET counted_seats=counted_seats+10 WHERE identity_subject_id=$1 AND show_session_id=$2",where);
+   expect((await c.query("SELECT counted_seats,seat_limit FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2",where)).rows[0]).toEqual({counted_seats:30,seat_limit:4});
+   await expectDbError(c,"UPDATE purchase_quotas SET counted_seats=-1 WHERE identity_subject_id=$1 AND show_session_id=$2",where,{code:PG.checkViolation,constraint:"purchase_quotas_counted_seats_ck"});
+ }));
+ it("new sessions enforce ten per order and new quota rows have no cap",()=>db.rolledBack(async c=>{
+   const w=await mkWorld(c);
+   for(const bad of [0,4,11])await expectInsertError(c,()=>mkSession(c,w.show.id,w.v1.id,{max_seats_per_order:bad}),{code:PG.checkViolation,constraint:"show_sessions_max_seats_per_order_ck"});
+   await mkQuota(c,w.u2.id,w.s2.id);
+   expect((await c.query("SELECT seat_limit FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2",[w.u2.id,w.s2.id])).rows[0].seat_limit).toBeNull();
+   await expectInsertError(c,()=>mkQuota(c,w.u2.id,w.s2.id),{code:PG.uniqueViolation,constraint:"purchase_quotas_pkey"});
+ }));
 });
 
 describe("rule 12 — an order's identity session belongs to the order's subject", () => {

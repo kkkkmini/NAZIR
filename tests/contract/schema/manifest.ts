@@ -257,12 +257,12 @@ export const CHECKS: CheckSpec[] = [
   vocab("outbox_events", "status", OUTBOX_STATUS),
 
   // amounts, limits, ownership (behaviour is exercised in integrity.test.ts)
-  { name: "show_sessions_max_seats_per_identity_ck", table: "show_sessions", columns: ["max_seats_per_identity"], rule: "D-006: 1..4" },
+  { name: "show_sessions_max_seats_per_order_ck", table: "show_sessions", columns: ["max_seats_per_order"], rule: "D-006: 10 per order" },
   { name: "session_seats_price_ck", table: "session_seats", columns: ["price"] },
   { name: "session_seats_sold_owner_ck", table: "session_seats", columns: ["status", "sold_order_item_id"], rule: "6: SOLD <=> owner item" },
   { name: "identity_verifications_verified_subject_ck", table: "identity_verifications", columns: ["status", "identity_subject_id"] },
   { name: "purchase_quotas_seat_limit_ck", table: "purchase_quotas", columns: ["seat_limit"], rule: "11" },
-  { name: "purchase_quotas_counted_seats_ck", table: "purchase_quotas", columns: ["counted_seats", "seat_limit"], rule: "11: 0 <= counted <= limit" },
+  { name: "purchase_quotas_counted_seats_ck", table: "purchase_quotas", columns: ["counted_seats"], rule: "11: nonnegative accounting" },
   { name: "orders_total_amount_ck", table: "orders", columns: ["total_amount"] },
   { name: "orders_paid_requires_confirmed_payment_ck", table: "orders", columns: ["status", "confirmed_payment_id"], rule: "9" },
   { name: "orders_confirm_protected_until_ck", table: "orders", columns: ["status", "confirm_protected_until"], rule: "D-003" },
@@ -337,9 +337,8 @@ export const BIGINT_COLUMNS: [table: string, column: string][] = [
 ];
 
 export const SMALLINT_COLUMNS: [string, string][] = [
-  ["show_sessions", "max_seats_per_identity"],
+  ["show_sessions", "max_seats_per_order"],
   ["purchase_quotas", "seat_limit"],
-  ["purchase_quotas", "counted_seats"],
   ["identity_subjects", "key_version"],
 ];
 

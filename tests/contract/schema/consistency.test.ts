@@ -324,62 +324,24 @@ describe("S4 — an order must have its purchase_quotas row", () => {
     }));
 
   // DATABASE.md §11.2 steps 1-3 as raw SQL on two real connections, with the new FK in place.
-  async function reserve(c: import("pg").PoolClient, subject: string, session: string, seats: number, applicationCheck: boolean) {
+  async function reserve(c:import("pg").PoolClient,subject:string,session:string,seats:number){
     await c.query("BEGIN");
-    await c.query(
-      `INSERT INTO purchase_quotas (identity_subject_id, show_session_id, seat_limit) VALUES ($1, $2, 4) ON CONFLICT DO NOTHING`,
-      [subject, session],
-    );
-    const { rows } = await c.query(
-      `SELECT counted_seats, seat_limit FROM purchase_quotas WHERE identity_subject_id = $1 AND show_session_id = $2 FOR UPDATE`,
-      [subject, session],
-    );
-    if (applicationCheck && rows[0].counted_seats + seats > rows[0].seat_limit) {
-      await c.query("ROLLBACK");
-      return "LIMIT_EXCEEDED" as const;
-    }
-    await c.query(
-      `UPDATE purchase_quotas SET counted_seats = counted_seats + $3, version = version + 1 WHERE identity_subject_id = $1 AND show_session_id = $2`,
-      [subject, session, seats],
-    );
-    return "RESERVED" as const;
+    await c.query("INSERT INTO purchase_quotas(identity_subject_id,show_session_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[subject,session]);
+    await c.query("SELECT counted_seats FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2 FOR UPDATE",[subject,session]);
+    await c.query("UPDATE purchase_quotas SET counted_seats=counted_seats+$3,version=version+1 WHERE identity_subject_id=$1 AND show_session_id=$2",[subject,session,seats]);
   }
-
-  it.each([
-    ["with the application-level limit check (422 PURCHASE_LIMIT_EXCEEDED)", true],
-    ["without it: the CHECK constraint is the last line of defence", false],
-  ])("QTA-07/20 at DB level, quota row absent, 3 seats vs 2 seats concurrently %s", async (_label, applicationCheck) => {
-    const w = await mkWorld(db);
-    const subject = await mkSubject(db);
-    const identity = await mkIdentitySession(db, subject.id);
-    const c1 = await db.pool.connect();
-    const c2 = await db.pool.connect();
-    try {
-      expect(await reserve(c1, subject.id, w.s1.id, 3, applicationCheck)).toBe("RESERVED"); // inserts the row, uncommitted
-      await mkOrder(c1, { sessionId: w.s1.id, subjectId: subject.id, identitySessionId: identity.id }); // orders_quota_fk satisfied by the same tx
-
-      let settled = false;
-      const second = reserve(c2, subject.id, w.s1.id, 2, applicationCheck).then(
-        (v) => ((settled = true), { value: v }),
-        (e: Error & { code?: string; constraint?: string }) => ((settled = true), { error: e }),
-      );
-      await sleep(400);
-      expect(settled, "the second request must wait on the first one's uncommitted quota row").toBe(false);
-
-      await c1.query("COMMIT");
-      const result = await second;
-      if (applicationCheck) {
-        expect(result).toEqual({ value: "LIMIT_EXCEEDED" }); // judged on the COMMITTED counter (3 + 2 > 4)
-      } else {
-        expect(result).toMatchObject({ error: { code: PG.checkViolation, constraint: DB_CONSTRAINT.quotaCountedSeatsCheck } });
-        await c2.query("ROLLBACK");
-      }
-      const { rows } = await db.query(`SELECT counted_seats::int n, version::int v FROM purchase_quotas WHERE identity_subject_id = $1 AND show_session_id = $2`, [subject.id, w.s1.id]);
-      expect(rows[0]).toEqual({ n: 3, v: 1 });
-    } finally {
-      c1.release();
-      c2.release();
-    }
+  it("QTA-07/20 serialized accounting permits cumulative 20 without lost update",async()=>{
+    const w=await mkWorld(db),subject=await mkSubject(db);
+    const c1=await db.pool.connect(),c2=await db.pool.connect();
+    try{
+      await reserve(c1,subject.id,w.s1.id,10);
+      let settled=false;
+      const second=reserve(c2,subject.id,w.s1.id,10).then(()=>{settled=true;});
+      await sleep(400);expect(settled).toBe(false);
+      await c1.query("COMMIT");await second;await c2.query("COMMIT");
+      const {rows}=await db.query("SELECT counted_seats::int n,version::int v FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2",[subject.id,w.s1.id]);
+      expect(rows[0]).toEqual({n:20,v:2});
+    }finally{await c1.query("ROLLBACK");await c2.query("ROLLBACK");c1.release();c2.release();}
   });
 
   it("the active-order rule still holds next to the quota FK (second order for the same subject + session)", () =>

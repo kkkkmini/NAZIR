@@ -44,7 +44,7 @@ describe("DB-01 Prisma Client", () => {
         data: { showId: show.id, venueId: venue.id, startsAt: when, salesStatus: "ON_SALE" },
       });
       expect(session.startsAt.toISOString()).toBe(when.toISOString());
-      expect(session.maxSeatsPerIdentity).toBe(4);
+      expect(session.maxSeatsPerOrder).toBe(10);
 
       const seat = await prisma.seat.create({ data: { venueId: venue.id, svgSeatId: "c-1", seatNumber: "1" } });
       const big = BigInt("9007199254740993"); // > Number.MAX_SAFE_INTEGER: must not lose precision

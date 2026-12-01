@@ -93,7 +93,7 @@ export async function mkIdentitySession(q: Queryable, subjectId: string, o: Row 
  * DATABASE.md §11.2 step 1: the purchase_quotas row is ensured (INSERT ... ON CONFLICT DO NOTHING) before an order
  * exists. Since S4 the DB requires it (orders_quota_fk), so every order fixture does the same.
  */
-export async function ensureQuota(q: Queryable, subjectId: string, sessionId: string, seatLimit = 4): Promise<void> {
+export async function ensureQuota(q: Queryable, subjectId: string, sessionId: string, seatLimit:number|null = null): Promise<void> {
   await q.query(
     `INSERT INTO purchase_quotas (identity_subject_id, show_session_id, seat_limit)
      VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
@@ -197,7 +197,7 @@ export const mkAdmin = (q: Queryable, o: Row = {}) =>
   insert(q, "admins", { email: `a-${rnd()}@example.test`, password_hash: "x", name: "a", role: "STAFF", ...o });
 
 export const mkQuota = (q: Queryable, subjectId: string, sessionId: string, o: Row = {}) =>
-  insert(q, "purchase_quotas", { identity_subject_id: subjectId, show_session_id: sessionId, seat_limit: 4, ...o });
+  insert(q, "purchase_quotas", { identity_subject_id: subjectId, show_session_id: sessionId, seat_limit: null, ...o });
 
 /**
  * A ready-to-use world: venue V1 / show / sessions S1, S2 (both V1) / seats a,b,c in V1 with session
