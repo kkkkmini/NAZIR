@@ -552,7 +552,7 @@ it("same identity can pay for ten seats twice in the same session", async () => 
   expect(await ret(first)).toMatchObject({kind:"approved",outcome:"sold"});
   const second = await started({w,p,seats:10,offset:10});
   expect(await ret(second)).toMatchObject({kind:"approved",outcome:"sold"});
-  expect(await state(first.orderId)).toMatchObject({status:"PAID",counted:20});
-  expect(await state(second.orderId)).toMatchObject({status:"PAID",counted:20});
+  expect(await state(first.orderId)).toMatchObject({status:"PAID",counted:20,tickets:10,seats:Array(10).fill("SOLD")});
+  expect(await state(second.orderId)).toMatchObject({status:"PAID",counted:20,tickets:10,seats:Array(10).fill("SOLD")});
   expect(await fx.q("SELECT seat_limit,counted_seats FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2",[p.subjectId,w.sessionId])).toEqual([{seat_limit:null,counted_seats:20}]);
 });

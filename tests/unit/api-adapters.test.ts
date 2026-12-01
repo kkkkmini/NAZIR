@@ -14,7 +14,7 @@ const session = (status: ApiSession["status"], i: number): ApiSession => ({
   endsAt: null,
   status,
   sellable: status === "ON_SALE",
-  maxSeatsPerIdentity: 4,
+  maxSeatsPerOrder: 10,
   seats: { available: 0, held: 0, sold: 0, blocked: 0, total: 0 },
 });
 

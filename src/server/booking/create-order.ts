@@ -254,10 +254,10 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       await enforceOrderRateLimits(tx, deps, s.id, s.identity_subject_id, req.sessionId);
 
       // 5. sales condition (§11.11)
-      const [sale] = await tx<{ show_status: string; sales_status: string; window_open: boolean; not_started: boolean; max_seats: number }>(
+      const [sale] = await tx<{ show_status: string; sales_status: string; window_open: boolean; not_started: boolean }>(
         `SELECT sh."status" AS "show_status", ss."sales_status",
                 ((sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= now()) AND (sh."sales_closes_at" IS NULL OR now() < sh."sales_closes_at")) AS "window_open",
-                (ss."starts_at" > now()) AS "not_started", ss."max_seats_per_identity" AS "max_seats"
+                (ss."starts_at" > now()) AS "not_started"
            FROM "show_sessions" ss JOIN "shows" sh ON sh."id" = ss."show_id"
           WHERE ss."id" = $1::uuid`,
         [req.sessionId],

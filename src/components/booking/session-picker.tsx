@@ -163,7 +163,7 @@ export function SessionPicker({ sessions, dev, showTitle }: { sessions: BookingS
               );
             })}
           </div>
-          <p className="text-xs leading-relaxed text-char-3 lg:hidden">잔여석은 좌석 선택 단계에서 확인할 수 있습니다. 한 회차에 1인 최대 4석까지 예매할 수 있습니다.</p>
+          <p className="text-xs leading-relaxed text-char-3 lg:hidden">잔여석은 좌석 선택 단계에서 확인할 수 있습니다. 한 주문당 최대 10석까지 예매할 수 있습니다.</p>
         </section>
 
         {/* 선택 요약 — 데스크톱 */}
@@ -197,7 +197,7 @@ export function SessionPicker({ sessions, dev, showTitle }: { sessions: BookingS
           </button>
           <ul className="flex flex-col gap-1.5 text-[0.8125rem] leading-relaxed text-char-3">
             <li>· 다음 단계에서 휴대전화 본인인증을 진행합니다.</li>
-            <li>· 한 회차에 1인 최대 4석까지 예매할 수 있습니다.</li>
+            <li>· 한 주문당 최대 10석까지 예매할 수 있습니다.</li>
             <li>· 잔여석은 좌석 선택 단계에서 확인할 수 있습니다.</li>
           </ul>
         </aside>
