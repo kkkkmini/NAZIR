@@ -43,6 +43,7 @@ import {
 } from "./records";
 import { decideApproval, evidenceGaps, orderPaymentInconsistencies, type ApprovalPolicy, type EvidenceGap, type ReviewReason, type SeatSnapshot } from "./state-machine";
 import { settleExcessApproval, validExcessInput, type ExcessApprovalInput, type ExcessOutcome } from "./tx2-excess";
+import { allowListFromSnapshot } from "./policy-snapshot";
 import { lockOrderForPayment, lockOrderPayments, readOrderHolds } from "./tx-common";
 
 export type SaleInput = ExcessApprovalInput;
@@ -104,7 +105,7 @@ async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): 
     soldOrderItemId: s.soldOrderItemId,
   }));
 
-  const d = decideApproval(order, payment, payments, holds, seats, a, policy);
+  const d = decideApproval(order, payment, payments, holds, seats, a, { ...policy, allowList: allowListFromSnapshot(payment.methodPolicySnapshot).allowList });
   if (d.kind === "REFUSE") {
     if (d.reason === "ALREADY_APPLIED") return { kind: "already_applied", orderId: order.id, paymentId: payment.id };
     if (d.reason === "UNRECORDABLE_APPROVAL") {

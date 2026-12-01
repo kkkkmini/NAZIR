@@ -48,6 +48,7 @@ import { AppError } from "../lib/errors";
 import { appendOrderEvent, openPaymentReviewCase, orderPaymentExcessPayload, orderReviewRequiredPayload, type ReviewCaseRef } from "./records";
 import { decideApproval, evidenceGaps, orderPaymentInconsistencies, type ApprovalPolicy, type EvidenceGap, type ReviewPlan } from "./state-machine";
 import { MAX_PROVIDER_PAYMENT_ID_LENGTH, MERCHANT_PAYMENT_REF, type NormalizedApprovedPayment, type PaymentProviderName } from "./providers/types";
+import { allowListFromSnapshot } from "./policy-snapshot";
 import { lockOrderForPayment, lockOrderPayments, readOrderHolds } from "./tx-common";
 
 export type ExcessSource = "WEBHOOK" | "PG_REQUERY" | "RETURN";
@@ -165,7 +166,7 @@ async function body(tx: SqlExecutor, input: ExcessApprovalInput, policy: Approva
   }
   const holds = await readOrderHolds(tx, order.id);
 
-  const d = decideApproval(order, payment, payments, holds, [], a, policy);
+  const d = decideApproval(order, payment, payments, holds, [], a, { ...policy, allowList: allowListFromSnapshot(payment.methodPolicySnapshot).allowList });
   if (d.kind === "REFUSE") {
     if (d.reason === "ALREADY_APPLIED") return { kind: "already_applied", orderId: order.id, paymentId: payment.id };
     if (d.reason === "UNRECORDABLE_APPROVAL") return unrecordable(tx, input, policy, locked.orderNumber, order, payments, holds, ctx);

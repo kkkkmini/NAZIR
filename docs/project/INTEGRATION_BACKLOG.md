@@ -53,3 +53,11 @@ Branch retention: keep Step 9 until pilot migration verified; preserve active/un
 - Preview migration authorized by user after successful exact-HEAD CI; Production excluded. Live read-only inspection confirms Neon project nazir-preview / database nazir_preview_test has 6 applied migrations, no failed rows. CI 46635416848 failed only DB-02 journal timestamp default; corrected to CURRENT_TIMESTAMP to conform to repository contract, before shared application. Current full CI required before Preview deploy.
 
 - CI 46635611923 also found missing PAYMENT_UNKNOWN_PROLONGED in payment-domain review type/severity mapping; added it to existing mapping (DB vocabulary already includes it). Fixes both typecheck and review insertion failing on undefined severity. No preview write yet; wait for exact-HEAD CI.
+
+### 2026-12-01 Step 6 선별 통합
+
+- F08 기준점: integration `7e4efe6`의 CI 46636260180은 DB 통과, 단위 테스트의 장기 UNKNOWN 심각도 기대값 1건 실패. 보존 HEAD `cdcda36`의 CI 46635592445는 check/db 성공. 보존 브랜치의 테스트 결과는 통합 검증에 합산하지 않는다.
+- 결제 시작 최소 90초, 주문·세션 한도, 불변 카드/간편결제 목록 스냅샷을 통합 코드에 반영했다. 신규 migration의 순번은 기존 MID/MFA/Outbox migration 이후다. 스냅샷이 없는 이전 승인 건은 수동 검토가 필요하다.
+- Toss success에 nonce 대조와 Tx1 전 조회를 연결했다. 조회가 불가능하면 nonce가 일치해도 진행을 보류한다. `EXPIRED_PAYMENT` 직후 거래가 일치하는 `ABORTED`만 확인된 만료 증거로 사용한다. 실제 모바일/간편결제 앱 복귀와 기존 결제창 종료 확인 후 Preview에서 nonce 필수 설정을 검증한다.
+- API 경로, `NAZIR_PAYMENT_METHODS`, `NAZIR_CARD_COMPANIES`, `TOSS_VARIANT_KEY`, Step 7 주문/결제 조회, Step 8 환불·EXCESS, Step 9 Outbox 스키마는 통합 브랜치 기준을 유지한다. 프론트 계약은 API_SPEC §4.6–4.8을 따른다.
+- F07/F08 남은 검증: 상태 기반 승인 재시도와 만료 probe의 기준 시각은 인증 시각 검증이 선행되어야 한다. 현재 Tx3·UNKNOWN 일정·임대와 일정 갱신 fencing을 유지하고, NOT_FOUND에서는 재전송하지 않는다. Toss의 단독 ABORTED/EXPIRED 관측은 UNKNOWN을 유지한다. 대사 초안의 두 테이블, local/test Mock 결제창, 웹훅 없이 운영할 조건과 스케줄·알림은 후속 검토 대상으로 남긴다. 카카오페이 활성화는 계약과 검증 이후 진행한다(Q-017).

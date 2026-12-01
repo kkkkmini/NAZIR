@@ -57,13 +57,13 @@ interface Confirming {
   ref: string;
   key: string;
 }
-async function confirming(seats = 1, o: { unknown?: boolean; method?: "CARD" | "EASY_PAY" } = {}): Promise<Confirming> {
+async function confirming(seats = 1, o: { unknown?: boolean; method?: "CARD" | "EASY_PAY"; legacy?: boolean } = {}): Promise<Confirming> {
   const w = await fx.world();
   const p = await fx.person();
   const r = await fx.createFor(p, w, w.seats.slice(0, seats));
   const orderId = r.body.orderId as string;
   const total = BigInt(r.body.totalAmount as number);
-  const pay = await mkPayment(db, orderId, { requested_amount: total, method_type: o.method ?? "CARD" });
+  const pay = await mkPayment(db, orderId, { requested_amount: total, method_type: o.method ?? "CARD", ...(o.legacy ? { method_policy_snapshot: null } : {}) });
   const k = key();
   expect((await enterConfirm(fx.txDeps(), { provider: "MOCK", merchantPaymentRef: pay.merchant_payment_ref as string, providerPaymentId: k, amount: total })).kind).toBe("confirming");
   if (o.unknown) {
@@ -160,6 +160,21 @@ async function withFailingTrigger<T>(table: string, when: "BEFORE INSERT" | "DEF
 }
 
 describe("TX2S normal sale", () => {
+  it("honors the attempt snapshot when the current method policy changes", async () => {
+    const c = await confirming();
+    const current = { ...POLICY, allowList: { card: false, cardCompanies: [], easyPayProviders: [] } };
+    expect((await sale(approvedFor(c), "RETURN", current)).kind).toBe("sold");
+  });
+
+  it("keeps a legacy approval without a snapshot in review", async () => {
+    const c = await confirming(1, { legacy: true });
+    expect(await sale(approvedFor(c))).toMatchObject({ kind: "review", reasons: ["DISALLOWED_METHOD"] });
+    const state = await full(c.orderId);
+    expectProtectedUnsold(state, 1);
+    expect(state.payments[0]).toMatchObject({ status: "SUCCEEDED", role: "EXCESS" });
+    expect(state.cases).toEqual([`DISALLOWED_METHOD:CRITICAL:OPEN:payment:${c.paymentId}`]);
+  });
+
   it("TX2S-01 single seat: seat SOLD (owner = item), hold CONVERTED, payment PRIMARY with all evidence, order PAID, one NZR ticket, logs, ORDER_PAID, counter kept", async () => {
     const c = await confirming(1);
     const before = await full(c.orderId);

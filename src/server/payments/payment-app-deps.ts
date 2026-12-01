@@ -1,5 +1,7 @@
 import "server-only";
 import { getRuntimeConfig } from "../config/server-config";
+import { AppError } from "../lib/errors";
+import { getRateLimit } from "../rate-limit/app-deps";
 import { getSecurityConfig } from "../identity/app-deps";
 import { bookingTxDeps } from "../booking/app-deps";
 import type { StartPaymentDeps } from "./start-payment";
@@ -16,7 +18,15 @@ import type { RecoveryJobDeps } from "./recovery-route";
 export function startPaymentDeps(): StartPaymentDeps {
   const rc = getRuntimeConfig();
   const security = getSecurityConfig();
+  let rateLimit: StartPaymentDeps["rateLimit"];
+  try {
+    const { config } = getRateLimit();
+    rateLimit = { keys: config.keys, policies: config.policies };
+  } catch {
+    throw new AppError("RATE_LIMIT_UNAVAILABLE", "일시적으로 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+  }
   return {
+    rateLimit,
     tx: bookingTxDeps(),
     provider: rc.payment.kind,
     clientKey: rc.payment.kind === "toss" ? (rc.payment.toss?.clientKey ?? null) : null,
@@ -39,7 +49,7 @@ export function tossConfirmFlowDeps(): ConfirmFlowDeps | null {
   };
 }
 
-export const returnAppDeps: ReturnRouteDeps = { appOrigin: () => getSecurityConfig().appOrigin, tx: bookingTxDeps, flow: tossConfirmFlowDeps };
+export const returnAppDeps: ReturnRouteDeps = { appOrigin: () => getSecurityConfig().appOrigin, tx: bookingTxDeps, flow: tossConfirmFlowDeps, nonceRequired: () => process.env.PAYMENT_RETURN_NONCE_REQUIRED === "true" };
 
 /** Recovery worker wiring. Toss → the real adapter; any other provider → no PG query (only the Tx3 sweep runs). */
 export function recoveryDeps(): RecoveryDeps {

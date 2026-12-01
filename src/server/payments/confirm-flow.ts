@@ -100,12 +100,21 @@ export async function processSuccessReturn(deps: ConfirmFlowDeps, input: Tx1Inpu
       if (r.kind === "refused") console.error(`[payment-confirm] approval not applied: ${r.reason} payment=${attempt.paymentId}`);
       return { kind: "approved", orderId: attempt.orderId, paymentId: attempt.paymentId, outcome: r.kind === "refused" ? `refused:${r.reason}` : r.kind };
     }
-    if (result.kind === "DECLINED") {
+    let expired = false;
+    if (deps.provider.name === "TOSS" && result.kind === "INDETERMINATE" && result.reason === "expired") {
+      const lookup = await deps.provider.getPaymentByKey({ providerPaymentId: attempt.providerPaymentId });
+      expired = lookup.kind === "REPORTED" && lookup.state === "ABORTED"
+        && lookup.providerPaymentId === attempt.providerPaymentId
+        && lookup.merchantPaymentRef === attempt.merchantPaymentRef
+        && lookup.amount === attempt.amount && lookup.currency === "KRW"
+        && typeof lookup.merchantId === "string" && deps.policy.expectedMerchantIds.includes(lookup.merchantId);
+    }
+    if (result.kind === "DECLINED" || expired) {
       const r = await settleProvenFailure(deps.tx, {
         provider: deps.provider.name,
         merchantPaymentRef: attempt.merchantPaymentRef,
         providerPaymentId: attempt.providerPaymentId,
-        evidence: { kind: "PROVIDER_DECLINED", code: result.code },
+        evidence: result.kind === "DECLINED" ? { kind: "PROVIDER_DECLINED", code: result.code } : { kind: "PROVIDER_REPORTED", state: "ABORTED" },
         source: "RETURN",
       });
       if (r.kind === "refused") {

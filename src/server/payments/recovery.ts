@@ -10,7 +10,7 @@
  *      Concurrent workers never claim the same payment (SKIP LOCKED + the updated due time).
  *   C. per claimed payment, OUTSIDE any transaction: provider.getPaymentByKey(payment key stored by Tx1), then
  *        APPROVED                    → applyApproval(source PG_REQUERY)   (normal sale / review / EXCESS, unchanged)
- *        REPORTED ABORTED / EXPIRED  → settleProvenFailure(PROVIDER_REPORTED)  (planFailure decides; holds expire only
+ *        Mock reports ABORTED / EXPIRED → settleProvenFailure(PROVIDER_REPORTED)  (planFailure decides; holds expire only
  *                                      through Step 5 expireOrder when the deadline is over)
  *        anything else (AUTH_ONLY, READY, CANCELED…, NOT_FOUND, UNREADABLE, INDETERMINATE, a refusal of the above,
  *        or an exception)            → nothing about the payment changes; it is rescheduled by Q-003's schedule,
@@ -145,6 +145,8 @@ async function requeryOne(deps: RecoveryDeps, provider: PaymentProvider, c: Clai
     return later("lookup_exception");
   }
   if (r.kind === "APPROVED") {
+    if (r.payment.providerPaymentId !== c.provider_payment_id || r.payment.merchantPaymentRef !== c.merchant_payment_ref)
+      return later("approval_binding_mismatch");
     const a = await applyApproval(deps.tx, { provider: provider.name, approved: r.payment, source: "PG_REQUERY" }, deps.policy);
     if (a.kind === "refused") {
       console.error(`[payment-recovery] approval not applied: ${a.reason} payment=${c.id}`);
@@ -153,7 +155,10 @@ async function requeryOne(deps: RecoveryDeps, provider: PaymentProvider, c: Clai
     s.results.approved++;
     return;
   }
-  if (r.kind === "REPORTED" && (r.state === "ABORTED" || r.state === "EXPIRED")) {
+  // Toss lookup alone cannot establish the confirm-expiry sequence.
+  if (provider.name === "MOCK" && r.kind === "REPORTED" && (r.state === "ABORTED" || r.state === "EXPIRED")) {
+    if (r.providerPaymentId !== c.provider_payment_id || r.merchantPaymentRef !== c.merchant_payment_ref)
+      return later("failure_binding_mismatch");
     const f = await settleProvenFailure(deps.tx, {
       provider: provider.name,
       merchantPaymentRef: c.merchant_payment_ref,

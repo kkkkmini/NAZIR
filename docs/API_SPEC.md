@@ -63,7 +63,7 @@
 | `PURCHASE_LIMIT_EXCEEDED` | 422 | 동일인·회차 4석 초과 [확정 D-006] |
 | `SALES_NOT_OPEN` | 422 | 판매 기간 외, 회차 판매 중지·종료 |
 | `HOLD_EXPIRED` | 422 | 점유 만료 |
-| `HOLD_TIME_INSUFFICIENT` | 422 | 결제 시작 최소 잔여 시간(60초) 미달 [확정 Q-011, 2026-11-29] |
+| `HOLD_TIME_INSUFFICIENT` | 422 | 결제 시작 최소 잔여 시간(90초) 미달 [확정 Q-011 / A-058, 2026-12-01] |
 | `PAYMENT_METHOD_NOT_ALLOWED` | 422 | 허용 외 결제수단(가상계좌 등) [확정 D-005] |
 | `IDENTITY_VERIFICATION_FAILED` | 422 | 인증 실패·만료·재사용 |
 | `IDENTITY_SESSION_TIME_INSUFFICIENT` | 422 | 주문 생성 시 인증 세션 잔여 10분 미만 [확정 D-015] |
@@ -328,7 +328,7 @@
   ```
 - **토스 결제창 파라미터 대응(adapter 내부, 원문 PROVIDERS §1.5):** 카드는 `method: "CARD"` + `flowMode: "DEFAULT"` + 활성 카드사만 `cardCompany`로 지정(통합결제창에 지정 카드사만 표시). 간편결제는 `method: "CARD"` + `flowMode: "DIRECT"` + `easyPay` 코드(코드 문자열 **미확인**). 통합결제창에서 간편결제 노출을 숨길 수 있는지는 **미확인**(Q-021)이므로, 승인 응답의 수단·카드사·간편결제사를 허용 목록으로 다시 검증해 벗어나면 자동 확정하지 않는다(A-030).
 - 금액은 서버가 `orders.total_amount`로 결정한다. 클라이언트 금액·`returnUrl`을 받지 않는다.
-- 조건: 주문 `PENDING`, 판매 상태 재확인, 남은 점유 시간 ≥ 최소 기준(권장 60초, Q-011) — 미달 시 422 `HOLD_TIME_INSUFFICIENT`.
+- 조건: 주문 `PENDING`, 판매 상태 재확인, 남은 점유 시간 ≥ 최소 기준(90초, Q-011 / A-058) — 미달 시 422 `HOLD_TIME_INSUFFICIENT`.
 - 기존 `READY` 결제가 있으면 같은 트랜잭션에서 `CANCELED` 후 새 `READY` 생성(서버 confirm 전이므로 결제 미발생 — A-001). `CONFIRMING`/`UNKNOWN` 결제가 있으면 409 `PAYMENT_IN_PROGRESS`.
 - 응답: `{ "paymentId": "uuid", "checkout": { … provider 파라미터 … }, "checkoutExpiresAt": "…" }`. 결제창 유효기한은 점유 만료를 넘지 않는다.
 - Idempotency scope는 실제 `orderId`를 포함한다(`POST /orders/{실제 ID}/payments`).
@@ -340,9 +340,10 @@
 - **검사 순서(DB 전):** 바인딩 쿠키(401 `BROWSER_BINDING_REQUIRED`) → Origin·CSRF(403 `CSRF_REJECTED`) → 인증 세션 쿠키(401) → `orderId` 형식(400) → `Idempotency-Key`(400 `IDEMPOTENCY_KEY_INVALID`) → 본문 → 수단 허용 목록(422) → 토스인데 client key 없음(503 `PROVIDER_UNAVAILABLE`).
 - **한 트랜잭션(READ COMMITTED, Step 5 러너):** 이 브라우저의 BOOKING 세션 행(아니면 401, LOOKUP이면 403 `SESSION_PURPOSE_MISMATCH`) → 멱등 기록(scope `POST /orders/{orderId}/payments`, 소유 주체 해시) → 소유 확인(남의 주문·없는 주문 404 `NOT_FOUND`, 잠금 전) → `purchase_quotas` → `orders` → 그 주문의 `payments`(전역 잠금 순서) → **잠금 뒤 DB 판정 시각(`clock_timestamp()`) 1회** → 쓰기.
   - 주문 `PAYMENT_CONFIRMING`/`PAYMENT_UNKNOWN`/`REVIEW_REQUIRED` 또는 `CONFIRMING`/`UNKNOWN` 시도 → 409 `PAYMENT_IN_PROGRESS`. `EXPIRED` 또는 마감 시각 경과 → 422 `HOLD_EXPIRED`. 그 밖의 비-`PENDING`(`CANCELED`·`PAID` 등) → 409 `INVALID_STATE_TRANSITION`.
-  - **Q-011:** 남은 점유(마이크로초, DB 시각 기준) < 60초 → 422 `HOLD_TIME_INSUFFICIENT`. **정확히 60초는 허용.** 점유를 연장하지 않는다.
+  - **Q-011:** 남은 점유(마이크로초, DB 시각 기준) < 90초 → 422 `HOLD_TIME_INSUFFICIENT`. **정확히 90초는 허용.** 점유를 연장하지 않는다.
   - 판매 재확인(공연 `PUBLISHED`·회차 `ON_SALE`·판매 기간·`starts_at > now()`) 실패 → 422 `SALES_NOT_OPEN`. hold·항목 불일치 → 409 `INVALID_STATE_TRANSITION`.
-  - 쓰기: 기존 `READY` → `CANCELED`(+ 로그 `READY>CANCELED`), 새 `READY`(`provider` `TOSS`/`MOCK`, `requested_method_type`·`method_type` = 선택 수단, `requested_amount = orders.total_amount`, `merchant_payment_ref = nzp_` + 144bit base64url 24자 = 토스 `orderId`, `checkout_expires_at = hold_expires_at`, `return_nonce_hash` 난수 해시), 결제 로그(`→READY`, source `API`), 멱등 결과. 거부는 아무것도 쓰지 않는다.
+  - 결제 시작 한도는 주문당 10분에 6건, 예매 세션당 30분에 12건이다. 초과 시 429 `RATE_LIMITED`와 `Retry-After`를 반환한다. 동일한 멱등 요청의 재생과 롤백된 시작은 횟수에 포함하지 않는다.
+  - 쓰기: 기존 `READY` → `CANCELED`(+ 로그 `READY>CANCELED`), 새 `READY`(`provider` `TOSS`/`MOCK`, `requested_method_type`·`method_type` = 선택 수단, `requested_amount = orders.total_amount`, `merchant_payment_ref = nzp_` + 144bit base64url 24자 = 토스 `orderId`, `checkout_expires_at = hold_expires_at`, `return_nonce_hash` 난수 해시, 시작 당시 결제수단 허용 목록의 불변 스냅샷), 결제 로그(`→READY`, source `API`), 멱등 결과. 거부는 아무것도 쓰지 않는다.
   - 같은 주문의 동시 시작은 quota/주문 잠금으로 직렬화되고, 진행 중 결제 partial unique(`payments_in_progress_order_uq`) 위반은 409 `PAYMENT_IN_PROGRESS`로 바꾼다. 같은 키 재요청은 같은 응답(201) 재반환, 같은 키·다른 본문은 409 `IDEMPOTENCY_KEY_REUSED`, 같은 키 동시 처리 중은 409 `REQUEST_IN_PROGRESS`.
 - **응답 201** (`Cache-Control: no-store`, **비밀값 없음**):
   ```json
@@ -352,8 +353,8 @@
       "provider": "TOSS", "clientKey": "test_gck_… (공개 키, Mock이면 null)", "customerKey": "ANONYMOUS",
       "orderId": "nzp_… (= merchant_payment_ref, NAZIR 주문 ID 아님)", "orderName": "<공연명> <n>매 (최대 100자)",
       "amount": { "currency": "KRW", "value": 150000 },
-      "successUrl": "<NAZIR_APP_ORIGIN>/api/v1/payments/return/toss/success",
-      "failUrl": "<NAZIR_APP_ORIGIN>/api/v1/payments/return/toss/fail",
+      "successUrl": "<NAZIR_APP_ORIGIN>/api/v1/payments/return/toss/success?rn=<opaque>",
+      "failUrl": "<NAZIR_APP_ORIGIN>/api/v1/payments/return/toss/fail?rn=<opaque>",
       "variantKey": "TOSS_VARIANT_KEY 또는 null"
     },
     "checkoutExpiresAt": "= holdExpiresAt", "holdExpiresAt": "…", "serverNow": "DB 판정 시각"
@@ -375,10 +376,12 @@
 ### 4.7 PG 복귀 및 승인 확인 [확정 D-003 / 채택 A-001~A-003]
 
 **구현(Step 6 unit 5, 2026-11-29) — 아래 "기반만" 문단을 대체한다.** `src/server/payments/return-route.ts`·`confirm-flow.ts`·`tx2-failure.ts`·`providers/toss.ts`.
-- **success:** `paymentKey`(인쇄 가능 ASCII 1~200자)·`orderId`(`nzp_` + 24자)·`amount`(양의 정수) 형식 검사 → Tx1(`enterConfirm`, A-055: 금액 불일치는 무변경) → **COMMIT** → 트랜잭션·잠금 없이 `POST /v1/payments/confirm`(DB 금액, 저장된 `merchant_payment_ref`·`paymentKey`, 결제 시도별 고정 `Idempotency-Key = nazir-confirm-<paymentId>`, timeout `TOSS_CONFIRM_TIMEOUT_MS` 기본 60초, 요청 안 재시도 없음) → APPROVED: `applyApproval`(정상 판매 또는 Unit 3b~3d 검토·EXCESS) / DECLINED(문서화된 거절 코드만): `planFailure` — 결제 `FAILED`·주문 `PENDING`·hold `ACTIVE`, 점유 마감이 지났으면 이어서 Step 5 `expireOrder`(→ `EXPIRED`) / INDETERMINATE(timeout·연결 오류·5xx·429·미분류 4xx·해석 불가·응답 불일치)·기록 실패: **아무것도 쓰지 않음**(결제 `CONFIRMING`·좌석 보호·새 결제 차단). → 303 `/booking/orders/{orderId}/result?return=success`.
+- 프론트엔드는 응답의 `checkout.successUrl`과 `checkout.failUrl`을 쿼리까지 그대로 SDK에 전달한다. 현재 success 경로는 `rn`이 있으면 저장된 해시와 대조하며, 중복·불일치 값은 거부한다. `PAYMENT_RETURN_NONCE_REQUIRED=true`이면 누락도 거부한다. 이전 시도와 모바일 앱 복귀 검증을 위해 기본값은 false다.
+- **success:** `paymentKey`(인쇄 가능 ASCII 1~200자)·`orderId`(`nzp_` + 24자)·`amount`(양의 정수) 형식 검사 → DB 요청 금액 및 nonce 대조 → PG 조회에서 결제 키·가맹점 주문번호·금액·KRW·MID 일치 확인 → Tx1(`enterConfirm`, A-055: 금액 불일치는 무변경) → **COMMIT** → 트랜잭션·잠금 없이 `POST /v1/payments/confirm`(DB 금액, 저장된 `merchant_payment_ref`·`paymentKey`, 결제 시도별 고정 `Idempotency-Key = nazir-confirm-<paymentId>`, timeout `TOSS_CONFIRM_TIMEOUT_MS` 기본 60초, 요청 안 재시도 없음) → APPROVED: `applyApproval`(정상 판매 또는 Unit 3b~3d 검토·EXCESS) / DECLINED(문서화된 거절 코드만): `planFailure` — 결제 `FAILED`·주문 `PENDING`·hold `ACTIVE`, 점유 마감이 지났으면 이어서 Step 5 `expireOrder`(→ `EXPIRED`) / INDETERMINATE(timeout·연결 오류·5xx·429·미분류 4xx·해석 불가·응답 불일치)·기록 실패: **아무것도 쓰지 않음**(결제 `CONFIRMING`·좌석 보호·새 결제 차단). → 303 `/booking/orders/{orderId}/result?return=success`.
 - **중복 복귀(새로고침·두 번째 탭·응답 유실):** 이미 `CONFIRMING`이고 같은 `paymentKey`·같은 금액·보호 시간 안이면 같은 멱등 키로 confirm을 다시 호출한다(A-031 — PG는 첫 응답을 돌려준다). 판매 후·보호 시간 경과 후·다른 `paymentKey`는 PG를 호출하지 않는다. 같은 `paymentKey`가 다른 시도에 있으면 거부(`PAYMENT_KEY_CONFLICT`).
 - **fail:** 상태 변경 없음(위 §3.4 표). 303 `…/result?return=fail`(참조가 없거나 형식이 틀리면 `/booking?payment=unknown`).
 - query 값(`paymentKey`·`amount`·`code`·`message`)은 redirect URL·로그·응답에 넣지 않는다. 토스가 설정되지 않은 환경(Mock)에서는 success도 처리하지 않고 이동만 한다.
+- 조회 불가, `NOT_FOUND`, 다른 거래, 인증 전 `READY`는 Tx1에 진입하지 않는다. 승인 응답 `EXPIRED_PAYMENT`는 이후 동일 거래의 `ABORTED` 관측과 함께 확인된 경우에만 실패로 기록한다.
 - Route `maxDuration = 90`(confirm 60초 + DB 처리). **호스팅 함수 한도로 수용 가능한지는 E-007 미확인** — 안 되면 §4.7 5번(작업 분리)을 적용해야 한다.
 
 **이전 기록(Step 6 unit 4, 2026-11-29) — 기반만:** `GET /api/v1/payments/return/toss/{success|fail}`(`src/server/payments/return-route.ts`)는 **아무 상태도 바꾸지 않고**, PG를 호출하지 않으며, 결제 성공을 표시하지 않는다. `orderId`(= `merchant_payment_ref`, 형식 `nzp_` + 24자)로 주문만 찾아 303 `/booking/orders/{orderId}/result?return=success|fail`로 보낸다(`Cache-Control: no-store`, `Referrer-Policy: no-referrer`). query의 `paymentKey`·`amount`·`code`·`message`는 전달·기록·신뢰하지 않는다. 형식이 틀리거나 없는 참조는 303 `/booking?payment=unknown`, 그 밖의 `{result}`는 404. 결과 화면은 주문이 `PENDING`이면 중립 문구("결제 결과를 확인하고 있습니다", success 복귀면 "다시 결제하지 마세요")만 보인다. 아래 1~5(승인 확인·Tx1·confirm·Tx2)는 Unit 5에서 구현한다. **그때까지 success 복귀의 인증은 승인되지 않으므로 토스 쪽 10분 승인 기한이 지나면 결제가 발생하지 않는다.**

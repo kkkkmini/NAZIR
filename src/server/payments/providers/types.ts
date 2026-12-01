@@ -92,6 +92,7 @@ export type IndeterminateReason =
   | "rate_limited"
   | "processing"
   | "already_processed"
+  | "expired"
   | "not_found"
   | "auth_or_config"
   | "unexpected_status"
@@ -110,7 +111,7 @@ export type ReportedPaymentState = "READY" | "AUTH_ONLY" | "ABORTED" | "EXPIRED"
 
 export type ProviderLookupResult =
   | { kind: "APPROVED"; payment: NormalizedApprovedPayment }
-  | { kind: "REPORTED"; state: ReportedPaymentState; providerPaymentId: string; merchantPaymentRef: string | null }
+  | { kind: "REPORTED"; state: ReportedPaymentState; providerPaymentId: string; merchantPaymentRef: string | null; amount?: bigint | null; currency?: string | null; merchantId?: string | null }
   | { kind: "NOT_FOUND" }
   | { kind: "UNREADABLE"; reason: string }
   | { kind: "INDETERMINATE"; reason: IndeterminateReason };

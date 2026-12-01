@@ -26,6 +26,8 @@ export const POLICY_DRAFTS = {
   /** Q-035: independent request abuse counters, outside booking rollback. */
   "order.request.ip": { limit: 120, windowSec: 600 },
   "order.request.session": { limit: 10, windowSec: 60 },
+  "payment.start.order": { limit: 6, windowSec: 600 },
+  "payment.start.session": { limit: 12, windowSec: 1800 },
   /** Q-013/Q-015 approved 2026-11-30. */
   "admin.login.ip": { limit: 60, windowSec: 600 },
   "admin.login.email": { limit: 5, windowSec: 600 },

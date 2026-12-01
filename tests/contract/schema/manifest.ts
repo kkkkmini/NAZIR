@@ -230,6 +230,7 @@ export const CHECKS: CheckSpec[] = [
   { name: "payments_method_type_ck", table: "payments", columns: ["method_type"], vocab: PAYMENT_METHOD_TYPE, rule: "D-005, Q-022: CARD / EASY_PAY / OTHER" },
   { name: "payments_method_type_other_ck", table: "payments", columns: ["method_type", "status", "role"], rule: "Q-022: OTHER only for SUCCEEDED + EXCESS" },
   { name: "payments_succeeded_approved_at_ck", table: "payments", columns: ["status", "approved_at"], rule: "A-038: SUCCEEDED carries its approval time" },
+  { name: "payments_method_policy_snapshot_ck", table: "payments", columns: ["method_policy_snapshot"] },
   { name: "payments_requested_method_type_ck", table: "payments", columns: ["requested_method_type"], vocab: PAYMENT_REQUEST_METHOD_TYPE, rule: "A-039: what the user chose" },
   { name: "payments_other_requires_raw_ck", table: "payments", columns: ["method_type", "provider_method_raw"], rule: "A-039: OTHER keeps the PG label" },
   { name: "payments_provider_method_raw_ck", table: "payments", columns: ["provider_method_raw"], rule: "A-039: no personal / payment data in the raw label" },
@@ -355,6 +356,7 @@ export const IMMUTABLE_TRIGGERS = [
   { name: "order_items_no_update", table: "order_items", tgtype: 1 | 2 | 16, function: "order_items_reject_change" },
   { name: "order_items_no_delete", table: "order_items", tgtype: 1 | 2 | 8, function: "order_items_reject_change" },
   { name: "payments_no_delete", table: "payments", tgtype: 1 | 2 | 8, function: "ledger_reject_delete" },
+  { name: "payments_method_policy_snapshot_no_change", table: "payments", tgtype: 1 | 2 | 16, function: "payments_reject_method_policy_snapshot_change" },
   { name: "payments_requested_method_no_change", table: "payments", tgtype: 1 | 2 | 16, function: "payments_reject_requested_method_change" }, // A-039
   // A-041 (Q-029): append-only history and the refund ledger
   { name: "admin_audit_logs_no_update", table: "admin_audit_logs", tgtype: 1 | 2 | 16, function: "ledger_reject_update" },

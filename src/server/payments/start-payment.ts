@@ -14,7 +14,7 @@
  *   order of another subject / missing                         404 NOT_FOUND
  *   order PAYMENT_CONFIRMING / PAYMENT_UNKNOWN / REVIEW_REQUIRED, or a CONFIRMING / UNKNOWN attempt  409 PAYMENT_IN_PROGRESS
  *   order EXPIRED, or hold_expires_at already passed           422 HOLD_EXPIRED
- *   remaining hold < 60 s (DB clock, exactly 60 s is allowed)  422 HOLD_TIME_INSUFFICIENT (Q-011; never extended)
+ *   remaining hold < 90 s (DB clock, exactly 90 s is allowed)  422 HOLD_TIME_INSUFFICIENT (Q-011; never extended)
  *   any other non-PENDING order                                409 INVALID_STATE_TRANSITION
  *   sales closed / session started                             422 SALES_NOT_OPEN
  *   holds / items inconsistent                                 409 INVALID_STATE_TRANSITION
@@ -30,14 +30,16 @@ import { lockBookingSession } from "../booking/session-lock";
 import { paymentCreationMethodColumns } from "../db/payment-method";
 import type { SqlExecutor } from "../db/sql";
 import { AppError } from "../lib/errors";
-import { checkRequestedMethod, type RequestedMethod } from "./method-policy";
+import { RateLimiter, type RateLimiterDeps } from "../rate-limit/service";
+import { snapshotOf } from "./policy-snapshot";
+import { approvalAllowList, checkRequestedMethod, type RequestedMethod } from "./method-policy";
 import { canStartPayment, ORDER_SEATS_PROTECTED } from "./state-machine";
 import { lockOrderForPayment, lockOrderPayments, readOrderHolds, UUID } from "./tx-common";
 
-/** Q-011 (user decision 2026-11-29): minimum remaining hold to START a payment. Not a completion guarantee. */
-export const MIN_HOLD_REMAINING_FOR_START_MS = 60_000;
+/** Q-011 / A-058 (user decision 2026-12-01): minimum remaining hold to START a payment. Not a completion guarantee. */
+export const MIN_HOLD_REMAINING_FOR_START_MS = 90_000;
 
-/** Q-011 on the DB-measured remaining hold (µs): ≤ 0 expired; < 60 s insufficient; exactly 60 s is enough. */
+/** Q-011 on the DB-measured remaining hold (µs): ≤ 0 expired; < 90 s insufficient; exactly 90 s is enough. */
 export function startHoldCheck(remainingUs: bigint): "EXPIRED" | "INSUFFICIENT" | "OK" {
   if (remainingUs <= BigInt(0)) return "EXPIRED";
   return remainingUs >= BigInt(MIN_HOLD_REMAINING_FOR_START_MS) * BigInt(1000) ? "OK" : "INSUFFICIENT";
@@ -51,6 +53,7 @@ export interface StartPaymentDeps {
   variantKey: string | null;
   methods: PaymentMethodsConfig;
   appOrigin: string;
+  rateLimit: Pick<RateLimiterDeps, "keys" | "policies">;
 }
 
 export interface StartPaymentInput {
@@ -170,6 +173,10 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
     throw new AppError("INVALID_STATE_TRANSITION", "이 주문은 결제할 수 없습니다.");
   }
 
+  const limiter = new RateLimiter({ exec: tx, ...deps.rateLimit });
+  await limiter.enforce("payment.start.order", [["order", order.id]]);
+  await limiter.enforce("payment.start.session", [["session", s.id]]);
+
   for (const id of can.cancelReady) {
     const r = await tx<{ id: string }>(`UPDATE "payments" SET "status" = 'CANCELED', "canceled_at" = now(), "updated_at" = now() WHERE "id" = $1::uuid AND "status" = 'READY' RETURNING "id"`, [id]);
     if (r.length !== 1) throw new Error("start-payment: READY attempt changed under lock");
@@ -179,13 +186,12 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
   const method = paymentCreationMethodColumns(input.method.methodType);
   const merchantRef = newMerchantPaymentRef();
   const provider = deps.provider === "toss" ? "TOSS" : "MOCK";
-  // The return nonce is not sent anywhere yet (its preservation through the provider redirect is unverified, API §3.4);
-  // a random value keeps the NOT NULL column meaningful for a later check.
-  const nonceHash = createHash("sha256").update(randomBytes(32)).digest("hex");
+  const nonce = randomBytes(32).toString("base64url");
+  const nonceHash = createHash("sha256").update(nonce).digest("hex");
   const [p] = await tx<{ id: string; checkout_expires_at: Date }>(
-    `INSERT INTO "payments" ("order_id", "provider", "merchant_payment_ref", "status", "method_type", "requested_method_type", "requested_amount", "return_nonce_hash", "checkout_expires_at")
-     VALUES ($1::uuid, $2, $3, 'READY', $4, $5, $6::bigint, $7, $8::timestamptz) RETURNING "id", "checkout_expires_at"`,
-    [order.id, provider, merchantRef, method.method_type, method.requested_method_type, order.totalAmount.toString(), nonceHash, t.hold_expires_at.toISOString()],
+    `INSERT INTO "payments" ("order_id", "provider", "merchant_payment_ref", "status", "method_type", "requested_method_type", "requested_amount", "return_nonce_hash", "checkout_expires_at", "method_policy_snapshot")
+     VALUES ($1::uuid, $2, $3, 'READY', $4, $5, $6::bigint, $7, $8::timestamptz, $9::jsonb) RETURNING "id", "checkout_expires_at"`,
+    [order.id, provider, merchantRef, method.method_type, method.requested_method_type, order.totalAmount.toString(), nonceHash, t.hold_expires_at.toISOString(), JSON.stringify(snapshotOf(approvalAllowList(deps.methods)))],
   );
   await tx(`INSERT INTO "payment_status_logs" ("payment_id", "from_status", "to_status", "source", "note") VALUES ($1::uuid, NULL, 'READY', 'API', $2)`, [
     p.id,
@@ -204,8 +210,8 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
       orderId: merchantRef,
       orderName: checkoutOrderName(sale.title, seatCount),
       amount: { currency: "KRW", value: Number(order.totalAmount) },
-      successUrl: `${deps.appOrigin}/api/v1/payments/return/toss/success`,
-      failUrl: `${deps.appOrigin}/api/v1/payments/return/toss/fail`,
+      successUrl: `${deps.appOrigin}/api/v1/payments/return/toss/success?rn=${nonce}`,
+      failUrl: `${deps.appOrigin}/api/v1/payments/return/toss/fail?rn=${nonce}`,
       variantKey: deps.variantKey,
     },
     checkoutExpiresAt: p.checkout_expires_at.toISOString(),

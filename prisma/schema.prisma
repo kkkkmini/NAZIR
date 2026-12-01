@@ -426,6 +426,7 @@ model Payment {
   status              String    @db.VarChar(30) // CHECK: READY | CONFIRMING | UNKNOWN | SUCCEEDED | FAILED | CANCELED
   role                String?   @db.VarChar(20) // CHECK: PRIMARY | EXCESS ; set iff status = SUCCEEDED
   methodType          String    @map("method_type") @db.VarChar(20) // CHECK: CARD | EASY_PAY | OTHER; OTHER only for SUCCEEDED + EXCESS (D-005, Q-022). Normalised effective method: requested until approval, then the PG-reported one
+  methodPolicySnapshot Json?    @map("method_policy_snapshot") @db.JsonB
   requestedMethodType String    @map("requested_method_type") @db.VarChar(20) // CHECK: CARD | EASY_PAY. What the user chose when the attempt was created; immutable (trigger) (A-039)
   providerMethodRaw   String?   @map("provider_method_raw") @db.VarChar(100) // PG-reported method label, verbatim; required when method_type = OTHER; format-guarded (A-039)
   easyPayProvider     String?   @map("easy_pay_provider") @db.VarChar(50)

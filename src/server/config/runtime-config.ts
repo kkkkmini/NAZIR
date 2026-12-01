@@ -184,7 +184,7 @@ function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): Toss
   return { clientKey, secretKey, securityKey, keyMode, expectedMerchantIds: mids.ids, variantKey, confirmTimeoutMs: timeout >= 1000 && timeout <= 120_000 ? timeout : 60_000 };
 }
 
-const CARD_COMPANY = /^[A-Z][A-Z0-9_]{1,29}$/;
+export const CARD_COMPANY_CODE = /^[A-Z][A-Z0-9_]{1,29}$/;
 
 /** NAZIR_PAYMENT_METHODS / NAZIR_CARD_COMPANIES. Entries trimmed; unknown, malformed, empty or duplicate entries are violations. */
 export function parsePaymentMethods(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): PaymentMethodsConfig {
@@ -207,7 +207,7 @@ export function parsePaymentMethods(env: Env, runtimeEnv: RuntimeEnv, violations
     if (strict) violations.push(`${runtimeEnv} requires NAZIR_PAYMENT_METHODS (server allowlist of payment methods)`);
     else if ((env.NAZIR_PAYMENT_METHODS ?? "").trim() === "") enabled = [...PHASE1_PAYMENT_METHODS];
   }
-  const cardCompanies = list("NAZIR_CARD_COMPANIES", (v) => (CARD_COMPANY.test(v) ? null : "has an invalid format (normalised issuer code, e.g. SHINHAN)"));
+  const cardCompanies = list("NAZIR_CARD_COMPANIES", (v) => (CARD_COMPANY_CODE.test(v) ? null : "has an invalid format (normalised issuer code, e.g. SHINHAN)"));
   if (strict && enabled.includes("CARD") && cardCompanies.length === 0) violations.push(`${runtimeEnv} requires NAZIR_CARD_COMPANIES when CARD is enabled (approved card issuers, D-012)`);
   return { enabled, cardCompanies };
 }

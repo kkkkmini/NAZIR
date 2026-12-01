@@ -3,6 +3,7 @@
  * Tx3 sweep, claim / lease / fencing, re-query → sale / proven failure / reschedule, concurrent workers, worker vs
  * return route, crash windows, settlement failure and re-recovery, no duplicate tickets / outbox, job auth.
  */
+import { paymentStartRateLimit } from "./helpers/fixtures";
 import { randomBytes, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
@@ -67,7 +68,7 @@ async function confirming(seats = 2): Promise<C> {
   const r = await fx.createFor(p, w, w.seats.slice(0, seats));
   const orderId = r.body.orderId as string;
   const st = await startPayment(
-    { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, methods: { enabled: ["CARD"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
+    { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, rateLimit: paymentStartRateLimit, methods: { enabled: ["CARD"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
     { orderId, sessionTokenHash: sha256Hex(p.token), bindingHash: sha256Hex(p.binding), idempotencyKeyHash: idempotencyKeyHash(randomUUID()), method: { methodType: "CARD" } },
   );
   const key = `pk_${randomUUID().replace(/-/g, "")}`;
@@ -197,7 +198,7 @@ describe("re-query outcomes", () => {
     await runExpiryBatch(fx.txDeps());
     expect((await st(c)).holds).toEqual(["CONFIRMING", "CONFIRMING"]);
     const again = await startPayment(
-      { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, methods: { enabled: ["CARD"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
+      { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, rateLimit: paymentStartRateLimit, methods: { enabled: ["CARD"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
       { orderId: c.orderId, sessionTokenHash: sha256Hex(c.p.token), bindingHash: sha256Hex(c.p.binding), idempotencyKeyHash: idempotencyKeyHash(randomUUID()), method: { methodType: "CARD" } },
     ).catch((e) => e);
     expect(again.code).toBe("PAYMENT_IN_PROGRESS");

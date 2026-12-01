@@ -8,7 +8,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(__dirname, "../..");
-const TSX = resolve(ROOT, "node_modules/.bin/tsx");
 const SECRET = "s3cret-db07";
 const DIRECT = `postgresql://nazir:${SECRET}@ep-quiet-sun-a1b2c3d4.ap-southeast-1.aws.neon.tech/nazir_preview_test?sslmode=require`;
 const POOLED = `postgresql://nazir:${SECRET}@ep-quiet-sun-a1b2c3d4-pooler.ap-southeast-1.aws.neon.tech/nazir_preview_test?sslmode=require`;
@@ -16,7 +15,7 @@ const DEV = `postgresql://nazir:${SECRET}@localhost:5432/nazir_dev`;
 
 function checkConfig(env: Record<string, string>) {
   // Only what the script needs; nothing from the developer's shell (no ambient DATABASE_URL / provider keys).
-  const r = spawnSync(TSX, ["scripts/check-config.ts"], {
+  const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/check-config.ts"], {
     cwd: ROOT,
     env: {
       NODE_ENV: "test", // required by the ProcessEnv type; check-config.ts does not read it

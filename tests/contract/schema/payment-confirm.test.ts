@@ -1,3 +1,4 @@
+import { paymentStartRateLimit } from "./helpers/fixtures";
 import { RecoverableOutboxRepository } from "../../../src/server/outbox/failure-repository";
 import { runOutboxBatch } from "../../../src/server/outbox/worker";
 import type { SqlExecutor } from "../../../src/server/db/sql";
@@ -74,7 +75,7 @@ async function started(o: { seats?: number; method?: MockAuthorization["method"]
   const r = await fx.createFor(p, w, seats);
   const orderId = r.body.orderId as string;
   const st = await startPayment(
-    { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, methods: { enabled: ["CARD", "TOSSPAY", "NAVERPAY"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
+    { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, rateLimit: paymentStartRateLimit, methods: { enabled: ["CARD", "TOSSPAY", "NAVERPAY"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
     { orderId, sessionTokenHash: sha256Hex(p.token), bindingHash: sha256Hex(p.binding), idempotencyKeyHash: idempotencyKeyHash(randomUUID()), method: { methodType: "CARD" } },
   );
   const mock = MOCK;
@@ -197,7 +198,7 @@ describe("DECLINED → proven failure (planFailure)", () => {
     expect(s.hold_expires_at).toEqual(hold);
     expect(pay(s, c.paymentId)).toMatchObject({ status: "FAILED", failure: "REJECT_CARD_PAYMENT" });
     const again = await startPayment(
-      { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, methods: { enabled: ["CARD"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
+      { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, rateLimit: paymentStartRateLimit, methods: { enabled: ["CARD"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
       { orderId: c.orderId, sessionTokenHash: sha256Hex(c.p.token), bindingHash: sha256Hex(c.p.binding), idempotencyKeyHash: idempotencyKeyHash(randomUUID()), method: { methodType: "CARD" } },
     );
     expect(again.status).toBe(201);
@@ -249,7 +250,7 @@ describe("INDETERMINATE → protected, never failed", () => {
       await runExpiryBatch(fx.txDeps());
       expect((await state(c.orderId)).holds).toEqual(["CONFIRMING", "CONFIRMING"]);
       const again = await startPayment(
-        { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, methods: { enabled: ["CARD"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
+        { tx: fx.txDeps(), provider: "mock", clientKey: null, variantKey: null, rateLimit: paymentStartRateLimit, methods: { enabled: ["CARD"], cardCompanies: ["SHINHAN"] }, appOrigin: "http://localhost:3000" },
         { orderId: c.orderId, sessionTokenHash: sha256Hex(c.p.token), bindingHash: sha256Hex(c.p.binding), idempotencyKeyHash: idempotencyKeyHash(randomUUID()), method: { methodType: "CARD" } },
       ).catch((e) => e);
       expect(again.code).toBe("PAYMENT_IN_PROGRESS");

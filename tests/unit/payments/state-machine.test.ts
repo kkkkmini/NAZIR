@@ -479,6 +479,7 @@ describe("SM-09 approval decision (Tx2)", () => {
 
   it("REVIEW_CASE_SEVERITY: every payment case type is CRITICAL (Unit 3d)", () => {
     expect(REVIEW_CASE_SEVERITY).toEqual({
+      PAYMENT_UNKNOWN_PROLONGED: "CRITICAL",
       EXCESS_PAYMENT: "CRITICAL",
       APPROVAL_EVIDENCE_INCOMPLETE: "CRITICAL",
       UNFULFILLABLE_APPROVAL: "CRITICAL",

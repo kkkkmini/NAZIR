@@ -689,7 +689,7 @@ DB `tests/contract/schema/identity-claim.test.ts`(**앱 Prisma 클라이언트�
 | CLM-10 | 같은 claim 15회 동시 | 세션 1개, 유효 토큰 1개, 스스로 폐기 없음 |
 | CLM-11 | 같은 브라우저의 다른 인증 2건 동시 claim | ACTIVE 1개, 제약 오류 비노출 |
 | CLM-12 | BOOKING·LOOKUP 분리 | |
-| REC-01 | 복구 창 경계(세션 생성 + 4분59초 성공, 정확히 5분·5분1초 거부) | |
+| REC-01 | 복구 창 경계(세션 생성 + 4분89초 성공, 정확히 5분·5분1초 거부) | |
 | REC-02 | `claim_expires_at`과 독립(지나도 5분 안이면 복구, 반대로 claim 창이 열려도 5분 지나면 거부) | |
 | REC-03 | 복구 결과 | 같은 행·만료 불변·CONSUMED 유지·새 hash·이전 토큰 무효 |
 | REC-04 | 동시 복구 10회 | 유효 토큰 1개, 세션 1행 |
@@ -736,7 +736,7 @@ DB `tests/contract/schema/identity-claim.test.ts`(**앱 Prisma 클라이언트�
 | PAY-19 | 판매 확정 트랜잭션 재시도 | 항목당 티켓 1장 |
 | PAY-20 | confirm 호출 직후 프로세스 종료(crash 주입) | `CONFIRMING` 잔존 → 3분 후 UNKNOWN → 재조회로 해소 |
 | PAY-21 | confirm이 DB 트랜잭션 밖에서 호출되는지 | 계측으로 확인(트랜잭션 내 외부 호출 0건) |
-| PAY-22 | 남은 점유 60초 미만에서 결제 시작 | 422 `HOLD_TIME_INSUFFICIENT`(설정값) |
+| PAY-22 | 남은 점유 90초 미만에서 결제 시작 | 422 `HOLD_TIME_INSUFFICIENT`(설정값) |
 | PAY-23 | UNKNOWN 10분·30분 경과 | 경보, 30분에 `PAYMENT_UNKNOWN_PROLONGED` review case |
 | PAY-24 | `expireOrder`와 Tx1 동시 실행 | 둘 중 하나만 효과, 결제 미발생 또는 정상 펜싱 |
 | PAY-25 | 결제 진행 중 판매 PAUSED 전환 | 진행 중 주문은 확정 완료 |
@@ -983,28 +983,28 @@ DECISIONS A-042 ④·A-030 (4)·A-056 행·D-010 ④의 Unit 3d 결정을 검증
 
 ### 7.11 Step 6 unit 4: 결제 시작 API·결제창 (SP-01~16, SP-U01~12) — 2026-11-29
 
-Q-011 확정(60초, 정확히 60초 허용), D-016(결제창에서 수단 선택, `paymentRequest` 시점 시도 생성, 서버 허용 목록). DB 테스트 `tests/contract/schema/payment-start.test.ts`(실제 PostgreSQL 16, HTTP 핸들러 + Step 5 러너, 별도 연결로 잠금 대기·경합 강제), 단위 `tests/unit/payments/start-payment.test.ts`, `tests/unit/runtime-config.test.ts`(허용 목록 설정 7건 + variantKey).
+Q-011 / A-058 확정(90초, 정확히 90초 허용), D-016(결제창에서 수단 선택, `paymentRequest` 시점 시도 생성, 서버 허용 목록). DB 테스트 `tests/contract/schema/payment-start.test.ts`(실제 PostgreSQL 16, HTTP 핸들러 + Step 5 러너, 별도 연결로 잠금 대기·경합 강제), 단위 `tests/unit/payments/start-payment.test.ts`, `tests/unit/runtime-config.test.ts`(허용 목록 설정 7건 + variantKey).
 
 | ID | 시나리오 | 기대 결과 |
 |---|---|---|
 | SP-01 | 정상 시작(EASY_PAY NAVERPAY, 2석) | `READY` 1건: 요청 수단 기록, `requested_amount` = DB 총액, `checkout_expires_at` = 점유 마감, 로그 `→READY`, hold `ACTIVE` 유지. 201 응답 필드 전부(공개 `gck`, ANONYMOUS, `nzp_` ref, orderName, KRW 금액, 서버 결정 URL, variantKey). 비밀값·nonce 없음 |
 | SP-02 | DB 전 거부 11종(바인딩·CSRF 2·세션·orderId·키·금액 필드·JSON·Content-Type·1 KiB 초과·Phase 1 밖 수단) | 각 오류 코드, 상태 무변경 |
 | SP-03 | 남의 주문·없는 주문 404, 복사된 세션 401, LOOKUP 세션 `SESSION_PURPOSE_MISMATCH` | 무변경 |
-| SP-04 | 남은 점유 59초 / 61초 | 59초 422 `HOLD_TIME_INSUFFICIENT` 무변경 / 61초 201, 두 경우 모두 `hold_expires_at` 불변(연장 없음) |
+| SP-04 | 남은 점유 89초 / 91초 | 89초 422 `HOLD_TIME_INSUFFICIENT` 무변경 / 91초 201, 두 경우 모두 `hold_expires_at` 불변(연장 없음) |
 | SP-05 | 마감 경과 `PENDING`, `EXPIRED` 주문 | 422 `HOLD_EXPIRED`, 무변경 |
-| SP-06 | 61초 남은 상태에서 quota 잠금 2.5초 대기 후 판정 | 422 `HOLD_TIME_INSUFFICIENT` — 판정 시각이 잠금 **뒤** DB 시각임을 증명 |
+| SP-06 | 91초 남은 상태에서 quota 잠금 2.5초 대기 후 판정 | 422 `HOLD_TIME_INSUFFICIENT` — 판정 시각이 잠금 **뒤** DB 시각임을 증명 |
 | SP-07 | Tx1로 `CONFIRMING` 진입한 주문에 새 시작 | 409 `PAYMENT_IN_PROGRESS`, 무변경 (Mock provider 응답: `clientKey` null) |
 | SP-08 | `CANCELED` 주문 / 판매 마감 회차 | 409 `INVALID_STATE_TRANSITION` / 422 `SALES_NOT_OPEN`, 무변경 |
 | SP-09 | 서버 설정에서 꺼진 수단 / 토스인데 client key 없음 | 422 `PAYMENT_METHOD_UNAVAILABLE` / 503 `PROVIDER_UNAVAILABLE`, 무변경 |
 | SP-10 | 같은 키 재요청 / 같은 키·다른 본문 | 같은 201 응답·시도 1건 / 409 `IDEMPOTENCY_KEY_REUSED` |
 | SP-11 | 새 키로 다시 시작 | 기존 `READY` → `CANCELED`(로그), 새 `READY`, ref 다름 |
-| SP-12 | 다른 키 8개 동시(별도 연결, quota 잠금으로 대기 후 동시 해제) | 모두 201(직렬), `READY` 정확히 1건·`CANCELED` 7건, 한도 불변 |
+| SP-12 | 다른 키 8개 동시(별도 연결, quota 잠금으로 대기 후 동시 해제) | 201 여섯 건·429 두 건, `READY` 1건·`CANCELED` 5건, 좌석 한도 불변 |
 | SP-13 | 같은 키 8개 동시 | 시도 1건, 나머지는 같은 응답 재반환 또는 409 `REQUEST_IN_PROGRESS` |
 | SP-14 | 시작 vs 취소(3회), 시작 대기 중 점유 만료 | 주문은 항상 `CANCELED`이고 `READY` 없음(시작이 먼저면 그 시도도 `CANCELED`, 나중이면 409) / `HOLD_EXPIRED`, 시도 없음 |
 | SP-15 | 쓰기 뒤 실패 주입(`payment_status_logs` INSERT trigger) | 500, 기존 `READY` 유지·새 시도 없음·멱등 결과 없음(전체 롤백) |
 | SP-16 | 결제 화면 읽기 모델 + 복귀 Route | 소유자만 서버 값(총액·좌석 라벨·결제창 금액·orderName·`minHoldRemainingMs` 60000, 비밀값 없음, `last_used_at` 불변), 남·세션 없음·바인딩 불일치는 미표시; 복귀 303 `/booking/orders/{id}/result?return=success`, 상태 무변경 |
 | SP-U01~02 | 본문 엄격 파싱 | CARD·EASY_PAY(TOSSPAY/NAVERPAY)만, 금액·URL·추가 필드 400, Phase 1 밖 422 |
-| SP-U03 | Q-011 경계(µs) | 59.999999초 거부, **정확히 60초 허용**, 60.000001초 허용, ≤0 만료 |
+| SP-U03 | Q-011 경계(µs) | 89.999999초 거부, **정확히 90초 허용**, 90.000001초 허용, ≤0 만료 |
 | SP-U04~05 | Toss `orderId`·`orderName` | `nzp_` + 24자(2000개 중복 없음), 100자 제한·공백 정리 |
 | SP-U06~08 | 서버 허용 목록 | 공개 목록 `PROVIDER_WINDOW`·`UNVERIFIED`, 승인 정책과 같은 설정, Mock MID, 꺼진 수단 `UNAVAILABLE` |
 | SP-U09~10 | `paymentMethod` 매핑 | 카드·앱카드 → CARD, `card.easyPay` TOSSPAY/NAVERPAY → EASY_PAY; 다른 `method` 8종·KAKAOPAY·한글 코드·미승인 카드사·꺼진 수단·형식 오류 거부 |

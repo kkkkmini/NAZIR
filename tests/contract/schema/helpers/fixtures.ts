@@ -3,11 +3,16 @@
  * as a raw-SQL service would. Every builder returns the inserted row; `overrides` use snake_case
  * column names and replace the defaults.
  */
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import type { Queryable } from "../contract";
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export const paymentStartRateLimit = {
+  keys: { name: "TEST_RATE_LIMIT", currentVersion: "v1", keys: new Map([["v1", randomBytes(32)]]) },
+  policies: new Map(),
+};
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
@@ -123,6 +128,7 @@ export const mkHold = (q: Queryable, ref: { orderId: string; orderItemId: string
   insert(q, "seat_holds", { order_id: ref.orderId, order_item_id: ref.orderItemId, session_seat_id: ref.sessionSeatId, status: "ACTIVE", ...o });
 
 export const mkPayment = (q: Queryable, orderId: string, o: Row = {}) => {
+  o = { method_policy_snapshot: { v: 1, card: true, cardCompanies: ["SHINHAN"], easyPayProviders: ["TOSSPAY", "NAVERPAY"] }, ...o };
   const row: Row = {
     order_id: orderId,
     provider: "MOCK",

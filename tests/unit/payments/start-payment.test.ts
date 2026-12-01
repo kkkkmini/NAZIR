@@ -49,13 +49,13 @@ describe("payment start body (strict: the method only)", () => {
 
 describe("Q-011 minimum remaining hold (DB-measured µs)", () => {
   const S = (s: number) => BigInt(Math.round(s * 1_000_000));
-  it("SP-U03 59.999999 s refused, exactly 60 s allowed, 60.000001 s allowed; ≤ 0 is expired", () => {
-    expect(MIN_HOLD_REMAINING_FOR_START_MS).toBe(60_000);
-    expect(startHoldCheck(S(59))).toBe("INSUFFICIENT");
-    expect(startHoldCheck(S(60) - BigInt(1))).toBe("INSUFFICIENT");
-    expect(startHoldCheck(S(60))).toBe("OK");
-    expect(startHoldCheck(S(60) + BigInt(1))).toBe("OK");
-    expect(startHoldCheck(S(61))).toBe("OK");
+  it("SP-U03 89.999999 s refused, exactly 90 s allowed, 90.000001 s allowed; ≤ 0 is expired", () => {
+    expect(MIN_HOLD_REMAINING_FOR_START_MS).toBe(90_000);
+    expect(startHoldCheck(S(89))).toBe("INSUFFICIENT");
+    expect(startHoldCheck(S(90) - BigInt(1))).toBe("INSUFFICIENT");
+    expect(startHoldCheck(S(90))).toBe("OK");
+    expect(startHoldCheck(S(90) + BigInt(1))).toBe("OK");
+    expect(startHoldCheck(S(91))).toBe("OK");
     expect(startHoldCheck(BigInt(1))).toBe("INSUFFICIENT");
     expect(startHoldCheck(BigInt(0))).toBe("EXPIRED");
     expect(startHoldCheck(-S(5))).toBe("EXPIRED");

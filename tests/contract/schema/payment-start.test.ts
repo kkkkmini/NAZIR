@@ -1,10 +1,11 @@
 /**
  * SP-01~SP-16 (Step 6 unit 4, API §4.6, DECISIONS Q-011) — payment start against a REAL PostgreSQL 16 through the
- * HTTP handler and the Step 5 booking runner: authorization before any write, the DB-time 60 s rule (no extension,
+ * HTTP handler and the Step 5 booking runner: authorization before any write, the DB-time 90 s rule (no extension,
  * decided after the locks), server amount only, idempotency, one READY attempt per order under concurrent starts,
  * races with cancellation / expiry / confirm entry, atomic rollback, the read-only checkout model and the neutral
  * return hand-off. No provider is called anywhere.
  */
+import { paymentStartRateLimit } from "./helpers/fixtures";
 import { randomBytes, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
@@ -56,6 +57,7 @@ const payDeps = (o: Partial<StartPaymentDeps> = {}): StartPaymentDeps => ({
   clientKey: CLIENT_KEY,
   variantKey: null,
   methods: ALL,
+  rateLimit: paymentStartRateLimit,
   appOrigin: ORIGIN,
   ...o,
 });
@@ -172,13 +174,18 @@ describe("payment start — happy path and response contract", () => {
         orderId: pay.ref,
         orderName: "t 2매",
         amount: { currency: "KRW", value: c.total },
-        successUrl: `${ORIGIN}/api/v1/payments/return/toss/success`,
-        failUrl: `${ORIGIN}/api/v1/payments/return/toss/fail`,
+        successUrl: expect.stringMatching(/\?rn=[A-Za-z0-9_-]{43}$/),
+        failUrl: expect.stringMatching(/\?rn=[A-Za-z0-9_-]{43}$/),
         variantKey: null,
       },
       checkoutExpiresAt: new Date(s.hold_expires_at).toISOString(),
       holdExpiresAt: new Date(s.hold_expires_at).toISOString(),
     });
+    const success = new URL(r.body.checkout.successUrl);
+    const fail = new URL(r.body.checkout.failUrl);
+    expect(success.pathname).toBe("/api/v1/payments/return/toss/success");
+    expect(fail.pathname).toBe("/api/v1/payments/return/toss/fail");
+    expect(success.searchParams.get("rn")).toBe(fail.searchParams.get("rn"));
     expect(Date.parse(r.body.serverNow)).toBeLessThan(Date.parse(r.body.holdExpiresAt));
     expect(JSON.stringify(r.body)).not.toMatch(/gsk|secret|nonce/i);
     expect(pay.ref).toMatch(/^nzp_[A-Za-z0-9_-]{24}$/);
@@ -224,16 +231,16 @@ describe("payment start — happy path and response contract", () => {
   });
 });
 
-describe("Q-011 — at least 60 s of hold left, by DB time, never extended", () => {
-  it("SP-04 59 s refused (422 HOLD_TIME_INSUFFICIENT, hold unchanged), 61 s allowed (hold unchanged)", async () => {
+describe("Q-011 — at least 90 s of hold left, by DB time, never extended", () => {
+  it("SP-04 89 s refused (422 HOLD_TIME_INSUFFICIENT, hold unchanged), 91 s allowed (hold unchanged)", async () => {
     const c = await pending(1);
-    await holdIn(c.orderId, 59_000);
+    await holdIn(c.orderId, 89_000);
     const before = await snapshot(c.orderId);
     const r = await http(startReq(c.p, c.orderId));
     expect([r.status, r.code]).toEqual([422, "HOLD_TIME_INSUFFICIENT"]);
     expect(await snapshot(c.orderId)).toEqual(before);
 
-    await holdIn(c.orderId, 61_000);
+    await holdIn(c.orderId, 91_000);
     const hold = (await snapshot(c.orderId)).hold_expires_at;
     const ok = await http(startReq(c.p, c.orderId));
     expect(ok.status).toBe(201);
@@ -257,9 +264,9 @@ describe("Q-011 — at least 60 s of hold left, by DB time, never extended", () 
     expect((await snapshot(d.orderId)).payments).toBeNull();
   });
 
-  it("SP-06 the 60 s rule is judged at the decision instant AFTER the locks: 61 s left, 2.5 s lock wait → refused", async () => {
+  it("SP-06 the 90 s rule is judged at the decision instant AFTER the locks: 91 s left, 2.5 s lock wait → refused", async () => {
     const c = await pending(1);
-    await holdIn(c.orderId, 61_000);
+    await holdIn(c.orderId, 91_000);
     const h = await holdQuota(c);
     const p = http(startReq(c.p, c.orderId));
     await untilWaiters(1);
@@ -336,19 +343,19 @@ describe("idempotency and duplicates", () => {
     expect(s.logs).toEqual(["->READY", "READY>CANCELED", "->READY"]);
   });
 
-  it("SP-12 8 concurrent starts with different keys (separate connections): all 201 in turn, exactly one READY, the rest CANCELED", async () => {
+  it("SP-12 8 concurrent starts with different keys (separate connections): six 201s and two 429s, exactly one READY", async () => {
     const c = await pending(1);
     const h = await holdQuota(c);
     const all = Array.from({ length: 8 }, () => http(startReq(c.p, c.orderId)));
     await untilWaiters(8);
     await h.release();
     const rs = await Promise.all(all);
-    expect(rs.map((r) => r.status)).toEqual(Array(8).fill(201));
+    expect(rs.map((r) => r.status).sort()).toEqual([201, 201, 201, 201, 201, 201, 429, 429]);
     const s = await snapshot(c.orderId);
-    expect(s.payments).toHaveLength(8);
+    expect(s.payments).toHaveLength(6);
     expect(s.payments.filter((p: Row) => p.status === "READY")).toHaveLength(1);
-    expect(s.payments.filter((p: Row) => p.status === "CANCELED")).toHaveLength(7);
-    expect(new Set(rs.map((r) => r.body.paymentId)).size).toBe(8);
+    expect(s.payments.filter((p: Row) => p.status === "CANCELED")).toHaveLength(5);
+    expect(new Set(rs.filter((r) => r.status === 201).map((r) => r.body.paymentId)).size).toBe(6);
     expect(s.counted).toBe(1);
   });
 
@@ -384,7 +391,7 @@ describe("races and atomicity", () => {
       else expect([rs.status, rs.code, snap.payments]).toEqual([409, "INVALID_STATE_TRANSITION", null]);
     }
     const d = await pending(1);
-    await holdIn(d.orderId, 61_000);
+    await holdIn(d.orderId, 91_000);
     const h = await holdQuota(d);
     const s = http(startReq(d.p, d.orderId));
     await untilWaiters(1);
@@ -419,7 +426,7 @@ describe("checkout read model and return hand-off", () => {
     expect(r.order).toMatchObject({ orderId: c.orderId, status: "PENDING", totalAmount: c.total, latestPayment: null });
     expect(r.order.items.map((i) => i.label)).toEqual(expect.arrayContaining([expect.stringMatching(/^R A열 \d번$/)]));
     expect(r.window).toEqual({ provider: "TOSS", clientKey: CLIENT_KEY, variantKey: "DEFAULT", orderName: "t 2매", amount: { currency: "KRW", value: c.total } });
-    expect(r.minHoldRemainingMs).toBe(60_000);
+    expect(r.minHoldRemainingMs).toBe(90_000);
     expect(JSON.stringify(r)).not.toMatch(/gsk|secret/i);
     const [u1] = await fx.q(`SELECT last_used_at FROM identity_sessions WHERE id = $1`, [c.p.sessionId]);
     expect(u1).toEqual(u0);
