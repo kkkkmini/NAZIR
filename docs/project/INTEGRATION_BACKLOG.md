@@ -92,3 +92,5 @@ Branch retention: keep Step 9 until pilot migration verified; preserve active/un
 - F06 shared marker generation and strict read-only synthetic-order history preflight verify full known applied prefix and cumulative row values; reject tampering, missing markers, beyond-known versions and unverified acknowledged rows. No global delivery or Google call made. Regression test authored, exact HEAD CI pending.
 
 - ea5c5b2 check failed on ES target BigInt literal in test; corrected to BigInt(100000). Added MFA-authenticated masked monitoring read endpoint for bounded intent/job diagnostics, explicitly NOT_CONNECTED for external notifications; no delivery claim. Exact HEAD CI pending.
+
+- Q-015 strict admin access mode removes password-only access from all deployed previews by default; isolated exact integration preview can only opt in to enrolled MFA with valid key, production always blocked even if mislabeled runtime. All route authorization goes through central strict session check. Unit/DB tests for mode, previous weak session and OTP replay. Initial provisioning and identity-verified recovery ceremony still gated. No env/account/production changes; CI pending.

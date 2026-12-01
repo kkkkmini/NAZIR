@@ -1,5 +1,6 @@
 import 'server-only';
-import { resolveRuntimeEnv } from '../config/runtime-config';
+import { operationalEnvironment } from '../outbox/operational-config';
+import {resolveAdminAccess} from './auth-access';
 import { getSecurityConfig } from '../identity/app-deps';
 import { prismaTx } from '../identity/start-app-deps';
 import { getRateLimit } from '../rate-limit/app-deps';
@@ -9,17 +10,15 @@ import type { AdminRouteDeps } from './auth-route';
 import { parseMfaKey } from './mfa-secret';
 
 export function adminRouteDeps(request: Request): AdminRouteDeps {
-  const {runtimeEnv}=resolveRuntimeEnv(process.env);
-  const localAuth=runtimeEnv==='local'||runtimeEnv==='test';
-  const raw=localAuth?process.env.NAZIR_ADMIN_MFA_KEY:undefined;
+  const raw=operationalEnvironment(process.env)!=='production'?process.env.NAZIR_ADMIN_MFA_KEY:undefined;
   let mfaKey:Buffer|undefined;
   if(raw){try{mfaKey=parseMfaKey(raw);}catch{/* Enrolled accounts fail closed on missing/invalid key. */}}
   return {
     mfaKey,
     security:getSecurityConfig,
     tx:prismaTx,
-    // Q-015 unresolved: never permit password-only administrator sessions in staging/production.
-    allowPasswordOnly: localAuth,
+    // Default-off deployed runtime. Strict MFA is opt-in for isolated integration Preview only.
+    allowPasswordOnly: resolveAdminAccess(process.env,mfaKey!==undefined),
     limitMfa: async email=>{
       let rate: ReturnType<typeof getRateLimit>; let ip:string;
       try {rate=getRateLimit();ip=resolveClientIp(request.headers,rate.config.ipSource);}

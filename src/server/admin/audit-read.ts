@@ -26,7 +26,7 @@ export async function handleAuditRead(request:Request,deps:AdminRouteDeps):Promi
     if(!deps.allowPasswordOnly)return unavailable();
     const t=token(request);if(!isValidToken(t))return unauthorized();
     // Provisional conservative permission: SUPER_ADMIN only until Q-015.
-    const data=await deps.tx(async tx=>await requireAdminInTx(tx,t,'ADMIN_MANAGE',deps.allowPasswordOnly)?listAudit(tx,new URL(request.url).searchParams):null);
+    const data=await deps.tx(async tx=>await requireAdminInTx(tx,t,'AUDIT_READ',deps.allowPasswordOnly)?listAudit(tx,new URL(request.url).searchParams):null);
     return data?response(data,200):unauthorized();
   }catch(e){return failure(e);}
 }

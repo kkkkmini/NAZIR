@@ -5,6 +5,7 @@
 import type { SqlExecutor, TxRunner } from '../db/sql';
 import { AppError } from '../lib/errors';
 import { requireAdminInTx } from './session-store';
+import type {AdminAccess} from './auth-access';
 import { UUID } from './queries';
 import { assessCancelEvidence, validCancelId, type CancelObservation, type EvidenceDecision, type RefundEvidenceTarget } from './refund-verification';
 
@@ -14,7 +15,7 @@ export interface RefundLookupPort {
 }
 export interface RefundLookupDeps {
   tx: TxRunner;
-  allowPasswordOnly: boolean;
+  allowPasswordOnly: AdminAccess;
   provider: RefundLookupPort | null;
 }
 interface Snapshot {

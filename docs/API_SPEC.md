@@ -639,3 +639,7 @@ SEAT verification orchestration uses fresh trusted PG cancel lookup, MFA-verifie
 
 
 GET /api/v1/admin/monitoring?limit=50 (1..100), local/test MFA-authenticated STAFF/SUPER_ADMIN: bounded alert intent code/severity/time and most recent job run by job. No dedupe keys, payment IDs, raw evidence, PII or provider text. deliveryStatus NOT_CONNECTED explicitly distinguishes persisted intent from sent notifications. Sheets synthetic-order preflight verifies full known contiguous prefix, exact slot/event markers and cumulative row fields, including a known unacknowledged write; refuses mismatches without repair or writes. No global operational delivery activation.
+
+
+### Strict admin authentication runtime gate
+Legacy injected access mode true is local/test password-bootstrap only. NAZIR_ADMIN_STRICT_MFA=true plus a valid MFA key selects strict authentication in local/test or exact integration Preview with NAZIR_RUNTIME_ENV=test. Every login and session authorization then requires existing MFA enrollment and a verified session; enrollment from an unauthenticated account cannot bootstrap strict mode. All other deployed environments, including Vercel Production regardless of runtime label, remain disabled. No environment setting or account changed; separate initial provisioning/recovery and activation required.

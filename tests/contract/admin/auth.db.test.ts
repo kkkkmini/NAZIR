@@ -224,3 +224,17 @@ it("MFA super administrator can revoke departing staff atomically, without reset
  expect(await controlAdminAccount(deps(),strong.token,staff.id,input)).toMatchObject({changed:false,revokedSessions:0});
  expect((await db.query("SELECT action,evidence_note FROM admin_audit_logs WHERE target_id=$1 AND action='ADMIN_DEACTIVATE'",[staff.id])).rows).toEqual([{action:"ADMIN_DEACTIVATE",evidence_note:"STAFF_DEPARTURE"}]);
 });
+
+it("strict MFA mode rejects bootstrap logins and previously issued password-only sessions",async()=>{
+ const a=await account(),key=randomBytes(32),secret=randomBytes(20);
+ const weak=(await loginAdmin(deps(),a.email,password,null))!;
+ const strict={...deps(),allowPasswordOnly:"MFA_REQUIRED" as const,mfaKey:key};
+ expect(await loginAdmin(strict,a.email,password,null)).toBeNull();
+ expect(await runner()(q=>requireAdminInTx(q,weak.token,"READ",strict.allowPasswordOnly))).toBeNull();
+ await db.query("UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1",[a.id,encryptMfaSecret(key,a.id,secret)]);
+ const [{ms}]=(await db.query<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms")).rows;
+ const code=totpAtCounter(secret,Math.floor(Number(ms)/30000));
+ const strong=(await loginAdmin(strict,a.email,password,null,code))!;
+ expect(await runner()(q=>requireAdminInTx(q,strong.token,"READ",strict.allowPasswordOnly))).not.toBeNull();
+ expect(await loginAdmin(strict,a.email,password,null,code)).toBeNull();
+});

@@ -95,3 +95,14 @@ it("monitoring read requires configured MFA, session and bounded allowlisted que
  expect((await handleMonitoringRead(new Request(origin+"?limit=101",{headers:{cookie}}),d)).status).toBe(400);
  expect((await handleMonitoringRead(new Request(origin+"?includeSecrets=true",{headers:{cookie}}),d)).status).toBe(400);
 });
+
+import {resolveAdminAccess} from "../../../src/server/admin/auth-access";
+it("admin configuration never permits password-only on any deployed runtime",()=>{
+ const preview={VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"claude/nazir-integration",NAZIR_RUNTIME_ENV:"test"};
+ expect(resolveAdminAccess(preview,true)).toBe(false);
+ expect(resolveAdminAccess({...preview,NAZIR_ADMIN_STRICT_MFA:"true"},true)).toBe("MFA_REQUIRED");
+ expect(resolveAdminAccess({...preview,NAZIR_ADMIN_STRICT_MFA:"true"},false)).toBe(false);
+ expect(resolveAdminAccess({...preview,VERCEL_GIT_COMMIT_REF:"unapproved",NAZIR_ADMIN_STRICT_MFA:"true"},true)).toBe(false);
+ expect(resolveAdminAccess({...preview,VERCEL_ENV:"production",NAZIR_ADMIN_STRICT_MFA:"true"},true)).toBe(false);
+ expect(resolveAdminAccess({NAZIR_RUNTIME_ENV:"local"},false)).toBe(true);
+});
