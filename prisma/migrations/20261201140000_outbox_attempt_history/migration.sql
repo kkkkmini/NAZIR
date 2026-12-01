@@ -8,7 +8,7 @@ CREATE TABLE outbox_attempt_logs (
   attempt_count integer NOT NULL,
   phase varchar(24) NOT NULL,
   failure_code varchar(40),
-  created_at timestamptz(6) NOT NULL DEFAULT clock_timestamp(),
+  created_at timestamptz(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT outbox_attempt_logs_count_ck CHECK (attempt_count >= 0),
   CONSTRAINT outbox_attempt_logs_phase_ck CHECK (phase IN ('CLAIMED','TERMINAL_CLAIM','LEASE_EXPIRED','RETRY','DEAD','SENT','SUPERSEDED')),
   CONSTRAINT outbox_attempt_logs_failure_ck CHECK (failure_code IS NULL OR failure_code IN ('INVALID_OUTBOX_EVENT','MIRROR_WRITE_FAILED','LEASE_ATTEMPTS_EXHAUSTED'))
