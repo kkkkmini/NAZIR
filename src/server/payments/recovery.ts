@@ -33,6 +33,7 @@
 import { runBookingTx, type BookingTxDeps } from "../booking/tx";
 import { openPaymentReviewCase } from "./records";
 import type { PaymentProvider, ProviderConfirmResult, ProviderLookupResult } from "./providers/types";
+import { applyExpiredConfirm } from "./expiry-evidence";
 import { confirmIdempotencyKey } from "./return-flow";
 import { applyPaymentFailure } from "./tx-failure";
 import { applyApproval, type SalePolicy } from "./tx2-sale";
@@ -81,6 +82,8 @@ export interface RecoverySummary {
   claimed: number;
   outcomes: Record<RecoveryItemOutcome, number>;
   confirmResent: number;
+  /** Same-key confirms sent to obtain the PG's answer for an expired / ended authentication. */
+  expiryProbes: number;
   prolonged: number;
 }
 
@@ -112,16 +115,30 @@ interface Claimed {
  * The previous confirm's own answer is not stored: the PG returns the FIRST answer for a repeated key (15 days), so the
  * resend itself yields the previous request's result (DECLINED → failure evidence, APPROVED → Tx2).
  */
-export type RecoveryAction = "APPLY" | "RESEND_CONFIRM" | "WAIT";
+export type RecoveryAction = "APPLY" | "RESEND_CONFIRM" | "PROBE_EXPIRY" | "WAIT";
+/**
+ * Expiry probe (user decision 2026-12-01, Sandbox SBX-07): an authentication older than Toss's 10 minutes stays
+ * IN_PROGRESS in lookups until a confirm is sent; the same-key confirm then answers EXPIRED_PAYMENT and the payment
+ * becomes ABORTED. So past this age (confirm_started_at + 11 min ≥ authentication + 10 min) one same-key confirm is sent
+ * to obtain the PG's answer — APPROVED (it was approved after all) → Tx2, DECLINED → failure, `expired` + a matching
+ * ABORTED/EXPIRED lookup → failure (expiry-evidence.ts). The same probe is used when the lookup already reports ABORTED /
+ * EXPIRED: the fixed key replays the FIRST answer for this attempt, so the evidence pairs with that answer.
+ */
+export const EXPIRY_PROBE_AFTER_MS = 11 * 60_000;
 /** Provisional switch, flipped only after SBX-06/03 show resending on NOT_FOUND is safe (user decision 2026-11-30). */
 export const RESEND_ON_NOT_FOUND = false;
 export function planRecoveryAction(lookup: ProviderLookupResult, confirmAgeMs: number): RecoveryAction {
   if (lookup.kind === "APPROVED") return "APPLY";
-  const inWindow = Number.isFinite(confirmAgeMs) && confirmAgeMs >= 0 && confirmAgeMs < CONFIRM_RESEND_WINDOW_MS;
-  if (!inWindow) return "WAIT";
-  if (lookup.kind === "NOT_FOUND") return RESEND_ON_NOT_FOUND ? "RESEND_CONFIRM" : "WAIT";
-  if (lookup.kind === "REPORTED" && (lookup.state === "READY" || lookup.state === "AUTH_ONLY")) return "RESEND_CONFIRM";
-  return "WAIT";
+  const age = Number.isFinite(confirmAgeMs) && confirmAgeMs >= 0 ? confirmAgeMs : null;
+  if (age === null) return "WAIT";
+  if (lookup.kind === "NOT_FOUND") return RESEND_ON_NOT_FOUND && age < CONFIRM_RESEND_WINDOW_MS ? "RESEND_CONFIRM" : "WAIT";
+  if (lookup.kind !== "REPORTED") return "WAIT"; // lookup failed / unreadable: PG state unknown — no blind confirm
+  if (lookup.state === "READY" || lookup.state === "AUTH_ONLY") {
+    if (age < CONFIRM_RESEND_WINDOW_MS) return "RESEND_CONFIRM";
+    return age >= EXPIRY_PROBE_AFTER_MS ? "PROBE_EXPIRY" : "WAIT";
+  }
+  if (lookup.state === "ABORTED" || lookup.state === "EXPIRED") return "PROBE_EXPIRY";
+  return "WAIT"; // CANCELED / PARTIAL_CANCELED / WAITING_FOR_DEPOSIT: review, never a confirm
 }
 
 async function stillLeased(deps: RecoveryDeps, c: Claimed): Promise<boolean> {
@@ -218,14 +235,15 @@ async function recoverOne(deps: RecoveryDeps, c: Claimed, summary: RecoverySumma
   if (action === "APPLY" && lookup.kind === "APPROVED") {
     const o = await approve(deps, lookup);
     if (o) return o;
-  } else if (action === "RESEND_CONFIRM") {
+  } else if (action === "RESEND_CONFIRM" || action === "PROBE_EXPIRY") {
     if (!(await stillLeased(deps, c))) return "ERROR"; // lease taken over: never send a confirm without it
     const [p] = await runBookingTx(deps.tx, {
       name: "payment.recovery.read",
       fn: (tx) => tx<{ merchant_payment_ref: string; requested_amount: string; status: string }>(`SELECT "merchant_payment_ref", "requested_amount"::text, "status" FROM "payments" WHERE "id" = $1::uuid`, [c.id]),
     });
     if (!p || (p.status !== "UNKNOWN" && p.status !== "CONFIRMING")) return "ALREADY_RESOLVED";
-    summary.confirmResent++;
+    if (action === "RESEND_CONFIRM") summary.confirmResent++;
+    else summary.expiryProbes++;
     const r = await deps.provider.confirm({
       providerPaymentId: c.provider_payment_id,
       merchantPaymentRef: p.merchant_payment_ref,
@@ -239,6 +257,15 @@ async function recoverOne(deps: RecoveryDeps, c: Claimed, summary: RecoverySumma
       const f = await applyPaymentFailure(deps.tx, { paymentId: c.id, evidence: { kind: "PROVIDER_DECLINED", code: r.code }, source: "PG_REQUERY" });
       if (f.kind === "failed") return "FAILED";
       if (f.kind === "refused" && f.reason === "NOT_CONFIRM_STARTED") return "ALREADY_RESOLVED";
+    } else if (r.reason === "expired") {
+      const f = await applyExpiredConfirm(
+        { tx: deps.tx, provider: deps.provider, expectedMerchantIds: deps.policy.expectedMerchantIds },
+        c.id,
+        { providerPaymentId: c.provider_payment_id, merchantPaymentRef: p.merchant_payment_ref, amount: BigInt(p.requested_amount) },
+        "PG_REQUERY",
+      );
+      if (f?.kind === "failed") return "FAILED";
+      if (f?.kind === "refused" && f.reason === "NOT_CONFIRM_STARTED") return "ALREADY_RESOLVED";
     }
   }
 
@@ -258,6 +285,7 @@ export async function runRecoveryBatch(deps: RecoveryDeps): Promise<RecoverySumm
     claimed: 0,
     outcomes: { PAID: 0, REVIEW: 0, FAILED: 0, ALREADY_RESOLVED: 0, NOT_DUE: 0, PENDING: 0, ERROR: 0 },
     confirmResent: 0,
+    expiryProbes: 0,
     prolonged: 0,
   };
   const started = Date.now();

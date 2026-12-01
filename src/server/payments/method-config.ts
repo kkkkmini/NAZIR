@@ -5,7 +5,9 @@
  * Variables (user-approved 2026-11-29):
  *   PAYMENT_METHODS_ENABLED     comma list of CARD, EASY_PAY
  *   PAYMENT_CARD_COMPANIES      comma list of Toss English card company codes (toss-mapping TOSS_CARD_COMPANIES)
- *   PAYMENT_EASY_PAY_PROVIDERS  comma list of TOSSPAY, NAVERPAY (D-011)
+ *   PAYMENT_EASY_PAY_PROVIDERS  comma list of KAKAOPAY, TOSSPAY, NAVERPAY (D-011, Q-017 changed 2026-12-01: Kakao Pay is a
+ *                               phase-1 method). Supported ≠ enabled: a provider is offered only when listed here —
+ *                               Kakao Pay stays unlisted until the contract and a real test (operations decision).
  *   TOSS_VARIANT_KEY_CARD       variantKey of the card-only Toss payment UI (printable ASCII, 1–100)
  *   TOSS_VARIANT_KEY_EASY_PAY   variantKey of the easy-pay-only Toss payment UI
  * Policy (fail-closed):
@@ -32,8 +34,8 @@ export const PAYMENT_METHOD_VARS = [
 
 export const REQUESTABLE_METHODS = ["CARD", "EASY_PAY"] as const;
 export type RequestableMethod = (typeof REQUESTABLE_METHODS)[number];
-/** Phase 1 easy-pay providers (D-011). Kakao Pay is a later decision (Q-017). */
-export const EASY_PAY_PROVIDERS = ["TOSSPAY", "NAVERPAY"] as const;
+/** Phase 1 easy-pay providers (D-011; Q-017 decided 2026-12-01: + KAKAOPAY). No other method is added. */
+export const EASY_PAY_PROVIDERS = ["KAKAOPAY", "TOSSPAY", "NAVERPAY"] as const;
 const VARIANT_KEY = /^[\x21-\x7e]{1,100}$/;
 
 export interface PaymentMethodConfig {
@@ -46,11 +48,11 @@ export interface PaymentMethodConfig {
 /** Development defaults (local/test + Mock only, none of the variables set). Not real Toss values. */
 export const DEV_PAYMENT_METHOD_CONFIG: PaymentMethodConfig = Object.freeze({
   card: { variantKey: "mock_card_ui", cardCompanies: ["SHINHAN", "KOOKMIN", "HYUNDAI", "SAMSUNG", "BC", "LOTTE", "HANA", "WOORI", "NONGHYEOP"] },
-  easyPay: { variantKey: "mock_easy_pay_ui", providers: ["TOSSPAY", "NAVERPAY"] },
+  easyPay: { variantKey: "mock_easy_pay_ui", providers: ["KAKAOPAY", "TOSSPAY", "NAVERPAY"] },
   allowList: {
     card: true,
     cardCompanies: ["SHINHAN", "KOOKMIN", "HYUNDAI", "SAMSUNG", "BC", "LOTTE", "HANA", "WOORI", "NONGHYEOP"],
-    easyPayProviders: ["TOSSPAY", "NAVERPAY"],
+    easyPayProviders: ["KAKAOPAY", "TOSSPAY", "NAVERPAY"],
   },
 }) as PaymentMethodConfig;
 

@@ -406,7 +406,7 @@ describe("SM-09 approval decision (Tx2)", () => {
     ["currency is not KRW", { currency: "USD" }, {}, ["AMOUNT_MISMATCH"], "AMOUNT_MISMATCH"],
     ["card issuer not approved (D-012)", { cardCompany: "HYUNDAI" }, {}, ["DISALLOWED_METHOD"], "DISALLOWED_METHOD"],
     ["cards disabled", {}, { allowList: { card: false, cardCompanies: ["SHINHAN"], easyPayProviders: [] } }, ["DISALLOWED_METHOD"], "DISALLOWED_METHOD"],
-    ["easy-pay provider not allowed", { methodType: "EASY_PAY", methodRaw: "간편결제", easyPayProvider: "KAKAOPAY" }, {}, ["DISALLOWED_METHOD"], "DISALLOWED_METHOD"],
+    ["easy-pay provider not allowed", { methodType: "EASY_PAY", methodRaw: "간편결제", easyPayProvider: "PAYCO" }, {}, ["DISALLOWED_METHOD"], "DISALLOWED_METHOD"],
     ["method NAZIR does not sell (raw kept → OTHER)", { methodType: "DISALLOWED", methodRaw: "가상계좌", cardCompany: null }, {}, ["DISALLOWED_METHOD"], "DISALLOWED_METHOD"],
     ["M4: no PG transaction id (unmapped)", { unmapped: [{ field: "pgTransactionId", reason: "missing" }], pgTransactionId: null }, {}, ["EVIDENCE_INCOMPLETE"], "APPROVAL_EVIDENCE_INCOMPLETE"],
     ["M4: no PG transaction id even if the adapter did not flag it", { pgTransactionId: null }, {}, ["EVIDENCE_INCOMPLETE"], "APPROVAL_EVIDENCE_INCOMPLETE"],

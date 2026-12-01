@@ -128,13 +128,13 @@ describe("success return → Tx1 → confirm → Tx2 (Mock E2E)", () => {
     expect(mock.control.confirmCalls).toBe(0);
   });
 
-  it("PR-04 returned amount ≠ server amount (A-055) → NO_CHANGE, no confirm, result page", async () => {
+  it("PR-04 returned amount ≠ server amount (A-055) → refused before Tx1 (PG amount ≠ returned amount): nothing written, no confirm", async () => {
     const w = world();
     const mock = w.provider as MockPaymentProvider;
     const o = await started();
     const key = await authorize(mock, o);
     const res = await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount - 1) }), "mock", "success", w.routes);
-    expect(res.headers.get("location")).toBe(resultUrl(o));
+    expect(res.headers.get("location")).toBe(INVALID); // 2026-12-01: the pre-confirm lookup sees another amount
     expect(await row(o.paymentId)).toMatchObject({ status: "READY", order_status: "PENDING" });
     expect(mock.control.confirmCalls).toBe(0);
   });
@@ -210,17 +210,17 @@ describe("success return → Tx1 → confirm → Tx2 (Mock E2E)", () => {
     expect((await fx.q(`SELECT count(*)::int AS n FROM tickets t JOIN order_items i ON i.id = t.order_item_id WHERE i.order_id = $1`, [o.orderId]))[0].n).toBe(0);
   });
 
-  it("PR-10 MID allowlist does not contain the approval's mId (H2) → nothing sold, stays CONFIRMING", async () => {
+  it("PR-10 MID allowlist does not contain the PG's mId (H2) → refused already by the pre-confirm check: nothing written, no confirm", async () => {
     const w = world(undefined, ["some_other_mid"]);
     const o = await started();
     const key = await authorize(w.provider as MockPaymentProvider, o);
     await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
-    expect(await row(o.paymentId)).toMatchObject({ status: "CONFIRMING", order_status: "PAYMENT_CONFIRMING" });
+    expect(await row(o.paymentId)).toMatchObject({ status: "READY", order_status: "PENDING" });
   });
 
   it("PR-11 the provider throws after Tx1 → stays CONFIRMING (protected), result page, no failure", async () => {
-    const bad: PaymentProvider = { name: "MOCK", confirm: async () => { throw new Error("boom"); }, getPaymentByKey: async () => ({ kind: "NOT_FOUND" }) };
-    const w = world(bad);
+    const bad: PaymentProvider = { name: "MOCK", confirm: async () => { throw new Error("boom"); }, getPaymentByKey: async () => { throw new Error("lookup down"); } };
+    const w = world(bad); // a failing pre-confirm lookup proceeds unverified (normal returns are not blocked)
     vi.spyOn(console, "error").mockImplementation(() => {});
     const o = await started();
     const res = await handlePaymentReturn(successReq({ paymentKey: "mock_pk_x1", orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
@@ -327,13 +327,13 @@ describe("return path hardening", () => {
     expect((await row(o.paymentId)).order_status).toBe("PAID");
   });
 
-  it("PR-41 forged success without cookie and with a paymentKey the PG never issued → CONFIRMING, confirm indeterminate (not failed); the attempt is protected, not sold (residual risk: needs the 192-bit ref)", async () => {
+  it("PR-41 forged success without cookie and with a paymentKey the PG never issued → refused by the pre-confirm lookup (NOT_FOUND): nothing written, no confirm (residual risk closed)", async () => {
     const w = world();
     const o = await started();
     const res = await handlePaymentReturn(successReq({ paymentKey: "mock_pk_forged_0001", orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
-    expect(res.headers.get("location")).toBe(resultUrl(o));
-    expect(await row(o.paymentId)).toMatchObject({ status: "CONFIRMING", order_status: "PAYMENT_CONFIRMING" });
-    expect((await fx.q(`SELECT count(*)::int AS n FROM tickets t JOIN order_items i ON i.id = t.order_item_id WHERE i.order_id = $1`, [o.orderId]))[0].n).toBe(0);
+    expect(res.headers.get("location")).toBe(INVALID);
+    expect(await row(o.paymentId)).toMatchObject({ status: "READY", provider_payment_id: null, order_status: "PENDING" });
+    expect((w.provider as MockPaymentProvider).control.confirmCalls).toBe(0);
   });
 
   it("PR-42 success + fail of the same attempt concurrently (same browser) → exactly one wins; never both, never a sale on a canceled attempt", async () => {
@@ -500,5 +500,69 @@ describe("return nonce (rn)", () => {
     expect(loc.searchParams.get("rn")).toBe(nonceOf(o.checkout.successUrl));
     await handlePaymentReturn(new Request(loc), "mock", "success", w.routes);
     expect((await row(o.paymentId)).order_status).toBe("PAID");
+  });
+});
+
+describe("pre-confirm PG check and expiry evidence (2026-12-01)", () => {
+  it("PR-80 the PG's facts must match: another order's key, an ended authentication, a lookup outage", async () => {
+    const w = world();
+    const mock = w.provider as MockPaymentProvider;
+    const a = await started();
+    const b = await started();
+    const keyA = await authorize(mock, a);
+    // key authorised for order A returned with order B's reference → refused, B untouched
+    expect((await handlePaymentReturn(successReq({ paymentKey: keyA, orderId: b.ref, amount: String(b.amount) }), "mock", "success", w.routes)).headers.get("location")).toBe(INVALID);
+    expect((await row(b.paymentId)).status).toBe("READY");
+    // a lookup that throws → proceeds on nonce + reference, the normal return still pays
+    const flaky: PaymentProvider = { name: "MOCK", confirm: (i) => mock.confirm(i), getPaymentByKey: async () => ({ kind: "INDETERMINATE", reason: "timeout" }) };
+    const wf = world(flaky);
+    await handlePaymentReturn(successReq({ paymentKey: keyA, orderId: a.ref, amount: String(a.amount), rn: new URL(a.checkout.successUrl).searchParams.get("rn")! }), "mock", "success", wf.routes);
+    expect((await row(a.paymentId)).order_status).toBe("PAID");
+    // the PG already ended the authentication (declined earlier elsewhere) → nothing to confirm, attempt stays READY
+    const c = await started();
+    const keyC = await authorize(mock, c);
+    mock.control.queueConfirm({ kind: "decline", code: "REJECT_CARD_COMPANY" });
+    await mock.confirm({ providerPaymentId: keyC, merchantPaymentRef: c.ref, amount: BigInt(c.amount), idempotencyKey: "someone-else-key-0001" });
+    mock.control.confirmCalls = 0;
+    expect((await handlePaymentReturn(successReq({ paymentKey: keyC, orderId: c.ref, amount: String(c.amount) }), "mock", "success", w.routes)).headers.get("location")).toBe(resultUrl(c));
+    expect((await row(c.paymentId)).status).toBe("READY");
+    expect(mock.control.confirmCalls).toBe(0);
+  });
+
+  it("PR-81 a return after the PG's 10 minutes: confirm → expired, lookup → ABORTED with matching facts → failure applied (hold left → PENDING with holds, Step 5 rules)", async () => {
+    const clock = new FixedClock("2026-12-01T05:00:00Z");
+    const mock = new MockPaymentProvider("test", clock);
+    const w = world(mock);
+    const o = await started();
+    const key = await authorize(mock, o);
+    clock.advance(11 * 60_000);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const res = await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    expect(res.headers.get("location")).toBe(resultUrl(o));
+    expect(await row(o.paymentId)).toMatchObject({ status: "FAILED", order_status: "PENDING" });
+    expect((await fx.state(o.orderId)).holds).toEqual(["ACTIVE"]);
+    const [p] = await fx.q(`SELECT failure_code FROM payments WHERE id = $1`, [o.paymentId]);
+    expect(p.failure_code).toBe("REPORTED:ABORTED");
+  });
+
+  it("PR-82 expired confirm but the lookup facts do not match (other MID) → NO failure: CONFIRMING kept for recovery / review", async () => {
+    const clock = new FixedClock("2026-12-01T06:00:00Z");
+    const real = new MockPaymentProvider("test", clock);
+    let calls = 0;
+    const odd: PaymentProvider = {
+      name: "MOCK",
+      confirm: (i) => real.confirm(i),
+      getPaymentByKey: async (q) => {
+        const r = await real.getPaymentByKey(q);
+        return ++calls === 1 || r.kind !== "REPORTED" ? r : { ...r, merchantId: "someone_else" };
+      },
+    };
+    const w = world(odd);
+    const o = await started();
+    const key = await authorize(real, o);
+    clock.advance(11 * 60_000);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await handlePaymentReturn(successReq({ paymentKey: key, orderId: o.ref, amount: String(o.amount) }), "mock", "success", w.routes);
+    expect(await row(o.paymentId)).toMatchObject({ status: "CONFIRMING", order_status: "PAYMENT_CONFIRMING" });
   });
 });

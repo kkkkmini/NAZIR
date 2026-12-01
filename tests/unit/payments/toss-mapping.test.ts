@@ -248,6 +248,9 @@ describe("normalizeTossPayment", () => {
       state,
       providerPaymentId: INPUT.providerPaymentId,
       merchantPaymentRef: INPUT.merchantPaymentRef,
+      amount: BigInt(110000),
+      currency: "KRW",
+      merchantId: "tosspayments",
     });
   });
 

@@ -52,7 +52,7 @@ describe("parsePaymentMethodConfig", () => {
       { PAYMENT_METHODS_ENABLED: "CARD,,EASY_PAY" },
       { PAYMENT_METHODS_ENABLED: "CARD,CARD" },
       { PAYMENT_CARD_COMPANIES: "SHINHAN,NOT_A_CARD" },
-      { PAYMENT_EASY_PAY_PROVIDERS: "KAKAOPAY" },
+      { PAYMENT_EASY_PAY_PROVIDERS: "PAYCO" },
       { TOSS_VARIANT_KEY_CARD: "has space" },
       { TOSS_VARIANT_KEY_EASY_PAY: "x".repeat(101) },
     ];
@@ -60,7 +60,7 @@ describe("parsePaymentMethodConfig", () => {
       const { config, violations } = parse({ ...FULL, ...b });
       expect(violations.length).toBeGreaterThan(0);
       expect(config.allowList).toEqual({ card: false, cardCompanies: [], easyPayProviders: [] });
-      expect(violations.join(" ")).not.toMatch(/VBANK|NOT_A_CARD|KAKAOPAY|has space/);
+      expect(violations.join(" ")).not.toMatch(/VBANK|NOT_A_CARD|PAYCO|has space/);
       expect(paymentMethodStartupViolations({ ...FULL, ...b }, "production", "toss").length).toBeGreaterThan(0);
     }
   });

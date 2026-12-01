@@ -218,13 +218,11 @@ export class MockPaymentProvider implements PaymentProvider {
       if (fault.kind === "not_found") return { kind: "NOT_FOUND" };
       return { kind: "INDETERMINATE", reason: fault.kind === "timeout" ? "timeout" : fault.kind };
     }
-    const now = await this.clock.now();
     const p = c.ledger.get(input.providerPaymentId);
     if (!p) return { kind: "NOT_FOUND" };
-    expireIfDue(p, now);
     if (p.state === "DONE" && p.approved) return { kind: "APPROVED", payment: clonePayment(p.approved) };
     const state = p.state === "AUTH_ONLY" ? "AUTH_ONLY" : p.state === "ABORTED" ? "ABORTED" : "EXPIRED";
-    return { kind: "REPORTED", state, providerPaymentId: input.providerPaymentId, merchantPaymentRef: p.auth.merchantPaymentRef };
+    return { kind: "REPORTED", state, providerPaymentId: input.providerPaymentId, merchantPaymentRef: p.auth.merchantPaymentRef, amount: p.auth.amount, currency: "KRW", merchantId: MOCK_MERCHANT_ID };
   }
 
   /** One confirm request that reached the simulated PG and was processed. */
@@ -232,6 +230,12 @@ export class MockPaymentProvider implements PaymentProvider {
     const c = this.control;
     const p = c.ledger.get(input.providerPaymentId);
     if (!p) return { kind: "INDETERMINATE", reason: "not_found" };
+    // Sandbox 2026-12-01 (SBX-07): a confirm after the authentication expired answers EXPIRED_PAYMENT and the payment
+    // becomes ABORTED; until then a lookup keeps reporting IN_PROGRESS (lookups never expire it).
+    if (p.state === "AUTH_ONLY" && now.getTime() - p.authenticatedAt.getTime() >= MOCK_AUTH_VALIDITY_MS) {
+      p.state = "ABORTED";
+      return { kind: "INDETERMINATE", reason: "expired" };
+    }
     expireIfDue(p, now);
     if (p.state === "DONE") return { kind: "INDETERMINATE", reason: "already_processed" };
     if (p.state === "EXPIRED") return { kind: "INDETERMINATE", reason: "not_found" };

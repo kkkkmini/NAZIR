@@ -13,7 +13,7 @@ describe("policy snapshot", () => {
   });
   it("snapshotOf refuses values outside the vocabularies (never stores a bad snapshot)", () => {
     expect(() => snapshotOf({ ...ALLOW, cardCompanies: ["NOT_A_CARD"] })).toThrow();
-    expect(() => snapshotOf({ ...ALLOW, easyPayProviders: ["KAKAOPAY"] })).toThrow();
+    expect(() => snapshotOf({ ...ALLOW, easyPayProviders: ["PAYCO"] })).toThrow();
   });
   it("reading: ok → the stored list (object or JSON text); round trip", () => {
     expect(allowListFromSnapshot(snapshotOf(ALLOW))).toEqual({ status: "ok", allowList: ALLOW });

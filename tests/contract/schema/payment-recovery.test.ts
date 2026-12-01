@@ -39,7 +39,8 @@ afterAll(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const mock = new MockPaymentProvider("test", new FixedClock("2026-12-01T03:00:00Z"));
+const mockClock = new FixedClock("2026-12-01T03:00:00Z");
+const mock = new MockPaymentProvider("test", mockClock);
 beforeEach(async () => {
   mock.control.confirmCalls = 0;
   mock.control.lookupCalls = 0;
@@ -152,13 +153,49 @@ describe("Recovery Worker", () => {
     expect(await row(a.paymentId)).toMatchObject({ status: "UNKNOWN", order_status: "PAYMENT_UNKNOWN" });
   });
 
-  it("PRC-06c the PG reports the payment EXPIRED / ABORTED → no resend (cannot succeed), never failed automatically (A-058 ③)", async () => {
+  it("PRC-06c past the resend window but authentication still valid at the PG → the expiry probe (same key) may legitimately approve → Tx2", async () => {
     const a = await afterTx1();
     await elapseProtection(a.orderId);
-    await fx.q(`UPDATE payments SET confirm_started_at = now() - interval '11 minutes' WHERE id = $1`, [a.paymentId]);
-    await runRecoveryBatch(deps()); // outside the window: lookup only
+    await ageConfirm(a.paymentId, 12);
+    const s = await runRecoveryBatch(deps());
+    expect(s).toMatchObject({ confirmResent: 0, expiryProbes: 1, outcomes: { PAID: 1 } });
+  });
+
+  it("PRC-20 Tx1 then crash, PG authentication expired: lookup stays IN_PROGRESS → probe → EXPIRED_PAYMENT → lookup ABORTED (same key/ref/amount/MID) → FAILED; hold expired meanwhile → EXPIRED by Step 5 rules", async () => {
+    const a = await afterTx1();
+    await elapseProtection(a.orderId);
+    await ageConfirm(a.paymentId, 12);
+    mockClock.advance(11 * 60_000);
+    await fx.makeDue(a.orderId);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const s = await runRecoveryBatch(deps());
+    expect(s).toMatchObject({ expiryProbes: 1, outcomes: { FAILED: 1 } });
+    expect(await row(a.paymentId)).toMatchObject({ status: "FAILED", order_status: "EXPIRED" });
+    expect(await holds(a.orderId)).toEqual(["EXPIRED"]);
+  });
+
+  it("PRC-21 before the probe age (9–11 min) nothing is sent; NOT_FOUND / lookup failure never probe", async () => {
+    const a = await afterTx1();
+    await elapseProtection(a.orderId);
+    await ageConfirm(a.paymentId, 10);
+    await runRecoveryBatch(deps());
     expect(mock.control.confirmCalls).toBe(0);
-    expect((await row(a.paymentId)).status).toBe("UNKNOWN");
+    const b = await afterTx1({ authorize: false });
+    await elapseProtection(b.orderId);
+    await ageConfirm(b.paymentId, 30);
+    await runRecoveryBatch(deps());
+    expect(mock.control.confirmCalls).toBe(0);
+    expect((await row(b.paymentId)).status).toBe("UNKNOWN");
+  });
+
+  it("PRC-22 lookup already ABORTED after a declined first answer → the same-key probe replays DECLINED → failure (evidence), never a guess", async () => {
+    const a = await afterTx1();
+    mock.control.queueConfirm({ kind: "decline", code: "REJECT_CARD_COMPANY" });
+    await mock.confirm({ providerPaymentId: a.key, merchantPaymentRef: a.ref, amount: a.amount, idempotencyKey: confirmIdempotencyKey(a.paymentId) });
+    await elapseProtection(a.orderId);
+    const s = await runRecoveryBatch(deps());
+    expect(s).toMatchObject({ expiryProbes: 1, outcomes: { FAILED: 1 } });
+    expect((await row(a.paymentId)).order_status).toBe("PENDING");
   });
 
   it("PRC-16 lease fencing: a worker whose lease was taken over sends no confirm", async () => {
@@ -283,7 +320,7 @@ describe("Recovery Worker", () => {
     const ok = await call({ authorization: `Bearer ${secret}` });
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("no-store");
-    expect(Object.keys(await ok.json()).sort()).toEqual(["claimed", "confirmResent", "outcomes", "prolonged"]);
+    expect(Object.keys(await ok.json()).sort()).toEqual(["claimed", "confirmResent", "expiryProbes", "outcomes", "prolonged"]);
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await handlePaymentRecoveryJob(new Request("https://x.invalid/j", { headers: { authorization: "Bearer x" } }), { cronSecret: () => undefined, recovery: () => deps() })).status).toBe(503);
   });

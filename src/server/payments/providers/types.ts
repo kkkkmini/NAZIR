@@ -97,7 +97,10 @@ export type IndeterminateReason =
   | "unexpected_status"
   | "response_mismatch"
   | "unreadable"
-  | "unclassified";
+  | "unclassified"
+  /** The PG says the payment's authentication has expired (Toss EXPIRED_PAYMENT, Sandbox SBX-07). Not failure evidence
+   * on its own: only together with a matching ABORTED / EXPIRED lookup (expiry-evidence.ts, user decision 2026-12-01). */
+  | "expired";
 
 export type ProviderConfirmResult =
   | { kind: "APPROVED"; payment: NormalizedApprovedPayment }
@@ -110,7 +113,17 @@ export type ReportedPaymentState = "READY" | "AUTH_ONLY" | "ABORTED" | "EXPIRED"
 
 export type ProviderLookupResult =
   | { kind: "APPROVED"; payment: NormalizedApprovedPayment }
-  | { kind: "REPORTED"; state: ReportedPaymentState; providerPaymentId: string; merchantPaymentRef: string | null }
+  | {
+      kind: "REPORTED";
+      state: ReportedPaymentState;
+      providerPaymentId: string;
+      merchantPaymentRef: string | null;
+      /** Facts the PG reports for a not-approved payment too (Sandbox 2026-12-01: IN_PROGRESS / ABORTED carry them).
+       * Absent / invalid → null, and any check that needs them fails closed. */
+      amount?: bigint | null;
+      currency?: string | null;
+      merchantId?: string | null;
+    }
   | { kind: "NOT_FOUND" }
   | { kind: "UNREADABLE"; reason: string }
   | { kind: "INDETERMINATE"; reason: IndeterminateReason };

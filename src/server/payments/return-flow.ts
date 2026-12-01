@@ -29,6 +29,7 @@ import { runBookingTx, type BookingTxDeps } from "../booking/tx";
 import type { SqlExecutor } from "../db/sql";
 import type { PaymentProvider, PaymentProviderName } from "./providers/types";
 import { MERCHANT_PAYMENT_REF } from "./providers/types";
+import { applyExpiredConfirm, preConfirmCheck } from "./expiry-evidence";
 import { enterConfirm, type Tx1Outcome } from "./tx1";
 import { applyPaymentFailure } from "./tx-failure";
 import { applyApproval, type SalePolicy } from "./tx2-sale";
@@ -62,7 +63,7 @@ export function confirmIdempotencyKey(paymentId: string): string {
 export type ReturnResult =
   /** Where the browser goes next: the order's result page, or (no order known / refused) the generic notice. */
   | { kind: "order"; orderId: string; paymentId: string; outcome: ReturnOutcome }
-  | { kind: "invalid"; reason: "INVALID_INPUT" | "PAYMENT_NOT_FOUND" | "PROVIDER_MISMATCH" | "BINDING_MISMATCH" | "NONCE_MISMATCH" | "NONCE_MISSING" };
+  | { kind: "invalid"; reason: "INVALID_INPUT" | "PAYMENT_NOT_FOUND" | "PROVIDER_MISMATCH" | "BINDING_MISMATCH" | "NONCE_MISMATCH" | "NONCE_MISSING" | "PG_KEY_NOT_FOUND" | "PG_BINDING_MISMATCH" };
 
 export type ReturnOutcome =
   | "PAID" //          Tx2 sold
@@ -153,6 +154,23 @@ export async function processSuccessReturn(deps: ReturnFlowDeps, input: SuccessR
   if ("kind" in a) return a;
   const at = { kind: "order" as const, orderId: a.orderId, paymentId: a.paymentId };
 
+  // Pre-confirm binding check (2026-12-01): the PG's own facts for this payment key, before anything is written.
+  let lookup;
+  try {
+    lookup = await deps.provider.getPaymentByKey({ providerPaymentId: input.providerPaymentId });
+  } catch (e) {
+    lookup = { kind: "INDETERMINATE" as const, reason: "transport_error" as const };
+    console.warn("[payment-return] pre-confirm lookup threw:", e instanceof Error ? e.name : typeof e);
+  }
+  const verdict = preConfirmCheck(lookup, { providerPaymentId: input.providerPaymentId, merchantPaymentRef: input.merchantPaymentRef, amount: BigInt(input.amountRaw) }, deps.policy.expectedMerchantIds);
+  if (verdict.kind === "REFUSE") {
+    console.warn(`[payment-return] pre-confirm check refused payment=${a.paymentId} reason=${verdict.reason}`);
+    if (verdict.reason === "NOT_FOUND") return { kind: "invalid", reason: "PG_KEY_NOT_FOUND" };
+    if (verdict.reason === "MISMATCH") return { kind: "invalid", reason: "PG_BINDING_MISMATCH" };
+    return { ...at, outcome: "NOT_STARTED" }; // the PG already ended this authentication: nothing to confirm
+  }
+  if (verdict.kind === "PROCEED_UNVERIFIED") console.warn(`[payment-return] pre-confirm lookup unavailable (${verdict.reason}) payment=${a.paymentId}: continuing on nonce + reference`);
+
   const t1 = await enterConfirm(deps.tx, {
     provider: input.provider,
     merchantPaymentRef: input.merchantPaymentRef,
@@ -174,6 +192,15 @@ export async function processSuccessReturn(deps: ReturnFlowDeps, input: SuccessR
     });
     if (r.kind === "INDETERMINATE") {
       console.warn(`[payment-return] confirm indeterminate payment=${t1.paymentId} reason=${r.reason}`);
+      if (r.reason === "expired") {
+        const f = await applyExpiredConfirm(
+          { tx: deps.tx, provider: deps.provider, expectedMerchantIds: deps.policy.expectedMerchantIds },
+          t1.paymentId,
+          { providerPaymentId: t1.providerPaymentId, merchantPaymentRef: t1.merchantPaymentRef, amount: t1.amount },
+          "RETURN",
+        );
+        if (f?.kind === "failed") return { ...at, outcome: f.orderStatus === "EXPIRED" ? "EXPIRED" : "FAILED" };
+      }
       return { ...at, outcome: "CONFIRMING" };
     }
     if (r.kind === "DECLINED") {

@@ -138,10 +138,11 @@ describe("confirm", () => {
     expect(second.kind).toBe("APPROVED");
   });
 
-  it("authentication older than 10 minutes cannot be approved; it is NOT reported as a decline", async () => {
+  it("authentication older than 10 minutes cannot be approved: confirm → INDETERMINATE(expired), never a decline; the payment becomes ABORTED (Sandbox SBX-07)", async () => {
     clock.advance(MOCK_AUTH_VALIDITY_MS);
-    expect(await mock.confirm(CONFIRM)).toEqual({ kind: "INDETERMINATE", reason: "not_found" });
-    expect(mock.control.pgState(AUTH.providerPaymentId)).toBe("EXPIRED");
+    expect(await mock.getPaymentByKey({ providerPaymentId: AUTH.providerPaymentId })).toMatchObject({ kind: "REPORTED", state: "AUTH_ONLY" });
+    expect(await mock.confirm(CONFIRM)).toEqual({ kind: "INDETERMINATE", reason: "expired" });
+    expect(mock.control.pgState(AUTH.providerPaymentId)).toBe("ABORTED");
   });
 
   it("an unknown paymentKey or mismatching orderId/amount is never approved", async () => {
@@ -257,7 +258,8 @@ describe("getPaymentByKey", () => {
   it("reports AUTH_ONLY / ABORTED / EXPIRED as facts", async () => {
     expect(await mock.getPaymentByKey({ providerPaymentId: AUTH.providerPaymentId })).toMatchObject({ kind: "REPORTED", state: "AUTH_ONLY" });
     clock.advance(MOCK_AUTH_VALIDITY_MS);
-    expect(await mock.getPaymentByKey({ providerPaymentId: AUTH.providerPaymentId })).toMatchObject({ kind: "REPORTED", state: "EXPIRED" });
+    // like Toss (SBX-07): the lookup keeps reporting IN_PROGRESS after the 10 minutes, with amount and MID
+    expect(await mock.getPaymentByKey({ providerPaymentId: AUTH.providerPaymentId })).toMatchObject({ kind: "REPORTED", state: "AUTH_ONLY", amount: AUTH.amount, merchantId: "mock_mid" });
     await mock.control.authorize({ ...AUTH, providerPaymentId: "mock_pk_0004" });
     mock.control.queueConfirm({ kind: "decline", code: "REJECT_CARD_COMPANY" });
     await mock.confirm({ ...CONFIRM, providerPaymentId: "mock_pk_0004" });

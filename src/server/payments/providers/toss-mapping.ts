@@ -196,6 +196,7 @@ const CONFIRM_INDETERMINATE_CODES: Readonly<Record<string, IndeterminateReason>>
   IDEMPOTENT_REQUEST_PROCESSING: "processing",
   NOT_FOUND_PAYMENT: "not_found",
   NOT_FOUND_PAYMENT_SESSION: "not_found",
+  EXPIRED_PAYMENT: "expired",
   PROVIDER_ERROR: "server_error",
   CARD_PROCESSING_ERROR: "server_error",
   UNAUTHORIZED_KEY: "auth_or_config",
@@ -314,7 +315,7 @@ export function normalizeTossMethod(payment: Json): NormalizedMethod {
 
 export type NormalizedTossPayment =
   | { kind: "APPROVED"; payment: NormalizedApprovedPayment }
-  | { kind: "REPORTED"; state: ReportedPaymentState; providerPaymentId: string; merchantPaymentRef: string | null }
+  | Extract<ProviderLookupResult, { kind: "REPORTED" }>
   | { kind: "UNREADABLE"; reason: string };
 
 /** A Toss Payment object → approved facts, a reported non-approved state, or UNREADABLE. Does not compare with our DB. */
@@ -330,7 +331,18 @@ export function normalizeTossPayment(body: unknown): NormalizedTossPayment {
   if (status !== "DONE") {
     const state = Object.hasOwn(TOSS_REPORTED_STATE, status) ? TOSS_REPORTED_STATE[status] : undefined;
     if (!state) return { kind: "UNREADABLE", reason: "status_unknown" };
-    return { kind: "REPORTED", state, providerPaymentId: paymentKey, merchantPaymentRef: orderId };
+    const t = p.totalAmount;
+    const c = str(p.currency);
+    const m = p.mId;
+    return {
+      kind: "REPORTED",
+      state,
+      providerPaymentId: paymentKey,
+      merchantPaymentRef: orderId,
+      amount: typeof t === "number" && Number.isSafeInteger(t) && t >= 0 ? BigInt(t) : null,
+      currency: c !== null && /^[A-Z]{3}$/.test(c) ? c : null,
+      merchantId: typeof m === "string" && MERCHANT_ID.test(m) ? m : null,
+    };
   }
 
   if (orderId === null) return { kind: "UNREADABLE", reason: "order_id_missing" };

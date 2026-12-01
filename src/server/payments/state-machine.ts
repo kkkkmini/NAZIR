@@ -439,7 +439,7 @@ export interface MethodAllowList {
   card: boolean;
   /** Normalised card issuer codes allowed (D-012: approved issuers only). */
   cardCompanies: readonly string[];
-  /** NAZIR easy-pay values allowed (D-011: TOSSPAY, NAVERPAY). */
+  /** NAZIR easy-pay values allowed (D-011 + Q-017 2026-12-01: KAKAOPAY, TOSSPAY, NAVERPAY — per configuration). */
   easyPayProviders: readonly string[];
 }
 
