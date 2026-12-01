@@ -594,6 +594,7 @@ model Admin {
   name               String    @db.VarChar(100)
   role               String    @db.VarChar(30) // CHECK: SUPER_ADMIN | STAFF
   mfaSecretEncrypted String?   @map("mfa_secret_encrypted")
+  mfaLastCounter     BigInt?   @map("mfa_last_counter")
   isActive           Boolean   @default(true) @map("is_active")
   lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(6)
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

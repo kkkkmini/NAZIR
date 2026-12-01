@@ -68,3 +68,17 @@ describe('administrator authentication — real PostgreSQL contract',()=>{
     expect((await db.query<{last_login_at:unknown}>(`SELECT last_login_at FROM admins WHERE id=$1::uuid`,[a.id])).rows[0].last_login_at).toBeNull();
   });
 });
+
+import {consumeAdminTotp} from '../../../src/server/admin/mfa-counter';
+import {encryptMfaSecret} from '../../../src/server/admin/mfa-secret';
+import {totpAtCounter} from '../../../src/server/admin/totp';
+import {randomBytes} from 'node:crypto';
+it('consumes an MFA counter exactly once across concurrent transactions and rolls back on failure',async()=>{
+ const a=await account(),key=randomBytes(32),secret=randomBytes(20),now=Date.now(),counter=Math.floor(now/30000);
+ await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(key,a.id,secret)]);
+ const code=totpAtCounter(secret,counter);
+ await expect(runner()(async tx=>{expect(await consumeAdminTotp(tx,a.id,key,code,now)).toBe(true);throw new Error('rollback');})).rejects.toThrow('rollback');
+ const results=await Promise.all([1,2].map(()=>runner()(tx=>consumeAdminTotp(tx,a.id,key,code,now))));
+ expect(results.sort()).toEqual([false,true]);
+ expect(await runner()(tx=>consumeAdminTotp(tx,a.id,key,code,now))).toBe(false);
+});
