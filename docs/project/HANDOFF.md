@@ -1,5 +1,10 @@
 # NAZIR — SESSION HANDOFF
 
+## 2026-12-01 최신 Track F 세션 이전 (이전 스냅샷보다 우선)
+
+[실행용 인수인계](tracks/F_SESSION_HANDOFF_20261201.md)를 먼저 읽는다. 이전 직전 코드 기준 `6a15a77`, CI 46631196946 전체 성공. F05 MFA 로그인 연결부터 재개. F04~F10 독립 개발에 추가 승인 불필요; 큰 작업 묶음으로 구현/검증하고 종료한다. 문서 추가 커밋의 CI는 별도 확인. main/production 변경 금지.
+
+
 ## Track F latest verified baseline and next batch — 2026-11-30
 
 Verified integration `1bd1a9d`: CI [46435733421](https://github.com/kkkkmini/NAZIR/actions/runs/46435733421), 1136 unit + 963 PostgreSQL tests (2099 total), all check/db and Vercel success. F01/F02 automated validation complete, F03 main persisted-history/worker tests pass; remaining excess paths not fully covered. C `d2bc218` policy copied and canonical decisions updated. This subsequent batch adds SUPER_ADMIN-only PG execution recording endpoint (not actual PG cancellation or refund completion) and approved retry parameters without runtime activation; CI pending. F04 cumulative mirror v2 migration/settlement, F05 MFA/approval/verification, F06 replay persistence still open. See INTEGRATION_BACKLOG.md. D/E sequencing and production gates unchanged.
