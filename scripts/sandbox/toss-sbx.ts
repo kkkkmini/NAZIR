@@ -40,7 +40,7 @@ const read = (id: string): State | null => (existsSync(file(id)) ? (JSON.parse(r
 const write = (st: State) => { mkdirSync(DIR, { recursive: true }); writeFileSync(file(st.exp.orderId!), json(st)); };
 const auth = `Basic ${Buffer.from(`${key}:`).toString("base64")}`;
 const raw: { at: string; path: string; status: number; body: unknown }[] = [];
-const redact = (b: unknown) => JSON.parse(JSON.stringify(b, (k, v) => (["number", "approveNo", "customerName", "customerMobilePhone", "customerEmail", "receiptUrl", "checkout", "url"].includes(k) ? "[redacted]" : v)));
+const redact = (b: unknown) => JSON.parse(JSON.stringify(b, (k, v) => (["number", "approveNo", "secret", "customerName", "customerMobilePhone", "customerEmail", "receiptUrl", "checkout", "url"].includes(k) ? "[redacted]" : v)));
 const f: FetchLike = async (url, init) => {
   const r = await fetch(url, { ...init, headers: { ...init.headers, Authorization: auth } } as RequestInit);
   const text = await r.text();
