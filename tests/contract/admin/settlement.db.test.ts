@@ -5,7 +5,7 @@ import { afterAll,beforeAll,describe,expect,inject,it } from 'vitest';
 import { cloneTestDb,destroyTestDb,resolveTestServer,type TestDb } from '../schema/helpers/pg';
 import { mkWorld,mkAdmin,mkOrder,mkOrderItem,mkPayment,mkTicket,mkHold,confirmOrder,update } from '../schema/helpers/fixtures';
 import { createRefundRequest,parseRefundRequest } from '../../../src/server/admin/refund-request';
-import { recordPgExecution,type CancelObservation } from '../../../src/server/admin/refund-verification';
+import { approveRefund,recordPgExecution,type CancelObservation } from '../../../src/server/admin/refund-verification';
 import { completeVerifiedRefund,releaseReviewSeats,type SettlementEventSink } from '../../../src/server/admin/settlement';
 import type { SqlExecutor,TxRunner } from '../../../src/server/db/sql';
 let db:TestDb;
@@ -39,6 +39,9 @@ async function refund(f:Awaited<ReturnType<typeof world>>,type:'SEAT'|'PAYMENT_E
   const body=type==='SEAT'?{paymentId:f.p.id,refundType:type,items:[{orderItemId:f.i.id,amount:100000}],reason:'환불'}:{paymentId:f.p.id,refundType:type,amount:100000,reason:'환불'};
   const r=await tx(q=>createRefundRequest(q,f.o.id,parseRefundRequest(body),f.a.id));
   const cancelId='cancel-'+r.id;
+  await expect(tx(q=>recordPgExecution(q,r.id,f.a.id,cancelId))).rejects.toMatchObject({code:'INVALID_STATE_TRANSITION'});
+  expect(await tx(q=>approveRefund(q,r.id,f.a.id))).toMatchObject({approved:true,changed:true});
+  expect(await tx(q=>approveRefund(q,r.id,f.a.id))).toMatchObject({approved:true,changed:false});
   await tx(q=>recordPgExecution(q,r.id,f.a.id,cancelId));
   const observation:CancelObservation={kind:'OBSERVED',provider:'MOCK',paymentKey:f.p.provider_payment_id,merchantRef:f.p.merchant_payment_ref,currency:'KRW',merchantVerified:true,cancels:[{id:cancelId,amount:BigInt(100000),state:'SUCCEEDED'}]};
   return {r,observation};

@@ -4,7 +4,7 @@ import { mkWorld,mkAdmin,mkOrder,mkPayment } from '../schema/helpers/fixtures';
 import { hashAdminPassword } from '../../../src/server/admin/credentials';
 import { loginAdmin,logoutAdmin } from '../../../src/server/admin/session-store';
 import { createRefundRequest,parseRefundRequest } from '../../../src/server/admin/refund-request';
-import { recordPgExecution } from '../../../src/server/admin/refund-verification';
+import {approveRefund, recordPgExecution } from '../../../src/server/admin/refund-verification';
 import { lookupRefundEvidence,type RefundLookupPort } from '../../../src/server/admin/refund-lookup';
 import type { SqlExecutor,TxRunner } from '../../../src/server/db/sql';
 let db:TestDb;let passwordHash:string;
@@ -24,7 +24,7 @@ async function fixture(){
   const tx=runner(),w=await mkWorld(db),a=await mkAdmin(db,{password_hash:passwordHash}),o=await mkOrder(db,w.ref(w.u1,w.is1));
   const p=await mkPayment(db,o.id,{status:'SUCCEEDED',role:'EXCESS',approved_amount:100000,provider_payment_id:'pk-'+o.id});
   const auth=(await loginAdmin({tx,allowPasswordOnly:true,limitLogin:async()=>{}},a.email,password,null))!;
-  async function request(){const r=await tx(q=>createRefundRequest(q,o.id,parseRefundRequest({paymentId:p.id,refundType:'PAYMENT_EXCESS',amount:50000,reason:'중복 승인'}),a.id));await tx(q=>recordPgExecution(q,r.id,a.id,null));return r;}
+  async function request(){const r=await tx(q=>createRefundRequest(q,o.id,parseRefundRequest({paymentId:p.id,refundType:'PAYMENT_EXCESS',amount:50000,reason:'중복 승인'}),a.id));await tx(q=>approveRefund(q,r.id,a.id));await tx(q=>recordPgExecution(q,r.id,a.id,null));return r;}
   const provider:RefundLookupPort={provider:'MOCK',lookup:async()=>({kind:'OBSERVED',provider:'MOCK',paymentKey:p.provider_payment_id,merchantRef:p.merchant_payment_ref,currency:'KRW',merchantVerified:true,cancels:[{id:'cancel-'+o.id,amount:BigInt(50000),state:'SUCCEEDED'}]})};
   return {tx,auth,provider,request,p,cancelId:'cancel-'+o.id};
 }

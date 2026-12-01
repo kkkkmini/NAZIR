@@ -29,6 +29,23 @@ export function parsePgExecution(value:unknown):{providerRefundId:string|null} {
   if(id!==undefined&&!validCancelId(id))throw new AppError('VALIDATION_FAILED','PG 환불 식별자가 올바르지 않습니다.');
   return {providerRefundId:id??null};
 }
+/** Approval is an immutable audit record bound to a single refund request.
+ * The caller must authorize REFUND_APPROVE in this transaction.
+ */
+export async function approveRefund(tx:SqlExecutor,id:string,adminId:string){
+  if(!UUID.test(id))throw new AppError('VALIDATION_FAILED','환불 식별자가 올바르지 않습니다.');
+  const missing=()=>new AppError('NOT_FOUND','환불 요청을 찾을 수 없습니다.');
+  const [ref]=await tx<{order_id:string;payment_id:string}>(`SELECT order_id,payment_id FROM refunds WHERE id=$1::uuid`,[id]);if(!ref)throw missing();
+  await tx(`SELECT id FROM orders WHERE id=$1::uuid FOR UPDATE`,[ref.order_id]);
+  const [payment]=await tx<{status:string}>(`SELECT status FROM payments WHERE id=$1::uuid FOR UPDATE`,[ref.payment_id]);
+  const [row]=await tx<{status:string;total_amount:string}>(`SELECT status,total_amount::text FROM refunds WHERE id=$1::uuid FOR UPDATE`,[id]);
+  if(!row||!payment)throw missing();
+  if(row.status!=='REQUESTED'||payment.status!=='SUCCEEDED')throw new AppError('INVALID_STATE_TRANSITION','현재 환불 요청을 승인할 수 없습니다.');
+  const prior=await tx(`SELECT id FROM admin_audit_logs WHERE action='REFUND_APPROVE' AND target_type='REFUND' AND target_id=$1::uuid AND after_data->>'totalAmount'=$2`,[id,row.total_amount]);
+  if(prior.length)return {id,status:'REQUESTED',approved:true,changed:false};
+  await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'REFUND_APPROVE','REFUND',$2::uuid,jsonb_build_object('totalAmount',$3::text,'approved',true)) RETURNING id`,[adminId,id,row.total_amount]);
+  return {id,status:'REQUESTED',approved:true,changed:true};
+}
 /** Record the operator's claim, not refund success. Lock order -> payment -> refund. */
 export async function recordPgExecution(tx:SqlExecutor,id:string,adminId:string,providerRefundId:string|null){
   if(!UUID.test(id)||providerRefundId!==null&&!validCancelId(providerRefundId))throw new AppError('VALIDATION_FAILED','환불 식별자가 올바르지 않습니다.');
@@ -42,6 +59,8 @@ export async function recordPgExecution(tx:SqlExecutor,id:string,adminId:string,
   if(payment.status!=='SUCCEEDED')throw conflict();
   if(row.status==='VERIFYING'&&row.pg_executed_by_admin_id!==null&&row.provider_refund_id===providerRefundId)return {id,status:'VERIFYING',changed:false,verification:'PENDING'};
   if(row.status!=='REQUESTED'||row.provider_refund_id!==null||row.pg_executed_by_admin_id!==null)throw conflict();
+  const approval=await tx(`SELECT a.id FROM admin_audit_logs a JOIN refunds r ON r.id=a.target_id WHERE a.action='REFUND_APPROVE' AND a.target_type='REFUND' AND r.id=$1::uuid AND a.after_data->>'totalAmount'=r.total_amount::text`,[id]);
+  if(!approval.length)throw new AppError('INVALID_STATE_TRANSITION','환불 승인 후 PG 실행을 기록할 수 있습니다.');
   const updated=await tx(`UPDATE refunds SET status='VERIFYING',pg_executed_by_admin_id=$2::uuid,provider_refund_id=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='REQUESTED' RETURNING id`,[id,adminId,providerRefundId]);
   if(updated.length!==1)throw conflict();
   await tx(`INSERT INTO admin_audit_logs (admin_id,action,target_type,target_id,before_data,after_data) VALUES ($1::uuid,'REFUND_PG_EXECUTED','REFUND',$2::uuid,'{"status":"REQUESTED"}'::jsonb,'{"status":"VERIFYING"}'::jsonb) RETURNING id`,[adminId,id]);
