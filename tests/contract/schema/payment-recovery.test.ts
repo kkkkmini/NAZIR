@@ -511,6 +511,10 @@ it("Q-003 reports 10-minute and imminent alert eligibility without premature rev
   const result=await run({provider:null});
   expect(result.escalation.alertDue).toBeGreaterThanOrEqual(1);
   expect(result.escalation.imminent).toBeGreaterThanOrEqual(1);
+  // Repeated/concurrent recovery must not duplicate the same immediate escalation.
+  await Promise.all([run({provider:null}),run({provider:null})]);
+  const alerts=await fx.q("SELECT code,severity FROM operational_alerts WHERE dedupe_key LIKE $1 ORDER BY code",["payment:"+c.paymentId+":%"]);
+  expect(alerts).toEqual([{code:"PAYMENT_UNKNOWN_IMMINENT",severity:"CRITICAL"}]);
   expect(await fx.q("SELECT id FROM review_cases WHERE payment_id=$1 AND case_type='PAYMENT_UNKNOWN_PROLONGED'",[c.paymentId])).toHaveLength(0);
   expect(await st(c)).toMatchObject({pay:"UNKNOWN",holds:["CONFIRMING","CONFIRMING"]});
 });

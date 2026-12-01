@@ -1,3 +1,4 @@
+import {trackedJob} from "@/server/jobs/monitoring-app";
 import { connection } from "next/server";
 import { recoveryJobAppDeps } from "@/server/payments/payment-app-deps";
 import { handleRecoverPaymentsJob } from "@/server/payments/recovery-route";
@@ -7,5 +8,5 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   await connection();
-  return handleRecoverPaymentsJob(request, recoveryJobAppDeps);
+  return trackedJob(request,"recover-payments",()=>handleRecoverPaymentsJob(request,recoveryJobAppDeps));
 }

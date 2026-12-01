@@ -69,7 +69,7 @@ describe("MIG-01 migrate deploy on an empty PostgreSQL", () => {
       expect(rows.every((r) => r.finished && !r.rolled_back)).toBe(true);
 
       expect(await checkTables(c)).toEqual([]);
-      expect(TABLES).toHaveLength(30); // 27 core + rate limits + erasure log + outbox attempt journal
+      expect(TABLES).toHaveLength(32); // includes alert intent and job run ledgers
     } finally {
       await c.end();
     }

@@ -1889,3 +1889,7 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 
 ### F06 — Outbox delivery attempt journal (2026-12-01)
 `outbox_attempt_logs` is an append-only technical journal of event UUID, lease token, attempt count, phase, sanitized failure code and DB timestamp. Claim/reclaim and acknowledged outcome are written in the same SQL statement as event state changes. `TERMINAL_CLAIM` records exhausted or superseded claims without incrementing transmission attempts; `LEASE_EXPIRED` is an observed expired claim, not proof of failed external delivery. No payload or PII, no FK to permit independent event retention, no UPDATE/DELETE. History begins at migration, not retroactive. Existing manual retry audit records cycle boundaries. Retention approval and actual environment migration remain separate.
+
+
+### F07 operational monitoring (migration 20261201160000)
+`operational_alerts`: append-only notification intents with code, bounded dedupe key, severity and DB created_at; unique (code,dedupe_key), no raw provider payload or PII; not proof of external delivery. `internal_job_runs`: one UUID row per authenticated invocation, started_at and one conditional terminal outcome/finished_at. No domain FK, no order/seat mutations. Alert episodes keyed by payment UUID and unknown_since; imminent alert supersedes 10-minute eligibility, and later imminent escalation is separate. Job outage keyed by job + last successful run or explicit activation timestamp. Retention and external delivery lifecycle pending review.

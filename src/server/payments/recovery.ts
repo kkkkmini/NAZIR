@@ -184,7 +184,7 @@ export async function runPaymentRecovery(deps: RecoveryDeps): Promise<RecoverySu
     reasons: {},
     prolonged: 0,
     providerAvailable: deps.provider !== null,
-    escalation:{alertDue:0,imminent:0,reviewCreated:0,reviewErrors:0},
+    escalation:{alertDue:0,imminent:0,reviewCreated:0,reviewErrors:0,alertsCreated:0},
   };
   await sweepTx3(deps, s);
   const provider = deps.provider;

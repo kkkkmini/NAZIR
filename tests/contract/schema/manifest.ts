@@ -58,6 +58,7 @@ export const TABLES = [
   "rate_limit_counters",
   "pii_erasure_logs",
   "outbox_attempt_logs",
+  "operational_alerts", "internal_job_runs",
 ] as const;
 
 // ───────────────────────── MIG-02: partial unique indexes ─────────────────────────
@@ -141,6 +142,7 @@ export interface UniqueSpec {
 
 /** Non-partial unique indexes that carry an integrity rule (DATABASE.md §13.3, §14). */
 export const UNIQUES: UniqueSpec[] = [
+  { name: "operational_alerts_code_dedupe_uq", table: "operational_alerts", columns: ["code","dedupe_key"] },
   { name: "identity_verifications_state_nonce_uq", table: "identity_verifications", columns: ["state_nonce_hash"] }, // A-049
   { name: "seats_venue_section_row_number_nnd_uq", table: "seats", columns: ["venue_id", "section_name", "row_label", "seat_number"], nullsNotDistinct: true },
   { name: "seats_venue_svg_seat_uq", table: "seats", columns: ["venue_id", "svg_seat_id"] },
@@ -203,6 +205,11 @@ const vocab = (table: string, column: string, values: readonly string[], suffix 
 });
 
 export const CHECKS: CheckSpec[] = [
+  {name:"operational_alerts_code_ck",table:"operational_alerts",columns:["code"]},
+  {name:"operational_alerts_severity_ck",table:"operational_alerts",columns:["severity"]},
+  {name:"internal_job_runs_name_ck",table:"internal_job_runs",columns:["job_name"]},
+  {name:"internal_job_runs_outcome_ck",table:"internal_job_runs",columns:["outcome"]},
+  {name:"internal_job_runs_finish_ck",table:"internal_job_runs",columns:["finished_at","started_at","outcome"]},
   { name: "outbox_attempt_logs_count_ck", table: "outbox_attempt_logs", columns: ["attempt_count"] },
   { name: "outbox_attempt_logs_phase_ck", table: "outbox_attempt_logs", columns: ["phase"] },
   { name: "outbox_attempt_logs_failure_ck", table: "outbox_attempt_logs", columns: ["failure_code"] },
@@ -351,6 +358,8 @@ export const NON_UUID_ID_COLUMNS = new Set([
 
 /** pg_trigger.tgtype bits: ROW(1) | BEFORE(2) | DELETE(8) | UPDATE(16); an AFTER trigger has no BEFORE bit */
 export const IMMUTABLE_TRIGGERS = [
+  {name:"operational_alerts_no_update",table:"operational_alerts",tgtype:1 | 2 | 16,function:"ledger_reject_update"},
+  {name:"operational_alerts_no_delete",table:"operational_alerts",tgtype:1 | 2 | 8,function:"ledger_reject_delete"},
   { name: "outbox_attempt_logs_no_update", table: "outbox_attempt_logs", tgtype: 1 | 2 | 16, function: "ledger_reject_update" },
   { name: "outbox_attempt_logs_no_delete", table: "outbox_attempt_logs", tgtype: 1 | 2 | 8, function: "ledger_reject_delete" },
   { name: "order_items_no_update", table: "order_items", tgtype: 1 | 2 | 16, function: "order_items_reject_change" },

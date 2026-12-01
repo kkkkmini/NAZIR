@@ -756,3 +756,23 @@ model OutboxAttemptLog {
   @@index([eventId, createdAt], map: "outbox_attempt_logs_event_idx")
   @@map("outbox_attempt_logs")
 }
+
+model OperationalAlert {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code String @db.VarChar(40)
+  dedupeKey String @map("dedupe_key") @db.VarChar(200)
+  severity String @db.VarChar(8)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@unique([code,dedupeKey], map: "operational_alerts_code_dedupe_uq")
+  @@map("operational_alerts")
+}
+
+model InternalJobRun {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobName String @map("job_name") @db.VarChar(32)
+  startedAt DateTime @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(6)
+  outcome String? @db.VarChar(12)
+  @@index([jobName,startedAt], map: "internal_job_runs_job_start_idx")
+  @@map("internal_job_runs")
+}

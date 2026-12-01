@@ -1,11 +1,12 @@
 /** Q-003: persistent 30-minute operator review, plus alert eligibility diagnostics.
- * External delivery and alert deduplication require a separate approved channel.
+ * Durable deduplicated notification intents; external delivery requires a separate approved channel.
  * No change to order, payment, quota or hold state.
  */
 import {runBookingTx,type BookingTxDeps} from "../booking/tx";
 import {lockOrderForPayment,lockOrderPayments} from "./tx-common";
 import {openPaymentReviewCase} from "./records";
-export interface UnknownEscalationSummary { alertDue:number; imminent:number; reviewCreated:number; reviewErrors:number }
+import {queueUnknownAlerts} from "../jobs/monitoring";
+export interface UnknownEscalationSummary { alertDue:number; imminent:number; reviewCreated:number; reviewErrors:number; alertsCreated:number }
 export async function inspectUnknownEscalations(deps:BookingTxDeps,batchSize:number):Promise<UnknownEscalationSummary>{
   if(!Number.isInteger(batchSize)||batchSize<1||batchSize>100)throw new Error("INVALID_ESCALATION_BATCH");
   const counts=await runBookingTx(deps,{name:"payment.recovery.alert-diagnostics",fn:async tx=>{
@@ -20,7 +21,8 @@ export async function inspectUnknownEscalations(deps:BookingTxDeps,batchSize:num
     WHERE p.status='UNKNOWN' AND p.unknown_since<=statement_timestamp()-interval '30 minutes'
       AND NOT EXISTS(SELECT 1 FROM review_cases r WHERE r.case_type='PAYMENT_UNKNOWN_PROLONGED' AND r.dedupe_key='payment:'||p.id::text AND r.status<>'RESOLVED')
     ORDER BY p.unknown_since,p.id LIMIT $1::int`,[batchSize])});
-  const result={...counts,reviewCreated:0,reviewErrors:0};
+  const alertsCreated=await runBookingTx(deps,{name:"payment.recovery.alert-intents",fn:tx=>queueUnknownAlerts(tx,batchSize)});
+  const result={...counts,reviewCreated:0,reviewErrors:0,alertsCreated};
   for(const c of candidates){
     try{
       const created=await runBookingTx(deps,{name:"payment.recovery.review-open",fn:async tx=>{
