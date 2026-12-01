@@ -93,7 +93,7 @@ export function parseStartPaymentBody(raw: unknown): RequestedMethod {
   const keys = Object.keys(o).sort().join(",");
   if (o.methodType === "CARD" && keys === "methodType") return { methodType: "CARD" };
   if (o.methodType === "EASY_PAY" && keys === "easyPayProvider,methodType" && typeof o.easyPayProvider === "string") {
-    if (o.easyPayProvider === "TOSSPAY" || o.easyPayProvider === "NAVERPAY") return { methodType: "EASY_PAY", easyPayProvider: o.easyPayProvider };
+    if (o.easyPayProvider === "TOSSPAY" || o.easyPayProvider === "NAVERPAY" || o.easyPayProvider === "KAKAOPAY") return { methodType: "EASY_PAY", easyPayProvider: o.easyPayProvider };
     throw new AppError("PAYMENT_METHOD_NOT_ALLOWED", "지원하지 않는 결제수단입니다.");
   }
   if (typeof o.methodType === "string" && o.methodType !== "CARD" && o.methodType !== "EASY_PAY" && /^[A-Z_]{1,40}$/.test(o.methodType))

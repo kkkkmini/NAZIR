@@ -41,7 +41,7 @@ describe("payment start body (strict: the method only)", () => {
     expect(code(() => parseStartPaymentBody({ methodType: "CARD", easyPayProvider: "TOSSPAY" }))).toBe("VALIDATION_FAILED");
     expect(code(() => parseStartPaymentBody([]))).toBe("VALIDATION_FAILED");
     expect(code(() => parseStartPaymentBody(null))).toBe("VALIDATION_FAILED");
-    expect(code(() => parseStartPaymentBody({ methodType: "EASY_PAY", easyPayProvider: "KAKAOPAY" }))).toBe("PAYMENT_METHOD_NOT_ALLOWED");
+    expect(parseStartPaymentBody({ methodType: "EASY_PAY", easyPayProvider: "KAKAOPAY" })).toEqual({ methodType: "EASY_PAY", easyPayProvider: "KAKAOPAY" });
     expect(code(() => parseStartPaymentBody({ methodType: "TRANSFER" }))).toBe("PAYMENT_METHOD_NOT_ALLOWED");
     expect(code(() => parseStartPaymentBody({ methodType: "card" }))).toBe("VALIDATION_FAILED");
   });
@@ -96,7 +96,7 @@ describe("server method policy (one config for display and approval)", () => {
     const cardOnly: PaymentMethodsConfig = { enabled: ["CARD"], cardCompanies: ["SHINHAN"] };
     expect(checkRequestedMethod({ methodType: "CARD" }, cardOnly)).toBe("OK");
     expect(checkRequestedMethod({ methodType: "EASY_PAY", easyPayProvider: "NAVERPAY" }, cardOnly)).toBe("UNAVAILABLE");
-    expect(checkRequestedMethod({ methodType: "EASY_PAY", easyPayProvider: "KAKAOPAY" as never }, ALL)).toBe("NOT_ALLOWED");
+    expect(checkRequestedMethod({ methodType: "EASY_PAY", easyPayProvider: "KAKAOPAY" }, ALL)).toBe("UNAVAILABLE");
   });
 });
 
@@ -111,7 +111,8 @@ describe("Toss paymentRequest → start body (conservative)", () => {
   it("SP-U10 every other method / easy pay / issuer / malformed value is refused", () => {
     for (const m of ["TRANSFER", "VIRTUAL_ACCOUNT", "MOBILE_PHONE", "FOREIGN_EASY_PAY", "BRANDPAY", "KEYIN", "CUSTOM", "CULTURE_GIFT_CERTIFICATE"])
       expect(mapTossPaymentMethod({ method: m }, allowed)).toEqual({ ok: false, reason: "UNSUPPORTED" });
-    expect(mapTossPaymentMethod({ method: "CARD", card: { easyPay: "KAKAOPAY" } }, allowed)).toEqual({ ok: false, reason: "UNSUPPORTED" });
+    expect(mapTossPaymentMethod({ method: "CARD", card: { easyPay: "KAKAOPAY" } }, allowed)).toEqual({ ok: false, reason: "NOT_ALLOWED" });
+    expect(mapTossPaymentMethod({ method: "CARD", card: { easyPay: "KAKAOPAY" } }, { ...allowed, ids: ["KAKAOPAY"] })).toEqual({ ok: true, body: { methodType: "EASY_PAY", easyPayProvider: "KAKAOPAY" } });
     expect(mapTossPaymentMethod({ method: "CARD", card: { easyPay: "토스페이" } }, allowed)).toEqual({ ok: false, reason: "UNSUPPORTED" });
     expect(mapTossPaymentMethod({ method: "CARD", card: { cardCompany: "HYUNDAI" } }, allowed)).toEqual({ ok: false, reason: "CARD_COMPANY_NOT_ALLOWED" });
     expect(mapTossPaymentMethod({ method: "CARD", card: { cardCompany: 7 } }, allowed)).toEqual({ ok: false, reason: "CARD_COMPANY_NOT_ALLOWED" });

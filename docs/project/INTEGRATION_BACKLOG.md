@@ -60,4 +60,7 @@ Branch retention: keep Step 9 until pilot migration verified; preserve active/un
 - 결제 시작 최소 90초, 주문·세션 한도, 불변 카드/간편결제 목록 스냅샷을 통합 코드에 반영했다. 신규 migration의 순번은 기존 MID/MFA/Outbox migration 이후다. 스냅샷이 없는 이전 승인 건은 수동 검토가 필요하다.
 - Toss success에 nonce 대조와 Tx1 전 조회를 연결했다. 조회가 불가능하면 nonce가 일치해도 진행을 보류한다. `EXPIRED_PAYMENT` 직후 거래가 일치하는 `ABORTED`만 확인된 만료 증거로 사용한다. 실제 모바일/간편결제 앱 복귀와 기존 결제창 종료 확인 후 Preview에서 nonce 필수 설정을 검증한다.
 - API 경로, `NAZIR_PAYMENT_METHODS`, `NAZIR_CARD_COMPANIES`, `TOSS_VARIANT_KEY`, Step 7 주문/결제 조회, Step 8 환불·EXCESS, Step 9 Outbox 스키마는 통합 브랜치 기준을 유지한다. 프론트 계약은 API_SPEC §4.6–4.8을 따른다.
-- F07/F08 남은 검증: 상태 기반 승인 재시도와 만료 probe의 기준 시각은 인증 시각 검증이 선행되어야 한다. 현재 Tx3·UNKNOWN 일정·임대와 일정 갱신 fencing을 유지하고, NOT_FOUND에서는 재전송하지 않는다. Toss의 단독 ABORTED/EXPIRED 관측은 UNKNOWN을 유지한다. 대사 초안의 두 테이블, local/test Mock 결제창, 웹훅 없이 운영할 조건과 스케줄·알림은 후속 검토 대상으로 남긴다. 카카오페이 활성화는 계약과 검증 이후 진행한다(Q-017).
+- F07/F08 남은 검증: 상태 기반 승인 재시도와 만료 probe의 기준 시각은 인증 시각 검증이 선행되어야 한다. 현재 Tx3·UNKNOWN 일정·임대와 일정 갱신 fencing을 유지하고, NOT_FOUND에서는 재전송하지 않는다. Toss의 단독 ABORTED/EXPIRED 관측은 UNKNOWN을 유지한다. 대사 초안의 두 테이블, local/test Mock 결제창, 웹훅 없이 운영할 조건과 스케줄·알림은 후속 검토 대상으로 남긴다. 카카오페이의 지원 코드는 local/test에서만 명시 설정할 수 있다. 공용 환경 활성화는 계약과 검증 이후 진행한다(Q-017).
+
+- 대사 초안의 `payment_reconciliation_state`는 기한 만료 뒤 이전 작업자가 새 임대를 해제하거나 체크포인트를 덮어쓸 수 있다. `payment_reconciliation_findings`의 중복 제거 키는 결제사/상점 범위를 포함하지 않고, 조회는 PG 키와 가맹점 주문번호 중 하나만 일치해도 행을 선택한다. 통합의 `outbox/pg-reconciliation.ts`는 두 식별자가 같은 행인지 확인하므로 이 규칙을 후속 거래 원장 어댑터에도 적용한다. 거래 목록과 취소 금액은 상점 테스트 키로 확인한 후 스키마를 확정한다.
+- 보존 Mock 결제창의 거절/타임아웃은 프로세스 공용 호출 순서 큐를 사용한다. 동시 체크아웃 간 결과 혼선을 막으려면 해당 결제 키에 테스트 결과를 귀속시켜야 한다. 웹훅 대안 플래그는 실제 스케줄 실행·실패 알림을 확인하지 않으므로 E-012 및 운영 기동 검사를 유지한다.

@@ -45,7 +45,8 @@ export interface TossConfig {
  * what may be shown and what an approval may be (A-030, D-012). Whether Toss actually exposes a method depends on the
  * contract and the Toss admin "결제 UI" (variantKey) — NOT verified by this configuration.
  */
-export const PHASE1_PAYMENT_METHODS = ["CARD", "TOSSPAY", "NAVERPAY"] as const;
+const DEFAULT_PAYMENT_METHODS = ["CARD", "TOSSPAY", "NAVERPAY"] as const;
+export const PHASE1_PAYMENT_METHODS = [...DEFAULT_PAYMENT_METHODS, "KAKAOPAY"] as const;
 export type PaymentMethodId = (typeof PHASE1_PAYMENT_METHODS)[number];
 
 export interface PaymentMethodsConfig {
@@ -205,8 +206,9 @@ export function parsePaymentMethods(env: Env, runtimeEnv: RuntimeEnv, violations
   let enabled = list("NAZIR_PAYMENT_METHODS", (v) => ((PHASE1_PAYMENT_METHODS as readonly string[]).includes(v) ? null : `is not a Phase 1 method (${PHASE1_PAYMENT_METHODS.join(", ")}; D-011)`)) as PaymentMethodId[];
   if (enabled.length === 0) {
     if (strict) violations.push(`${runtimeEnv} requires NAZIR_PAYMENT_METHODS (server allowlist of payment methods)`);
-    else if ((env.NAZIR_PAYMENT_METHODS ?? "").trim() === "") enabled = [...PHASE1_PAYMENT_METHODS];
+    else if ((env.NAZIR_PAYMENT_METHODS ?? "").trim() === "") enabled = [...DEFAULT_PAYMENT_METHODS];
   }
+  if (strict && enabled.includes("KAKAOPAY")) violations.push("KAKAOPAY is restricted to local/test until merchant activation is verified (Q-017)");
   const cardCompanies = list("NAZIR_CARD_COMPANIES", (v) => (CARD_COMPANY_CODE.test(v) ? null : "has an invalid format (normalised issuer code, e.g. SHINHAN)"));
   if (strict && enabled.includes("CARD") && cardCompanies.length === 0) violations.push(`${runtimeEnv} requires NAZIR_CARD_COMPANIES when CARD is enabled (approved card issuers, D-012)`);
   return { enabled, cardCompanies };

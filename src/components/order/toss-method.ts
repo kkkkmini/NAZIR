@@ -7,7 +7,7 @@
  * company is `card.easyPay` (English code, e.g. "TOSSPAY"), the issuer `card.cardCompany`. Any other `method`
  * (TRANSFER, VIRTUAL_ACCOUNT, MOBILE_PHONE, FOREIGN_EASY_PAY, BRANDPAY, KEYIN, CUSTOM, gift certificates …) is refused.
  */
-export type StartMethodBody = { methodType: "CARD" } | { methodType: "EASY_PAY"; easyPayProvider: "TOSSPAY" | "NAVERPAY" };
+export type StartMethodBody = { methodType: "CARD" } | { methodType: "EASY_PAY"; easyPayProvider: "TOSSPAY" | "NAVERPAY" | "KAKAOPAY" };
 
 export type AllowedMethods = { ids: readonly string[]; cardCompanies: readonly string[] };
 
@@ -19,7 +19,7 @@ export function mapTossPaymentMethod(paymentMethod: unknown, allowed: AllowedMet
   if (pm.method !== "CARD") return { ok: false, reason: "UNSUPPORTED" };
   const card = (typeof pm.card === "object" && pm.card !== null ? pm.card : {}) as { easyPay?: unknown; cardCompany?: unknown };
   if (card.easyPay !== undefined && card.easyPay !== null) {
-    if (card.easyPay !== "TOSSPAY" && card.easyPay !== "NAVERPAY") return { ok: false, reason: "UNSUPPORTED" };
+    if (card.easyPay !== "TOSSPAY" && card.easyPay !== "NAVERPAY" && card.easyPay !== "KAKAOPAY") return { ok: false, reason: "UNSUPPORTED" };
     if (!allowed.ids.includes(card.easyPay)) return { ok: false, reason: "NOT_ALLOWED" };
     return { ok: true, body: { methodType: "EASY_PAY", easyPayProvider: card.easyPay } };
   }

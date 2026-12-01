@@ -222,8 +222,11 @@ describe("Unit 3d: Toss payment window keys (D-010) and the E-012 production gat
 
 describe("Unit 4: server payment method allowlist (NAZIR_PAYMENT_METHODS / NAZIR_CARD_COMPANIES) and TOSS_VARIANT_KEY", () => {
   const STG = { NAZIR_RUNTIME_ENV: "staging", PAYMENT_PROVIDER: "toss", IDENTITY_PROVIDER: "nice", NICE_CLIENT_ID: "n", NICE_CLIENT_SECRET: "s", ...TOSS_TEST };
-  it("local/test default to every Phase 1 method and no approved card issuer", () => {
+  it("local/test default excludes KakaoPay and has no approved card issuer", () => {
     expect(loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "local" }).payment.methods).toEqual({ enabled: ["CARD", "TOSSPAY", "NAVERPAY"], cardCompanies: [] });
+  });
+  it("accepts an explicit KakaoPay opt-in in test", () => {
+    expect(loadRuntimeConfig({ NAZIR_RUNTIME_ENV: "test", NAZIR_PAYMENT_METHODS: "KAKAOPAY" }).payment.methods.enabled).toEqual(["KAKAOPAY"]);
   });
   it("explicit lists are trimmed and kept in order", () => {
     expect(loadRuntimeConfig({ ...STG, NAZIR_PAYMENT_METHODS: " TOSSPAY , CARD ", NAZIR_CARD_COMPANIES: "KOOKMIN, SHINHAN" }).payment.methods).toEqual({ enabled: ["TOSSPAY", "CARD"], cardCompanies: ["KOOKMIN", "SHINHAN"] });
@@ -231,7 +234,8 @@ describe("Unit 4: server payment method allowlist (NAZIR_PAYMENT_METHODS / NAZIR
   });
   it.each([
     ["staging without NAZIR_PAYMENT_METHODS", { NAZIR_PAYMENT_METHODS: "" }, /requires NAZIR_PAYMENT_METHODS/],
-    ["a non-Phase-1 method (KAKAOPAY, D-011)", { NAZIR_PAYMENT_METHODS: "CARD,KAKAOPAY" }, /entry 2 is not a Phase 1 method/],
+    ["KakaoPay in shared staging", { NAZIR_PAYMENT_METHODS: "CARD,KAKAOPAY" }, /KAKAOPAY is restricted to local\/test/],
+    ["a non-Phase-1 method", { NAZIR_PAYMENT_METHODS: "CARD,PAYCO" }, /entry 2 is not a Phase 1 method/],
     ["a duplicate method", { NAZIR_PAYMENT_METHODS: "CARD,CARD" }, /entry 2 is a duplicate/],
     ["an empty method entry", { NAZIR_PAYMENT_METHODS: "CARD,,TOSSPAY" }, /entry 2 is empty/],
     ["CARD enabled without approved issuers (D-012)", { NAZIR_CARD_COMPANIES: "" }, /requires NAZIR_CARD_COMPANIES/],

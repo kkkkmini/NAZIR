@@ -8,7 +8,7 @@
  * (A-039) and refuses anything outside this allowlist. Which methods Toss actually exposes depends on the contract and
  * the Toss admin "결제 UI" (variantKey) — that activation is NOT verified here (`providerActivation: "UNVERIFIED"`).
  */
-import type { PaymentMethodId, PaymentMethodsConfig, RuntimeConfig } from "../config/runtime-config";
+import { PHASE1_PAYMENT_METHODS, type PaymentMethodId, type PaymentMethodsConfig, type RuntimeConfig } from "../config/runtime-config";
 import { MOCK_MERCHANT_ID } from "./providers/mock";
 import type { ApprovalPolicy, MethodAllowList } from "./state-machine";
 
@@ -16,7 +16,7 @@ export interface PublicPaymentMethod {
   id: PaymentMethodId;
   methodType: "CARD" | "EASY_PAY";
   /** NAZIR / Toss easy-pay code (D-011). */
-  easyPayProvider?: "TOSSPAY" | "NAVERPAY";
+  easyPayProvider?: Exclude<PaymentMethodId, "CARD">;
   label: string;
   /** CARD only: the approved issuers (D-012), normalised codes. */
   cardCompanies?: string[];
@@ -30,7 +30,7 @@ export interface PaymentMethodsView {
   methods: PublicPaymentMethod[];
 }
 
-const LABEL: Record<PaymentMethodId, string> = { CARD: "신용·체크카드", TOSSPAY: "토스페이", NAVERPAY: "네이버페이" };
+const LABEL: Record<PaymentMethodId, string> = { CARD: "신용·체크카드", TOSSPAY: "토스페이", NAVERPAY: "네이버페이", KAKAOPAY: "카카오페이" };
 
 export function publicPaymentMethods(cfg: PaymentMethodsConfig): PaymentMethodsView {
   return {
@@ -60,11 +60,11 @@ export function approvalPolicyFor(rc: Pick<RuntimeConfig, "payment">): ApprovalP
   };
 }
 
-export type RequestedMethod = { methodType: "CARD" } | { methodType: "EASY_PAY"; easyPayProvider: "TOSSPAY" | "NAVERPAY" };
+export type RequestedMethod = { methodType: "CARD" } | { methodType: "EASY_PAY"; easyPayProvider: Exclude<PaymentMethodId, "CARD"> };
 
 /** The method a start request names, checked against the Phase 1 vocabulary and the server allowlist. */
 export function checkRequestedMethod(m: RequestedMethod, cfg: PaymentMethodsConfig): "OK" | "NOT_ALLOWED" | "UNAVAILABLE" {
   const id: string = m.methodType === "CARD" ? "CARD" : m.easyPayProvider;
-  if (!["CARD", "TOSSPAY", "NAVERPAY"].includes(id)) return "NOT_ALLOWED";
+  if (!(PHASE1_PAYMENT_METHODS as readonly string[]).includes(id)) return "NOT_ALLOWED";
   return cfg.enabled.includes(id as PaymentMethodId) ? "OK" : "UNAVAILABLE";
 }
