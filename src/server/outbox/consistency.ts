@@ -38,8 +38,8 @@ export async function inspectConsistency(sql:SqlExecutor, environment:"productio
   ), order_bad AS (
     SELECT o.id FROM orders o JOIN purchase_quotas q ON q.identity_subject_id=o.identity_subject_id AND q.show_session_id=o.show_session_id
     LEFT JOIN order_items i ON i.order_id=o.id
-    GROUP BY o.id,o.total_amount,q.seat_limit
-    HAVING count(i.id)<1 OR count(i.id)>q.seat_limit OR coalesce(sum(i.price),0)<>o.total_amount
+    GROUP BY o.id,o.total_amount
+    HAVING count(i.id)<1 OR count(i.id)>10 OR coalesce(sum(i.price),0)<>o.total_amount
   ), findings AS (
     SELECT 'QUOTA_MISMATCH'::text AS case_type,'quota:'||identity_subject_id::text||':'||show_session_id::text AS dedupe_key,
       NULL::uuid AS order_id,jsonb_build_object('counted',counted_seats,'derived',derived) AS detail FROM quota_bad

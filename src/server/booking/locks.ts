@@ -12,7 +12,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export interface LockedQuota {
   identitySubjectId: string;
   showSessionId: string;
-  seatLimit: number;
   countedSeats: number;
   version: number;
 }
@@ -20,7 +19,7 @@ export interface LockedQuota {
 /**
  * Step 1 of §11.2: makes sure the (subject, session) quota row exists, then locks it FOR UPDATE.
  *
- * - The row is created with `seat_limit` = the session's CURRENT `max_seats_per_identity` (A-029 snapshot). An existing
+ * - New rows have no cumulative seat_limit. Preserve existing historical metadata. An existing
  *   row is never changed (`ON CONFLICT (pk) DO NOTHING`: the conflict target is the plain primary key, so no partial-
  *   index predicate is involved — S10).
  * - Concurrency (measured in the DB tests): when the row does not exist yet, a second transaction's INSERT waits on the
@@ -31,19 +30,19 @@ export interface LockedQuota {
 export async function ensureAndLockQuota(tx: SqlExecutor, identitySubjectId: string, showSessionId: string): Promise<LockedQuota | null> {
   if (!UUID.test(identitySubjectId) || !UUID.test(showSessionId)) throw new Error("ensureAndLockQuota: ids must be lowercase uuids");
   await tx(
-    `INSERT INTO "purchase_quotas" ("identity_subject_id", "show_session_id", "seat_limit")
-     SELECT $1::uuid, s."id", s."max_seats_per_identity" FROM "show_sessions" s WHERE s."id" = $2::uuid
+    `INSERT INTO "purchase_quotas" ("identity_subject_id", "show_session_id")
+     SELECT $1::uuid, s."id" FROM "show_sessions" s WHERE s."id" = $2::uuid
      ON CONFLICT ("identity_subject_id", "show_session_id") DO NOTHING`,
     [identitySubjectId, showSessionId],
   );
-  const rows = await tx<{ seat_limit: number; counted_seats: number; version: bigint | number | string }>(
-    `SELECT "seat_limit", "counted_seats", "version" FROM "purchase_quotas"
+  const rows = await tx<{ counted_seats: number; version: bigint | number | string }>(
+    `SELECT "counted_seats", "version" FROM "purchase_quotas"
       WHERE "identity_subject_id" = $1::uuid AND "show_session_id" = $2::uuid FOR UPDATE`,
     [identitySubjectId, showSessionId],
   );
   const r = rows[0];
   if (!r) return null;
-  return { identitySubjectId, showSessionId, seatLimit: Number(r.seat_limit), countedSeats: Number(r.counted_seats), version: Number(r.version) };
+  return { identitySubjectId, showSessionId, countedSeats: Number(r.counted_seats), version: Number(r.version) };
 }
 
 export interface LockedSeat {
@@ -67,7 +66,7 @@ export function sortSeatIds(ids: readonly string[]): string[] {
  * Step 4 of §11.2 / step 5 of §13.2: locks `session_seats` rows FOR UPDATE one by one in ascending id order, so two
  * transactions asking for overlapping seats in any order acquire them in the same order (no lock cycle → no deadlock
  * between them, TEST SEAT-11). One statement per seat on purpose: the order is then guaranteed by the code, not by the
- * query plan. A booking has at most 4 seats.
+ * query plan. A booking has at most 10 seats.
  *
  * Returns the rows found, in lock order. Missing ids are simply absent: the caller compares and maps (it also checks the
  * show session and the status — the helper does not decide).

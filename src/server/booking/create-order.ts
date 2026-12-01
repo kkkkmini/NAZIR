@@ -12,7 +12,7 @@
  *   5. sales condition (§11.11, DB time)                                           → 404 NOT_FOUND / 422 SALES_NOT_OPEN
  *   6. purchase_quotas row ensured + FOR UPDATE (§13.2 step 1)                     → serialises the subject's orders
  *   7. active order (statement after the lock, A-029)                              → 409 ACTIVE_ORDER_EXISTS
- *   8. seat limit: counted + n <= seat_limit                                       → 422 PURCHASE_LIMIT_EXCEEDED
+ *   8. per-order seat limit: n <= 10                                       → 422 PURCHASE_LIMIT_EXCEEDED
  *   9. session_seats FOR UPDATE in id order (lockSeatsSorted), same show session, AVAILABLE, no live hold
  *                                                                                  → 409 SEAT_UNAVAILABLE
  *  10. order number, order, items (DB prices), ACTIVE holds (hold_expires_at = now + 7 min), counter += n,
@@ -42,7 +42,7 @@ import { nextOrderNumber } from "./order-number";
 import { runBookingTx, type BookingTxDeps, type ConstraintRules } from "./tx";
 
 export const ORDER_SCOPE = "POST /orders";
-/** API request bound: the business limit is the session's max_seats_per_identity (<= 4, D-006) → 422 beyond it. */
+/** API request bound: the D-006 per-order limit is ten; no cumulative cap. */
 export const MAX_SEATS_PER_REQUEST = 10;
 /** A-053 ⑤: access session lives until min(session end + 24 h, issue + 30 days). */
 export const ACCESS_AFTER_SESSION_END_MS = 24 * 60 * 60 * 1000;
@@ -278,9 +278,8 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       );
       if (active.length > 0) throw new AppError("ACTIVE_ORDER_EXISTS", "이미 진행 중인 예매가 있습니다.", { activeOrderId: active[0].id });
 
-      // 8. seat limit (snapshot in the quota row, A-029)
-      const remaining = Math.max(0, quota.seatLimit - quota.countedSeats);
-      if (n > remaining) throw new AppError("PURCHASE_LIMIT_EXCEEDED", "1인 구매 가능 좌석 수를 초과했습니다.", { remaining });
+      // 8. Per-order cap; the quota row is an accounting/serialization anchor only.
+      if (n < 1 || n > MAX_SEATS_PER_REQUEST) throw new AppError("PURCHASE_LIMIT_EXCEEDED", "한 주문의 최대 구매 좌석 수를 초과했습니다.", { remaining: MAX_SEATS_PER_REQUEST });
 
       // 9. seats (sorted locks), same show session, AVAILABLE, no live hold
       const locked = await lockSeatsSorted(tx, req.sessionSeatIds);

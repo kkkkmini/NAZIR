@@ -15,7 +15,7 @@ export function getMyQuota(deps: BookingTxDeps, c: ReadCredentials, rawSessionId
       const s = await lockBookingSession(tx, c.identityHash, c.bindingHash);
       if (s.purpose !== "BOOKING") throw new AppError("SESSION_PURPOSE_MISMATCH", "예매용 본인인증이 필요합니다.");
       const [row] = await tx<{ seat_limit: number; counted_seats: number; active_order_id: string | null }>(
-        `SELECT COALESCE(q.seat_limit, ss.max_seats_per_identity) AS seat_limit,
+        `SELECT ss.max_seats_per_order AS seat_limit,
                 COALESCE(q.counted_seats, 0) AS counted_seats,
                 (SELECT o.id FROM orders o WHERE o.identity_subject_id = $1::uuid
                   AND o.show_session_id = ss.id AND o.status = ANY($3::text[]) LIMIT 1) AS active_order_id
@@ -26,7 +26,7 @@ export function getMyQuota(deps: BookingTxDeps, c: ReadCredentials, rawSessionId
       );
       if (!row) throw new AppError("NOT_FOUND", "공연 회차를 찾을 수 없습니다.");
       return { seatLimit: row.seat_limit, countedSeats: row.counted_seats,
-        remaining: Math.max(0, row.seat_limit - row.counted_seats), activeOrderId: row.active_order_id };
+        remaining: row.seat_limit, activeOrderId: row.active_order_id };
     },
   });
 }

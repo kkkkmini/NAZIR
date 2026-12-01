@@ -76,7 +76,7 @@ model ShowSession {
   startsAt            DateTime  @map("starts_at") @db.Timestamptz(6)
   endsAt              DateTime? @map("ends_at") @db.Timestamptz(6)
   salesStatus         String    @map("sales_status") @db.VarChar(20) // CHECK: ON_SALE | PAUSED | CLOSED | CANCELED
-  maxSeatsPerIdentity Int       @default(4) @map("max_seats_per_identity") @db.SmallInt // CHECK 1..4 (D-006)
+  maxSeatsPerOrder    Int       @default(10) @map("max_seats_per_order") @db.SmallInt // CHECK = 10 (D-006 2026-12-01)
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -227,8 +227,8 @@ model IdentitySession {
 model PurchaseQuota {
   identitySubjectId String   @map("identity_subject_id") @db.Uuid
   showSessionId     String   @map("show_session_id") @db.Uuid
-  seatLimit         Int      @map("seat_limit") @db.SmallInt // snapshot at row creation (A-029); CHECK 1..4
-  countedSeats      Int      @default(0) @map("counted_seats") @db.SmallInt // CHECK 0..seat_limit
+  seatLimit         Int?     @map("seat_limit") @db.SmallInt // historical pre-change snapshot only; NULL for new rows
+  countedSeats      Int      @default(0) @map("counted_seats") // nonnegative accounting counter, not a cap
   version           BigInt   @default(0)
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
