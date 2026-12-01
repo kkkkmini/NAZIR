@@ -20,6 +20,7 @@ export async function handleRefundVerify(request:Request,deps:RefundVerifyRouteD
     if(selection!==undefined&&!validCancelId(selection))throw invalid();
     const found=await lookupRefundEvidence(deps,sessionToken,id,selection as string|undefined);
     if(found.kind==='UNAUTHORIZED')return unauthorized();
+    if(found.kind==='ALREADY_COMPLETED')return response(found,200);
     if(found.kind!=='EVIDENCE_MATCHED')return response(found,200);
     // Separate transaction with fresh provider lookup: no quota lock inversion.
     const settled=await verifyAndSettleExcessRefund(deps,sessionToken,id);

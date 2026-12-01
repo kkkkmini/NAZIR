@@ -148,7 +148,8 @@ describe('F04/F05 authenticated excess settlement orchestration',()=>{
     await tx(q=>releaseReviewSeats(q,f.o.id,f.a.id,'승인 예외 확인',appendSettlementEvent));
     const deps={tx,allowPasswordOnly:true,provider};
     expect(await verifyAndSettleExcessRefund(deps,auth.token,r.id)).toMatchObject({kind:'SETTLED',changed:true,orderStatus:'REFUNDED',releasedSeats:0});
-    expect(await verifyAndSettleExcessRefund(deps,auth.token,r.id)).toMatchObject({kind:'SETTLED',changed:false});
+    expect(await verifyAndSettleExcessRefund({...deps,provider:null},auth.token,r.id)).toMatchObject({kind:'SETTLED',changed:false});
+    expect(await lookupRefundEvidence({...deps,provider:null},auth.token,r.id)).toEqual({kind:'ALREADY_COMPLETED',id:r.id});
     expect(await state(f)).toMatchObject({orderStatus:'REFUNDED',quota:0,refunded:'100000'});
     expect((await db.query("SELECT id FROM outbox_events WHERE aggregate_id=$1 AND event_type='REFUND_COMPLETED'",[f.o.id])).rowCount).toBe(1);
   });
@@ -168,3 +169,5 @@ describe('F04/F05 authenticated excess settlement orchestration',()=>{
     expect(await state(f)).toMatchObject({refunded:'0',quota:1});
   });
 });
+
+import {lookupRefundEvidence} from '../../../src/server/admin/refund-lookup';

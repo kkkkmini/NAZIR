@@ -35,7 +35,8 @@ export type RefundLookupResult =
   | { kind:'UNAUTHORIZED' }
   | { kind:'PENDING';reason:string }
   | { kind:'SELECT_CANDIDATE';ids:string[] }
-  | { kind:'EVIDENCE_MATCHED';id:string;selectionRecorded:boolean };
+  | { kind:'EVIDENCE_MATCHED';id:string;selectionRecorded:boolean }
+  | { kind:'ALREADY_COMPLETED';id:string };
 const pending=(reason:string):RefundLookupResult=>({kind:'PENDING',reason});
 
 /** A selection is recorded only after successful exact evidence checks. It never finalizes a refund.
@@ -50,6 +51,10 @@ export async function lookupRefundEvidence(deps:RefundLookupDeps,sessionToken:st
   });
   if(!before)return {kind:'UNAUTHORIZED'};
   const initial=before.snapshot;
+  if(initial?.refund_status==='COMPLETED'){
+    if(selection!==undefined&&selection!==initial.provider_refund_id)return pending('SELECTION_ALREADY_RECORDED');
+    return {kind:'ALREADY_COMPLETED',id:refundId};
+  }
   if(!eligible(initial))return pending('REFUND_NOT_VERIFYING');
   if(selection!==undefined&&initial.provider_refund_id!==null&&selection!==initial.provider_refund_id)return pending('SELECTION_ALREADY_RECORDED');
   if(!deps.provider||deps.provider.provider!==initial.payment_provider)return pending('PROVIDER_UNAVAILABLE');

@@ -3,7 +3,7 @@ import {cloneTestDb,destroyTestDb,resolveTestServer,type TestDb} from "./helpers
 import type {SqlExecutor} from "../../../src/server/db/sql";
 import {startJobRun,finishJobRun,inspectJobHealth} from "../../../src/server/jobs/monitoring";
 const server=resolveTestServer();let db:TestDb;
-const sql:SqlExecutor=async(q,p)=>(await db.query(q,p)).rows;
+const sql:SqlExecutor=async<T>(q:string,p:unknown[]):Promise<T[]>=>(await db.query(q,p)).rows as T[];
 beforeAll(async()=>{db=await cloneTestDb(server,inject("templateDb"));});
 afterAll(async()=>{await destroyTestDb(db);});
 describe("F07 job monitoring",()=>{

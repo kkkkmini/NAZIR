@@ -11,9 +11,9 @@ import type { CancelObservation } from './refund-verification';
 import { completeVerifiedRefund } from './settlement';
 import { appendSettlementEvent } from '../outbox/settlement-event';
 
-interface Target { payment_id:string; refund_type:string; status:string; provider:string; provider_refund_id:string|null; pg_executed_by_admin_id:string|null; total_amount:string; payment_provider:string; payment_status:string; payment_key:string|null; merchant_ref:string }
+interface Target { order_status:string; payment_id:string; refund_type:string; status:string; provider:string; provider_refund_id:string|null; pg_executed_by_admin_id:string|null; total_amount:string; payment_provider:string; payment_status:string; payment_key:string|null; merchant_ref:string }
 async function read(tx:SqlExecutor,id:string){
-  return (await tx<Target>(`SELECT r.payment_id,r.refund_type,r.status,r.provider,r.provider_refund_id,r.pg_executed_by_admin_id,r.total_amount::text,p.provider AS payment_provider,p.status AS payment_status,p.provider_payment_id AS payment_key,p.merchant_payment_ref AS merchant_ref FROM refunds r JOIN payments p ON p.id=r.payment_id AND p.order_id=r.order_id WHERE r.id=$1::uuid`,[id]))[0];
+  return (await tx<Target>(`SELECT o.status AS order_status,r.payment_id,r.refund_type,r.status,r.provider,r.provider_refund_id,r.pg_executed_by_admin_id,r.total_amount::text,p.provider AS payment_provider,p.status AS payment_status,p.provider_payment_id AS payment_key,p.merchant_payment_ref AS merchant_ref FROM refunds r JOIN payments p ON p.id=r.payment_id AND p.order_id=r.order_id JOIN orders o ON o.id=r.order_id WHERE r.id=$1::uuid`,[id]))[0];
 }
 export async function verifyAndSettleExcessRefund(deps:RefundLookupDeps,sessionToken:string|null,refundId:string){
   if(!UUID.test(refundId))throw new AppError('VALIDATION_FAILED','환불 식별자가 올바르지 않습니다.');
@@ -25,6 +25,8 @@ export async function verifyAndSettleExcessRefund(deps:RefundLookupDeps,sessionT
   if(!before)return {kind:'UNAUTHORIZED' as const};
   const t=before.target;
   if(!t||t.refund_type!=='PAYMENT_EXCESS'||!['VERIFYING','COMPLETED'].includes(t.status)||t.payment_status!=='SUCCEEDED'||t.provider!==t.payment_provider||!t.payment_key||!t.provider_refund_id||!t.pg_executed_by_admin_id)return {kind:'PENDING' as const,reason:'EXCESS_REFUND_NOT_READY'};
+  // Completed is authoritative DB state; replay is a read, never a new settlement or PG lookup.
+  if(t.status==='COMPLETED')return {kind:'SETTLED' as const,id:refundId,status:'COMPLETED' as const,changed:false,orderStatus:t.order_status,releasedSeats:0};
   if(!deps.provider||deps.provider.provider!==t.payment_provider)return {kind:'PENDING' as const,reason:'PROVIDER_UNAVAILABLE'};
   let obs:CancelObservation;
   try{obs=await deps.provider.lookup({paymentKey:t.payment_key,merchantRef:t.merchant_ref});}

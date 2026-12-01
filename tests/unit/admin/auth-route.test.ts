@@ -40,3 +40,14 @@ it('refund verify rejects injected evidence, invalid identifiers and disabled en
  expect((await handleRefundVerify(request({}),d,id)).status).toBe(401);
  expect((await handleRefundVerify(verifyRequest({}),{...d,allowPasswordOnly:false},id)).status).toBe(503);
 });
+
+import {handleMfaEnrollment} from "../../../src/server/admin/mfa-route";
+it("MFA enrollment HTTP rejects cross-origin, injected secret, missing session and disabled runtime",async()=>{
+ const d=deps({mfaKey:Buffer.alloc(32)});
+ const cookie=`__Host-nz_bind=${binding}; __Host-nz_admin=${newAdminToken()}`;
+ expect((await handleMfaEnrollment(request({password:"x"},{cookie,origin:"https://evil.example"}),d,"begin")).status).toBe(403);
+ expect((await handleMfaEnrollment(request({password:"x",secret:"injected"},{cookie}),d,"begin")).status).toBe(400);
+ expect((await handleMfaEnrollment(request({password:"x"}),d,"begin")).status).toBe(401);
+ expect((await handleMfaEnrollment(request({password:"x"},{cookie}),{...d,allowPasswordOnly:false},"begin")).status).toBe(503);
+ expect((await handleMfaEnrollment(request({password:"x",challenge:"test",newCode:"12345"},{cookie}),d,"finish")).status).toBe(400);
+});

@@ -152,3 +152,29 @@ describe('internal MFA enrollment and rotation',()=>{
   expect(await runner()(q=>requireAdminInTx(q,session.token,'READ',true))).not.toBeNull();
  });
 });
+
+import {beginMfaEnrollment,finishMfaEnrollment,base32Secret} from "../../../src/server/admin/mfa-enrollment";
+function decodeSecret(base32:string){
+ const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,value=0;const bytes:number[]=[];
+ for(const c of base32){value=(value<<5)|alphabet.indexOf(c);bits+=5;if(bits>=8){bytes.push((value>>>(bits-8))&255);bits-=8;}}
+ return Buffer.from(bytes);
+}
+it("server-generated MFA enrollment challenge is bound to session, rejects tampering and revokes sessions",async()=>{
+ const a=await account(),key=randomBytes(32),d={...deps(),mfaKey:key};
+ const first=(await loginAdmin(d,a.email,password,null))!,second=(await loginAdmin(d,a.email,password,null))!;
+ expect(await beginMfaEnrollment(d,first.token,"wrong")).toBeNull();
+ const challenge=(await beginMfaEnrollment(d,first.token,password))!;
+ expect(challenge.secret).toMatch(/^[A-Z2-7]{32}$/);
+ const secret=decodeSecret(challenge.secret);expect(base32Secret(secret)).toBe(challenge.secret);
+ const [{ms}]=(await db.query<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms")).rows;
+ const input={password,challenge:challenge.challenge,newCode:totpAtCounter(secret,Math.floor(Number(ms)/30000))};
+ expect(await finishMfaEnrollment(d,second.token,input)).toBe(false);
+ const tampered=challenge.challenge.slice(0,20)+(challenge.challenge[20]==="A"?"B":"A")+challenge.challenge.slice(21);
+ expect(await finishMfaEnrollment(d,first.token,{...input,challenge:tampered})).toBe(false);
+ expect(await finishMfaEnrollment(d,first.token,input)).toBe(true);
+ expect(await finishMfaEnrollment(d,first.token,input)).toBe(false);
+ expect(await runner()(q=>requireAdminInTx(q,second.token,"READ",true))).toBeNull();
+ const stored=(await db.query<{mfa_secret_encrypted:string}>("SELECT mfa_secret_encrypted FROM admins WHERE id=$1",[a.id])).rows[0].mfa_secret_encrypted;
+ expect(stored).not.toContain(challenge.secret);
+ expect(await loginAdmin(d,a.email,password,null,input.newCode)).toBeNull();
+});

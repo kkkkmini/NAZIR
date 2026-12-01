@@ -11,7 +11,7 @@ import { verifyTotp } from './totp';
 import { auditAdminAuth } from './audit';
 
 interface Account {password_hash:string;mfa_secret_encrypted:string|null}
-export async function enrollOrRotateAdminMfa(deps:AdminAuthDeps,sessionToken:string|null,input:{password:string;newSecret:Buffer;newCode:string;currentCode?:string}):Promise<boolean>{
+export async function enrollOrRotateAdminMfa(deps:AdminAuthDeps,sessionToken:string|null,input:{password:string;newSecret:Buffer;newCode:string;currentCode?:string;challengeExpiresAt?:number;expectedSessionId?:string}):Promise<boolean>{
   if(!deps.allowPasswordOnly||!deps.mfaKey||deps.mfaKey.length!==32||input.newSecret.length!==20)return false;
   const key=deps.mfaKey;
   const before=await deps.tx(async tx=>{
@@ -20,7 +20,7 @@ export async function enrollOrRotateAdminMfa(deps:AdminAuthDeps,sessionToken:str
     const [account]=await tx<Account>('SELECT password_hash,mfa_secret_encrypted FROM admins WHERE id=$1::uuid',[admin.id]);
     return account?{admin,account}:null;
   });
-  if(!before)return false;
+  if(!before||input.expectedSessionId!==undefined&&before.admin.sessionId!==input.expectedSessionId)return false;
   await deps.limitLogin(before.admin.email);
   if(!await verifyAdminPassword(input.password,before.account.password_hash))return false;
   return deps.tx(async tx=>{
@@ -30,6 +30,7 @@ export async function enrollOrRotateAdminMfa(deps:AdminAuthDeps,sessionToken:str
     if(!account||account.password_hash!==before.account.password_hash||account.mfa_secret_encrypted!==before.account.mfa_secret_encrypted)return false;
     const [clock]=await tx<{ms:unknown}>('SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms',[]);
     const now=Number(clock?.ms);
+    if(input.challengeExpiresAt!==undefined&&(!Number.isSafeInteger(input.challengeExpiresAt)||now>=input.challengeExpiresAt))return false;
     const counter=verifyTotp(input.newSecret,input.newCode,now,null);
     if(counter===null)return false;
     const rotating=account.mfa_secret_encrypted!==null;
