@@ -85,3 +85,13 @@ it("account control never accepts role/credential changes and requires CSRF/sess
  expect(()=>parseAccountControl({...input,role:"SUPER_ADMIN"})).toThrow();
  expect(()=>parseAccountControl({action:"RESET_MFA",reason:"SECURITY_INCIDENT"})).toThrow();
 });
+
+import {handleMonitoringRead} from "../../../src/server/admin/monitoring-route";
+it("monitoring read requires configured MFA, session and bounded allowlisted query",async()=>{
+ const d=deps({mfaKey:Buffer.alloc(32)});
+ const cookie=`__Host-nz_admin=${newAdminToken()}`;
+ expect((await handleMonitoringRead(new Request(origin),d)).status).toBe(401);
+ expect((await handleMonitoringRead(new Request(origin,{headers:{cookie}}),{...d,allowPasswordOnly:false})).status).toBe(503);
+ expect((await handleMonitoringRead(new Request(origin+"?limit=101",{headers:{cookie}}),d)).status).toBe(400);
+ expect((await handleMonitoringRead(new Request(origin+"?includeSecrets=true",{headers:{cookie}}),d)).status).toBe(400);
+});

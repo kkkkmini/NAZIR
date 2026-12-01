@@ -200,7 +200,7 @@ it("ordinary authenticated refund settlement requires recorded intake under sett
  const cancelId="cancel-"+r.id;
  await tx(q=>recordPgExecution(q,r.id,f.a.id,cancelId));
  await db.query("INSERT INTO outbox_events(event_type,aggregate_type,aggregate_id,aggregate_version,payload,status) VALUES ('ORDER_CREATED','ORDER',$1,1,$2::jsonb,'PENDING')",[f.o.id,JSON.stringify({orderNumber:f.o.order_number,status:"PENDING"})]);
- const obs:CancelObservation={kind:"OBSERVED",provider:"MOCK",paymentKey:f.p.provider_payment_id,merchantRef:f.p.merchant_payment_ref,currency:"KRW",merchantVerified:true,cancels:[{id:cancelId,amount:100000n,state:"SUCCEEDED"}]};
+ const obs:CancelObservation={kind:"OBSERVED",provider:"MOCK",paymentKey:f.p.provider_payment_id,merchantRef:f.p.merchant_payment_ref,currency:"KRW",merchantVerified:true,cancels:[{id:cancelId,amount:BigInt(100000),state:"SUCCEEDED"}]};
  const expected={paymentId:f.p.id,cancelId,totalAmount:"100000",executedBy:f.a.id,refundType:"SEAT" as const};
  const password="isolated-seat-refund-test",key=randomBytes(32),secret=randomBytes(20);
  await db.query("UPDATE admins SET password_hash=$2,mfa_secret_encrypted=$3 WHERE id=$1",[f.a.id,await hashAdminPassword(password),encryptMfaSecret(key,f.a.id,secret)]);

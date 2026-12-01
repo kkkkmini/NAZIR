@@ -636,3 +636,6 @@ POST /api/v1/admin/refunds/{id}/intake: CSRF, local/test, MFA-verified REFUND_RE
 
 ### Phase 1 ordinary refund settlement connection (disabled by default)
 SEAT verification orchestration uses fresh trusted PG cancel lookup, MFA-verified REFUND_VERIFY actor, exact refund-type/payment/cancel/amount/executor binding and persisted intake revalidation after global settlement locks. Only an explicitly injected seatSettlementEnabled gate may enable this path; app currently does not set it or supply an approved PG adapter. Seat return always BLOCKED pending physical register reconciliation, not auto-resale. PG execution recording also checks intake, excess remains unchanged. No real PG execution or fee processing.
+
+
+GET /api/v1/admin/monitoring?limit=50 (1..100), local/test MFA-authenticated STAFF/SUPER_ADMIN: bounded alert intent code/severity/time and most recent job run by job. No dedupe keys, payment IDs, raw evidence, PII or provider text. deliveryStatus NOT_CONNECTED explicitly distinguishes persisted intent from sent notifications. Sheets synthetic-order preflight verifies full known contiguous prefix, exact slot/event markers and cumulative row fields, including a known unacknowledged write; refuses mismatches without repair or writes. No global operational delivery activation.
