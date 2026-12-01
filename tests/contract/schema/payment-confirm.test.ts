@@ -68,10 +68,10 @@ interface Started {
 }
 
 /** A real order + a real READY attempt (payment start, Mock provider) + the buyer finishing the payment window. */
-async function started(o: { seats?: number; method?: MockAuthorization["method"]; approvedAmountOverride?: bigint; policy?: ApprovalPolicy; authorize?: boolean } = {}): Promise<Started> {
-  const w = await fx.world();
-  const p = await fx.person();
-  const seats = w.seats.slice(0, o.seats ?? 2);
+async function started(o: { w?: BookingWorld; p?: BookingPerson; offset?: number; seats?: number; method?: MockAuthorization["method"]; approvedAmountOverride?: bigint; policy?: ApprovalPolicy; authorize?: boolean } = {}): Promise<Started> {
+  const w = o.w ?? await fx.world();
+  const p = o.p ?? await fx.person();
+  const seats = w.seats.slice(o.offset ?? 0, (o.offset ?? 0) + (o.seats ?? 2));
   const r = await fx.createFor(p, w, seats);
   const orderId = r.body.orderId as string;
   const st = await startPayment(
@@ -543,4 +543,16 @@ it("never applies a confirm response bound to another checkout",async()=>{
  expect(result).toMatchObject({kind:"indeterminate",reason:"approval_binding_mismatch"});
  expect(await state(a.orderId)).toMatchObject({status:"PAYMENT_CONFIRMING",tickets:0});
  expect(await state(b.orderId)).toMatchObject({status:"PENDING",tickets:0});
+});
+
+it("same identity can pay for ten seats twice in the same session", async () => {
+  const w = await fx.world({prices:Array.from({length:20},()=>100000)});
+  const p = await fx.person();
+  const first = await started({w,p,seats:10});
+  expect(await ret(first)).toMatchObject({kind:"approved",outcome:"sold"});
+  const second = await started({w,p,seats:10,offset:10});
+  expect(await ret(second)).toMatchObject({kind:"approved",outcome:"sold"});
+  expect(await state(first.orderId)).toMatchObject({status:"PAID",counted:20});
+  expect(await state(second.orderId)).toMatchObject({status:"PAID",counted:20});
+  expect(await fx.q("SELECT seat_limit,counted_seats FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2",[p.subjectId,w.sessionId])).toEqual([{seat_limit:null,counted_seats:20}]);
 });

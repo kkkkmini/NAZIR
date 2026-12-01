@@ -238,6 +238,7 @@ export async function checkTypes(db: Queryable): Promise<string[]> {
     if (/amount|price/.test(r.column_name) && !["bigint"].includes(r.data_type)) out.push(`${key}: money column is ${r.data_type}`);
   }
   for (const [t, c] of BIGINT_COLUMNS) if (typeOf.get(`${t}.${c}`) !== "bigint") out.push(`${t}.${c}: ${typeOf.get(`${t}.${c}`)}, expected bigint`);
+  if (typeOf.get("purchase_quotas.counted_seats") !== "integer") out.push("purchase_quotas.counted_seats must be integer");
   for (const [t, c] of SMALLINT_COLUMNS) if (typeOf.get(`${t}.${c}`) !== "smallint") out.push(`${t}.${c}: ${typeOf.get(`${t}.${c}`)}, expected smallint`);
   return out;
 }

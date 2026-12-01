@@ -357,6 +357,7 @@ export const NON_UUID_ID_COLUMNS = new Set([
 
 /** pg_trigger.tgtype bits: ROW(1) | BEFORE(2) | DELETE(8) | UPDATE(16); an AFTER trigger has no BEFORE bit */
 export const IMMUTABLE_TRIGGERS = [
+  {name:"order_items_per_order_limit",table:"order_items",tgtype:1 | 2 | 4,function:"order_items_check_order_limit"},
   {name:"operational_alerts_no_update",table:"operational_alerts",tgtype:1 | 2 | 16,function:"ledger_reject_update"},
   {name:"operational_alerts_no_delete",table:"operational_alerts",tgtype:1 | 2 | 8,function:"ledger_reject_delete"},
   { name: "outbox_attempt_logs_no_update", table: "outbox_attempt_logs", tgtype: 1 | 2 | 16, function: "ledger_reject_update" },

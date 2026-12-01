@@ -358,14 +358,15 @@ describe("TX-08 lockSeatsSorted: overlapping seats in any order never deadlock",
 });
 
 describe("TX-09 ensureAndLockQuota", () => {
-  it("creates the row with the session's current limit snapshot; an existing row is not changed", async () => {
+  it("creates an uncapped counter and preserves historical metadata", async () => {
     const w = await mkWorld(db);
-    await q(`UPDATE show_sessions SET max_seats_per_identity = 2 WHERE id = $1`, [w.s1.id]);
     const first = await runBookingTx(deps(prisma), { name: "tx09", fn: (tx) => ensureAndLockQuota(tx, w.u1.id, w.s1.id) });
-    expect(first).toMatchObject({ seatLimit: 2, countedSeats: 0, version: 0 });
-    await q(`UPDATE show_sessions SET max_seats_per_identity = 4 WHERE id = $1`, [w.s1.id]);
+    expect(first).toMatchObject({ countedSeats: 0, version: 0 });
+    expect(await q("SELECT seat_limit FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2", [w.u1.id,w.s1.id])).toEqual([{seat_limit:null}]);
+    await q("UPDATE purchase_quotas SET seat_limit=2,counted_seats=12,version=1 WHERE identity_subject_id=$1 AND show_session_id=$2",[w.u1.id,w.s1.id]);
     const again = await runBookingTx(deps(prisma), { name: "tx09", fn: (tx) => ensureAndLockQuota(tx, w.u1.id, w.s1.id) });
-    expect(again?.seatLimit).toBe(2);
+    expect(again).toMatchObject({countedSeats:12,version:1});
+    expect(await q("SELECT seat_limit FROM purchase_quotas WHERE identity_subject_id=$1 AND show_session_id=$2",[w.u1.id,w.s1.id])).toEqual([{seat_limit:2}]);
   });
 
   it("unknown show session → null, nothing inserted", async () => {
@@ -416,7 +417,7 @@ describe("TX-09 ensureAndLockQuota", () => {
     await sleep(200);
     t1Go.open();
     expect((await t1).code).toBe("PURCHASE_LIMIT_EXCEEDED");
-    expect(await t2).toMatchObject({ seatLimit: 4, countedSeats: 0 });
+    expect(await t2).toMatchObject({ countedSeats: 0 });
   });
 });
 
