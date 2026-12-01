@@ -33,7 +33,7 @@ export async function getSeatMap(sessionId: string | undefined): Promise<SeatMap
       sessionId: map.session.id,
       sessionStartsAt: map.session.startsAt,
       seats: map.seats.map(toSeatView),
-      seatLimit: map.session.maxSeatsPerIdentity,
+      seatLimit: map.session.maxSeatsPerOrder,
       testData: source.testData,
     };
   }

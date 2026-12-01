@@ -59,7 +59,7 @@ export interface PublicSession {
   /** Computed display status (sales-status.ts). Only ON_SALE is sellable. */
   status: SalesDisplayStatus;
   sellable: boolean;
-  maxSeatsPerIdentity: number;
+  maxSeatsPerOrder: number;
   seats: SeatCounts;
 }
 
@@ -167,7 +167,7 @@ type ShowRow = {
   venue: { name: string; address: string | null; timezone: string; seatMapVersion: string | null; seatMapAssetUrl: string | null };
 };
 
-type SessionRow = { id: string; startsAt: Date; endsAt: Date | null; salesStatus: string; maxSeatsPerIdentity: number };
+type SessionRow = { id: string; startsAt: Date; endsAt: Date | null; salesStatus: string; maxSeatsPerOrder: number };
 
 function buildSessions(show: ShowRow, sessions: SessionRow[], seatRows: SeatRow[], now: Date): PublicSession[] {
   const bySession = new Map<string, SeatDisplayInput[]>();
@@ -190,7 +190,7 @@ function buildSessions(show: ShowRow, sessions: SessionRow[], seatRows: SeatRow[
       endsAt: iso(s.endsAt),
       status,
       sellable: isSellableStatus(status),
-      maxSeatsPerIdentity: s.maxSeatsPerIdentity,
+      maxSeatsPerOrder: s.maxSeatsPerOrder,
       seats: { ...c, total: c.available + c.held + c.sold + c.blocked },
     };
   });
@@ -225,7 +225,7 @@ const SHOW_SELECT = {
   venue: { select: { name: true, address: true, timezone: true, seatMapVersion: true, seatMapAssetUrl: true } },
 } as const;
 
-const SESSION_SELECT = { id: true, startsAt: true, endsAt: true, salesStatus: true, maxSeatsPerIdentity: true } as const;
+const SESSION_SELECT = { id: true, startsAt: true, endsAt: true, salesStatus: true, maxSeatsPerOrder: true } as const;
 
 async function loadShow(db: CatalogDb, where: { id: string } | { slug: string }): Promise<ShowRow | null> {
   const show = await db.show.findFirst({ where: { ...where, status: { in: [...PUBLIC_SHOW_STATUSES] } }, select: SHOW_SELECT });

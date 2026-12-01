@@ -69,7 +69,7 @@ export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:st
   const items=await tx<ItemRow & {amount:bigint}>(`SELECT i.id,i.session_seat_id,i.price,ri.amount FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id AND i.order_id=ri.order_id WHERE ri.refund_id=$1::uuid ORDER BY i.id`,[id]);
   if(r.refund_type==='PAYMENT_EXCESS'&&items.length)throw conflict('EXCESS_HAS_ITEMS');
   if(r.refund_type==='SEAT'){
-    if(o.status!=='PAID'||o.confirmed_payment_id!==p.id||!items.length||items.length>4||items.reduce((n,i)=>n+BigInt(i.amount),BigInt(0))!==total||items.some(i=>BigInt(i.amount)!==BigInt(i.price))||quota<items.length)throw conflict('SEAT_REFUND_INCONSISTENT');
+    if(o.status!=='PAID'||o.confirmed_payment_id!==p.id||!items.length||items.length>10||items.reduce((n,i)=>n+BigInt(i.amount),BigInt(0))!==total||items.some(i=>BigInt(i.amount)!==BigInt(i.price))||quota<items.length)throw conflict('SEAT_REFUND_INCONSISTENT');
     const duplicate=await tx(`SELECT ri.id FROM refund_items ri JOIN refunds r ON r.id=ri.refund_id WHERE ri.order_item_id=ANY($1::uuid[]) AND r.id<>$2::uuid AND r.status IN ('REQUESTED','VERIFYING','COMPLETED')`,[items.map(i=>i.id),id]);if(duplicate.length)throw conflict('DUPLICATE_SEAT_REFUND');
     const seats=await lockSeatsSorted(tx,items.map(i=>i.session_seat_id));
     if(seats.length!==items.length||items.some(i=>!seats.some(s=>s.id===i.session_seat_id&&s.status==='SOLD'&&s.soldOrderItemId===i.id&&s.showSessionId===o.show_session_id)))throw conflict('SEAT_OWNERSHIP_MISMATCH');
@@ -110,7 +110,7 @@ export async function releaseReviewSeats(tx:SqlExecutor,orderId:string,adminId:s
   const {order:o,payments,quota}=await lockOrder(tx,orderId);
   if(o.status==='UNFULFILLED')return {id:orderId,status:o.status,changed:false,releasedSeats:0};
   const items=await tx<ItemRow>(`SELECT id,session_seat_id,price FROM order_items WHERE order_id=$1::uuid ORDER BY id`,[orderId]);
-  if(!items.length||items.length>4||quota<items.length)throw conflict('QUOTA_OR_ITEMS_INCONSISTENT');
+  if(!items.length||items.length>10||quota<items.length)throw conflict('QUOTA_OR_ITEMS_INCONSISTENT');
   const seats=await lockSeatsSorted(tx,items.map(i=>i.session_seat_id));
   if(seats.length!==items.length||seats.some(s=>s.status!=='AVAILABLE'||s.soldOrderItemId!==null||s.showSessionId!==o.show_session_id))throw conflict('SEAT_INCONSISTENT');
   const holds=await tx<{id:string;status:string;order_item_id:string}>(`SELECT id,status,order_item_id FROM seat_holds WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[orderId]);

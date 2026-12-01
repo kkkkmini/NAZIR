@@ -16,7 +16,7 @@ export function parseRefundRequest(value:unknown):RefundRequest{
   const o=obj(value);const paymentId=uuid(o.paymentId),reason=refundReason(o.reason);
   if(o.refundType==='SEAT'){
     exact(o,['paymentId','refundType','items','reason']);
-    if(!Array.isArray(o.items)||o.items.length<1||o.items.length>4)throw invalid();
+    if(!Array.isArray(o.items)||o.items.length<1||o.items.length>10)throw invalid();
     const items=o.items.map(v=>{const item=obj(v);exact(item,['orderItemId','amount']);return {orderItemId:uuid(item.orderItemId),amount:amount(item.amount)};}).sort((a,b)=>a.orderItemId.localeCompare(b.orderItemId));
     if(new Set(items.map(x=>x.orderItemId)).size!==items.length)throw invalid();
     return {paymentId,refundType:'SEAT',items,reason};

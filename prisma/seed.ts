@@ -113,7 +113,7 @@ async function main() {
           startsAt: new Date(base + i * day),
           endsAt: new Date(base + i * day + 3 * 60 * 60 * 1000),
           salesStatus: "ON_SALE",
-          maxSeatsPerIdentity: 4,
+          maxSeatsPerOrder: 10,
         })),
         skipDuplicates: true,
       });

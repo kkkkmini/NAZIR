@@ -39,7 +39,7 @@ export interface ApiSession {
   status: ApiSessionStatus;
   /** status === "ON_SALE"일 때만 true(서버 계산). */
   sellable: boolean;
-  maxSeatsPerIdentity: number;
+  maxSeatsPerOrder: number;
   /** 공개 노출 여부는 미결정(M6). 화면은 표시하지 않는다. */
   seats: { available: number; held: number; sold: number; blocked: number; total: number };
 }
