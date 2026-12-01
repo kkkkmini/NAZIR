@@ -1,0 +1,35 @@
+{
+  "reviewStatus": "PARTIALLY_CONFIRMED_NOT_IMPORTABLE",
+  "source": "제작진 최신 응답 전달 2026-12-01; supersedes provisional schedule",
+  "title": "나지르",
+  "genre": "뮤지컬",
+  "venue": "루미나아트홀",
+  "address": "서울 종로구 대학로8가길 52, 3층",
+  "timezone": "Asia/Seoul",
+  "slug": null,
+  "description": null,
+  "posterUrl": null,
+  "heroUrl": null,
+  "ageRating": null,
+  "cast": null,
+  "creatives": null,
+  "runtimeMinutes": null,
+  "intermissionMinutes": null,
+  "salesOpensAt": null,
+  "salesClosesAt": null,
+  "salesOpenTogether": true,
+  "sessionCutoffMinutes": null,
+  "uniformPriceKRW": null,
+  "admissionMinutesBefore": 30,
+  "lateAdmission": [
+    "S#2 종료 후",
+    "S#3 종료 후",
+    "#10 종료 후"
+  ],
+  "visitorNotes": [
+    "촬영·녹음 금지",
+    "물품·음식물 반입 금지 (세부 범위 확인 필요)",
+    "주차 사실상 불가, 대중교통 이용 권장"
+  ],
+  "invitationAndWalkupPlanned": true
+}

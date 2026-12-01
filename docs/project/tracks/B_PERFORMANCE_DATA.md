@@ -322,3 +322,6 @@ Status: draft inventory, operator request, input templates, draft A handoff and 
 
 ## 8. Standalone draft package
 See `b-performance-data/` for seat CSV, show/session/price/zone/exclusion templates and Track A handoff. Reviewed seat-map.tsx, seat-adapter.ts and catalog.ts: API key maps to svgSeatId, API id maps to sessionSeatId; map version/assetUrl exist but reviewed loader does not propagate them. Coordinate with F before live binding. Draft only; no production import or UI changes.
+
+## 9. 2026-12-01 latest production response — supersedes earlier open schedule/price structure
+See standalone actual-draft files. Confirmed 2027-02-12 16/20, 02-13 15/19, 02-14 15/19 KST; venue address 서울 종로구 대학로8가길 52, 3층; uniform price amount pending; simultaneous opening date pending, relative cutoff pending. Admission 30 min before, late entry after S#2/S#3/#10; no filming/recording, items/food prohibited (scope pending), parking effectively unavailable. Invitation/walkup planned, allocation pending. 200 photo keys and 1200 pairs validated; no actual inventory approval. See IMPORT_AND_VALIDATION.md. Existing templates retained as blank examples; actual-draft files are current source. A deferred until 12/3. No DB or code changes.
