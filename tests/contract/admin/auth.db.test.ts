@@ -82,3 +82,5 @@ it('consumes an MFA counter exactly once across concurrent transactions and roll
  expect(results.sort()).toEqual([false,true]);
  expect(await runner()(tx=>consumeAdminTotp(tx,a.id,key,code,now))).toBe(false);
 });
+
+it('enforces MFA counter database constraints',async()=>{const a=await account();await expect(db.query('UPDATE admins SET mfa_last_counter=1 WHERE id=$1',[a.id])).rejects.toMatchObject({code:'23514'});await expect(db.query("UPDATE admins SET mfa_secret_encrypted='test',mfa_last_counter=-1 WHERE id=$1",[a.id])).rejects.toMatchObject({code:'23514'});});

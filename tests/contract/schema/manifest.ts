@@ -202,6 +202,7 @@ const vocab = (table: string, column: string, values: readonly string[], suffix 
 });
 
 export const CHECKS: CheckSpec[] = [
+  { name: "admins_mfa_counter_check", table: "admins", columns: ["mfa_last_counter", "mfa_secret_encrypted"], rule: "Nonnegative accepted TOTP counter requires an enrolled secret" },
   // vocabularies ("상태값")
   vocab("shows", "status", SHOW_STATUS),
   vocab("show_sessions", "sales_status", SESSION_SALES_STATUS),
