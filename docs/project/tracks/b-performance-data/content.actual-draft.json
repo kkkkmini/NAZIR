@@ -1,0 +1,30 @@
+{
+  "status": "PENDING_PUBLICATION_APPROVAL",
+  "expectedDate": "2026-12-09",
+  "synopsis": null,
+  "poster": null,
+  "logo": null,
+  "hero": null,
+  "trailer": null,
+  "venuePhotos": [],
+  "cast": [],
+  "creatives": [],
+  "publicationScope": null,
+  "sourceNotes": {
+    "characters": [
+      "아론",
+      "한나",
+      "나나",
+      "폴",
+      "에릭",
+      "카이",
+      "라이"
+    ],
+    "castDraftConflicts": [
+      "대표 명단은 연출 등장인물 목록과 범위가 다름",
+      "폴 배역 배우 미기재"
+    ],
+    "producer": "PRAY SOUND",
+    "publicContact": null
+  }
+}

@@ -1,0 +1,2 @@
+# Validation executed 2026-12-01
+In-memory execution of the same validator function against exact proposed file contents: draft PASS 200 seats, 6 sessions, 1200 pairs, all 1200 undecided. Release FAIL as intended: opening timestamp pending; price pending; allocation/price approval pending; physical seat approval pending; content publication pending; release not authorized. Negative mutations rejected: duplicate pair, shifted cutoff, invalid price, duplicate physical ID (4/4). CLI wrapper not executed in Node, no CI/DB execution. Run commands in README to reproduce.

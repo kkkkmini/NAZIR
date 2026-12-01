@@ -4,5 +4,6 @@
   "basePrice": null,
   "discounts": "PHASE_2",
   "overrides": [],
-  "reviewStatus": "PRICE_PENDING"
+  "reviewStatus": "PRICE_PENDING",
+  "bookingFeeKRW": 0
 }

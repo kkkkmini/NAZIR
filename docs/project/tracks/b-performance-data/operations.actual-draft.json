@@ -1,0 +1,32 @@
+{
+  "asOf": "2026-12-01",
+  "openingTargetDate": "2026-12-25",
+  "openingTimeKST": null,
+  "internalMvpTargetDate": "2026-12-12",
+  "maxTicketsPerOrder": 10,
+  "cumulativeIdentitySessionLimit": null,
+  "cumulativeLimitMeaning": "NONE",
+  "activeOrderLimit": 1,
+  "holdMinutes": 7,
+  "sessionCutoffMinutes": 15,
+  "identityVerification": true,
+  "transfer": false,
+  "seatChange": false,
+  "requestedPaymentMethods": [
+    "CARD",
+    "TOSS_PAY",
+    "NAVER_PAY"
+  ],
+  "verifiedProductionPaymentMethods": [],
+  "bookingFeeKRW": 0,
+  "discounts": "PHASE_2",
+  "qrAndAutomatedIssuance": "PHASE_2",
+  "refundPolicy": "TRACK_C_CANONICAL_ONLY",
+  "walkupAndInvitations": "MANUAL",
+  "deskOpenMinutesBefore": 60,
+  "deskOpenStatus": "PROPOSED",
+  "recommendedArrivalMinutesBefore": 30,
+  "arrivalStatus": "PROPOSED",
+  "physicalTicketPickup": "PROPOSED_CONFIRMATION_AND_BOOKER_INFO",
+  "releaseAuthorized": false
+}
