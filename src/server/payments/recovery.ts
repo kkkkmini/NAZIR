@@ -26,7 +26,7 @@ import type { BookingTxDeps } from "../booking/tx";
 import { runBookingTx } from "../booking/tx";
 import type { SqlExecutor } from "../db/sql";
 import type { PaymentProvider, ProviderLookupResult } from "./providers/types";
-import { requeryDelaySec, type RecoveryConfig } from "./recovery-config";
+import { requeryElapsedSec, type RecoveryConfig } from "./recovery-config";
 import type { ApprovalPolicy } from "./state-machine";
 import { settleProvenFailure } from "./tx2-failure";
 import { applyApproval } from "./tx2-sale";
@@ -103,14 +103,20 @@ async function claim(deps: RecoveryDeps, provider: PaymentProvider): Promise<Cla
 
 /** Reschedule a claimed payment that is still UNKNOWN — only while our claim token stands (a newer claim wins). */
 async function reschedule(deps: RecoveryDeps, c: Claimed): Promise<boolean> {
-  const delay = requeryDelaySec(deps.config, c.requery_count + 1);
+  const nextIndex=c.requery_count+1;
+  const offset=requeryElapsedSec(deps.config,nextIndex);
+  // During the finite schedule, a missed slot is immediately due. Once the last
+  // interval repeats, skip missed steady-state slots rather than replaying a backlog.
+  const repeat=nextIndex>=deps.config.scheduleSec.length-1?deps.config.scheduleSec.at(-1)??0:0;
   const r = await runBookingTx(deps.tx, {
     name: "payment.recovery.reschedule",
     fn: (tx: SqlExecutor) =>
       tx<{ id: string }>(
-        `UPDATE "payments" SET "next_requery_at" = clock_timestamp() + $3::int * interval '1 second', "last_verified_at" = clock_timestamp(), "updated_at" = now()
+        `UPDATE "payments" SET "next_requery_at" = GREATEST(clock_timestamp(), COALESCE("unknown_since",clock_timestamp()) +
+          CASE WHEN $4::bigint > 0 THEN GREATEST($3::bigint, $3::bigint + $4::bigint * GREATEST(0, floor((extract(epoch FROM (clock_timestamp() - COALESCE("unknown_since",clock_timestamp()))) - $3::bigint) / NULLIF($4::bigint,0)) + 1))
+          ELSE $3::bigint END * interval '1 second'), "last_verified_at" = clock_timestamp(), "updated_at" = now()
           WHERE "id" = $1::uuid AND "status" = 'UNKNOWN' AND "next_requery_at" = $2::timestamptz RETURNING "id"`,
-        [c.id, c.token, delay],
+        [c.id, c.token, offset, repeat],
       ),
   });
   return r.length === 1;

@@ -87,12 +87,17 @@ export class SqlOutboxRepository implements OutboxClaims {
   async complete(event: ClaimedEvent, outcome: "SENT" | "SUPERSEDED"): Promise<boolean> {
     if (outcome !== "SENT" && outcome !== "SUPERSEDED") throw new Error("INVALID_OUTBOX_OUTCOME");
     const rows = await this.sql<{ id: string }>(
-      `UPDATE outbox_events SET status = $3::text, locked_by = NULL, locked_until = NULL,
+      `WITH delivered AS (UPDATE outbox_events SET status = $3::text, locked_by = NULL, locked_until = NULL,
         next_retry_at = NULL, last_error = NULL, updated_at = clock_timestamp(),
         sent_at = CASE WHEN $3::text = 'SENT' THEN clock_timestamp() ELSE NULL END
       WHERE id = $1::uuid AND status = 'PROCESSING' AND locked_by = $2
         AND locked_until > clock_timestamp()
-      RETURNING id`,
+      RETURNING id), resolved AS (
+        UPDATE review_cases r SET status='RESOLVED', resolution_action='OUTBOX_DELIVERED',
+          resolution_note='Verified delivery or safe supersession', resolved_at=clock_timestamp(), updated_at=clock_timestamp()
+        FROM delivered d WHERE r.case_type='OUTBOX_DEAD' AND r.dedupe_key='outbox:' || d.id::text AND r.status IN ('OPEN','IN_PROGRESS')
+        RETURNING r.id
+      ) SELECT id FROM delivered`,
       [event.id, event.leaseToken, outcome],
     );
     return rows.length === 1;

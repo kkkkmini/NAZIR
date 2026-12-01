@@ -1,6 +1,6 @@
 /** RCC-01~03 (Step 6 unit 6): recovery settings — Q-003 defaults, validation, schedule repeat (no give-up). */
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RECOVERY_CONFIG, loadRecoveryConfig, RecoveryConfigError, requeryDelaySec } from "@/server/payments/recovery-config";
+import { DEFAULT_RECOVERY_CONFIG, loadRecoveryConfig, RecoveryConfigError, requeryDelaySec, requeryElapsedSec } from "@/server/payments/recovery-config";
 
 describe("recovery config", () => {
   it("RCC-01 defaults are Q-003's recommendation (0, +1, +2, +5, +10, +20, +30 min), lease 120 s, batch 5, prolonged 30 min", () => {
@@ -32,3 +32,5 @@ describe("recovery config", () => {
 });
 
 it("Q-003 default cumulative offsets and 30 minute steady-state retries",()=>{let elapsed=0;expect(Array.from({length:10},(_,n)=>elapsed+=requeryDelaySec(DEFAULT_RECOVERY_CONFIG,n))).toEqual([0,60,120,300,600,1200,1800,3600,5400,7200]);});
+
+it("Q-003 absolute offsets stay anchored to UNKNOWN onset",()=>{expect(Array.from({length:10},(_,i)=>requeryElapsedSec(DEFAULT_RECOVERY_CONFIG,i))).toEqual([0,60,120,300,600,1200,1800,3600,5400,7200]);});

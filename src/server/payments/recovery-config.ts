@@ -64,3 +64,10 @@ export function requeryDelaySec(cfg: RecoveryConfig, requeryCount: number): numb
   const i = Math.max(0, Math.min(requeryCount, cfg.scheduleSec.length - 1));
   return cfg.scheduleSec[i];
 }
+
+/** Absolute elapsed offset from UNKNOWN onset, with the final interval repeating. */
+export function requeryElapsedSec(cfg: RecoveryConfig, attemptIndex: number): number {
+  const n=Math.max(0,attemptIndex);
+  const last=cfg.scheduleSec.length-1;
+  return cfg.scheduleSec.slice(0,Math.min(n,last)+1).reduce((sum,delay)=>sum+delay,0)+Math.max(0,n-last)*cfg.scheduleSec[last];
+}

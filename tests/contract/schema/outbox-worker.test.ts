@@ -122,5 +122,17 @@ describe("F06 authorized retry transaction",()=>{
     expect((await db.query("SELECT before_data FROM admin_audit_logs WHERE target_id=$1",[id])).rows[0].before_data).toMatchObject({attemptCount:1,failureCode:"MIRROR_WRITE_FAILED"});
     expect(await runOutboxBatch(repo,new MockMirrorAdapter(),policy,1)).toMatchObject({sent:1});
     expect(await row(id)).toMatchObject({status:"SENT",attempt_count:1});
+    expect((await db.query("SELECT status,resolution_action,resolved_at FROM review_cases WHERE dedupe_key=$1",["outbox:"+id])).rows[0]).toMatchObject({status:"RESOLVED",resolution_action:"OUTBOX_DELIVERED",resolved_at:expect.any(Date)});
   });
+});
+
+it("approved operational retry policy uses eight attempts before DEAD (isolated mock mirror)",async()=>{
+ const {APPROVED_SHEETS_RETRY_POLICY:p}=await import("../../../src/server/outbox/retry");
+ const id=await event();
+ for(let i=1;i<=8;i++){
+  const result=await runOutboxBatch(repo,failing,p,1);
+  expect(result).toMatchObject(i===8?{dead:1}:{retry:1});
+  expect(await row(id)).toMatchObject({attempt_count:i,status:i===8?"DEAD":"RETRY"});
+  if(i<8)await due(id);
+ }
 });

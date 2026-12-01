@@ -191,7 +191,7 @@ describe("re-query outcomes", () => {
     const a = await st(c);
     expect(a).toMatchObject({ status: "PAYMENT_UNKNOWN", pay: "UNKNOWN", requery_count: 1, holds: ["CONFIRMING", "CONFIRMING"], tickets: 0 });
     expect(a.last_verified_at).not.toBeNull();
-    const delay = (new Date(a.next_requery_at).getTime() - new Date(a.last_verified_at).getTime()) / 1000;
+    const delay = (new Date(a.next_requery_at).getTime() - new Date(a.unknown_since).getTime()) / 1000;
     expect(delay).toBeGreaterThan(599);
     expect(delay).toBeLessThan(601);
     await runExpiryBatch(fx.txDeps());
@@ -206,14 +206,14 @@ describe("re-query outcomes", () => {
   it("RC-06 repeated silence follows the schedule and repeats its last interval forever — never fails, never releases", async () => {
     quiet();
     const c = await unknown({ pg: "none" });
-    const delays: number[] = [];
+    const offsets: number[] = [];
     for (let i = 0; i < 5; i++) {
       await due(c);
       await run();
       const a = await st(c);
-      delays.push(Math.round((new Date(a.next_requery_at).getTime() - new Date(a.last_verified_at).getTime()) / 1000));
+      offsets.push(Math.round((new Date(a.next_requery_at).getTime() - new Date(a.unknown_since).getTime()) / 1000));
     }
-    expect(delays).toEqual([600, 1200, 1200, 1200, 1200]);
+    expect(offsets).toEqual([600, 1800, 3000, 4200, 5400]);
     expect(await st(c)).toMatchObject({ pay: "UNKNOWN", status: "PAYMENT_UNKNOWN", requery_count: 5, holds: ["CONFIRMING", "CONFIRMING"] });
   });
 
@@ -483,4 +483,12 @@ describe("job route and diagnostics", () => {
     expect(text).not.toContain(c.key);
     expect((await st(c)).pay).toBe("UNKNOWN");
   });
+});
+
+it("Q-003 delayed recovery does not accumulate drift or release protected holds",async()=>{
+  quiet();const c=await unknown({pg:"none"});
+  await fx.q("UPDATE payments SET unknown_since=clock_timestamp()-interval '150 seconds' WHERE id=$1",[c.paymentId]);
+  await run();const a=await st(c);
+  expect(Math.round((new Date(a.next_requery_at).getTime()-new Date(a.unknown_since).getTime())/1000)).toBe(600);
+  expect(a).toMatchObject({pay:"UNKNOWN",holds:["CONFIRMING","CONFIRMING"]});
 });
