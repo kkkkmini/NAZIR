@@ -479,3 +479,12 @@
 | 1.2.10 | 2026-11-25 | A-047(인증 시작 rate limit: IPv4 /32·IPv6 /64, IP 60/10분, 바인딩 5/10분) 신설, A-045 갱신 |
 | 1.2.9 | 2026-11-24 | Step 4 착수 결정: A-043(Q-002 DI HMAC, Q-016 AES-256-GCM·키 분리, 보관 기간 미확정), A-044(바인딩·CSRF bootstrap), A-045(Q-013 PostgreSQL rate limit), A-046(H2 Vercel Deployment Protection). 다른 결정은 변경 없음 |
 | 1.2.8 | 2026-11-22 | Step 3 구현 중 남은 미결정 사항 Q-030(`CLOSED` 공연 노출, 임시 기본값 숨김)·Q-031(공개 API 캐시·rate limit)·Q-032(`BLOCKED`만 남은 회차 표시)·Q-033(판매 불가 사유 우선순위) 기록. 확정된 결정은 변경 없음 |
+
+
+## 2026-12-01 Track C decision delta — approved scope, deferred implementation
+
+> Track C branch copy only. Apply this dated section to latest canonical integration DECISIONS after existing F baseline verification; do not merge or overwrite canonical document with this stale branch copy. See [Track C change/handoff](project/tracks/C_POLICY_CHANGE_20261201.md).
+
+- D-006 superseding policy for next release: max 10 seats per order, remove cumulative same-identity/same-session cap, repeated purchases allowed subject to existing rate limits and D-008 one active order. Keep D-002 7min hold, atomicity, identity, idempotency, locks and accounting. A-029 and related quota/DB/API/tests require follow-up design/migration; Q-010 offline channel remains separate/manual. Prior 4-seat tests valid for current baseline only.
+- E-005: Phase 1 full-price eligible refund path remains, including partial-seat cancellation. Final legally reviewed graduated tariff and purchase-version disclosure before opening; Phase 2 fee calculation/settlement target Jan 2027 and before first fee window. If unavailable, full refund; no retroactive fees or bypass of ledger/PG verification. Exact schedule/exception/rounding/effective/version details pending approval and legal validation; no authority to charge yet.
+- E-004/E-010: discount system, QR/check-in, onsite sale/invitation automation and proxy/transfer Phase 2. Phase 1 offline/invitation seats preallocated and excluded from online stock, manual registers/paper issuance. Actual allocations pending. No changes to existing integration or runtime until F separate implementation and verification.
