@@ -72,3 +72,16 @@ it("PII reveal is scoped, CSRF protected and rejects arbitrary reasons/fields",a
  expect(()=>parsePiiReveal({...value,field:"customerEmail"})).toThrow();
  expect(()=>parsePiiReveal({...value,extra:true})).toThrow();
 });
+
+import {handleAccountControl} from "../../../src/server/admin/account-control-route";
+import {parseAccountControl} from "../../../src/server/admin/account-control";
+it("account control never accepts role/credential changes and requires CSRF/session",async()=>{
+ const id="00000000-0000-4000-8000-000000000001",d=deps({mfaKey:Buffer.alloc(32)});
+ const cookie=`__Host-nz_bind=${binding}; __Host-nz_admin=${newAdminToken()}`;
+ const input={action:"DEACTIVATE",reason:"STAFF_DEPARTURE"};
+ expect((await handleAccountControl(request(input,{cookie,origin:"https://evil.example"}),d,id)).status).toBe(403);
+ expect((await handleAccountControl(request(input),d,id)).status).toBe(401);
+ expect((await handleAccountControl(request(input,{cookie}),{...d,allowPasswordOnly:false},id)).status).toBe(503);
+ expect(()=>parseAccountControl({...input,role:"SUPER_ADMIN"})).toThrow();
+ expect(()=>parseAccountControl({action:"RESET_MFA",reason:"SECURITY_INCIDENT"})).toThrow();
+});

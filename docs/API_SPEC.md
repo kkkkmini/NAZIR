@@ -624,3 +624,7 @@ POST /api/v1/admin/review-cases/{id}/actions with {action:"REQUERY",note} (no ev
 
 ### Q-015 — restricted PII reveal (local/test only)
 POST /api/v1/admin/orders/{id}/pii-reveal, JSON {field:"customerName"|"customerPhone", reason:"CUSTOMER_CONTACT"|"BOOKING_VERIFICATION"|"REFUND_SUPPORT"}. Proposed fixed purpose codes prevent raw PII in free-text audit. Requires existing CSRF, authenticated MFA-verified SUPER_ADMIN, local/test MFA key, no-store; one field only, no bulk export or email reveal. Returns {field,value} only after transactional audit commit; erasure/missing/decryption failure is not bypassed. Ordinary views remain masked. Independent OTP counters admin.mfa.email (5/10min), admin.mfa.ip (60/10min) are proposed configurable technical defaults, additional to existing login limits and shared across login/enrollment/rotation. No staging/production activation.
+
+
+### Q-015 administrator account containment
+POST /api/v1/admin/accounts/{id}/control with {action: DEACTIVATE or REVOKE_SESSIONS, reason: STAFF_DEPARTURE, SECURITY_INCIDENT or ACCESS_REVIEW}. Non-production gated; CSRF, MFA-verified SUPER_ADMIN, shared admin limiter, fixed reason, serialized cross-account management. Deactivation and revocation atomic with audit, idempotent no-op replay, self-target forbidden and actor remains active. No role change, activation, password reset or MFA reset through this endpoint. Identity-verified lost-device recovery and initial provisioning remain separate.

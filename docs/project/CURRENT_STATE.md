@@ -1,5 +1,9 @@
 # NAZIR — CURRENT STATE
 
+## Release planning clarification — 2026-12-01
+
+User clarified December 12, 2026 is an internal development target and tentative publicity-only website launch; December 25, 2026 is the tentative actual booking opening. Neither is a production deployment/paid-sales authorization. Continue backend integration and separate approved policy implementation; confirm actual dates with A/B/C/D/E before opening. Publicity-only launch must not enable real booking or payment.
+
 ## Track F verified code checkpoint — 2026-12-01
 
 `c3664209676f30f6f0740ca74c061e3b43a4925c`: [CI 46658718313](https://github.com/kkkkmini/NAZIR/actions/runs/46658718313), 1183 unit + 1005 PostgreSQL tests passed; check/db success. This is a verified code checkpoint, not final integration acceptance or launch readiness. Track C release scope subsequently approved at 9514a64d: see [approved next-release scope](tracks/C_POLICY_CHANGE_20261201.md) and historical [impact map](tracks/F_PENDING_C_CHANGES_20261201.md). Preserve old-policy integration verification first; separately implement 10/order and removal of cumulative cap. Fee engine deferred; legal review/publication/activation remain gated. No quantity/refund policy code change in this batch.

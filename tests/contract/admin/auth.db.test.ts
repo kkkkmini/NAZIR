@@ -204,3 +204,23 @@ it("PII reveal requires MFA and SUPER_ADMIN and audits only field/reason before 
  expect(records).toEqual([{evidence_note:"CUSTOMER_CONTACT",after_data:{field:"customerPhone"}}]);
  expect(JSON.stringify(records)).not.toContain(phone);
 });
+
+import {controlAdminAccount} from "../../../src/server/admin/account-control";
+it("MFA super administrator can revoke departing staff atomically, without resetting credentials",async()=>{
+ const a=await account("SUPER_ADMIN"),staff=await account("STAFF"),key=randomBytes(32),secret=randomBytes(20);
+ const weak=(await loginAdmin(deps(),a.email,password,null))!;
+ const staffSession=(await loginAdmin(deps(),staff.email,password,null))!;
+ const input={action:"DEACTIVATE",reason:"STAFF_DEPARTURE"};
+ expect(await controlAdminAccount(deps(),weak.token,staff.id,input)).toBeNull();
+ await db.query("UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1",[a.id,encryptMfaSecret(key,a.id,secret)]);
+ const [{ms}]=(await db.query<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms")).rows;
+ const strong=(await loginAdmin({...deps(),mfaKey:key},a.email,password,null,totpAtCounter(secret,Math.floor(Number(ms)/30000))))!;
+ await expect(controlAdminAccount(deps(),strong.token,a.id,input)).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+ await expect(controlAdminAccount(deps(runner(true)),strong.token,staff.id,input)).rejects.toThrow();
+ expect(await runner()(q=>requireAdminInTx(q,staffSession.token,"READ",true))).not.toBeNull();
+ expect(await controlAdminAccount(deps(),strong.token,staff.id,input)).toEqual({id:staff.id,active:false,revokedSessions:1,changed:true});
+ expect(await runner()(q=>requireAdminInTx(q,staffSession.token,"READ",true))).toBeNull();
+ expect(await loginAdmin(deps(),staff.email,password,null)).toBeNull();
+ expect(await controlAdminAccount(deps(),strong.token,staff.id,input)).toMatchObject({changed:false,revokedSessions:0});
+ expect((await db.query("SELECT action,evidence_note FROM admin_audit_logs WHERE target_id=$1 AND action='ADMIN_DEACTIVATE'",[staff.id])).rows).toEqual([{action:"ADMIN_DEACTIVATE",evidence_note:"STAFF_DEPARTURE"}]);
+});
