@@ -28,3 +28,15 @@ it('validates MFA input without accessing credentials and retains the environmen
  expect((await handleAdminLogin(request({...body,mfaCode:'123456'}),deps({limitLogin:async()=>{throw new AppError('RATE_LIMITED','limited',{retryAfterSeconds:30});}}))).status).toBe(429);
  expect((await handleAdminLogin(request({...body,mfaCode:'123456'}),deps({allowPasswordOnly:false,mfaKey:Buffer.alloc(32)}))).status).toBe(503);
 });
+
+import { handleRefundVerify } from '../../../src/server/admin/refund-verify-route';
+it('refund verify rejects injected evidence, invalid identifiers and disabled environment',async()=>{
+ const id='00000000-0000-4000-8000-000000000001';
+ const verifyRequest=(value:unknown)=>request(value,{cookie:`__Host-nz_bind=${binding}; __Host-nz_admin=${newAdminToken()}`});
+ const d={...deps(),provider:null};
+ expect((await handleRefundVerify(verifyRequest({amount:1000}),d,id)).status).toBe(400);
+ expect((await handleRefundVerify(verifyRequest({providerRefundId:null}),d,id)).status).toBe(400);
+ expect((await handleRefundVerify(verifyRequest({}),d,'bad')).status).toBe(400);
+ expect((await handleRefundVerify(request({}),d,id)).status).toBe(401);
+ expect((await handleRefundVerify(verifyRequest({}),{...d,allowPasswordOnly:false},id)).status).toBe(503);
+});

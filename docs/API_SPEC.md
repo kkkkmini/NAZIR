@@ -526,6 +526,8 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 - 환불 없음/실패: `FAILED`. 티켓·좌석 유지.
 - 조회 불가: `VERIFYING` 유지, 재검증 대상.
 
+**재검증 구현 (Track F, local/test only):** `POST /admin/refunds/{id}/verify` accepts `{}` or `{ "providerRefundId": "…" }`, requires administrator cookie + CSRF + REFUND_VERIFY. Responses: `PENDING` (reason), `SELECT_CANDIDATE` (ids), or `SETTLED` (excess-only, verified durable settlement). Provider unavailable keeps VERIFYING; no live cancellation lookup adapter configured. Seat refunds remain blocked pending onsite evidence. Staging/production authentication remains disabled.
+
 운영자가 입력한 사실만으로 완료하지 않는다. 검증 불가 상태를 완료로 표시하지 않는다.
 
 ### 5.4 Review case action

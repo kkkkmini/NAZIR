@@ -116,3 +116,39 @@ describe('MFA login integration (local/test gate only)',()=>{
   expect(await runner()(tx=>requireAdminInTx(tx,session.token,'READ',true))).toBeNull();
  });
 });
+
+import {enrollOrRotateAdminMfa} from '../../../src/server/admin/mfa-lifecycle';
+describe('internal MFA enrollment and rotation',()=>{
+ async function dbCounter(){return Math.floor(Number((await db.query<{ms:string}>('SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms')).rows[0].ms)/30000);}
+ it('requires password and fresh new-secret proof, revokes all sessions, and consumes enrollment code',async()=>{
+  const a=await account(),key=randomBytes(32),secret=randomBytes(20),counter=await dbCounter();
+  const one=(await loginAdmin(deps(),a.email,password,null))!,two=(await loginAdmin(deps(),a.email,password,null))!;
+  const input={password,newSecret:secret,newCode:totpAtCounter(secret,counter)};
+  const d={...deps(),mfaKey:key};
+  expect(await enrollOrRotateAdminMfa(d,one.token,{...input,password:'wrong'})).toBe(false);
+  expect(await enrollOrRotateAdminMfa(d,one.token,{...input,newCode:'bad'})).toBe(false);
+  expect(await enrollOrRotateAdminMfa(d,one.token,input)).toBe(true);
+  expect(await runner()(q=>requireAdminInTx(q,one.token,'READ',true))).toBeNull();
+  expect(await runner()(q=>requireAdminInTx(q,two.token,'READ',true))).toBeNull();
+  expect(await loginAdmin(d,a.email,password,null,input.newCode)).toBeNull();
+  expect((await db.query("SELECT id FROM admin_audit_logs WHERE admin_id=$1 AND action='ADMIN_MFA_ENROLL'",[a.id])).rowCount).toBe(1);
+ });
+ it('rotates only with old and new proof and invalidates existing MFA sessions',async()=>{
+  const a=await account(),key=randomBytes(32),old=randomBytes(20),next=randomBytes(20),counter=await dbCounter();
+  await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(key,a.id,old)]);
+  const d={...deps(),mfaKey:key};
+  const session=(await loginAdmin(d,a.email,password,null,totpAtCounter(old,counter-1)))!;
+  const input={password,newSecret:next,newCode:totpAtCounter(next,counter),currentCode:totpAtCounter(old,counter)};
+  expect(await enrollOrRotateAdminMfa(d,session.token,{...input,currentCode:'bad'})).toBe(false);
+  expect(await enrollOrRotateAdminMfa(d,session.token,input)).toBe(true);
+  expect(await runner()(q=>requireAdminInTx(q,session.token,'READ',true))).toBeNull();
+  expect(await loginAdmin(d,a.email,password,null,input.newCode)).toBeNull();
+  expect((await db.query("SELECT id FROM admin_audit_logs WHERE admin_id=$1 AND action='ADMIN_MFA_ROTATE'",[a.id])).rowCount).toBe(1);
+ });
+ it('rolls back new credentials and revocation on audit failure',async()=>{
+  const a=await account(),key=randomBytes(32),secret=randomBytes(20),session=(await loginAdmin(deps(),a.email,password,null))!;
+  await expect(enrollOrRotateAdminMfa({...deps(runner(true)),mfaKey:key},session.token,{password,newSecret:secret,newCode:totpAtCounter(secret,await dbCounter())})).rejects.toThrow();
+  expect((await db.query<{mfa_secret_encrypted:unknown}>('SELECT mfa_secret_encrypted FROM admins WHERE id=$1',[a.id])).rows[0].mfa_secret_encrypted).toBeNull();
+  expect(await runner()(q=>requireAdminInTx(q,session.token,'READ',true))).not.toBeNull();
+ });
+});
