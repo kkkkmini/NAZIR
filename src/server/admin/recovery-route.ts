@@ -9,13 +9,16 @@ import { RefundLimitError,createRefundRequest,parseRefundRequest,withdrawRefund,
 import { acknowledgeReview,parseReviewAction,reviewCapability } from './review-actions';
 import { parsePgExecution, recordPgExecution, approveRefund } from './refund-verification';
 import { requeueDeadOutbox } from './outbox-admin';
+import {requeryReviewPayment} from './review-requery';
+import type {RecoveryDeps} from '../payments/recovery';
+export interface AdminRecoveryRouteDeps extends AdminRouteDeps {reviewRecovery?:()=>RecoveryDeps|null}
 export type RecoveryTarget='refund-request'|'refund-approve'|'refund-withdraw'|'refund-pg-executed'|'outbox-retry'|'review-action';
 async function body(request:Request):Promise<unknown>{
   const invalid=()=>new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');
   if((request.headers.get('content-type')??'').split(';')[0].trim().toLowerCase()!=='application/json')throw invalid();
   try{return JSON.parse(await limitedText(request));}catch{throw invalid();}
 }
-export async function handleAdminRecovery(request:Request,deps:AdminRouteDeps,id:string,target:RecoveryTarget):Promise<Response>{
+export async function handleAdminRecovery(request:Request,deps:AdminRecoveryRouteDeps,id:string,target:RecoveryTarget):Promise<Response>{
   try{
     if(!deps.allowPasswordOnly)return unavailable();
     csrf(request,deps);const sessionToken=token(request);if(!isValidToken(sessionToken))return unauthorized();
@@ -60,6 +63,11 @@ export async function handleAdminRecovery(request:Request,deps:AdminRouteDeps,id
       return data?response(data,200):unauthorized();
     }
     const r=parseReviewAction(raw);
+    if(r.action==='REQUERY'){
+      if(r.evidence!==undefined)throw new AppError('VALIDATION_FAILED','자동 재조회에는 수동 증빙을 사용할 수 없습니다.');
+      const data=await requeryReviewPayment(deps,sessionToken,id,r.note,deps.reviewRecovery??(()=>null));
+      return data?response(data,200):unauthorized();
+    }
     const data=await deps.tx(async tx=>{
       const a=await requireAdminInTx(tx,sessionToken,reviewCapability(r.action),deps.allowPasswordOnly);if(!a)return null;
       if(r.action!=='ACKNOWLEDGE')throw new AppError('PROVIDER_UNAVAILABLE','결제 검토 기능이 아직 연결되지 않았습니다.');

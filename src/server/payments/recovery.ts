@@ -86,19 +86,19 @@ async function sweepTx3(deps: RecoveryDeps, s: RecoverySummary): Promise<void> {
   }
 }
 
-async function claim(deps: RecoveryDeps, provider: PaymentProvider): Promise<Claimed[]> {
+async function claim(deps: RecoveryDeps, provider: PaymentProvider, paymentId: string | null = null): Promise<Claimed[]> {
   return runBookingTx(deps.tx, {
     name: "payment.recovery.claim",
     fn: (tx: SqlExecutor) =>
       tx<Claimed>(
         `WITH c AS (
            SELECT "id" FROM "payments"
-            WHERE "status" = 'UNKNOWN' AND "provider" = $1 AND ("next_requery_at" IS NULL OR "next_requery_at" <= clock_timestamp())
+            WHERE "status" = 'UNKNOWN' AND "provider" = $1 AND ($4::uuid IS NULL OR "id" = $4::uuid) AND ("next_requery_at" IS NULL OR "next_requery_at" <= clock_timestamp())
             ORDER BY "next_requery_at" NULLS FIRST, "id" LIMIT $2 FOR UPDATE SKIP LOCKED)
          UPDATE "payments" p SET "next_requery_at" = clock_timestamp() + $3::int * interval '1 second', "requery_count" = p."requery_count" + 1, "updated_at" = now()
            FROM c WHERE p."id" = c."id"
          RETURNING p."id", p."merchant_payment_ref", p."provider_payment_id", p."requery_count" - 1 AS "requery_count", p."next_requery_at"::text AS "token"`,
-        [provider.name, deps.config.batchSize, deps.config.leaseSec],
+        [provider.name, paymentId === null ? deps.config.batchSize : 1, deps.config.leaseSec, paymentId],
       ),
   });
 }
@@ -117,8 +117,8 @@ async function reschedule(deps: RecoveryDeps, c: Claimed): Promise<boolean> {
         `UPDATE "payments" SET "next_requery_at" = GREATEST(clock_timestamp(), COALESCE("unknown_since",clock_timestamp()) +
           CASE WHEN $4::bigint > 0 THEN GREATEST($3::bigint, $3::bigint + $4::bigint * GREATEST(0, floor((extract(epoch FROM (clock_timestamp() - COALESCE("unknown_since",clock_timestamp()))) - $3::bigint) / NULLIF($4::bigint,0)) + 1))
           ELSE $3::bigint END * interval '1 second'), "last_verified_at" = clock_timestamp(), "updated_at" = now()
-          WHERE "id" = $1::uuid AND "status" = 'UNKNOWN' AND "next_requery_at" = $2::timestamptz RETURNING "id"`,
-        [c.id, c.token, offset, repeat],
+          WHERE "id" = $1::uuid AND "status" = 'UNKNOWN' AND "next_requery_at" = $2::timestamptz AND "requery_count" = $5::int + 1 RETURNING "id"`,
+        [c.id, c.token, offset, repeat, c.requery_count],
       ),
   });
   return r.length === 1;
@@ -136,6 +136,9 @@ async function requeryOne(deps: RecoveryDeps, provider: PaymentProvider, c: Clai
     count(reason);
     s.results[(await reschedule(deps, c)) ? "rescheduled" : "lost_claim"]++;
   };
+  // Large batches may wait behind earlier provider calls. Skip expired/superseded claims before I/O.
+  const [active] = await runBookingTx(deps.tx, {name:"payment.recovery.lease-check",fn:tx=>tx<{active:boolean}>("SELECT EXISTS(SELECT 1 FROM payments WHERE id=$1::uuid AND status='UNKNOWN' AND next_requery_at=$2::timestamptz AND next_requery_at>clock_timestamp() AND requery_count=$3::int+1) AS active",[c.id,c.token,c.requery_count])});
+  if(!active?.active){count("lease_not_current");s.results.lost_claim++;return;}
   if (!c.provider_payment_id) return later("no_payment_key"); // impossible after Tx1; never guessed
   let r: ProviderLookupResult;
   try {
@@ -176,8 +179,8 @@ async function requeryOne(deps: RecoveryDeps, provider: PaymentProvider, c: Clai
   return later(lookupReason(r));
 }
 
-export async function runPaymentRecovery(deps: RecoveryDeps): Promise<RecoverySummary> {
-  const s: RecoverySummary = {
+function emptySummary(deps:RecoveryDeps):RecoverySummary {
+  return {
     tx3: { scanned: 0, unknown: 0, other: 0 },
     claimed: 0,
     results: { approved: 0, failed: 0, rescheduled: 0, lost_claim: 0, error: 0 },
@@ -186,6 +189,21 @@ export async function runPaymentRecovery(deps: RecoveryDeps): Promise<RecoverySu
     providerAvailable: deps.provider !== null,
     escalation:{alertDue:0,imminent:0,reviewCreated:0,reviewErrors:0,alertsCreated:0},
   };
+}
+
+/** Same due-time and lease as scheduled recovery. No broad sweep or confirm resend. */
+export async function runTargetedPaymentRecovery(deps:RecoveryDeps,paymentId:string):Promise<{kind:"PROVIDER_UNAVAILABLE"|"NOT_DUE_OR_INELIGIBLE"|"CHECKED";results:RecoverySummary["results"];reasons:RecoverySummary["reasons"]}>{
+  if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(paymentId))throw new Error("INVALID_PAYMENT_ID");
+  const s=emptySummary(deps),provider=deps.provider;
+  if(!provider)return {kind:"PROVIDER_UNAVAILABLE",results:s.results,reasons:s.reasons};
+  const [c]=await claim(deps,provider,paymentId);
+  if(!c)return {kind:"NOT_DUE_OR_INELIGIBLE",results:s.results,reasons:s.reasons};
+  try{await requeryOne(deps,provider,c,s);}catch{ s.results.error++; }
+  return {kind:"CHECKED",results:s.results,reasons:s.reasons};
+}
+
+export async function runPaymentRecovery(deps: RecoveryDeps): Promise<RecoverySummary> {
+  const s=emptySummary(deps);
   await sweepTx3(deps, s);
   const provider = deps.provider;
   if (provider) {

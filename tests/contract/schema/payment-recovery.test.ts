@@ -16,7 +16,7 @@ import { sha256Hex } from "../../../src/server/lib/crypto/hmac";
 import { confirmIdempotencyKey, processSuccessReturn } from "../../../src/server/payments/confirm-flow";
 import { MockPaymentProvider } from "../../../src/server/payments/providers/mock";
 import type { PaymentProvider, ProviderLookupResult } from "../../../src/server/payments/providers/types";
-import { runPaymentRecovery, type RecoveryDeps } from "../../../src/server/payments/recovery";
+import { runPaymentRecovery,runTargetedPaymentRecovery, type RecoveryDeps } from "../../../src/server/payments/recovery";
 import type { RecoveryConfig } from "../../../src/server/payments/recovery-config";
 import { handleRecoverPaymentsJob } from "../../../src/server/payments/recovery-route";
 import { startPayment } from "../../../src/server/payments/start-payment";
@@ -517,4 +517,39 @@ it("Q-003 reports 10-minute and imminent alert eligibility without premature rev
   expect(alerts).toEqual([{code:"PAYMENT_UNKNOWN_IMMINENT",severity:"CRITICAL"}]);
   expect(await fx.q("SELECT id FROM review_cases WHERE payment_id=$1 AND case_type='PAYMENT_UNKNOWN_PROLONGED'",[c.paymentId])).toHaveLength(0);
   expect(await st(c)).toMatchObject({pay:"UNKNOWN",holds:["CONFIRMING","CONFIRMING"]});
+});
+
+
+it("targeted recovery respects the current lease and never claims unrelated payments",async()=>{
+ quiet();const a=await unknown({pg:"approved"}),b=await unknown({pg:"approved"});
+ const g=gatedProvider();
+ const active=runTargetedPaymentRecovery(rdeps({provider:g.p}),a.paymentId);
+ await until(()=>g.waiting.some(w=>w.key===a.key));
+ try{
+  expect(g.waiting.map(w=>w.key)).toEqual([a.key]);
+  expect(await runTargetedPaymentRecovery(rdeps(),a.paymentId)).toMatchObject({kind:"NOT_DUE_OR_INELIGIBLE"});
+  expect(await st(b)).toMatchObject({pay:"UNKNOWN",requery_count:0,tickets:0});
+ }finally{for(const w of g.waiting)w.answer("real");}
+ expect(await active).toMatchObject({kind:"CHECKED",results:{approved:1}});
+ expect(await st(a)).toMatchObject({status:"PAID",tickets:2,paid_events:1});
+ expect(await runTargetedPaymentRecovery(rdeps(),a.paymentId)).toMatchObject({kind:"NOT_DUE_OR_INELIGIBLE"});
+ expect(await runTargetedPaymentRecovery(rdeps(),b.paymentId)).toMatchObject({kind:"CHECKED",results:{approved:1}});
+});
+import {requeryReviewPayment} from "../../../src/server/admin/review-requery";
+import {hashAdminPassword} from "../../../src/server/admin/credentials";
+import {loginAdmin} from "../../../src/server/admin/session-store";
+import {mkAdmin,insert} from "./helpers/fixtures";
+import {runBookingTx} from "../../../src/server/booking/tx";
+it("staff requery audits intent and does not close a case on inconclusive lookup",async()=>{
+ quiet();const c=await unknown({pg:"none"});
+ const a=await mkAdmin(db,{role:"STAFF",password_hash:await hashAdminPassword("review-test-password")});
+ const caseRow=await insert(db,"review_cases",{case_type:"PAYMENT_UNKNOWN_PROLONGED",severity:"CRITICAL",status:"OPEN",dedupe_key:"payment:"+c.paymentId,order_id:c.orderId,payment_id:c.paymentId});
+ const authDeps={tx:<T>(fn:(tx:import("../../../src/server/db/sql").SqlExecutor)=>Promise<T>)=>runBookingTx(fx.txDeps(),{name:"admin.requery.test",fn}),allowPasswordOnly:true,limitLogin:async()=>{}};
+ const session=(await loginAdmin(authDeps,a.email,"review-test-password",null))!;
+ const before=await st(c);
+ expect(await requeryReviewPayment(authDeps,null,caseRow.id,"확인",()=>{throw new Error("not authorized");})).toBeNull();
+ expect(await requeryReviewPayment(authDeps,session.token,caseRow.id,"PG 상태 확인",()=>rdeps())).toMatchObject({kind:"CHECKED",results:{rescheduled:1}});
+ expect(await st(c)).toMatchObject({pay:"UNKNOWN",holds:["CONFIRMING","CONFIRMING"],counted:2,requery_count:before.requery_count+1});
+ expect(await fx.q("SELECT status FROM review_cases WHERE id=$1",[caseRow.id])).toEqual([{status:"OPEN"}]);
+ expect(await fx.q("SELECT action FROM admin_audit_logs WHERE target_id=$1",[caseRow.id])).toEqual([{action:"PAYMENT_REQUERY"}]);
 });
