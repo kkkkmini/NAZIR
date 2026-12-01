@@ -84,6 +84,7 @@ API_SPEC **§4.6.1**이 정본: variantKey 문자열 → SDK 객체 변환, `pay
 - **E-012 미해결:** 결제창형 MID 웹훅 서명 키. 웹훅 수신 Route 없음. 비의존 운영 대안(Recovery + 대사 + 설정 모듈)은 구현됐으나 기동 검사 미연결.
 - **Sandbox 실측 완료:** 오류 응답 형식·매핑(문서용 키), 거래 조회 API gsk 호출 가능, 결제창 렌더링(문서용 클라이언트 키, 테스트 배너 확인).
 - **Sandbox 실측 #1(2026-12-01, TEST_PLAN §7.13):** `rn` 보존 ✔(→ `PAYMENT_RETURN_NONCE_REQUIRED=true` 제안 가능), 승인 응답 매핑 ✔, 승인 후 같은 키 재전송·동시 재전송 = 첫 응답 ✔, 다른 키 = `ALREADY_PROCESSED_PAYMENT`, 문서용 `mId`=`tgen_docs`, 문서용 키는 거래 조회 `[]`.
+- **Sandbox 실측 #2~#4(2026-12-01):** 승인 전 조회 = 200 `IN_PROGRESS`(조회 가능), 인증 10분 후에도 조회는 `IN_PROGRESS`, 그때 confirm = 400 `EXPIRED_PAYMENT`, 이후 조회 = `ABORTED`. PC·모바일 화면 모두 결제창 닫기는 `cancel` 이벤트만(failUrl 미발생). **정책 제안 대기:** (a) `RESEND_ON_NOT_FOUND`는 false 유지(승인 전 결제는 NOT_FOUND가 아니라 `IN_PROGRESS`로 보이므로 NOT_FOUND 재전송의 이점 없음), (b) `EXPIRED_PAYMENT` confirm 응답 + 이후 `ABORTED` 조회를 실패 증거로 쓸지(Q-005), (c) `PAYMENT_RETURN_NONCE_REQUIRED=true`.
 - **Sandbox 미검증(사용자 테스트 결제 필요, §9):** SBX-01 승인 응답·`mId`(SBX-14), SBX-03/04 같은 키 재전송, SBX-06 IN_PROGRESS 조회, SBX-07 EXPIRED, SBX-10 `rn` 보존, SBX-12 fail 파라미터, SBX-13 거래 객체 형식. 결과에 따라 Q-003 9분 재전송·**`NOT_FOUND` 재전송(현재 하지 않음, `RESEND_ON_NOT_FOUND = false`)**·`PAYMENT_RETURN_NONCE_REQUIRED`·Tx1 전 조회 검증 확정.
 - **상점 키 미검증:** 상점 테스트 키 형식이 NAZIR 키 검사와 맞는지, 앱 환경변수 경로의 실제 인증 — Preview 환경변수 방식으로 Step 7~9 통합 뒤 검증(사용자 결정 2026-11-30).
 - **잔여 위험:** 쿠키·`rn` 없이 merchant ref(192bit)와 위조 paymentKey로 success 요청 시 시도가 CONFIRMING→UNKNOWN으로 묶임(판매·실패 없음, 30분 경보). `rn` 필수화(SBX-10 후)로 해소 예정. Vercel 요청 로그에는 복귀 URL query(paymentKey·orderId·`rn`)가 남을 수 있다(앱 로그에는 남기지 않음).

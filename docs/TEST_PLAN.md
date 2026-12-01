@@ -1065,6 +1065,18 @@ TX2S-08·TX2S-11은 A-058 ④⑤에 따라 기대값을 갱신했다(§7.9 표 �
 | SBX-13 거래 조회 | 문서용 키는 승인 직후·당일 전체·UTC/KST 어느 구간도 `[]` → **문서용 상점은 거래 조회에 나오지 않음**, 객체 형식은 상점 테스트 키로 확인 필요 |
 | SBX-06 승인 전 조회 | **관측 실패** — 실험 스크립트 저장 버그(BigInt 직렬화)로 첫 실행 결과가 유실, 재실행 시점에는 이미 승인됨(`DONE`). 만료 실험(#2)의 기록 시점 조회로 다시 관측 |
 
+**사용자 테스트 결제 실측 #2~#4 (2026-12-01, 문서용 테스트 키):**
+
+| 항목 | 결과 |
+|---|---|
+| SBX-06 승인 전 조회(#2, 인증 직후) | 200 `status: IN_PROGRESS`, `approvedAt: null`, `mId: tgen_docs` → NAZIR `REPORTED(AUTH_ONLY)` ✔. **인증·미승인 결제는 조회된다**(NOT_FOUND 아님). 응답에 결제별 `secret` 필드가 있어 실험 기록에서 가림 |
+| SBX-07 인증 10분 30초 후 조회 | 여전히 200 **`IN_PROGRESS`**(자동으로 `EXPIRED`가 되지 않음) |
+| SBX-07 그 시점 confirm | 400 **`EXPIRED_PAYMENT`** "결제가 만료되었습니다" → 현재 매핑 `INDETERMINATE(unclassified)`(실패로 처리하지 않음) |
+| SBX-07 confirm 후 조회 | 200 **`ABORTED`** → `REPORTED(ABORTED)` |
+| SBX-10 `rn`(#2) | 보존·정확히 일치 |
+| #3 PC 결제창 닫기 | SDK `cancel` 이벤트만, failUrl 리다이렉트 없음 |
+| #4 모바일 화면(개발자도구)에서 닫기 | 역시 `cancel` 이벤트만 → **SBX-12 failUrl 파라미터 미검증**(실기기·Preview에서 재확인) |
+
 
 ## 8. P0 Webhook
 
