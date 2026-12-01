@@ -31,6 +31,7 @@ import type { ApprovalPolicy } from "./state-machine";
 import { settleProvenFailure } from "./tx2-failure";
 import { applyApproval } from "./tx2-sale";
 import { markConfirmUnknown } from "./tx3";
+import {inspectUnknownEscalations,type UnknownEscalationSummary} from "./unknown-escalation";
 
 export interface RecoveryDeps {
   tx: BookingTxDeps;
@@ -51,6 +52,7 @@ export interface RecoverySummary {
   /** Diagnostics: UNKNOWN payments of this provider older than prolongedAfterSec (none of them is changed for it). */
   prolonged: number;
   providerAvailable: boolean;
+  escalation: UnknownEscalationSummary;
 }
 
 interface Claimed {
@@ -177,6 +179,7 @@ export async function runPaymentRecovery(deps: RecoveryDeps): Promise<RecoverySu
     reasons: {},
     prolonged: 0,
     providerAvailable: deps.provider !== null,
+    escalation:{alertDue:0,imminent:0,reviewCreated:0,reviewErrors:0},
   };
   await sweepTx3(deps, s);
   const provider = deps.provider;
@@ -203,5 +206,6 @@ export async function runPaymentRecovery(deps: RecoveryDeps): Promise<RecoverySu
       ),
   });
   s.prolonged = Number(p.n);
+  s.escalation=await inspectUnknownEscalations(deps.tx,deps.config.batchSize);
   return s;
 }

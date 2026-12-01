@@ -492,3 +492,24 @@ it("Q-003 delayed recovery does not accumulate drift or release protected holds"
   expect(Math.round((new Date(a.next_requery_at).getTime()-new Date(a.unknown_since).getTime())/1000)).toBe(600);
   expect(a).toMatchObject({pay:"UNKNOWN",holds:["CONFIRMING","CONFIRMING"]});
 });
+
+
+it("Q-003 opens a deduplicated review after 30 minutes without releasing UNKNOWN inventory",async()=>{
+  quiet();const c=await unknown({pg:"none"});
+  await fx.q("UPDATE payments SET unknown_since=clock_timestamp()-interval '31 minutes' WHERE id=$1",[c.paymentId]);
+  const runs=await Promise.all([run({provider:null}),run({provider:null})]);
+  expect(runs.reduce((n,r)=>n+r.escalation.reviewCreated,0)).toBeGreaterThanOrEqual(1);
+  const cases=await fx.q("SELECT severity,status FROM review_cases WHERE payment_id=$1 AND case_type='PAYMENT_UNKNOWN_PROLONGED'",[c.paymentId]);
+  expect(cases).toEqual([{severity:"CRITICAL",status:"OPEN"}]);
+  expect(await st(c)).toMatchObject({pay:"UNKNOWN",status:"PAYMENT_UNKNOWN",holds:["CONFIRMING","CONFIRMING"],counted:2});
+});
+it("Q-003 reports 10-minute and imminent alert eligibility without premature review",async()=>{
+  quiet();const c=await unknown({pg:"none"});
+  await fx.q("UPDATE payments SET unknown_since=clock_timestamp()-interval '11 minutes' WHERE id=$1",[c.paymentId]);
+  await fx.q("UPDATE show_sessions SET starts_at=clock_timestamp()+interval '12 hours' WHERE id=(SELECT show_session_id FROM orders WHERE id=$1)",[c.orderId]);
+  const result=await run({provider:null});
+  expect(result.escalation.alertDue).toBeGreaterThanOrEqual(1);
+  expect(result.escalation.imminent).toBeGreaterThanOrEqual(1);
+  expect(await fx.q("SELECT id FROM review_cases WHERE payment_id=$1 AND case_type='PAYMENT_UNKNOWN_PROLONGED'",[c.paymentId])).toHaveLength(0);
+  expect(await st(c)).toMatchObject({pay:"UNKNOWN",holds:["CONFIRMING","CONFIRMING"]});
+});
