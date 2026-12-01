@@ -36,3 +36,8 @@ Branch retention: keep Step 9 until pilot migration verified; preserve active/un
 2026-11-30: 7d83a34 CI 46443151401 success. Q-003 default intervals corrected to cumulative targets (actual scheduling includes processing delays); Q-012 conservative sale-state guard added to settlement, tests for CLOSED/CANCELED/PAUSED. Session sale-state changes racing settlement still need explicit common lock design; paper eligibility and live settlement API remain gated. No production activation.
 
 2026-12-01: 74395ab CI success; 802dc8d refund approval and PG execution prerequisite CI success; b8f2c1c MFA encrypted envelope/counter migration DB contract failure fixed by 6a15a77 (CI 46631196946 success). MFA login/enrollment/recovery runtime still unwired. See tracks/F_SESSION_HANDOFF_20261201.md for current completion gates and execution instructions. No production changes.
+
+
+### 2026-12-01 Track F continuation (verification pending)
+- `6d2351f` connects TOTP counter consumption, MFA-marked session insertion and audit in one transaction for local/test only. `NAZIR_ADMIN_MFA_KEY` optional dedicated base64url key in local/test; enrolled accounts cannot log in without valid key and code. Staging/production remain disabled. Enrollment, recovery/rotation and full revocation workflow remain open; no operational activation.
+- This batch adds an internal excess-only settlement composition using fresh provider observation outside the transaction, fresh administrator authorization, selected cancellation/amount/executor guard under global locks, and atomic v2 event append. No live provider/HTTP route or ordinary seat refund activation. Tests authored; exact HEAD CI still required. Pilot Sheets remains v1; migration/replay and onsite ticket evidence remain open.

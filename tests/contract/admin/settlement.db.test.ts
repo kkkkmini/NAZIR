@@ -126,3 +126,45 @@ describe("F04 durable settlement event",()=>{
 });
 
 it.each(['CLOSED','CANCELED','PAUSED'])('Q-012 never reopens a %s session after refund',async sales_status=>{const f=await world('paid'),{r,observation}=await refund(f,'SEAT');await update(db,'show_sessions',f.w.s1.id,{sales_status});await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,observation,'AVAILABLE',event));expect(await state(f)).toMatchObject({seatStatus:'BLOCKED',ticketStatus:'VOID',quota:0,refunded:'100000'});});
+
+import { verifyAndSettleExcessRefund } from '../../../src/server/admin/excess-settlement';
+import { loginAdmin,logoutAdmin } from '../../../src/server/admin/session-store';
+import { hashAdminPassword } from '../../../src/server/admin/credentials';
+describe('F04/F05 authenticated excess settlement orchestration',()=>{
+  async function setup(mode:'paid'|'review'){
+    const f=await world(mode),{r,observation}=await refund(f,mode==='paid'?'SEAT':'PAYMENT_EXCESS');
+    const password='isolated-test-password';
+    await db.query('UPDATE admins SET password_hash=$2 WHERE id=$1',[f.a.id,await hashAdminPassword(password)]);
+    const auth=(await loginAdmin({tx,allowPasswordOnly:true,limitLogin:async()=>{}},f.a.email,password,null))!;
+    const provider={provider:'MOCK',lookup:async()=>observation};
+    return {f,r,auth,provider};
+  }
+  async function history(f:Awaited<ReturnType<typeof world>>){
+    await db.query("INSERT INTO outbox_events(event_type,aggregate_type,aggregate_id,aggregate_version,payload,status) VALUES ('ORDER_CREATED','ORDER',$1,1,$2::jsonb,'PENDING')",[f.o.id,JSON.stringify({orderNumber:f.o.order_number,status:'PENDING'})]);
+  }
+  it('settles excess and appends one durable event even on replay',async()=>{
+    const {f,r,auth,provider}=await setup('review');
+    await history(f);
+    await tx(q=>releaseReviewSeats(q,f.o.id,f.a.id,'승인 예외 확인',appendSettlementEvent));
+    const deps={tx,allowPasswordOnly:true,provider};
+    expect(await verifyAndSettleExcessRefund(deps,auth.token,r.id)).toMatchObject({kind:'SETTLED',changed:true,orderStatus:'REFUNDED',releasedSeats:0});
+    expect(await verifyAndSettleExcessRefund(deps,auth.token,r.id)).toMatchObject({kind:'SETTLED',changed:false});
+    expect(await state(f)).toMatchObject({orderStatus:'REFUNDED',quota:0,refunded:'100000'});
+    expect((await db.query("SELECT id FROM outbox_events WHERE aggregate_id=$1 AND event_type='REFUND_COMPLETED'",[f.o.id])).rowCount).toBe(1);
+  });
+  it('never settles an ordinary seat refund through excess orchestration',async()=>{
+    const {f,r,auth}=await setup('paid');
+    expect(await verifyAndSettleExcessRefund({tx,allowPasswordOnly:true,provider:{provider:'MOCK',lookup:async()=>{throw new Error('Must not lookup seat refund');}}},auth.token,r.id)).toEqual({kind:'PENDING',reason:'EXCESS_REFUND_NOT_READY'});
+    expect(await state(f)).toMatchObject({seatStatus:'SOLD',refunded:'0',ticketStatus:'ISSUED'});
+  });
+  it('rejects revoked sessions after provider lookup and preserves the ledger',async()=>{
+    const {f,r,auth,provider}=await setup('review');
+    expect(await verifyAndSettleExcessRefund({tx,allowPasswordOnly:true,provider:{provider:'MOCK',lookup:async()=>{await logoutAdmin(tx,auth.token);return provider.lookup();}}},auth.token,r.id)).toEqual({kind:'UNAUTHORIZED'});
+    expect(await state(f)).toMatchObject({refunded:'0',quota:1});
+  });
+  it('rolls back excess settlement when durable history is absent',async()=>{
+    const {f,r,auth,provider}=await setup('review');
+    await expect(verifyAndSettleExcessRefund({tx,allowPasswordOnly:true,provider},auth.token,r.id)).rejects.toThrow('SETTLEMENT_EVENT_HISTORY_MISSING');
+    expect(await state(f)).toMatchObject({refunded:'0',quota:1});
+  });
+});

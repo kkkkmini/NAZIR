@@ -46,12 +46,13 @@ async function audit(tx:SqlExecutor,adminId:string,action:string,targetType:stri
  * No provider calls inside this function. No writes on inconsistent ownership; preserve VERIFYING for review.
  * Converted hold history remains immutable in meaning: completed refund_items remove it from derived quota.
  */
-export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:string,observation:CancelObservation,policy:SeatReturnPolicy,event: SettlementEventSink){
+export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:string,observation:CancelObservation,policy:SeatReturnPolicy,event: SettlementEventSink,expectedExcess?:{paymentId:string;cancelId:string;totalAmount:string;executedBy:string}){
   if((policy!=='AVAILABLE'&&policy!=='BLOCKED')||typeof event!=='function')throw conflict('INTEGRATION_NOT_CONFIGURED');
   const [ref]=await tx<{order_id:string}>(`SELECT order_id FROM refunds WHERE id=$1::uuid`,[id]);if(!ref)throw missing();
   const {order:o,payments,quota}=await lockOrder(tx,ref.order_id);
   const refunds=await tx<RefundRow>(`SELECT id,payment_id,provider,provider_refund_id,refund_type,status,total_amount,pg_executed_by_admin_id FROM refunds WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[o.id]);
   const r=refunds.find(x=>x.id===id);if(!r)throw missing();
+  if(expectedExcess&&(r.refund_type!=='PAYMENT_EXCESS'||r.payment_id!==expectedExcess.paymentId||r.provider_refund_id!==expectedExcess.cancelId||String(r.total_amount)!==expectedExcess.totalAmount||r.pg_executed_by_admin_id!==expectedExcess.executedBy))throw conflict('REFUND_CHANGED');
   const p=payments.find(x=>x.id===r.payment_id);
   if(!p||p.status!=='SUCCEEDED'||p.approved_amount===null||!p.provider_payment_id||r.provider!==p.provider||!r.provider_refund_id||r.pg_executed_by_admin_id===null)throw conflict('PAYMENT_NOT_VERIFIABLE');
   if(r.refund_type!=='SEAT'&&r.refund_type!=='PAYMENT_EXCESS'||p.role!==(r.refund_type==='SEAT'?'PRIMARY':'EXCESS'))throw conflict('ROLE_MISMATCH');
