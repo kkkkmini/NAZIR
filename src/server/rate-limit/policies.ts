@@ -34,6 +34,9 @@ export const POLICY_DRAFTS = {
   /** Q-013/Q-015 approved 2026-11-30. */
   "admin.login.ip": { limit: 60, windowSec: 600 },
   "admin.login.email": { limit: 5, windowSec: 600 },
+  /** Q-015 technical proposal: independent OTP attempt budget across login/enrollment/rotation. */
+  "admin.mfa.email": { limit: 5, windowSec: 600 },
+  "admin.mfa.ip": { limit: 60, windowSec: 600 },
 } as const satisfies Record<string, { limit: number; windowSec: number } | null>;
 
 /** Policies whose numbers are confirmed (A-047). The rest are drafts (Q-013). */

@@ -8,7 +8,7 @@ interface AdminRow { id: string; email: string; name: string; role: string; is_a
 interface SessionRow { id: string; admin_id: string; status: string; idle_ms: unknown; absolute_ms: unknown; mfa_verified_at: unknown }
 export interface AdminPrincipal { id: string; email: string; name: string; role: AdminRole; sessionId: string }
 export class AdminPermissionDenied extends Error { constructor() { super('Admin permission denied'); this.name = 'AdminPermissionDenied'; } }
-export interface AdminAuthDeps { tx: TxRunner; /** Must enforce a shared limiter before any credential lookup. */ limitLogin: (email: string) => Promise<void>; /** Explicitly configured development-only permission to use password-only authentication. */ allowPasswordOnly: boolean; /** Local/test only until runtime MFA activation is approved. */ mfaKey?: Buffer }
+export interface AdminAuthDeps { tx: TxRunner; /** Must enforce a shared limiter before any credential lookup. */ limitLogin: (email: string) => Promise<void>; /** App always supplies independent OTP limiter; optional only for isolated injected tests. */ limitMfa?: (email: string)=>Promise<void>; /** Explicitly configured development-only permission to use password-only authentication. */ allowPasswordOnly: boolean; /** Local/test only until runtime MFA activation is approved. */ mfaKey?: Buffer }
 function enabled(a: AdminRow | undefined): a is AdminRow & {role: AdminRole} { return !!a && a.is_active && (a.role === 'STAFF' || a.role === 'SUPER_ADMIN'); }
 function principal(a: AdminRow & {role: AdminRole}, sessionId: string): AdminPrincipal { return {id:a.id,email:a.email,name:a.name,role:a.role,sessionId}; }
 const columns = 'id, email, name, role, is_active, password_hash, mfa_secret_encrypted';
@@ -17,6 +17,7 @@ function tokenHash(token: string | null): string | null { return token && /^[A-Z
 export async function loginAdmin(deps: AdminAuthDeps, email: string, password: string, previousToken: string | null, mfaCode?: string): Promise<{token:string; admin:AdminPrincipal} | null> {
   if (!deps.allowPasswordOnly) throw new Error('Admin MFA policy not enabled');
   await deps.limitLogin(email);
+  if(mfaCode!==undefined)await deps.limitMfa?.(email);
   const candidate = await deps.tx(async tx => (await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE email = $1`, [email]))[0]);
   const valid = await verifyAdminPassword(password, candidate?.password_hash ?? null);
   if (!valid || !enabled(candidate)) return null;
@@ -42,13 +43,13 @@ export async function loginAdmin(deps: AdminAuthDeps, email: string, password: s
   });
 }
 /** Lock admin before session; call inside the same transaction as protected mutations. */
-export async function requireAdminInTx(tx: SqlExecutor, token: string | null, action: string, allowPasswordOnly: boolean): Promise<AdminPrincipal | null> {
+export async function requireAdminInTx(tx: SqlExecutor, token: string | null, action: string, allowPasswordOnly: boolean, requireMfa=false): Promise<AdminPrincipal | null> {
   const hash=tokenHash(token); if (!hash || !allowPasswordOnly) return null;
   const [owner]=await tx<{admin_id:string}>(`SELECT admin_id FROM admin_sessions WHERE token_hash=$1`,[hash]); if (!owner) return null;
   const [a]=await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE id=$1::uuid FOR UPDATE`,[owner.admin_id]);
   if (!enabled(a)) return null;
   const [s]=await tx<SessionRow>(`SELECT id,admin_id,status,floor(extract(epoch FROM idle_expires_at)*1000)::bigint AS idle_ms,floor(extract(epoch FROM absolute_expires_at)*1000)::bigint AS absolute_ms,mfa_verified_at FROM admin_sessions WHERE admin_id=$1::uuid AND token_hash=$2 FOR UPDATE`,[a.id,hash]);
-  if (!s || (a.mfa_secret_encrypted !== null) !== (s.mfa_verified_at != null)) return null;
+  if (!s || (a.mfa_secret_encrypted !== null) !== (s.mfa_verified_at != null) || requireMfa && s.mfa_verified_at == null) return null;
   const now=await clock(tx);
   const expiry=nextIdleExpiry({activeAdmin:true,role:a.role,status:s.status,idleExpiresAt:Number(s.idle_ms),absoluteExpiresAt:Number(s.absolute_ms)},now);
   if (expiry===null) return null;

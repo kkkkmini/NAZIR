@@ -2,7 +2,7 @@
 
 ## Track F verified code checkpoint — 2026-12-01
 
-`c3664209676f30f6f0740ca74c061e3b43a4925c`: [CI 46658718313](https://github.com/kkkkmini/NAZIR/actions/runs/46658718313), 1183 unit + 1005 PostgreSQL tests passed; check/db success. This is a verified code checkpoint, not final integration acceptance or launch readiness. Track C production-team proposals received (NOT approved for implementation): see [pending policy intake and preliminary impact map](tracks/F_PENDING_C_CHANGES_20261201.md). Continue existing approved-policy integration; no implementation or migration change for proposals.
+`c3664209676f30f6f0740ca74c061e3b43a4925c`: [CI 46658718313](https://github.com/kkkkmini/NAZIR/actions/runs/46658718313), 1183 unit + 1005 PostgreSQL tests passed; check/db success. This is a verified code checkpoint, not final integration acceptance or launch readiness. Track C release scope subsequently approved at 9514a64d: see [approved next-release scope](tracks/C_POLICY_CHANGE_20261201.md) and historical [impact map](tracks/F_PENDING_C_CHANGES_20261201.md). Preserve old-policy integration verification first; separately implement 10/order and removal of cumulative cap. Fee engine deferred; legal review/publication/activation remain gated. No quantity/refund policy code change in this batch.
 
 
 ## Track F latest verified baseline and next batch — 2026-11-30

@@ -178,3 +178,29 @@ it("server-generated MFA enrollment challenge is bound to session, rejects tampe
  expect(stored).not.toContain(challenge.secret);
  expect(await loginAdmin(d,a.email,password,null,input.newCode)).toBeNull();
 });
+
+import {revealOrderPii} from "../../../src/server/admin/pii-reveal";
+import {encryptPii} from "../../../src/server/lib/crypto/pii";
+import {mkWorld,mkOrder} from "../schema/helpers/fixtures";
+it("PII reveal requires MFA and SUPER_ADMIN and audits only field/reason before response",async()=>{
+ const key=randomBytes(32),secret=randomBytes(20),ring={name:"NAZIR_PII_ENC",currentVersion:"v1",keys:new Map([["v1",randomBytes(32)]])};
+ const w=await mkWorld(db),phone="01012345678",name="Synthetic Test";
+ const order=await mkOrder(db,w.ref(w.u1,w.is1),{customer_name:encryptPii(ring,"orders.customer_name",name),customer_phone:encryptPii(ring,"orders.customer_phone",phone)});
+ const superAdmin=await account("SUPER_ADMIN"),staff=await account("STAFF");
+ const weak=(await loginAdmin(deps(),superAdmin.email,password,null))!;
+ const input={field:"customerPhone",reason:"CUSTOMER_CONTACT"};
+ expect(await revealOrderPii(deps(),weak.token,order.id,input,()=>ring)).toBeNull();
+ async function enrolled(a:Awaited<ReturnType<typeof account>>){
+  await db.query("UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1",[a.id,encryptMfaSecret(key,a.id,secret)]);
+  const [{ms}]=(await db.query<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms")).rows;
+  return (await loginAdmin({...deps(),mfaKey:key},a.email,password,null,totpAtCounter(secret,Math.floor(Number(ms)/30000))))!;
+ }
+ const staffSession=await enrolled(staff);
+ await expect(revealOrderPii(deps(),staffSession.token,order.id,input,()=>ring)).rejects.toBeInstanceOf(AdminPermissionDenied);
+ const strong=await enrolled(superAdmin);
+ await expect(revealOrderPii(deps(runner(true)),strong.token,order.id,input,()=>ring)).rejects.toThrow();
+ expect(await revealOrderPii(deps(),strong.token,order.id,input,()=>ring)).toEqual({field:"customerPhone",value:phone});
+ const records=(await db.query("SELECT evidence_note,after_data FROM admin_audit_logs WHERE target_id=$1 AND action='PII_REVEAL'",[order.id])).rows;
+ expect(records).toEqual([{evidence_note:"CUSTOMER_CONTACT",after_data:{field:"customerPhone"}}]);
+ expect(JSON.stringify(records)).not.toContain(phone);
+});

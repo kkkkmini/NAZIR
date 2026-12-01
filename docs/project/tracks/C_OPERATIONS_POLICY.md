@@ -2,7 +2,11 @@
 
 Date: 2026-11-30 (KST). Reviewed official integration baseline `4162e2b7b082af98cb134bcf1c0014f786154d46` on `claude/nazir-integration`. Sources: docs/project/INTEGRATION_BACKLOG.md, CURRENT_STATE.md, DECISIONS.md, API_SPEC.md, DATABASE.md; Step 6–9 handoffs and integrated admin settlement/refund-request/auth-route and outbox projection. This is a Track C decision record, not canonical DECISIONS/API/schema. Track F owns canonical incorporation, design, tests and implementation. No runtime activation or production approval.
 
-## Approved decisions (user responses, 2026-11-30)
+## 2026-12-01 — Approved release-scope change (supersedes conflicting earlier decisions)
+
+See [C_POLICY_CHANGE_20261201.md](C_POLICY_CHANGE_20261201.md) for full decision, research, proposed fee table, implementation impact and A/B/D/E/F handoff. User approved max 10 per order and removal of cumulative per-identity/session seat cap; repeated purchases permitted subject to one active order, seven-minute hold, existing successful-order and abuse limits. Preserve atomicity/identity/locking/ledger invariants. Phase 1 full-price refund capability remains; finalize legally reviewed graduated policy and version/disclosure before sale, Phase 2 fee calculation AND processing target January 2027, fallback full refund if not ready. No retroactive fee or delay of lawful refunds. Refund INTERNAL design target approved 2026-12-01: D>=15 0%, D14–10 10%, D9–7 20%, D6–3 40%, D2 60%, D1 80%, D0 pre-start 100% (ordinary refund unavailable). Higher rates and D0 refusal require specific legal review before publication/charging; statutory and organizer exceptions, prior favorable promises and full-refund fallback override. Earliest fee window Jan 29 2027; recommend readiness Jan 28, January target/fallback unchanged. See dated decision record §3.2 (supersedes §3 benchmark as internal target). Discounts, QR/check-in, onsite/invitation automation and proxy/transfer deferred; separate preallocated offline/guest seats and manual registers Phase 1. F finishes old baseline first, then implements in separate batch. All unrelated approved policies remain. No code/production change.
+
+## Approved decisions (user responses, 2026-11-30; conflicting terms superseded prospectively by 2026-12-01 section)
 
 | ID | Priority / dependency | Approved policy | Remaining development gate |
 |---|---|---|---|
@@ -92,6 +96,9 @@ Before paid sales: confirm appropriate registration/business classification and 
 - Alert destination, legal language and detailed retention/erasure activation remain pending; retention design baseline is conditionally approved. Sheets business field scope is approved; exact physical schema and migration remain F work. Minimum admin refund UI is a live-sales gate; frontend owner must be notified.
 
 ## Change log
+- 2026-12-01: user approved enhanced internal refund target §3.2; specific legal review/publication/activation remain blocked, first fee window moves to Jan 29, full-refund fallback retained. No runtime changes.
+- 2026-12-01: updated merchant-favorable refund design; no voluntary booking-day blanket waiver, benchmark rates unchanged, legal exceptions and full-refund fallback retained. Final seller/legal review and activation pending. No runtime changes.
+- 2026-12-01: confirmed changed purchase scope, full-refund fallback and January fee feature target, Phase 2 deferrals and manual offline allocation; see dated change record. Detailed fee schedule is proposal pending approval/legal review. Current F integration baseline remains unchanged.
 - 2026-11-30: drafted Korean legal/customer notices and launch checklist in C_LAUNCH_LEGAL_DRAFT.md, internal review only. No legal finalization, live activation, business registration or new policy approval. Remaining operational decisions and legal/technical validation are explicitly tracked.
 - 2026-11-30: user reported foundation relationship shifting to sponsorship and possible independent sole proprietorship; recorded as unresolved E-006/E-008 seller/contracting dependency only. No business structure or registration approved.
 - 2026-11-30: user approved KakaoTalk Channel as primary and email as secondary customer support channels. Actual addresses and staffing are pending; no custom customer center is required for Phase 1. Other previously proposed staffing/incident coverage details remain unconfirmed.

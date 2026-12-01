@@ -1,4 +1,6 @@
-# Track F — pending Track C scope changes (2026-12-01)
+# Track F — historical intake and impact map (2026-12-01)
+
+**SUPERSEDED IN SCOPE:** Track C approved release scope at `9514a64d` in [C_POLICY_CHANGE_20261201.md](C_POLICY_CHANGE_20261201.md). Max 10/order, no cumulative cap; full-price refund capability remains Phase 1; fee calculation AND settlement deferred to Phase 2. Internal target tariff is not legally approved for publication or charging. The following original intake is retained as history; do not interpret its proposed manual fee or pending approval language as current policy. F finishes current baseline before separate quantity-policy implementation.
 
 Status: **PROPOSED / NOT APPROVED FOR IMPLEMENTATION**. This is a Track F intake and preliminary impact map, not a revision of canonical policy. Keep current implementation, migrations and expected tests unchanged until Track C sends approved detailed policy. Continue current-policy integration work and verification. Do not treat passing CI as completion of integration audit or launch readiness.
 

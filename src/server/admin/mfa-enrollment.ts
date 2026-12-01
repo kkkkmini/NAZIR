@@ -65,9 +65,9 @@ export async function finishMfaEnrollment(deps:AdminAuthDeps,token:string|null,i
   if(!deps.allowPasswordOnly||!deps.mfaKey||deps.mfaKey.length!==32)return false;
   const current=await snapshot(deps,token);if(!current)return false;
   const payload=unseal(deps.mfaKey,current.a.id,current.a.sessionId,input.challenge);
-  if(!payload){await deps.limitLogin(current.a.email);return false;}
+  if(!payload){await deps.limitLogin(current.a.email);await deps.limitMfa?.(current.a.email);return false;}
   try{
-    if(payload.expires<=current.now||payload.expires>current.now+TTL){await deps.limitLogin(current.a.email);return false;}
+    if(payload.expires<=current.now||payload.expires>current.now+TTL){await deps.limitLogin(current.a.email);await deps.limitMfa?.(current.a.email);return false;}
     return await enrollOrRotateAdminMfa(deps,token,{password:input.password,newSecret:payload.secret,newCode:input.newCode,currentCode:input.currentCode,challengeExpiresAt:payload.expires,expectedSessionId:current.a.sessionId});
   }finally{payload.secret.fill(0);}
 }

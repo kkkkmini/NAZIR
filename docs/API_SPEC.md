@@ -620,3 +620,7 @@ POST `/api/v1/admin/auth/mfa/begin` with `{password}` requires authenticated cur
 
 ### F05 Q-005 targeted review requery
 POST /api/v1/admin/review-cases/{id}/actions with {action:"REQUERY",note} (no evidence) requires STAFF/SUPER_ADMIN, CSRF, explicit non-production NAZIR_ADMIN_REQUERY_ENABLED=true, configured provider, and an open/in-progress case associated with UNKNOWN payment. Audit records request; shared administrator login limiter also bounds requests. Same due-time and lease as scheduled recovery, only case payment, returns CHECKED / NOT_DUE_OR_INELIGIBLE and fixed count/reason fields. No confirm resend, manual evidence, case closure or schedule activation.
+
+
+### Q-015 — restricted PII reveal (local/test only)
+POST /api/v1/admin/orders/{id}/pii-reveal, JSON {field:"customerName"|"customerPhone", reason:"CUSTOMER_CONTACT"|"BOOKING_VERIFICATION"|"REFUND_SUPPORT"}. Proposed fixed purpose codes prevent raw PII in free-text audit. Requires existing CSRF, authenticated MFA-verified SUPER_ADMIN, local/test MFA key, no-store; one field only, no bulk export or email reveal. Returns {field,value} only after transactional audit commit; erasure/missing/decryption failure is not bypassed. Ordinary views remain masked. Independent OTP counters admin.mfa.email (5/10min), admin.mfa.ip (60/10min) are proposed configurable technical defaults, additional to existing login limits and shared across login/enrollment/rotation. No staging/production activation.

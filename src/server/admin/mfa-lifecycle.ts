@@ -22,6 +22,7 @@ export async function enrollOrRotateAdminMfa(deps:AdminAuthDeps,sessionToken:str
   });
   if(!before||input.expectedSessionId!==undefined&&before.admin.sessionId!==input.expectedSessionId)return false;
   await deps.limitLogin(before.admin.email);
+  await deps.limitMfa?.(before.admin.email);
   if(!await verifyAdminPassword(input.password,before.account.password_hash))return false;
   return deps.tx(async tx=>{
     const admin=await requireAdminInTx(tx,sessionToken,'READ',deps.allowPasswordOnly);

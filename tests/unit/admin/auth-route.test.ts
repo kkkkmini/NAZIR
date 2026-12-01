@@ -51,3 +51,24 @@ it("MFA enrollment HTTP rejects cross-origin, injected secret, missing session a
  expect((await handleMfaEnrollment(request({password:"x"},{cookie}),{...d,allowPasswordOnly:false},"begin")).status).toBe(503);
  expect((await handleMfaEnrollment(request({password:"x",challenge:"test",newCode:"12345"},{cookie}),d,"finish")).status).toBe(400);
 });
+
+
+it("MFA limiter rejects before credential lookup and preserves Retry-After",async()=>{
+ const result=await handleAdminLogin(request({...body,mfaCode:"123456"}),deps({limitLogin:async()=>{},limitMfa:async()=>{throw new AppError("RATE_LIMITED","limited",{retryAfterSeconds:30});}}));
+ expect(result.status).toBe(429);expect(result.headers.get("Retry-After")).toBe("30");
+ expect(resolvePolicy("admin.mfa.email",new Map())).toMatchObject({limit:5,windowMs:600000});
+});
+import {handlePiiReveal} from "../../../src/server/admin/pii-reveal-route";
+import {parsePiiReveal} from "../../../src/server/admin/pii-reveal";
+it("PII reveal is scoped, CSRF protected and rejects arbitrary reasons/fields",async()=>{
+ const id="00000000-0000-4000-8000-000000000001";
+ const d={...deps({mfaKey:Buffer.alloc(32)}),piiKeys:()=>ring};
+ const cookie=`__Host-nz_bind=${binding}; __Host-nz_admin=${newAdminToken()}`;
+ const value={field:"customerPhone",reason:"CUSTOMER_CONTACT"};
+ expect((await handlePiiReveal(request(value,{cookie,origin:"https://evil.example"}),d,id)).status).toBe(403);
+ expect((await handlePiiReveal(request(value),d,id)).status).toBe(401);
+ expect((await handlePiiReveal(request(value,{cookie}),{...d,allowPasswordOnly:false},id)).status).toBe(503);
+ expect(()=>parsePiiReveal({...value,reason:"raw personal data"})).toThrow();
+ expect(()=>parsePiiReveal({...value,field:"customerEmail"})).toThrow();
+ expect(()=>parsePiiReveal({...value,extra:true})).toThrow();
+});

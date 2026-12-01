@@ -20,6 +20,13 @@ export function adminRouteDeps(request: Request): AdminRouteDeps {
     tx:prismaTx,
     // Q-015 unresolved: never permit password-only administrator sessions in staging/production.
     allowPasswordOnly: localAuth,
+    limitMfa: async email=>{
+      let rate: ReturnType<typeof getRateLimit>; let ip:string;
+      try {rate=getRateLimit();ip=resolveClientIp(request.headers,rate.config.ipSource);}
+      catch {throw new AppError('RATE_LIMIT_UNAVAILABLE','일시적으로 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.');}
+      await rate.limiter.enforce('admin.mfa.ip',[['ip',ip]]);
+      await rate.limiter.enforce('admin.mfa.email',[['email',email.toLowerCase()]]);
+    },
     limitLogin: async email=>{
       let rate: ReturnType<typeof getRateLimit>; let ip: string;
       try { rate=getRateLimit(); ip=resolveClientIp(request.headers,rate.config.ipSource); }
