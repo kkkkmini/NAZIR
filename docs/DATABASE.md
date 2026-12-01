@@ -1893,3 +1893,8 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 
 ### F07 operational monitoring (migration 20261201160000)
 `operational_alerts`: append-only notification intents with code, bounded dedupe key, severity and DB created_at; unique (code,dedupe_key), no raw provider payload or PII; not proof of external delivery. `internal_job_runs`: one UUID row per authenticated invocation, started_at and one conditional terminal outcome/finished_at. No domain FK, no order/seat mutations. Alert episodes keyed by payment UUID and unknown_since; imminent alert supersedes 10-minute eligibility, and later imminent escalation is separate. Job outage keyed by job + last successful run or explicit activation timestamp. Retention and external delivery lifecycle pending review.
+
+
+## 2026-12-01 — separate ten-seat policy candidate
+
+New migration `20261201200000_order_limit_ten`: `show_sessions.max_seats_per_order` fixed at 10; historical `purchase_quotas.seat_limit` nullable, no cumulative cap; `counted_seats` integer, nonnegative. Keep quota lock/FK, one active order, immutable ledger. Database guard rejects >10 items/order. Old binaries require coordinated replacement.

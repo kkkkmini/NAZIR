@@ -643,3 +643,8 @@ GET /api/v1/admin/monitoring?limit=50 (1..100), local/test MFA-authenticated STA
 
 ### Strict admin authentication runtime gate
 Legacy injected access mode true is local/test password-bootstrap only. NAZIR_ADMIN_STRICT_MFA=true plus a valid MFA key selects strict authentication in local/test or exact integration Preview with NAZIR_RUNTIME_ENV=test. Every login and session authorization then requires existing MFA enrollment and a verified session; enrollment from an unauthenticated account cannot bootstrap strict mode. All other deployed environments, including Vercel Production regardless of runtime label, remain disabled. No environment setting or account changed; separate initial provisioning/recovery and activation required.
+
+
+## 2026-12-01 — separate ten-seat policy candidate
+
+Catalog exposes `maxSeatsPerOrder` (10), replacing `maxSeatsPerIdentity`. `/my-quota` retains `seatLimit` and `remaining` as per-order ceiling 10, `countedSeats` is accounting only; `activeOrderId` blocks a second active order. No cumulative ceiling. Existing abuse limits remain. Phase 1 refund rules unchanged except up to 10 items/order.

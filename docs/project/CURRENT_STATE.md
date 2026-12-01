@@ -239,3 +239,8 @@ Step 5 통합(2026-11-28): 사전 점검에서 Step 5와 통합 브랜치의 공
 (통합 브랜치 전체 테스트 재실행·병합 후 빌드·로컬 브라우저 E2E는 2026-11-28 eb18d84 기준으로 수행했다. §3 참고)
 
 상태가 바뀌면 날짜·브랜치·커밋·실행 근거를 함께 갱신한다.
+
+
+## 2026-12-01 — separate ten-seat policy candidate
+
+Verified old-policy code checkpoint and separate candidate, remaining gates: [F_VERIFIED_CHECKPOINT_20261201](./tracks/F_VERIFIED_CHECKPOINT_20261201.md). Candidate is not merged or deployed; exact CI must be checked.

@@ -94,3 +94,8 @@ Branch retention: keep Step 9 until pilot migration verified; preserve active/un
 - ea5c5b2 check failed on ES target BigInt literal in test; corrected to BigInt(100000). Added MFA-authenticated masked monitoring read endpoint for bounded intent/job diagnostics, explicitly NOT_CONNECTED for external notifications; no delivery claim. Exact HEAD CI pending.
 
 - Q-015 strict admin access mode removes password-only access from all deployed previews by default; isolated exact integration preview can only opt in to enrolled MFA with valid key, production always blocked even if mislabeled runtime. All route authorization goes through central strict session check. Unit/DB tests for mode, previous weak session and OTP replay. Initial provisioning and identity-verified recovery ceremony still gated. No env/account/production changes; CI pending.
+
+
+## 2026-12-01 — separate ten-seat policy candidate
+
+Verified old-policy code checkpoint and separate candidate, remaining gates: [F_VERIFIED_CHECKPOINT_20261201](./tracks/F_VERIFIED_CHECKPOINT_20261201.md). Candidate is not merged or deployed; exact CI must be checked.

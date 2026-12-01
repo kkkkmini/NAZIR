@@ -512,3 +512,8 @@
 ## Track C 6afd962 추가 전달 (2026-11-30)
 
 E-006/E-008: 재단의 후원 중심 전환 및 독립 개인사업자 가능성은 미확정 사업자/계약 의존성이다. 실제 판매자·계약 권한·정산·세금·개인정보 책임 및 PG/NICE 계약/등록을 확인하기 전 유료 판매 금지. 기존 재단 등록/계약 승계 가정 금지. 정보 공개와 유료 판매는 별도 게이트. 지원 채널 선택은 C 원문 참조, 실제 주소/담당/시간 미확정. 백엔드 개발 계속 가능.
+
+
+## 2026-12-01 — separate ten-seat policy candidate
+
+D-006 superseding approved scope: ten per order, no cumulative cap; retain active-order and hold rules. Historical text describing a four-seat cumulative cap applies to the previous baseline only. Differentiated fees deferred to Phase 2 and legally gated.
