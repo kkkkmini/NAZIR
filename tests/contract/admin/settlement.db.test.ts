@@ -171,3 +171,20 @@ describe('F04/F05 authenticated excess settlement orchestration',()=>{
 });
 
 import {lookupRefundEvidence} from '../../../src/server/admin/refund-lookup';
+
+import {recordSeatRefundIntake,requireSeatRefundIntake,parseSeatRefundIntake} from "../../../src/server/admin/seat-refund-intake";
+it("Phase 1 requires actual pre-start intake and manual unused-paper verification before ordinary approval",async()=>{
+ const f=await world("paid");
+ const r=await tx(q=>createRefundRequest(q,f.o.id,parseRefundRequest({paymentId:f.p.id,refundType:"SEAT",items:[{orderItemId:f.i.id,amount:100000}],reason:"고객 요청"}),f.a.id));
+ const {rows:[times]}=await db.query("SELECT clock_timestamp() AS now,ss.starts_at FROM orders o JOIN show_sessions ss ON ss.id=o.show_session_id WHERE o.id=$1",[f.o.id]);
+ const input={receivedAt:new Date(times.now).toISOString(),channel:"EMAIL",physicalStatus:"NOT_COLLECTED_CONFIRMED",customerVerified:true};
+ await expect(tx(q=>requireSeatRefundIntake(q,r.id))).rejects.toMatchObject({details:{reason:"INTAKE_REQUIRED"}});
+ expect(()=>parseSeatRefundIntake({...input,customerVerified:false})).toThrow();
+ await expect(tx(q=>recordSeatRefundIntake(q,r.id,f.a.id,{...input,receivedAt:new Date(times.starts_at).toISOString()}))).rejects.toMatchObject({details:{reason:"RECEIPT_TIME_NOT_ELIGIBLE"}});
+ expect(await tx(q=>recordSeatRefundIntake(q,r.id,f.a.id,input))).toMatchObject({changed:true});
+ expect(await tx(q=>recordSeatRefundIntake(q,r.id,f.a.id,input))).toMatchObject({changed:false});
+ await expect(tx(q=>recordSeatRefundIntake(q,r.id,f.a.id,{...input,channel:"KAKAO_CHANNEL"}))).rejects.toMatchObject({details:{reason:"INTAKE_ALREADY_RECORDED"}});
+ await tx(q=>requireSeatRefundIntake(q,r.id));
+ expect(await state(f)).toMatchObject({orderStatus:"PAID",seatStatus:"SOLD",ticketStatus:"ISSUED",refunded:"0",quota:1});
+ expect((await db.query("SELECT action,after_data FROM admin_audit_logs WHERE target_id=$1 AND action='SEAT_REFUND_INTAKE'",[r.id])).rows).toEqual([{action:"SEAT_REFUND_INTAKE",after_data:input}]);
+});

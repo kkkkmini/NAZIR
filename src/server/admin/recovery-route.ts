@@ -9,10 +9,11 @@ import { RefundLimitError,createRefundRequest,parseRefundRequest,withdrawRefund,
 import { acknowledgeReview,parseReviewAction,reviewCapability } from './review-actions';
 import { parsePgExecution, recordPgExecution, approveRefund } from './refund-verification';
 import { requeueDeadOutbox } from './outbox-admin';
+import {recordSeatRefundIntake,requireSeatRefundIntake} from './seat-refund-intake';
 import {requeryReviewPayment} from './review-requery';
 import type {RecoveryDeps} from '../payments/recovery';
 export interface AdminRecoveryRouteDeps extends AdminRouteDeps {reviewRecovery?:()=>RecoveryDeps|null}
-export type RecoveryTarget='refund-request'|'refund-approve'|'refund-withdraw'|'refund-pg-executed'|'outbox-retry'|'review-action';
+export type RecoveryTarget='refund-request'|'refund-intake'|'refund-approve'|'refund-withdraw'|'refund-pg-executed'|'outbox-retry'|'review-action';
 async function body(request:Request):Promise<unknown>{
   const invalid=()=>new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');
   if((request.headers.get('content-type')??'').split(';')[0].trim().toLowerCase()!=='application/json')throw invalid();
@@ -37,9 +38,16 @@ export async function handleAdminRecovery(request:Request,deps:AdminRecoveryRout
       });
       return result?response(result.body,result.status):unauthorized();
     }
+    if(target==='refund-intake'){
+      const data=await deps.tx(async tx=>{
+        const a=await requireAdminInTx(tx,sessionToken,'REFUND_REQUEST',deps.allowPasswordOnly,true);if(!a)return null;
+        return recordSeatRefundIntake(tx,id,a.id,raw);
+      });
+      return data?response(data,200):unauthorized();
+    }
     if(target==='refund-approve'){
       if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==0)throw new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');
-      const data=await deps.tx(async tx=>{const a=await requireAdminInTx(tx,sessionToken,'REFUND_APPROVE',deps.allowPasswordOnly);return a?approveRefund(tx,id,a.id):null;});
+      const data=await deps.tx(async tx=>{const a=await requireAdminInTx(tx,sessionToken,'REFUND_APPROVE',deps.allowPasswordOnly);if(!a)return null;await requireSeatRefundIntake(tx,id);return approveRefund(tx,id,a.id);});
       return data?response(data,200):unauthorized();
     }
     if(target==='refund-pg-executed'){
