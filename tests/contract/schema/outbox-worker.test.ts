@@ -136,3 +136,35 @@ it("approved operational retry policy uses eight attempts before DEAD (isolated 
   if(i<8)await due(id);
  }
 });
+
+
+describe("F06 durable append-only delivery journal",()=>{
+  it("records each retry and final outcome without resetting history on operator requeue",async()=>{
+    const id=await event(),admin=await mkAdmin(db);
+    await runOutboxBatch(repo,failing,policy,1);
+    await due(id);
+    await runOutboxBatch(repo,failing,policy,1);
+    const history=async()=>(await db.query("SELECT phase,attempt_count,failure_code FROM outbox_attempt_logs WHERE event_id=$1 ORDER BY created_at,id",[id])).rows;
+    const initial=await history();
+    expect(initial.map(x=>x.phase)).toEqual(["CLAIMED","RETRY","CLAIMED","DEAD"]);
+    const c=await db.pool.connect();
+    try{await c.query("BEGIN");const tx:SqlExecutor=async <T>(q:string,p:unknown[])=>(await c.query(q,p)).rows as T[];await requeueDeadOutbox(tx,id,admin.id,"재전송 확인");await c.query("COMMIT");}
+    catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+    await runOutboxBatch(repo,new MockMirrorAdapter(),policy,1);
+    const all=await history();
+    expect(all.slice(0,4)).toEqual(initial);
+    expect(all.slice(4).map(x=>x.phase)).toEqual(["CLAIMED","SENT"]);
+    await expect(db.query("UPDATE outbox_attempt_logs SET attempt_count=99 WHERE event_id=$1",[id])).rejects.toThrow();
+    await expect(db.query("DELETE FROM outbox_attempt_logs WHERE event_id=$1",[id])).rejects.toThrow();
+  });
+  it("records expired claims and fences stale completions",async()=>{
+    const id=await event(),first=(await repo.claim(policy))!;
+    await expire(id);
+    const second=(await repo.claim(policy))!;
+    expect(await repo.complete(first,"SENT")).toBe(false);
+    expect(await repo.complete(second,"SENT")).toBe(true);
+    const rows=(await db.query("SELECT phase,lease_token FROM outbox_attempt_logs WHERE event_id=$1",[id])).rows;
+    expect(rows).toHaveLength(4);
+    expect(rows).toEqual(expect.arrayContaining([{phase:"CLAIMED",lease_token:first.leaseToken},{phase:"LEASE_EXPIRED",lease_token:first.leaseToken},{phase:"CLAIMED",lease_token:second.leaseToken},{phase:"SENT",lease_token:second.leaseToken}]));
+  });
+});

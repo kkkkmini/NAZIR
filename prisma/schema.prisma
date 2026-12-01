@@ -742,3 +742,16 @@ model PiiErasureLog {
   @@index([targetType, targetId], map: "pii_erasure_logs_target_idx")
   @@map("pii_erasure_logs")
 }
+
+// F06: append-only technical attempt journal, intentionally independent of event retention.
+model OutboxAttemptLog {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId String @map("event_id") @db.Uuid
+  leaseToken String @map("lease_token") @db.VarChar(100)
+  attemptCount Int @map("attempt_count")
+  phase String @db.VarChar(24)
+  failureCode String? @map("failure_code") @db.VarChar(40)
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  @@index([eventId, createdAt], map: "outbox_attempt_logs_event_idx")
+  @@map("outbox_attempt_logs")
+}

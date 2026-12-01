@@ -15,11 +15,14 @@ export class RecoverableOutboxRepository extends SqlOutboxRepository implements 
     if (decision.kind === "RETRY") {
       if (!positiveInt(decision.delayMs)) throw new Error("INVALID_OUTBOX_DELAY");
       const rows = await this.sql<{ id: string }>(
-        `UPDATE outbox_events SET status = 'RETRY', locked_until = NULL, locked_by = NULL,
+        `WITH retried AS (UPDATE outbox_events SET status = 'RETRY', locked_until = NULL, locked_by = NULL,
           next_retry_at = clock_timestamp() + $4::int * interval '1 millisecond',
           last_error = $3, updated_at = clock_timestamp()
         WHERE id = $1::uuid AND status = 'PROCESSING' AND locked_by = $2
-          AND locked_until > clock_timestamp() RETURNING id`,
+          AND locked_until > clock_timestamp() RETURNING id,attempt_count),
+        journal AS (INSERT INTO outbox_attempt_logs(event_id,lease_token,attempt_count,phase,failure_code)
+          SELECT id,$2,attempt_count,'RETRY',$3 FROM retried RETURNING id)
+        SELECT id FROM retried`,
         [event.id, event.leaseToken, decision.code, decision.delayMs],
       );
       return rows.length === 1;
@@ -31,7 +34,10 @@ export class RecoverableOutboxRepository extends SqlOutboxRepository implements 
           next_retry_at = NULL, last_error = $3, updated_at = clock_timestamp()
         WHERE id = $1::uuid AND status = 'PROCESSING' AND locked_by = $2
           AND locked_until > clock_timestamp()
-        RETURNING id, aggregate_id
+        RETURNING id, aggregate_id, attempt_count
+      ), journal AS (
+        INSERT INTO outbox_attempt_logs(event_id,lease_token,attempt_count,phase,failure_code)
+        SELECT id,$2,attempt_count,'DEAD',$3 FROM dead RETURNING id
       ), review AS (
         INSERT INTO review_cases(case_type, severity, status, order_id, dedupe_key, detail)
         SELECT 'OUTBOX_DEAD', 'WARN', 'OPEN',

@@ -1884,3 +1884,7 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 **outbox:** 새 상태 변경만 이벤트를 만든다. 재통지는 결제가 이미 `SUCCEEDED`(멱등 no-op)이거나 주문이 이미 `REVIEW_REQUIRED`(사안 재사용만)라 이벤트가 중복되지 않는다(TX2E-34, TX2S-22·23).
 
 **테스트:** TEST_PLAN §7.10.
+
+
+### F06 — Outbox delivery attempt journal (2026-12-01)
+`outbox_attempt_logs` is an append-only technical journal of event UUID, lease token, attempt count, phase, sanitized failure code and DB timestamp. Claim/reclaim and acknowledged outcome are written in the same SQL statement as event state changes. `TERMINAL_CLAIM` records exhausted or superseded claims without incrementing transmission attempts; `LEASE_EXPIRED` is an observed expired claim, not proof of failed external delivery. No payload or PII, no FK to permit independent event retention, no UPDATE/DELETE. History begins at migration, not retroactive. Existing manual retry audit records cycle boundaries. Retention approval and actual environment migration remain separate.
