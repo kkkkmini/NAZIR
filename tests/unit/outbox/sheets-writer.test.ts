@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {PilotGoogleSheetsAdapter,PILOT_HEADER,type AtomicSheetStore,type EventMarker,type SlotSnapshot} from "../../../src/server/outbox/sheets-writer";
+import {PilotGoogleSheetsAdapter,PILOT_HEADER,verifySlotHistory,type AtomicSheetStore,type EventMarker,type SlotSnapshot} from "../../../src/server/outbox/sheets-writer";
 import {projectOrderEvent,type Cell} from "../../../src/server/outbox/projection";
 const cfg={sheetId:1,firstSequence:BigInt(1),rowCapacity:100,environment:"test" as const};
 const orderNumber="NZ-202611-000001";
@@ -54,4 +54,18 @@ describe("fixed-slot Sheets pilot",()=>{
     await expect(a.apply({...create(),fields:{...create().fields,phone:"private"}})).rejects.toThrow("SHEET_PATCH_INVALID");
     expect(()=>new PilotGoogleSheetsAdapter(new Store(),{...cfg,environment:"production" as "test"})).toThrow("SHEET_PILOT_CONFIG_INVALID");
   });
+});
+
+it("preflight verifies cumulative row fields and all markers, including unacknowledged writes",async()=>{
+ const store=new Store(),writer=new PilotGoogleSheetsAdapter(store,cfg);
+ const history=[{patch:create(),status:"SENT"},{patch:cancel,status:"PROCESSING"}];
+ expect(verifySlotHistory(await store.readSlot(1),history,cfg)).toBe(false);
+ await writer.apply(create());expect(verifySlotHistory(await store.readSlot(1),history,cfg)).toBe(true);
+ await writer.apply(cancel);expect(verifySlotHistory(await store.readSlot(1),history,cfg)).toBe(true);
+ const snapshot=await store.readSlot(1);
+ const bad=[...snapshot.row];bad[5]=99999;
+ expect(verifySlotHistory({...snapshot,row:bad},history,cfg)).toBe(false);
+ expect(verifySlotHistory({...snapshot,markers:snapshot.markers.filter(m=>!m.name.startsWith("nz_slot_"))},history,cfg)).toBe(false);
+ expect(verifySlotHistory({...snapshot,markers:snapshot.markers.slice(0,-1)},history,cfg)).toBe(false);
+ expect(verifySlotHistory(snapshot,history.slice(0,1),cfg)).toBe(false);
 });

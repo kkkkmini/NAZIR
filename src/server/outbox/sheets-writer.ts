@@ -26,6 +26,46 @@ function marker(s: SlotSnapshot, name: string, r: SlotRange, id?: string): Event
     throw new Error("SHEET_MARKER_CONFLICT");
   return found[0];
 }
+function slotMarker(p:OrderPatch,range:SlotRange):EventMarker{
+  const i=range.startRowIndex;
+  return {name:"nz_slot_"+range.sheetId+"_"+i,namedRangeId:"nz_"+hash("slot:"+range.sheetId+":"+i+":"+p.orderNumber),range};
+}
+function eventMarker(p:OrderPatch,range:SlotRange):EventMarker{
+  return {name:eventName(p),namedRangeId:"nz_"+hash(JSON.stringify([p.orderNumber,p.version.toString(),Object.entries(p.fields).sort(([a],[b])=>a<b?-1:a>b?1:0)])),range};
+}
+/** Verify complete known history without writing. A row may reflect a known but
+ * unacknowledged write, never an unknown version or a mismatched cumulative value. */
+export function verifySlotHistory(s:SlotSnapshot,history:readonly {patch:OrderPatch;status:string}[],config:SheetPilotConfig):boolean{
+  const schema=config.schema??"v1",header=schema==="v2"?PILOT_HEADER_V2:PILOT_HEADER;
+  try{
+    if(!history.length||history.length>100||s.header.length!==header.length||!header.every((h,i)=>h===s.header[i]))return false;
+    const first=history[0].patch;
+    for(let j=0;j<history.length;j++){
+      const p=history[j].patch;validate(p,schema);
+      if(p.version!==BigInt(j+1)||p.orderNumber!==first.orderNumber)return false;
+    }
+    const offset=BigInt(first.orderNumber.split("-")[2])-config.firstSequence;
+    if(offset<BigInt(0)||offset>=BigInt(config.rowCapacity))return false;
+    const i=Number(offset)+1,range={sheetId:config.sheetId,startRowIndex:i,endRowIndex:i+1,startColumnIndex:0,endColumnIndex:header.length};
+    const slot=slotMarker(first,range),reserved=marker(s,slot.name,range,slot.namedRangeId);
+    if(!s.row.some(v=>v!==""&&v!=null)){
+      return !reserved&&history.every(({patch,status})=>!["SENT","SUPERSEDED"].includes(status)&&!marker(s,eventName(patch),range));
+    }
+    const decoded=decodeSheetValues([header,s.row],schema),row=decoded.rows[0];
+    if(!reserved||decoded.malformedRows||!row||row.orderNumber!==first.orderNumber||row.version>BigInt(history.length))return false;
+    const expected:Record<string,Cell>={};
+    for(const {patch,status} of history){
+      const e=eventMarker(patch,range),present=marker(s,e.name,range,e.namedRangeId);
+      if(patch.version<=row.version){
+        if(!present)return false;
+        Object.assign(expected,patch.fields);
+      }else if(present||["SENT","SUPERSEDED"].includes(status))return false;
+    }
+    const actual=row.fields as Record<string,Cell|undefined>;
+    const keys=new Set([...Object.keys(expected),...Object.keys(actual)]);
+    return [...keys].every(k=>(expected[k]===""?undefined:expected[k])===actual[k]);
+  }catch{return false;}
+}
 function validate(p: OrderPatch, schema: MirrorSchema) {
   const fields = mirrorFields(schema), header = schema === "v2" ? PILOT_HEADER_V2 : PILOT_HEADER;
   if (!isOrderNumber(p.orderNumber) || typeof p.version !== "bigint" || p.version < BigInt(1) || p.version > BigInt("9223372036854775807") ||
@@ -57,8 +97,8 @@ export class PilotGoogleSheetsAdapter implements MirrorAdapter {
     if (offset < BigInt(0) || offset >= BigInt(this.config.rowCapacity)) throw new Error("SHEET_SLOT_OUT_OF_RANGE");
     const i = Number(offset) + 1;
     const range: SlotRange = { sheetId: this.config.sheetId, startRowIndex: i, endRowIndex: i+1, startColumnIndex: 0, endColumnIndex: header.length };
-    const slot: EventMarker = { name: "nz_slot_" + range.sheetId + "_" + i, namedRangeId: "nz_" + hash("slot:" + range.sheetId + ":" + i + ":" + p.orderNumber), range };
-    const event: EventMarker = { name: eventName(p), namedRangeId: "nz_" + hash(JSON.stringify([p.orderNumber,p.version.toString(),Object.entries(p.fields).sort(([a],[b])=>a<b?-1:a>b?1:0)])), range };
+    const slot=slotMarker(p,range);
+    const event=eventMarker(p,range);
     const inspect = (s: SlotSnapshot): { outcome: ApplyResult | null; row: Cell[]; markers: EventMarker[] } => {
       if (s.header.length !== header.length || !header.every((h,j)=>h===s.header[j])) throw new Error("SHEET_HEADER_INVALID");
       const reserved = marker(s,slot.name,range,slot.namedRangeId);

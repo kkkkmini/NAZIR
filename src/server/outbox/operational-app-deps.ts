@@ -5,12 +5,10 @@ import type {OperationalDeps} from "./operations";
 import {operationalEnvironment,consistencyEnabled,operationalDeliveryConfig} from "./operational-config";
 import {GoogleServiceAuth} from "./google-service-auth";
 import {GoogleSheetsAtomicTransport} from "./sheets-transport";
-import {PilotGoogleSheetsAdapter,PILOT_HEADER_V2} from "./sheets-writer";
+import {PilotGoogleSheetsAdapter,verifySlotHistory} from "./sheets-writer";
 import {RecoverableOutboxRepository} from "./failure-repository";
 import {projectOrderEvent} from "./projection";
-import {createHash} from "node:crypto";
 const sql:SqlExecutor=(query,params)=>getPrisma().$queryRawUnsafe(query,...params);
-const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
 export const operationalAppDeps:OperationalDeps={
   cronSecret:()=>process.env.CRON_SECRET,
   sql:()=>sql,
@@ -35,20 +33,7 @@ export const operationalAppDeps:OperationalDeps={
     if(offset<0||offset>=BigInt(c.rowCapacity))return null;
     const store=new GoogleSheetsAtomicTransport(c,new GoogleServiceAuth(c));
     const slot=await store.readSlot(Number(offset)+1);
-    if(slot.header.length!==PILOT_HEADER_V2.length||!PILOT_HEADER_V2.every((v,i)=>v===slot.header[i]))return null;
-    // Verify every previously acknowledged event has the exact marker on this V2 sheet.
-    // This check cannot manufacture or repair markers; drift requires manual review.
-    for(let i=0;i<history.length;i++){
-      if(!["SENT","SUPERSEDED"].includes(history[i].status))continue;
-      const p=patches[i],rowIndex=Number(offset)+1;
-      const name="nz_evt_"+hash(p.orderNumber+":"+p.version);
-      const id="nz_"+hash(JSON.stringify([p.orderNumber,p.version.toString(),Object.entries(p.fields).sort(([a],[b])=>a<b?-1:a>b?1:0)]));
-      const matches=slot.markers.filter(m=>m.name===name);
-      if(matches.length!==1||matches[0].namedRangeId!==id||matches[0].range.sheetId!==c.sheetId||
-        matches[0].range.startRowIndex!==rowIndex||matches[0].range.endRowIndex!==rowIndex+1||
-        matches[0].range.startColumnIndex!==0||matches[0].range.endColumnIndex!==PILOT_HEADER_V2.length||
-        slot.row[0]!==p.orderNumber||typeof slot.row[1]!=="string"||!/^\d{1,19}$/.test(slot.row[1])||BigInt(slot.row[1])<p.version)return null;
-    }
+    if(!verifySlotHistory(slot,patches.map((patch,i)=>({patch,status:history[i].status})),c))return null;
     return {repository:new RecoverableOutboxRepository(sql,c.orderId),mirror:new PilotGoogleSheetsAdapter(store,c),batchSize:1};
   },
 };
