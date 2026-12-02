@@ -57,11 +57,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma validate
-      - name: Use matching PostgreSQL 16 client tools
+      - name: Verify PostgreSQL service client tools
+        env:
+          NAZIR_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-16
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-          /usr/lib/postgresql/16/bin/pg_dump --version
-          /usr/lib/postgresql/16/bin/pg_restore --version
+          docker exec "$NAZIR_CI_POSTGRES_CONTAINER" pg_dump --version
+          docker exec "$NAZIR_CI_POSTGRES_CONTAINER" pg_restore --version
       - run: npm run test:db
+        env:
+          NAZIR_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

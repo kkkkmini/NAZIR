@@ -1,0 +1,3 @@
+# PostgreSQL restore CI correction
+
+Run 46907606631: check passed; db failed before tests because the Ubuntu runner package repository did not provide postgresql-client-16. Do not weaken restore assertions. Reuse the exact PostgreSQL 16 service container's own pg_dump and pg_restore, stream the bounded synthetic archive through the local test process, verify client/server major versions and archive magic. Outside GitHub Actions use locally installed matching clients. No production or external credentials. Added explicit denial of the existing shared preview DB as a private-ops target, in addition to original Step9. New CI pending. Actual Neon migration and Sheets worker write remain unexecuted.

@@ -8,7 +8,7 @@ export function privateTestTarget(env:Env) {
   const info=assertDatabaseMatchesEnv("test",raw,"DATABASE_URL_UNPOOLED");
   if(!raw || !env.NAZIR_PRIVATE_OPS_DB_HOST || !env.NAZIR_PRIVATE_OPS_DB_NAME ||
     info.host!==env.NAZIR_PRIVATE_OPS_DB_HOST || info.database!==env.NAZIR_PRIVATE_OPS_DB_NAME ||
-    info.host.split(".")[0].endsWith("-pooler") || info.database==="nazir_step9_test") throw new Error("PRIVATE_OPS_TARGET_INVALID");
+    info.host.split(".")[0].endsWith("-pooler") || ["nazir_step9_test","nazir_preview_test"].includes(info.database.toLowerCase())) throw new Error("PRIVATE_OPS_TARGET_INVALID");
   return {url:raw,database:info.database};
 }
 

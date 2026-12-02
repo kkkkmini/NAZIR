@@ -1,8 +1,5 @@
 import {randomBytes,randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {mkdtempSync,rmSync} from "node:fs";
-import {tmpdir} from "node:os";
-import {join} from "node:path";
 import {PrismaPg} from "@prisma/adapter-pg";
 import {afterAll,beforeAll,expect,inject,it} from "vitest";
 import {PrismaClient} from "../../../src/generated/prisma/client";
@@ -71,27 +68,33 @@ it("runs authorized mock checkout, duplicate prevention, expiry, outbox and actu
   expect(await inspectConsistency(sql,"test")).toMatchObject({quotaMismatches:0,seatMismatches:0,orderMismatches:0});
   // Restore the populated database, not a schema-only template. No remote credentials or external network.
   const [{major}]=await sql<{major:number}>("SELECT current_setting('server_version_num')::int / 10000 AS major",[]);
-  for(const command of ["pg_dump","pg_restore"]){
-    const version=execFileSync(command,["--version"],{encoding:"utf8",timeout:5000});
+  const container=process.env.NAZIR_CI_POSTGRES_CONTAINER;
+  if(container&&(!/^[a-f0-9]{12,64}$/.test(container)||process.env.GITHUB_ACTIONS!=="true"))throw new Error("INVALID_CI_POSTGRES_CONTAINER");
+  const command=(tool:string,args:string[],env:NodeJS.ProcessEnv,input?:Buffer)=>{
+    const executable=container?"docker":tool;
+    const argv=container?["exec","-i","-e","PGPASSWORD","-e","PGTZ",container,tool,...args]:args;
+    return execFileSync(executable,argv,{env,input,stdio:"pipe",timeout:30000,maxBuffer:32*1024*1024});
+  };
+  for(const tool of ["pg_dump","pg_restore"]){
+    const version=command(tool,["--version"],{...process.env,PGPASSWORD:"",PGTZ:"UTC"}).toString("utf8");
     expect(Number(version.match(/PostgreSQL\) (\d+)/)?.[1]),"backup client major must match database server").toBe(major);
   }
-  const dir=mkdtempSync(join(tmpdir(),"nazir-restore-"));
   const restored=new TestDb(server,newThrowawayName());
   let created=false;
   try{
     await createDatabase(server,restored.name);created=true;
-    const archive=join(dir,"synthetic.dump");
-    const run=(command:string,args:string[],url:string)=>{
+    const run=(tool:string,args:string[],url:string,input?:Buffer)=>{
       const u=new URL(url);
-      execFileSync(command,[...args,"-h",u.hostname,"-p",u.port||"5432","-U",decodeURIComponent(u.username),"-d",decodeURIComponent(u.pathname.slice(1))],{
-        env:{...process.env,PGPASSWORD:decodeURIComponent(u.password),PGTZ:"UTC"},stdio:"pipe",timeout:30000,
-      });
+      return command(tool,[...args,"-h",container?"127.0.0.1":u.hostname,"-p",container?"5432":u.port||"5432","-U",decodeURIComponent(u.username),"-d",decodeURIComponent(u.pathname.slice(1))],{
+        ...process.env,PGPASSWORD:decodeURIComponent(u.password),PGTZ:"UTC",
+      },input);
     };
-    run("pg_dump",["--format=custom","--file",archive],db.url);
-    run("pg_restore",["--exit-on-error",archive],restored.url);
+    const archive=run("pg_dump",["--format=custom"],db.url);
+    expect(archive.subarray(0,5).toString("ascii")).toBe("PGDMP");
+    run("pg_restore",["--exit-on-error"],restored.url,archive);
     const original=await privateDbFingerprint(sql),copy=await privateDbFingerprint(sqlOf(restored));
     expect(original.tables.orders.count).toBe(2);
     expect(original.tables.tickets.count).toBe(2);
     expect(copy).toEqual(original);
-  }finally{rmSync(dir,{recursive:true,force:true});if(created)await destroyTestDb(restored);else await restored.close();}
+  }finally{if(created)await destroyTestDb(restored);else await restored.close();}
 },120000);
