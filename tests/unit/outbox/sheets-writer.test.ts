@@ -69,3 +69,26 @@ it("preflight verifies cumulative row fields and all markers, including unacknow
  expect(verifySlotHistory({...snapshot,markers:snapshot.markers.slice(0,-1)},history,cfg)).toBe(false);
  expect(verifySlotHistory(snapshot,history.slice(0,1),cfg)).toBe(false);
 });
+
+import {VerifiedHistoryAdapter} from "../../../src/server/outbox/verified-history-adapter";
+import type {SqlExecutor} from "../../../src/server/db/sql";
+it("multi-order mirror proves each history, recovers writes and never accepts a missing newer row",async()=>{
+ const store=new Store(),other="NZ-202611-000002";
+ const history=new Map([[orderNumber,[
+  {order_number:orderNumber,event_type:"ORDER_CREATED",version:"1",payload:{orderNumber,...create().fields},status:"PROCESSING"},
+  {order_number:orderNumber,event_type:"ORDER_CANCELED",version:"2",payload:{orderNumber,...cancel.fields},status:"PENDING"}
+ ]],[other,[{order_number:other,event_type:"ORDER_CREATED",version:"1",payload:{orderNumber:other,...create(other).fields},status:"PROCESSING"}]]]);
+ const sql:SqlExecutor=async <T>(_q:string,params:unknown[])=>structuredClone(history.get(String(params[0]))??[]) as T[];
+ const a=new VerifiedHistoryAdapter(sql,store,cfg);
+ await expect(a.apply({...create(),fields:{...create().fields,totalAmount:5}})).rejects.toThrow("MIRROR_HISTORY_MISMATCH");
+ expect(await a.apply(create())).toBe("APPLIED");
+ history.get(orderNumber)![0].status="SENT";
+ expect(await a.apply(create(other))).toBe("APPLIED");
+ expect(await a.apply(cancel)).toBe("APPLIED");
+ history.get(orderNumber)![1].status="SENT";
+ await expect(a.verifySupersession(create())).resolves.toBeUndefined();
+ expect(store.rows.size).toBe(2);
+ store.rows.delete(1);
+ await expect(a.verifySupersession(create())).rejects.toThrow();
+ expect(store.rows.size).toBe(1);
+});

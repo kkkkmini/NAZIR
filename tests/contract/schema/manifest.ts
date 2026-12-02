@@ -205,6 +205,7 @@ const vocab = (table: string, column: string, values: readonly string[], suffix 
 });
 
 export const CHECKS: CheckSpec[] = [
+  {name:"orders_refund_policy_version_ck",table:"orders",columns:["refund_policy_version"]},
   {name:"operational_alerts_code_ck",table:"operational_alerts",columns:["code"]},
   {name:"operational_alerts_severity_ck",table:"operational_alerts",columns:["severity"]},
   {name:"internal_job_runs_name_ck",table:"internal_job_runs",columns:["job_name"]},
@@ -357,6 +358,7 @@ export const NON_UUID_ID_COLUMNS = new Set([
 
 /** pg_trigger.tgtype bits: ROW(1) | BEFORE(2) | DELETE(8) | UPDATE(16); an AFTER trigger has no BEFORE bit */
 export const IMMUTABLE_TRIGGERS = [
+  {name:"orders_refund_policy_version_no_change",table:"orders",tgtype:1 | 2 | 16,function:"orders_reject_refund_policy_change"},
   {name:"order_items_per_order_limit",table:"order_items",tgtype:1 | 2 | 4,function:"order_items_check_order_limit"},
   {name:"operational_alerts_no_update",table:"operational_alerts",tgtype:1 | 2 | 16,function:"ledger_reject_update"},
   {name:"operational_alerts_no_delete",table:"operational_alerts",tgtype:1 | 2 | 8,function:"ledger_reject_delete"},

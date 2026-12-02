@@ -39,6 +39,7 @@ import { ensureAndLockQuota, lockSeatsSorted } from "./locks";
 import { expireOrder } from "./order-lifecycle";
 import { lockBookingSession } from "./session-lock";
 import { nextOrderNumber } from "./order-number";
+import {REFUND_POLICY_VERSION} from "./refund-policy";
 import { runBookingTx, type BookingTxDeps, type ConstraintRules } from "./tx";
 
 export const ORDER_SCOPE = "POST /orders";
@@ -316,10 +317,10 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       const orderNumber = await nextOrderNumber(tx);
       const [order] = await tx<{ id: string; hold_expires_ms: unknown }>(
         `INSERT INTO "orders" ("order_number", "show_session_id", "identity_subject_id", "identity_session_id", "status",
-                               "customer_name", "customer_phone", "total_amount", "hold_expires_at")
-         VALUES ($1, $2::uuid, $3::uuid, $4::uuid, 'PENDING', $5, $6, $7::bigint, now() + $8::int * interval '1 millisecond')
+                               "customer_name", "customer_phone", "total_amount", "hold_expires_at", "refund_policy_version")
+         VALUES ($1, $2::uuid, $3::uuid, $4::uuid, 'PENDING', $5, $6, $7::bigint, now() + $8::int * interval '1 millisecond', $9)
          RETURNING "id", floor(extract(epoch FROM "hold_expires_at") * 1000)::bigint AS "hold_expires_ms"`,
-        [orderNumber, req.sessionId, s.identity_subject_id, s.id, customerName, customerPhone, total.toString(), POLICY.holdDurationMs],
+        [orderNumber, req.sessionId, s.identity_subject_id, s.id, customerName, customerPhone, total.toString(), POLICY.holdDurationMs, REFUND_POLICY_VERSION],
       );
       for (const it of items) {
         const [item] = await tx<{ id: string }>(

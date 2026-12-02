@@ -559,3 +559,13 @@ describe("CO-20~22 atomicity: a failure at any write leaves nothing behind", () 
     expect((await order(p, w, [w.seats[0]], key)).replayed).toBe(false);
   });
 });
+
+it("new orders bind the immutable Phase 1 no-fee internal policy; replay preserves it",async()=>{
+ const w=await world(),p=await person(),key=randomUUID();
+ const r=await order(p,w,[w.seats[0]],key);
+ const replay=await order(p,w,[w.seats[0]],key);
+ expect(replay.body.orderId).toBe(r.body.orderId);
+ expect(await q("SELECT refund_policy_version FROM orders WHERE id=$1",[r.body.orderId])).toEqual([{refund_policy_version:"E005_PHASE1_FULL_REFUND_V1"}]);
+ await expect(db.query("UPDATE orders SET refund_policy_version=NULL WHERE id=$1",[r.body.orderId])).rejects.toMatchObject({code:"23001"});
+ await expect(db.query("UPDATE orders SET refund_policy_version='FEE_V2' WHERE id=$1",[r.body.orderId])).rejects.toMatchObject({code:"23001"});
+});

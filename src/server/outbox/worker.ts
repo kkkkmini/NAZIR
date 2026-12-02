@@ -26,7 +26,16 @@ export async function runOutboxBatch(repo: OutboxRepository, mirror: MirrorAdapt
     s.claimed++;
     let completion: "SENT" | "SUPERSEDED" | undefined;
     let failure: FailureDecision | undefined;
-    if (event.newerSent) completion = "SUPERSEDED";
+    if (event.newerSent) {
+      try {
+        if(mirror.verifySupersession)await mirror.verifySupersession(projectOrderEvent(event.eventType,event.version,event.payload));
+        completion="SUPERSEDED";
+      } catch(e) {
+        // A supersession claim does not increment the attempt counter. Stop and
+        // surface a DEAD review instead of repeatedly acknowledging an unproven row.
+        failure={kind:"DEAD",code:e instanceof InvalidOutboxEvent?"INVALID_OUTBOX_EVENT":"MIRROR_WRITE_FAILED"};
+      }
+    }
     else if (event.exhausted) failure = {kind:"DEAD",code:"LEASE_ATTEMPTS_EXHAUSTED"};
     else {
       let result: ApplyResult;

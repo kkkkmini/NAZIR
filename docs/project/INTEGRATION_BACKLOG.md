@@ -99,3 +99,5 @@ Branch retention: keep Step 9 until pilot migration verified; preserve active/un
 ## 2026-12-01 — separate ten-seat policy candidate
 
 Verified old-policy code checkpoint and separate candidate, remaining gates: [F_VERIFIED_CHECKPOINT_20261201](./tracks/F_VERIFIED_CHECKPOINT_20261201.md). Candidate is not merged or deployed; exact CI must be checked.
+
+- 2026-12-02: exact ten-seat candidate 30cb340 CI 46675724076 SUCCESS (1189+1010), fast-forwarded integration with CAS. Phase 1 internal immutable order refund version added (historical NULL preserved; not disclosure evidence or fee authorization). Isolated all-order verified-history mirror adapter adds per-order exact history validation and explicit supersession verification; no external global activation. CI pending for this batch.

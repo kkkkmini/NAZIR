@@ -5,6 +5,8 @@ export type ApplyResult = "APPLIED" | "DUPLICATE" | "SUPERSEDED";
  * A non-atomic read/write adapter does not satisfy this contract. */
 export interface MirrorAdapter {
   apply(patch: OrderPatch): Promise<ApplyResult>;
+  /** Strict adapters prove that a newer acknowledged row actually includes the older event. No write. */
+  verifySupersession?(patch: OrderPatch): Promise<void>;
 }
 export interface MirrorRow {
   version: bigint;

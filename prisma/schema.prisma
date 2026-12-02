@@ -252,6 +252,7 @@ model Order {
   customerPhone         String?   @map("customer_phone") // AES-256-GCM (A-043); NULL only after erasure (A-048)
   customerPiiErasedAt   DateTime? @map("customer_pii_erased_at") @db.Timestamptz(6) // A-048
   customerEmail         String?   @map("customer_email") @db.VarChar(254)
+  refundPolicyVersion   String?   @map("refund_policy_version") @db.VarChar(64) // immutable internal binding; NULL = legacy unknown
   totalAmount           BigInt    @map("total_amount") // CHECK >= 0
   currency              String    @default("KRW") @db.Char(3)
   holdExpiresAt         DateTime  @map("hold_expires_at") @db.Timestamptz(6) // single source of truth for hold expiry (A-007)
