@@ -4,7 +4,7 @@ import type {AlertCode} from "./monitoring";
 export interface AlertMessage {id:string;code:AlertCode;severity:"WARN"|"CRITICAL";createdAt:string;}
 export interface AlertPort {
  /** Receiver MUST deduplicate this stable idempotency key, including ambiguous timeouts. */
- send(message:AlertMessage,idempotencyKey:string):Promise<{acknowledgedId:string}>;
+ send(message:AlertMessage,idempotencyKey:string,signal:AbortSignal):Promise<{acknowledgedId:string}>;
 }
 export interface AlertPolicy {maxAttempts:number;leaseMs:number;retryMs:number;batchSize:number;activeSince:string;}
 type Claim=AlertMessage&{token:string;attempt:number;exhausted:boolean};
@@ -41,6 +41,28 @@ export async function finishAlert(sql:SqlExecutor,c:Claim,outcome:"SENT"|"RETRY"
  delivered_at=CASE WHEN $3::varchar='SENT' THEN clock_timestamp() ELSE NULL END,updated_at=clock_timestamp()
  WHERE alert_id=$1::uuid AND status='PROCESSING' AND lease_token=$2::uuid AND locked_until>clock_timestamp() RETURNING alert_id`,[c.id,c.token,outcome,retryMs])).length===1;
 }
+
+async function sendBeforeLeaseExpires(port: AlertPort, message: AlertMessage, leaseMs: number) {
+ const controller = new AbortController();
+ let timer: ReturnType<typeof setTimeout> | undefined;
+ const deadline = new Promise<never>((_, reject) => {
+  timer = setTimeout(() => {
+   const error = new Error("ALERT_DELIVERY_TIMEOUT");
+   reject(error);
+   controller.abort(error);
+  }, Math.floor(leaseMs / 2));
+ });
+ try {
+  const ack = await Promise.race([
+   deadline,
+   port.send(message, "nazir-alert:" + message.id, controller.signal),
+  ]);
+  if (ack.acknowledgedId !== message.id) throw new Error("ALERT_ACK_MISMATCH");
+ } finally {
+  clearTimeout(timer);
+ }
+}
+
 /** Test/injected delivery only. No live app or scheduler binding. Database failures propagate;
  * provider failure never becomes a successful delivery. No raw provider errors are recorded. */
 export async function runAlertDelivery(sql:SqlExecutor,port:AlertPort,p:AlertPolicy){
@@ -50,8 +72,7 @@ export async function runAlertDelivery(sql:SqlExecutor,port:AlertPort,p:AlertPol
   const c=await claimAlert(sql,p);if(!c)break;summary.claimed++;
   let result:"SENT"|"RETRY"|"DEAD"="DEAD";
   if(!c.exhausted){
-   try{const ack=await port.send({id:c.id,code:c.code,severity:c.severity,createdAt:c.createdAt},"nazir-alert:"+c.id);
-     if(ack.acknowledgedId!==c.id)throw new Error("ALERT_ACK_MISMATCH");
+   try{await sendBeforeLeaseExpires(port,{id:c.id,code:c.code,severity:c.severity,createdAt:c.createdAt},p.leaseMs);
      result="SENT";
    }catch{result=c.attempt>=p.maxAttempts?"DEAD":"RETRY";}
   }

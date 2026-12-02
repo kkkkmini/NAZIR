@@ -1,0 +1,9 @@
+{
+  "mode": "UNIFORM_ALL_SEATS_ALL_SESSIONS",
+  "currency": "KRW",
+  "basePrice": null,
+  "discounts": "PHASE_2",
+  "overrides": [],
+  "reviewStatus": "PRICE_PENDING",
+  "bookingFeeKRW": 0
+}

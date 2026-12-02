@@ -1,0 +1,19 @@
+{
+  "reviewStatus": "DRAFT",
+  "title": "나지르",
+  "genre": "뮤지컬",
+  "venue": "루미나아트홀",
+  "timezone": "Asia/Seoul",
+  "slug": null,
+  "address": null,
+  "description": null,
+  "posterUrl": null,
+  "heroUrl": null,
+  "ageRating": null,
+  "cast": null,
+  "creatives": null,
+  "runtimeMinutes": null,
+  "intermissionMinutes": null,
+  "salesOpensAt": null,
+  "salesClosesAt": null
+}
