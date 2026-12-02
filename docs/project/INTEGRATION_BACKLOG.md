@@ -1,5 +1,12 @@
 # Track F — integration completion backlog
 
+## 2026-12-02 KST — D → F technical ownership accepted (current; overrides historical assignments)
+
+F is the sole technical owner of backend, Neon/Prisma and database permissions/backups/restore, Vercel/deployment/configuration/security, Google Sheets/Outbox, scheduling/monitoring/alerts, future Toss/NICE engineering and technical validation. D is business registration, foundation/seller entity, commercial contracts/screening and obtaining vendor requirements only; no technical delegation back to D. A-1 owns customer frontend plus B performance data; A-2 owns admin frontend; C remains independent pending owner discussion Dec 3; E independent final QA after F integration. No new policy decisions here. Plan A automatic PG remains primary, actual Toss/NICE activity deferred; Plan B bank transfer separate later, not started. Dec 6 target: one protected isolated test service using mock payment/identity, not public sales. Dec 12 publicity and Dec 25 sale remain conditional.
+
+Read [D technical handoff](tracks/D_TO_F_HANDOFF_20261202.md), [frozen evidence ledger](tracks/D_EXTERNAL_INTEGRATIONS.md), [F acceptance and current execution plan](tracks/F_D_ACCEPTANCE_20261202.md). Exact prior code baseline a048949, CI 46864712560 check/db success (1193 unit + 1015 PostgreSQL per F evidence). This documentation change does not certify a new CI run or runtime. Historical D engineering assignments below are superseded. Preserve branches, pilots and snapshots; no production/shared DB changes, protection bypass, real payment, paid upgrades or credentials disclosure. Reconcile existing Work local changes before subsequent code integration.
+
+
 Baseline: aa4b26d (CI 46427581163 success), integrated Step 1–9 code at 6eeac1e (1121 unit + 953 DB). Initial source audit, not a completed QA audit or production approval.
 
 | ID | Work | Evidence / gate |

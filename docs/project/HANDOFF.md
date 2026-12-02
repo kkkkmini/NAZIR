@@ -1,5 +1,12 @@
 # NAZIR — SESSION HANDOFF
 
+## 2026-12-02 KST — D → F technical ownership accepted (current; overrides historical assignments)
+
+F is the sole technical owner of backend, Neon/Prisma and database permissions/backups/restore, Vercel/deployment/configuration/security, Google Sheets/Outbox, scheduling/monitoring/alerts, future Toss/NICE engineering and technical validation. D is business registration, foundation/seller entity, commercial contracts/screening and obtaining vendor requirements only; no technical delegation back to D. A-1 owns customer frontend plus B performance data; A-2 owns admin frontend; C remains independent pending owner discussion Dec 3; E independent final QA after F integration. No new policy decisions here. Plan A automatic PG remains primary, actual Toss/NICE activity deferred; Plan B bank transfer separate later, not started. Dec 6 target: one protected isolated test service using mock payment/identity, not public sales. Dec 12 publicity and Dec 25 sale remain conditional.
+
+Read [D technical handoff](tracks/D_TO_F_HANDOFF_20261202.md), [frozen evidence ledger](tracks/D_EXTERNAL_INTEGRATIONS.md), [F acceptance and current execution plan](tracks/F_D_ACCEPTANCE_20261202.md). Exact prior code baseline a048949, CI 46864712560 check/db success (1193 unit + 1015 PostgreSQL per F evidence). This documentation change does not certify a new CI run or runtime. Historical D engineering assignments below are superseded. Preserve branches, pilots and snapshots; no production/shared DB changes, protection bypass, real payment, paid upgrades or credentials disclosure. Reconcile existing Work local changes before subsequent code integration.
+
+
 ## 2026-12-01 최신 Track F 세션 이전 (이전 스냅샷보다 우선)
 
 [실행용 인수인계](tracks/F_SESSION_HANDOFF_20261201.md)를 먼저 읽는다. 이전 직전 코드 기준 `6a15a77`, CI 46631196946 전체 성공. F05 MFA 로그인 연결부터 재개. F04~F10 독립 개발에 추가 승인 불필요; 큰 작업 묶음으로 구현/검증하고 종료한다. 문서 추가 커밋의 CI는 별도 확인. main/production 변경 금지.
