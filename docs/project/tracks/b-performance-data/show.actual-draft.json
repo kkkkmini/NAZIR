@@ -46,5 +46,8 @@
   "ticketFeeKRW": 0,
   "auxiliarySeatCountSourceLabel": 16,
   "auxiliarySeatsIncludedInOnlineInventory": false,
-  "seatLayoutSource": "루미나아트홀 좌석배치도_final_250407.xlsx (기본 / 사석체크)"
+  "seatLayoutSource": "루미나아트홀 좌석배치도_final_250407.xlsx (기본 / 사석체크)",
+  "initialSeatSheet": "기본",
+  "initialGeneralCandidateCount": 171,
+  "initialReserveCount": 29
 }

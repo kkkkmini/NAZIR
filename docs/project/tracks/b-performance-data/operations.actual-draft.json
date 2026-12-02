@@ -28,5 +28,18 @@
   "recommendedArrivalMinutesBefore": 30,
   "arrivalStatus": "PROPOSED",
   "physicalTicketPickup": "PROPOSED_CONFIRMATION_AND_BOOKER_INFO",
-  "releaseAuthorized": false
+  "releaseAuthorized": false,
+  "reserveSeatPolicy": {
+    "sourceSheet": "기본",
+    "initialState": "BLOCKED",
+    "releaseCondition": "NEAR_SELL_OUT",
+    "releaseMode": "MANUAL_PROPOSED",
+    "suggestedRemainingGeneralSeatsThreshold": 10,
+    "thresholdStatus": "PROPOSED_NOT_APPROVED",
+    "requireVenueSuitabilityAndSafetyConfirmation": true,
+    "perSession": true,
+    "automaticRelease": false,
+    "price": "UNIFORM_IF_APPROVED",
+    "invitationAndExclusionOverridesPending": true
+  }
 }
