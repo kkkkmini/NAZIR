@@ -37,11 +37,14 @@
   "salesOpenTargetDate": "2026-12-25",
   "salesOpenTargetStatus": "TARGET_NOT_AUTHORIZED",
   "physicalSeatCount": 200,
-  "physicalSeatBasis": "USER_APPROVED_PLANNING_BASELINE_PHOTO_NOT_FIELD_VERIFIED",
+  "physicalSeatBasis": "USER_APPROVED_200_NUMBERED_SEATS_WORKBOOK_VERIFIED_ALLOCATION_PENDING",
   "sessionCount": 6,
   "sameCastAllSessions": true,
   "specialSessions": false,
   "contentExpectedDate": "2026-12-09",
   "contentPublicationStatus": "PENDING_APPROVAL",
-  "ticketFeeKRW": 0
+  "ticketFeeKRW": 0,
+  "auxiliarySeatCountSourceLabel": 16,
+  "auxiliarySeatsIncludedInOnlineInventory": false,
+  "seatLayoutSource": "루미나아트홀 좌석배치도_final_250407.xlsx (기본 / 사석체크)"
 }

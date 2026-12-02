@@ -328,3 +328,6 @@ See standalone actual-draft files. Confirmed 2027-02-12 16/20, 02-13 15/19, 02-1
 
 ## 10. Current baseline — 2026-12-01 (supersedes earlier tentative values)
 12/25 target (time pending), 12/12 internal MVP target, 200 physical planning seats, 6 sessions, 110min incl 10 intermission, cutoff -15min, admission -30min; age preschool prohibited. Order cap 10/no cumulative cap, 7min hold; C owns canonical policy, F changes pending. See b-performance-data current actual-draft files, redacted producer register, visitor copy, manual templates, validator/results and A handoff. Remaining production team: final price, seat exclusions/invitations and actual layout confirmation, approved content/publication scope expected 12/9. D seller/PG/identity prerequisites; A 12/3; F import and contract; E independent QA. No runtime or DB changes.
+
+## 11. 2026-12-02 workbook source supersedes photo geometry
+200 numbered seats in both sheets. D21/F22 replace I20/J15; D13/F14 left of central gap. 16 auxiliary seats shown separately and not included. Printed sale counts inconsistent with cell colors; all allocations pending. See b-performance-data/WORKBOOK_SOURCE_AUDIT.md and seat-inventory.workbook-draft.csv. 1200 revised pairs and updated validator; draft PASS, release blocked. No DB changes.

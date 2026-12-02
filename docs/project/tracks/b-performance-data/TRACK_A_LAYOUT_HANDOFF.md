@@ -8,3 +8,6 @@ Acceptance: all 200 draft keys unique; A–I aisle and J continuous; no console/
 
 ## 2026-12-01 current handoff (supersedes provisional wording)
 200-seat planning baseline approved, on-site geometry and exact exclusions pending. Use show.actual-draft.json, sessions.actual-draft.csv, operations.actual-draft.json and VISITOR_AND_CONFIRMATION_COPY.md. 110 min incl 10 min break, admission -30, cutoff -15, 12/25 target only, no opening time/price/public assets yet. Do not fabricate or enable checkout from drafts. Order cap 10/no cumulative cap requires F implementation and E verification; UI follows current verified contract, not draft policy. Corrected late entry S#2/S#3 START, #10 END. Content assets target 12/9; no public cast until scope approved. A resume 12/3. No cross-track code change.
+
+## 2026-12-02 workbook supersession (use this over earlier row counts)
+Use seat-inventory.workbook-draft.csv, grid_column/grid_row and source_cell for layout, not photo draft. D21/F22 added, I20/J15 removed; D13/F14 left of U gap. A–I U gap and J continuous. 200 numbered seats; no auxiliary seats selectable. Both sheet colors conflict with printed counts; all allocation unapproved. See WORKBOOK_SOURCE_AUDIT.md. Preserve 198 unchanged keys; no stale key remapping.
