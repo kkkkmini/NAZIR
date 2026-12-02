@@ -1,0 +1,93 @@
+# NAZIR — Track D technical closure and D → F handoff
+
+Date: 2026-12-02 KST. Status: **TRANSFER REQUESTED — F acceptance pending**. The owner approved the role split. This document is the technical inventory and transfer contract, not a production launch approval. Track D ceases new engineering work after F acknowledges ownership. The successor Track D is Business Registration & External Partnerships.
+
+## 1. Ownership and source of truth
+
+- F (technical lead): sole owner of backend, infrastructure, external integration implementation and configuration, technical testing, migration, deployment and operational readiness. No return of technical work to D.
+- A-1: customer UI and performance/seat data. A-2: administrator UI. Both coordinate API/data contracts with F.
+- C: operations policy, escalation recipients/rules, retention/refund/sales decisions. Owner approves policy and spending. E: independent QA of final integrated revisions, separate from F's engineering checks.
+- New D: legal contracting entity, business-registration applicability and administrative procedures, provider commercial contracts, screening, quotes, contractual technical requirements and approved provider documentation; passes requirements to F. No coding, technical configuration or engineering acceptance in D.
+- The owner controls spending, production go-live, legal agreements, domain choice, real-payment/identity testing and external communications.
+
+Repository: [kkkkmini/NAZIR](https://github.com/kkkkmini/NAZIR).
+Canonical engineering baseline: [a048949b5734855106fa60df80d229504a9cea28](https://github.com/kkkkmini/NAZIR/commit/a048949b5734855106fa60df80d229504a9cea28), branch `claude/nazir-integration`. [CI 46864712560](https://github.com/kkkkmini/NAZIR/actions/runs/46864712560) check and db succeeded at that SHA, not evidence of future SHAs.
+D ledger frozen evidence at [c95f3e5a66b80a5dcdd9e34f527c4ff61793dd56](https://github.com/kkkkmini/NAZIR/blob/c95f3e5a66b80a5dcdd9e34f527c4ff61793dd56/docs/project/tracks/D_EXTERNAL_INTEGRATIONS.md), especially §§11, 13–17. Early sections are historical; later evidence supersedes them. F must recheck HEAD, CI, config and current C decisions before changes. Existing integration contains a selective older D documentation version; selectively import the latest ledger + this handoff without blanket branch merges or old code regression. Preserve history and branches until consumers and owner-approved retirement are identified.
+
+## 2. Inventory and verified status
+
+| Asset / work | Evidence and limitations |
+|---|---|
+| Neon development | `nazir-preview`, existing integration database. Keep unchanged until F explicitly plans migration. |
+| Neon Step 9 pilot | `nazir-step9-test`, branch `step9-test`, database `nazir_step9_test`, PostgreSQL 16.16, Singapore. 10 completed Prisma migrations, source checksum matched, 30 public tables, orders/tickets/outbox each 0, order_number_seq 1 / is_called=false at verification. |
+| Neon operations candidate | `nazir-ops-staging`, branch `ops-staging`, database `nazir_ops_staging`, PG16.16, Singapore, 0 public tables, no production binding. Owner retained for direct migration; runtime and backup roles created with scoped access and default grants, including backup sequence SELECT. Both non-admin, no schema CREATE. Actual app/dump/table-specific grants not yet verified. Free plan, 6-hour history. |
+| Restore evidence | Manual root baseline snapshot restored into separate `track-d-baseline-restored`, finalize=false. Original and restored checksums match: 30 tables, 342 columns, 146 constraints, 105 indexes, 28 triggers, 17 functions, 1 sequence; migration and sequence state match. Provider schema diff timed out, catalog comparison limited to checked definitions. No complete populated application logical restore or measured end-to-end RPO/RTO. |
+| Synthetic branch evidence | `track-d-restore-drill`, `track-d-synthetic-checkpoint`: one synthetic probe row and identity sequence preserved by branch copy, not populated application snapshot restoration. Non-root snapshot request rejected. Drill branch subsequently modified with extracted additive monitoring/alert SQL only, not a clean Prisma reference; two synthetic alert deliveries left PROCESSING. Neither branch may be used as application DB. Retain snapshot/branches until reviewed; monitor free quota. |
+| Vercel | Project `nazir`, verified existing vercel.app domain, Preview authentication enabled all_except_custom_domains; exact integration and Step 9 deployments READY at verified revisions. Generic Preview Sheets entries coexist with branch-specific entries. Production env entries not returned; actual plan/spend not available through connected API. No paid change or production activation. |
+| Step 9 exact revision | [6942516e472e9d282da2320311ccc98ef0ccf3ab](https://github.com/kkkkmini/NAZIR/commit/6942516e472e9d282da2320311ccc98ef0ccf3ab), branch `gpt/nazir-step9-outbox`; 27 focused existing tests passed in previous execution. Pilot original DB must not be migrated to integration schema before exact-SHA pilot completion or F-approved replacement strategy. |
+| Sheets live read | Existing service-account credentials injected by Vercel; same SHA build called smoke handler, real Google token and Orders header read succeeded. Not an authenticated HTTP POST to deployed URL. TEST spreadsheet ID match was verified by previous build, 12 headers, 999 usable data slots, A2:L2 empty, writer service-account permission visible; exact identity matching and named-range inventory still needed. |
+| Sheets write | NOT DONE: no synthetic order inserted, no write flags enabled, no live worker delivery, retry or duplicate/reordering evidence. Existing connector direct sheet edits or test doubles are not runtime E2E. |
+| Job monitoring | Exact integration SQL exercised on disposable drill: missing heartbeat detection, one alert per incident, newer successful execution suppresses stale earlier failure, newer failure generates separate alert. |
+| Alert delivery | Exact enqueue/claim/finish SQL on drill: 2 enqueued, repeat 0; distinct concurrent claims; wrong and old lease tokens rejected; retry reclaimed same alert at attempt 2. No actual scheduled invocation, receiver/acknowledgment or external message. |
+| Toss prior work | Step 6 preservation [cdcda36357c1ba6b673269f6b576aa603fd73e46 handoff](https://github.com/kkkkmini/NAZIR/blob/cdcda36357c1ba6b673269f6b576aa603fd73e46/docs/STEP6_HANDOFF.md). Documentation-key sandbox card approve, IN_PROGRESS, post-approval idempotency/concurrency, expiry, nonce and limited cancel checks reported. Trial-store, real devices, easy-pay, nonempty transaction reconciliation and E-012 unresolved. Preservation is evidence, not canonical code. |
+| NICE prior work | Requirements researched, DI and egress/IP, provider-specific guide, test/live credentials, pricing and screening require written confirmation. No actual identity verification or contract confirmed. |
+| Contracts | Draft inquiries in ledger §14, unsent. Legal contracting entity undecided; foundation participation is a possibility, not a confirmed authorization. Historical onboarding assumptions must not override owner's latest decision. |
+
+## 3. Access and safety contract
+
+All engineering resources already exist in connected Neon, Vercel, GitHub and Drive; resolve by project/branch names and read authorized metadata. Public repository: never include credential values, private account IDs, private vendor correspondence, personal data, raw DI, phone numbers, or full DB connection strings. Use provider secret storage and process-only secure injection. No user should need to paste secrets in chat. F may operate within the existing isolated-test scope; destructive/shared/production changes, real payment/identity activity, new costs, vendor contracts or broad permission changes require separate owner approval.
+
+Step 9 Preview branch already has Sensitive DATABASE_URL (pooled), DATABASE_URL_UNPOOLED (direct), GOOGLE_SHEETS_CLIENT_EMAIL, GOOGLE_SHEETS_PRIVATE_KEY, GOOGLE_SHEETS_SPREADSHEET_ID, NAZIR_SHEETS_SMOKE_SECRET and plain NAZIR_RUNTIME_ENV=test. Do not recreate these. Integration DB variables are separately scoped. No CRON_SECRET, monitor/alert or pilot-write entries returned in last audit. Existing generic Sheets credentials must not be removed until consumers and replacements verified.
+
+A long-lived temporary Vercel Preview share link was denied by automated approval review; do not bypass that decision. Never weaken Preview protection, activate persistent writable test endpoints or rely on disabling a flag in a newer immutable deployment to revoke older ones. Local previous environment lacked PostgreSQL client/dump utilities and Git DNS access; Vercel Sandbox included quota not verified. Establish safe, authorized execution environment and cost ceiling first; no indefinite retries or unapproved usage. Existing CI and deployment hooks may run on docs pushes; no project hook policy changes here.
+
+## 4. F execution backlog — order, parallelism, acceptance criteria
+
+Owner's current priority: defer Toss/NICE technical activity, maximize everything else first. P0 workstreams A–D can run in parallel under F; use isolated resources and exact revisions, batch commits and verify CI at milestones. Dates are planning targets, not promises.
+
+### F-D01 (P0) — Sheets real worker and operational delivery
+1. Reconcile Step 9 preservation and integration operational adapter/contracts. Obtain private one-shot runner using trusted injected existing credentials; no persistent write-enabled public/immutable deployment, no broad bypass. If runner needs code, F implements and owns it. Ensure single-execution lock, exact DB host/name/revision and approved TEST-only target.
+2. Preflight actual service account identity/editor, tab, template, first sequence and empty row plus **named-range** markers (not developer metadata). Writer uses nz_slot and nz_evt named ranges atomically; inspect real inventory. Verify order UUID and first sequence.
+3. Create exactly one synthetic PENDING order with MOCK identity and priced seat through booking service, no payment or ticket. Deliver only its ORDER_CREATED v1 through actual worker; verify row, slot and event marker and DB outbox state.
+4. Exercise bounded retry after controlled failure, ambiguous-response readback, duplicate replay and ordering as safely supported. Distinguish simulated failure from live provider behavior. No duplicate rows/tickets/orders. Do not alter production data. Disable runner and prove old capability cannot run. F then integrates production-suitable delivery and consistency checks, not simply enabling the experimental fixed-slot pilot (marker limits, rotation, capacity, editable operator view and approved schema). DB source of truth, mirror failures cannot roll back business transaction.
+5. Acceptance: reproducible evidence of real worker -> Google writes, state/marker readback and retry/replay; integration Preview smoke with mock providers; E independently verifies. If blocked, record exact failing gate, don't substitute direct cell edits.
+
+### F-D02 (P0) — operations database and recovery
+1. Confirm approved latest integration SHA and migration chain (17 at a048949; Step 9 10 is separate). Use exact `npm run db:migrate:deploy` with direct owner URI in private process. No manual SQL substitution or db push. Confirm migration names, checksums, status, no drift. `nazir_ops_staging` does not end in _test: respect existing CLI runtime guard; use a separately named test DB for test-mode execution.
+2. Verify pooled runtime and direct owner separation, effective grants on each table (especially immutable ledgers and _prisma_migrations), app connections, concurrency/pool/timeout behavior. Backup role must read sequence and required data, not mutate or create. No secrets printed.
+3. Restore rehearsal with synthetic application data in separate isolated test target; logical pg_dump/restore plus PITR/snapshot, row/sequence and order/payment/ticket/outbox invariants; time actual end-to-end recovery. Proposed RPO 15 min / RTO 60 min not approved or verified. Plan backup cadence, encryption/storage/retention, monitoring, and pause/reconcile sales on actual recovery. No production connection or seed without approval.
+4. Acceptance: exact staging migration history, role and connectivity tests, meaningful populated restore evidence, cost-aware backup policy; E reviews independently.
+
+### F-D03 (P0) — scheduler and operational alerts
+1. Integrate authenticated internal GET jobs: expire-orders, deliver-outbox, check-consistency, recover-payments, monitor-jobs (PG-dependent production jobs deferred; mock-only test allowed). Cron secret minimum 32 chars, fail closed. Current monitor-app code explicitly excludes Production even when enabled. Alert port currently test/injected only; implement reviewed production opt-in, actual receiver/acknowledgment/idempotency and route/schedule contract.
+2. Agree alert channel/recipient and escalation policy with C/owner; verify current configured plan permits required scheduling and commercial usage. No production job activation yet. Proposed expiry/recovery 1m, outbox 1m, consistency and monitoring cadences based on actual code and approved policy. Reconcile existing thresholds (180s and 3900s) and UNKNOWN 10m/imminent logic against C; do not treat prior design proposals as approved.
+3. Execute actual scheduled isolated jobs; verify run records, overlapping invocations, missed runs and restart/catch-up, dead outbox and alert reattempt, actual receipt/ack with approved test destination and no PII. Need independent monitoring of scheduler outage. Verify paid plan/usage only with approval.
+4. Acceptance: actual scheduler invocations and delivered test notification, dedup and outage evidence; E independent QA. Code/DB tests alone do not pass this gate.
+
+### F-D04 (P1, parallel) — deployment, configuration and security
+Inventory active A-1/A-2/F/pilot branch consumers before removing generic envs or restricting auto-deploy. Keep current authentication and branch-specific secret isolation. Preserve main behavior until approved. Validate runtime/CI Node compatibility, region, pool/function duration, no client secret exposure, role access, TLS and trusted origins. Confirm commercial hosting plan and actual costs with owner, domain/DNS only after approval. No destructive cleanup or paid static IP purchase without approval. Acceptance: scoped test/production credentials and deployment policy evidence; final live environment approved separately.
+
+### F-D05 — integration and QA (target Dec 6)
+Integrate A-1/A-2 with F APIs and current C policy; use mock payment/identity only, keep test isolated. Verify exact integrated SHA lint/typecheck/unit/build/bundle/DB CI, user flows, admin flows, concurrency and operational jobs. Hand off evidence and remaining risks to E. Dec 6 target is a testable service, not guarantee or production launch. Dec 12 promotional site and Dec 25 sale are prior conditional milestones; F verifies public content/security gates separately, real sale only after all legal/provider/payment/identity/QA approvals.
+
+### F-D06 — deferred Toss/NICE technical integration
+Resume only after owner changes priority and new D supplies confirmed provider conditions. Toss: trial vs documentation vs actual merchant keys, real devices and card/easy-pay flows, MID/amount, retries, refunds, transaction reconciliation, E-012 signed-webhook contract or explicitly provider-approved alternative; no unsigned acceptance or silent startup-guard relaxation. NICE: provider-specific guide/crypto vectors, DI identity/quotas, callback/concurrency, outbound IP/domain, cost, secure test/live credentials. E verifies real-provider scenarios before sale. Follow final integration contracts, do not blindly import preservation branches.
+
+## 5. Successor Track D scope and order
+
+1. Resolve who actually operates, sells, receives funds, issues receipts and bears refunds/liability. Assess foundation authorization/contract eligibility first as owner currently prefers preserving it if viable; compare alternate personal business registration if not. No assumption that registration is necessary or foundation authorized. Consult current official Korean legal/tax and provider guidance when working on these issues; no definitive legal advice from technical ledger.
+2. Check registration eligibility/required approvals, entity, 업종, 통신판매업, tax, privacy/consumer duties as applicable. Owner approves and signs; no filing without authorization.
+3. Coordinate existing merchant application status, provider inquiries and quotes, then actual Toss/NICE contract/screening on owner-approved entity. Existing drafts unsent (§14); do not advance earlier application by assumption, do not send mail or agreements without owner approval. User deferred these for now; do not restart provider technical work in D.
+4. Get written E-012 answer, allowed methods, fees/settlement, DI/IP/contract and test/live requirements; securely transmit approved technical prerequisites and evidence to F; no secrets in public GitHub or chat.
+5. C owns policy decisions; D verifies applicable business/administrative requirements; F implements; E verifies; owner approves release. If material requirements change, send written change summary to F/C. New D does not reopen engineering work.
+
+## 6. Acceptance checklist for transfer
+
+- [x] D technical evidence and inventory recorded, exact revisions and limitations distinguished.
+- [x] Remaining backlog, single technical owner, dependencies and completion criteria defined.
+- [ ] F reads this document plus ledger §§11, 13–17, checks latest integration revision, accepts technical ownership and prioritizes F-D01–F-D05.
+- [ ] F selectively imports handoff/ledger to canonical docs and reconciles status/owner fields; no blanket code merge. Record accepted revision and any discrepancies.
+- [ ] Owner opens successor D session with new scope and F acceptance status; former D engineering session becomes archival. Do not delete branch, snapshot, credential or test environment as part of transfer.
+- [ ] E receives final integrated validation package when ready.
+
+No resource/config changes, external messages, real transactions, plan upgrades, or production activation are authorized by this handoff. F owns all remaining technical work including future provider integrations; new D owns only commercial and administrative coordination.
