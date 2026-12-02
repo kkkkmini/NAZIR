@@ -2,6 +2,7 @@ import "server-only";
 import {getPrisma} from "../db/client";
 import type {SqlExecutor} from "../db/sql";
 import {checkCronAuthorization} from "./cron-auth";
+import {jobResponseFailed} from "./job-result";
 import {operationalEnvironment,consistencyEnabled,operationalDeliveryConfig} from "../outbox/operational-config";
 import {finishJobRun,inspectJobHealth,queueReviewAlerts,startJobRun,type JobName} from "./monitoring";
 const sql:SqlExecutor=(q,p)=>getPrisma().$queryRawUnsafe(q,...p);
@@ -17,15 +18,7 @@ export async function trackedJob(request:Request,job:JobName,run:()=>Promise<Res
     throw e;
   }
   if(id)try{
-    let failed=!response.ok;
-    if(response.ok){
-      const s=await response.clone().json() as Record<string,unknown>;
-      const results=s.results as Record<string,unknown>|undefined;
-      const escalation=s.escalation as Record<string,unknown>|undefined;
-      const tx3=s.tx3 as Record<string,unknown>|undefined;
-      failed=Number(tx3?.errors??0)>0||Number(s.failed??0)>0||Number(s.dead??0)>0||Number(s.lostLease??0)>0||Number(results?.error??0)>0||Number(escalation?.reviewErrors??0)>0;
-      if(job==="recover-payments"&&s.providerAvailable===false&&Number(s.prolonged??0)>0)failed=true;
-    }
+    const failed=await jobResponseFailed(job,response);
     await finishJobRun(sql,id,failed?"FAILED":"SUCCESS");
   }catch{console.error("[job-monitor] finish record unavailable",job);}
   return response;
