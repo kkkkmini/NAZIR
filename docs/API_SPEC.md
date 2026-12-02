@@ -648,3 +648,8 @@ Legacy injected access mode true is local/test password-bootstrap only. NAZIR_AD
 ## 2026-12-01 — separate ten-seat policy candidate
 
 Catalog exposes `maxSeatsPerOrder` (10), replacing `maxSeatsPerIdentity`. `/my-quota` retains `seatLimit` and `remaining` as per-order ceiling 10, `countedSeats` is accounting only; `activeOrderId` blocks a second active order. No cumulative ceiling. Existing abuse limits remain. Phase 1 refund rules unchanged except up to 10 items/order.
+
+
+### 2026-12-02 internal operational extensions
+
+New orders bind immutable internal refund-policy version E005_PHASE1_FULL_REFUND_V1. This is not actual policy disclosure evidence and cannot authorize fees. Admin monitoring (MFA, non-production) returns bounded delivery states and sanitized report run metadata; external delivery remains NOT_CONNECTED. Isolated alert/PG audit and initial test admin primitives have no new public route or live adapter. See F_BATCH_20261202 for limits.

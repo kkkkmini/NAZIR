@@ -244,3 +244,8 @@ Step 5 통합(2026-11-28): 사전 점검에서 Step 5와 통합 브랜치의 공
 ## 2026-12-01 — separate ten-seat policy candidate
 
 Verified old-policy code checkpoint and separate candidate, remaining gates: [F_VERIFIED_CHECKPOINT_20261201](./tracks/F_VERIFIED_CHECKPOINT_20261201.md). Candidate is not merged or deployed; exact CI must be checked.
+
+
+## 2026-12-02 grouped Track F work
+
+Ten-seat candidate 30cb340 CI verified SUCCESS and fast-forwarded to integration. Latest grouped work, limitations and launch gates: [F_BATCH_20261202](tracks/F_BATCH_20261202.md). New code CI must be verified. No shared migrations or external activation.

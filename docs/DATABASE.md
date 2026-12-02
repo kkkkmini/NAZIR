@@ -1898,3 +1898,8 @@ migration `20261129120000_order_number_sequence`(raw SQL, `BEGIN; … COMMIT;`, 
 ## 2026-12-01 — separate ten-seat policy candidate
 
 New migration `20261201200000_order_limit_ten`: `show_sessions.max_seats_per_order` fixed at 10; historical `purchase_quotas.seat_limit` nullable, no cumulative cap; `counted_seats` integer, nonnegative. Keep quota lock/FK, one active order, immutable ledger. Database guard rejects >10 items/order. Old binaries require coordinated replacement.
+
+
+### 2026-12-02 operational extensions
+
+Migration 20261202120000_refund_policy_baseline adds immutable nullable orders.refund_policy_version; old rows remain unknown, new Phase 1 orders bind no-fee implementation. Migration 20261202130000_alert_delivery_and_report_runs adds 2 tables: operational_alert_deliveries (one per immutable intent, fenced lease, attempts, retry/SENT/DEAD state) and pg_reconciliation_runs (immutable sanitized report scope hash/times/counts). No payment or ticket mutation by these workers. Not applied to shared DB in this work.
