@@ -5,3 +5,5 @@ In-memory execution of the same validator function against exact proposed file c
 Same validator function executed in memory: draft PASS 200/6/1200, release blocked, old photo geometry rejected, duplicate pair rejected. All 1200 undecided. CLI/CI/DB not run.
 
 2026-12-02: in-memory validator PASS 200/6/1200; each session 171 GENERAL_CANDIDATE + 29 RESERVE_BLOCKED. Incorrect reserve classification and reserve initially AVAILABLE both rejected; release remains blocked. Node CLI/CI/DB not executed.
+
+2026-12-02 final-price update: in-memory validation PASS 200/6/1200, ONLINE 1026/RESERVE 174, price 40000 each, no invitation allocations. Three negative mutations (price, reserve online, invitation) rejected. Release remains blocked. Node CLI/CI/DB not run.

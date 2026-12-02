@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-01",
+  "asOf": "2026-12-02",
   "openingTargetDate": "2026-12-25",
   "openingTimeKST": null,
   "internalMvpTargetDate": "2026-12-12",
@@ -40,6 +40,8 @@
     "perSession": true,
     "automaticRelease": false,
     "price": "UNIFORM_IF_APPROVED",
-    "invitationAndExclusionOverridesPending": true
-  }
+    "invitationAndExclusionOverridesPending": false,
+    "permanentExclusionAndSafetyReviewPending": true
+  },
+  "initialInvitationAllocationCountPerSession": 0
 }

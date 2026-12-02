@@ -1,9 +1,10 @@
 {
   "mode": "UNIFORM_ALL_SEATS_ALL_SESSIONS",
   "currency": "KRW",
-  "basePrice": null,
+  "basePrice": 40000,
   "discounts": "PHASE_2",
   "overrides": [],
-  "reviewStatus": "PRICE_PENDING",
-  "bookingFeeKRW": 0
+  "reviewStatus": "PRICE_CONFIRMED",
+  "bookingFeeKRW": 0,
+  "source": "2026-12-02 user relayed production team final price"
 }
