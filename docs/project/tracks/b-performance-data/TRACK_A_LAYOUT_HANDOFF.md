@@ -17,3 +17,6 @@ Use seat-inventory.workbook-draft.csv, grid_column/grid_row and source_cell for 
 
 ## 2026-12-02 latest production-team update (supersedes price/invitation pending)
 Final uniform price KRW 40000; no initial invitation allocation; 기본 sheet retained. 1026 ONLINE / 174 RESERVE authoring allocations, with proposed AVAILABLE / BLOCKED initial DB mapping and 40000 across all 1200 records. RESERVE is an authoring category only; not a DB enum. All review_status remain PENDING_APPROVAL; no live inventory, no automatic release. Separate final permanent-exclusion/safety review and explicit approval still required; no separate walkup seats assumed. No initial invitation does not mean future manual exceptions forbidden. Initial gross ceiling KRW 41040000 before any further exclusions; theoretical all-numbered-seat ceiling 48000000 conditional on lawful/safe reserve release. Opening timestamp, public content, F/E checks and release authorization pending. Do not use older pending price/invitation notes. No runtime or DB writes.
+
+## Final management transfer
+Existing Track A absorbs B data management. See TRACK_B_TO_A_FINAL_HANDOFF.md for current responsibilities and contract review; newer data and decisions supersede historical notes.
