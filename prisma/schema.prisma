@@ -764,6 +764,7 @@ model OperationalAlert {
   dedupeKey String @map("dedupe_key") @db.VarChar(200)
   severity String @db.VarChar(8)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  delivery OperationalAlertDelivery?
   @@unique([code,dedupeKey], map: "operational_alerts_code_dedupe_uq")
   @@map("operational_alerts")
 }
@@ -776,4 +777,31 @@ model InternalJobRun {
   outcome String? @db.VarChar(12)
   @@index([jobName,startedAt], map: "internal_job_runs_job_start_idx")
   @@map("internal_job_runs")
+}
+
+model OperationalAlertDelivery {
+ alertId String @id @map("alert_id") @db.Uuid
+ status String @default("PENDING") @db.VarChar(12)
+ attemptCount Int @default(0) @map("attempt_count")
+ leaseToken String? @map("lease_token") @db.Uuid
+ lockedUntil DateTime? @map("locked_until") @db.Timestamptz(6)
+ nextAttemptAt DateTime? @map("next_attempt_at") @db.Timestamptz(6)
+ deliveredAt DateTime? @map("delivered_at") @db.Timestamptz(6)
+ updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+ alert OperationalAlert @relation(fields:[alertId], references:[id], onDelete:Restrict,onUpdate:Restrict,map:"operational_alert_deliveries_alert_fk")
+ @@index([status,nextAttemptAt,lockedUntil],map:"operational_alert_deliveries_due_idx")
+ @@map("operational_alert_deliveries")
+}
+
+model PgReconciliationRun {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ scopeHash String @map("scope_hash") @db.VarChar(64)
+ reportFrom DateTime @map("report_from") @db.Timestamptz(6)
+ reportTo DateTime @map("report_to") @db.Timestamptz(6)
+ reportEntries Int @map("report_entries")
+ matchedLedgerRows Int @map("matched_ledger_rows")
+ issues Json
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@index([scopeHash,createdAt],map:"pg_reconciliation_runs_scope_idx")
+ @@map("pg_reconciliation_runs")
 }

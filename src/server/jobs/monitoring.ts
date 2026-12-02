@@ -1,7 +1,7 @@
 import type {SqlExecutor} from "../db/sql";
 export const JOBS=["expire-orders","recover-payments","deliver-outbox","check-consistency"] as const;
 export type JobName=typeof JOBS[number];
-export type AlertCode="PAYMENT_UNKNOWN_10M"|"PAYMENT_UNKNOWN_IMMINENT"|"REVIEW_CRITICAL"|"OUTBOX_DEAD"|"JOB_UNHEALTHY";
+export type AlertCode="PAYMENT_UNKNOWN_10M"|"PAYMENT_UNKNOWN_IMMINENT"|"REVIEW_CRITICAL"|"OUTBOX_DEAD"|"JOB_UNHEALTHY"|"PG_RECONCILIATION_MISMATCH";
 const thresholds:Record<JobName,number>={"expire-orders":180,"recover-payments":180,"deliver-outbox":180,"check-consistency":3900};
 /** Record an immutable notification intent once per UNKNOWN episode and escalation.
  * Immediate imminent alert subsumes 10-minute alert; later imminent escalation gets its own intent.

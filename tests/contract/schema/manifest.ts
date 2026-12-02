@@ -58,7 +58,7 @@ export const TABLES = [
   "rate_limit_counters",
   "pii_erasure_logs",
   "outbox_attempt_logs",
-  "operational_alerts", "internal_job_runs",
+  "operational_alerts", "internal_job_runs", "operational_alert_deliveries", "pg_reconciliation_runs",
 ] as const;
 
 // ───────────────────────── MIG-02: partial unique indexes ─────────────────────────
@@ -205,6 +205,12 @@ const vocab = (table: string, column: string, values: readonly string[], suffix 
 });
 
 export const CHECKS: CheckSpec[] = [
+ {name:"operational_alert_deliveries_status_ck",table:"operational_alert_deliveries",columns:["status"]},
+ {name:"operational_alert_deliveries_attempt_ck",table:"operational_alert_deliveries",columns:["attempt_count"]},
+ {name:"operational_alert_deliveries_state_ck",table:"operational_alert_deliveries",columns:["status","lease_token","locked_until","next_attempt_at","delivered_at"]},
+ {name:"pg_reconciliation_runs_scope_ck",table:"pg_reconciliation_runs",columns:["scope_hash","report_from","report_to"]},
+ {name:"pg_reconciliation_runs_counts_ck",table:"pg_reconciliation_runs",columns:["report_entries","matched_ledger_rows"]},
+ {name:"pg_reconciliation_runs_issues_ck",table:"pg_reconciliation_runs",columns:["issues"]},
   {name:"orders_refund_policy_version_ck",table:"orders",columns:["refund_policy_version"]},
   {name:"operational_alerts_code_ck",table:"operational_alerts",columns:["code"]},
   {name:"operational_alerts_severity_ck",table:"operational_alerts",columns:["severity"]},
@@ -358,6 +364,9 @@ export const NON_UUID_ID_COLUMNS = new Set([
 
 /** pg_trigger.tgtype bits: ROW(1) | BEFORE(2) | DELETE(8) | UPDATE(16); an AFTER trigger has no BEFORE bit */
 export const IMMUTABLE_TRIGGERS = [
+ {name:"operational_alert_deliveries_no_delete",table:"operational_alert_deliveries",tgtype:1 | 2 | 8,function:"ledger_reject_delete"},
+ {name:"pg_reconciliation_runs_no_update",table:"pg_reconciliation_runs",tgtype:1 | 2 | 16,function:"ledger_reject_update"},
+ {name:"pg_reconciliation_runs_no_delete",table:"pg_reconciliation_runs",tgtype:1 | 2 | 8,function:"ledger_reject_delete"},
   {name:"orders_refund_policy_version_no_change",table:"orders",tgtype:1 | 2 | 16,function:"orders_reject_refund_policy_change"},
   {name:"order_items_per_order_limit",table:"order_items",tgtype:1 | 2 | 4,function:"order_items_check_order_limit"},
   {name:"operational_alerts_no_update",table:"operational_alerts",tgtype:1 | 2 | 16,function:"ledger_reject_update"},
