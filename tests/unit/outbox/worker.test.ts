@@ -74,3 +74,11 @@ describe("outbox retry and batch", () => {
     expect(r.fail).not.toHaveBeenCalled();
   });
 });
+
+it("strict mirror supersession failure is surfaced instead of acknowledging a missing row",async()=>{
+ const event={...created,newerSent:true};
+ const r=repository(event);
+ const mirror:MirrorAdapter={apply:vi.fn(),verifySupersession:vi.fn(async()=>{throw new Error("missing row");})};
+ expect(await runOutboxBatch(r,mirror,policy,1)).toMatchObject({dead:1,superseded:0});
+ expect(r.complete).not.toHaveBeenCalled();expect(mirror.apply).not.toHaveBeenCalled();
+});

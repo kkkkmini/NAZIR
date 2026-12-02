@@ -168,9 +168,10 @@ async function requeryOne(deps: RecoveryDeps, provider: PaymentProvider, c: Clai
       merchantPaymentRef: c.merchant_payment_ref,
       providerPaymentId: c.provider_payment_id,
       evidence: { kind: "PROVIDER_REPORTED", state: r.state },
-      source: "PG_REQUERY",
+      source: "PG_REQUERY", recoveryClaim:{token:c.token,previousCount:c.requery_count},
     });
     if (f.kind === "refused") {
+      if(f.reason==="STALE_RECOVERY_CLAIM"){count("stale_negative_claim");s.results.lost_claim++;return;}
       console.error(`[payment-recovery] failure not applied: ${f.reason} payment=${c.id}`);
       return later(`failure_refused_${f.reason.toLowerCase()}`);
     }

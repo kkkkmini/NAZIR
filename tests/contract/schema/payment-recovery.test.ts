@@ -553,3 +553,15 @@ it("staff requery audits intent and does not close a case on inconclusive lookup
  expect(await fx.q("SELECT status FROM review_cases WHERE id=$1",[caseRow.id])).toEqual([{status:"OPEN"}]);
  expect(await fx.q("SELECT action FROM admin_audit_logs WHERE target_id=$1",[caseRow.id])).toEqual([{action:"PAYMENT_REQUERY"}]);
 });
+
+it("stale negative lookup cannot release UNKNOWN seats after a newer inconclusive claim",async()=>{
+ quiet();const c=await unknown({pg:"none"}),g=gatedProvider();
+ const stale=runTargetedPaymentRecovery(rdeps({provider:g.p}),c.paymentId);
+ await until(()=>g.waiting.some(w=>w.key===c.key));
+ try{
+  await due(c);
+  expect(await runTargetedPaymentRecovery(rdeps(),c.paymentId)).toMatchObject({kind:"CHECKED",results:{rescheduled:1}});
+ }finally{for(const w of g.waiting)w.answer({kind:"REPORTED",state:"ABORTED",providerPaymentId:c.key,merchantPaymentRef:c.ref});}
+ expect(await stale).toMatchObject({kind:"CHECKED",results:{lost_claim:1},reasons:{stale_negative_claim:1}});
+ expect(await st(c)).toMatchObject({pay:"UNKNOWN",status:"PAYMENT_UNKNOWN",holds:["CONFIRMING","CONFIRMING"],counted:2,tickets:0});
+});

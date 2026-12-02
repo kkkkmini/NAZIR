@@ -23,7 +23,7 @@ export async function trackedJob(request:Request,job:JobName,run:()=>Promise<Res
       const results=s.results as Record<string,unknown>|undefined;
       const escalation=s.escalation as Record<string,unknown>|undefined;
       const tx3=s.tx3 as Record<string,unknown>|undefined;
-      failed=Number(tx3?.errors??0)>0||Number(s.failed??0)>0||Number(results?.error??0)>0||Number(escalation?.reviewErrors??0)>0;
+      failed=Number(tx3?.errors??0)>0||Number(s.failed??0)>0||Number(s.dead??0)>0||Number(s.lostLease??0)>0||Number(results?.error??0)>0||Number(escalation?.reviewErrors??0)>0;
       if(job==="recover-payments"&&s.providerAvailable===false&&Number(s.prolonged??0)>0)failed=true;
     }
     await finishJobRun(sql,id,failed?"FAILED":"SUCCESS");

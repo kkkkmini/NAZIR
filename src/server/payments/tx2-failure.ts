@@ -32,11 +32,13 @@ export interface FailureInput {
   providerPaymentId: string;
   evidence: Exclude<FailureEvidence, { kind: "ADMIN_EVIDENCE" }>;
   source: FailureSource;
+  /** Fence negative observations made by the recovery worker. */
+  recoveryClaim?:{token:string;previousCount:number};
 }
 
 export type FailureOutcome =
   | { kind: "failed"; orderId: string; paymentId: string; orderStatus: "PENDING" | "EXPIRED"; expiry?: ExpireOutcome }
-  | { kind: "refused"; reason: FailureRejection | "PAYMENT_NOT_FOUND" | "PROVIDER_MISMATCH" | "WRONG_PAYMENT" | "INVALID_INPUT"; orderId: string | null; paymentId: string | null; paymentStatus: string | null; orderStatus: string | null };
+  | { kind: "refused"; reason: FailureRejection | "PAYMENT_NOT_FOUND" | "PROVIDER_MISMATCH" | "WRONG_PAYMENT" | "INVALID_INPUT" | "STALE_RECOVERY_CLAIM"; orderId: string | null; paymentId: string | null; paymentStatus: string | null; orderStatus: string | null };
 
 /** Provider error code as stored: printable, ≤ 100 chars (payments.failure_code); anything else becomes a fixed token. */
 function failureCode(e: FailureInput["evidence"]): string {
@@ -71,6 +73,10 @@ async function body(tx: SqlExecutor, input: FailureInput): Promise<FailureOutcom
   if (items.length > 0) await lockSeatsSorted(tx, items.map((i) => i.session_seat_id));
   const holds = await readOrderHolds(tx, order.id);
   const instant = await readDecisionInstant(tx, order.id, "hold_expires_at");
+  if(input.recoveryClaim&&payment.status==="UNKNOWN"){
+    const [current]=await tx<{valid:boolean}>("SELECT EXISTS(SELECT 1 FROM payments WHERE id=$1::uuid AND status='UNKNOWN' AND next_requery_at=$2::timestamptz AND next_requery_at>clock_timestamp() AND requery_count=$3::int+1) AS valid",[payment.id,input.recoveryClaim.token,input.recoveryClaim.previousCount]);
+    if(!current?.valid)return refused("STALE_RECOVERY_CLAIM",ctx);
+  }
   const plan = planFailure(order, payment, payments, holds, input.evidence, planningInstant(instant.at, order.holdExpiresAt, instant.due));
   if (!plan.ok) return refused(plan.reason, ctx);
 
