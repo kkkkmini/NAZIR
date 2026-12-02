@@ -134,3 +134,51 @@ No provider support request sent, no settings mutated, no trial payments execute
 - The live integration comparison resolved to `5cc263a3fb938bdc9d295638327e27987832a740`. Its Vercel check succeeded and the Preview was READY. The GitHub workflow lookup returned no Actions runs for that SHA, so check/db success on `e443198` is historical evidence only. [Integration commit](https://github.com/kkkkmini/NAZIR/commit/5cc263a3fb938bdc9d295638327e27987832a740)
 - The Step 9 remote branch and READY Preview matched `6942516e472e9d282da2320311ccc98ef0ccf3ab`. The GitHub CI workflow reported success for this SHA. Local test results above use a different commit. [Step 9 CI](https://github.com/kkkkmini/NAZIR/actions/runs/46413984595)
 - Resume with a vendor-supported Preview-only allowlist that demonstrably preserves Production handling, or resolve the rejected setting change with the project owner. Use the approved secret entry path for the isolated DB and test credentials, and obtain authenticated access to the one protected test deployment. Apply the selected revision’s migrations on the isolated DB, verify the sequence against an unused TEST grid slot and confirm header read before enabling a single synthetic-order write. Capture event state, row, and marker evidence for the success and controlled retry/replay cases, then disable pilot write access. No Production configuration, shared DB data, payment, contract or application code was changed.
+
+## 14. Track D Phase 3 — 2026-12-02 KST
+
+### Sheets / Neon 격리 Preview · 부분 완료
+
+- Track F 최종 인수인계와 원격 비교로 revision을 정했다. 통합 정본은 `a048949b5734855106fa60df80d229504a9cea28`, 격리 파일럿 대상은 `gpt/nazir-step9-outbox`의 `6942516e472e9d282da2320311ccc98ef0ccf3ab`이다. 후자는 통합의 조상이며 현재 Step 9 READY Preview와 정확히 일치한다. 해당 SHA의 체크아웃만 마이그레이션과 합성 fixture에 사용한다. [Track F 인수인계](https://github.com/kkkkmini/NAZIR/blob/a048949b5734855106fa60df80d229504a9cea28/docs/project/tracks/F_FINAL_HANDOFF_20261202.md) · [Step 9 CI](https://github.com/kkkkmini/NAZIR/actions/runs/46413984595)
+- 환경변수 목록을 값 복호화 없이 대조했다. Step 9에 Sensitive `GOOGLE_SHEETS_CLIENT_EMAIL`, `GOOGLE_SHEETS_PRIVATE_KEY`, `GOOGLE_SHEETS_SPREADSHEET_ID`, `NAZIR_SHEETS_SMOKE_SECRET`이 등록돼 있다. Sheets 3개는 동일 이름의 전체 Preview 항목도 존재한다. 기존 3개는 Step 9 서버 내부 재사용 후보이며, 배포 시점에 적용된 값·TEST 대상·Google 권한은 아직 검증하지 못했다. 기존 smoke 값은 Vercel에서 회수하지 않는다. Step 9 전용 DB URL과 write gate는 메타데이터에서 확인되지 않았다.
+- 연결된 Vercel 인증으로 정확한 Step 9 배포의 smoke 경로에 GET을 보내 앱 `405 Method Not Allowed`와 일치하는 `x-matched-path`를 받았다. 해당 도구는 GET만 지원한다. 앱 bearer로 인증된 POST를 수행할 기존 비밀 저장소나 서버 측 실행 경로는 확보하지 못했다. `405`는 경로 도달 근거다. Google 토큰/헤더 조회의 증거는 아직 없다. [Step 9 smoke 구현](https://github.com/kkkkmini/NAZIR/blob/6942516e472e9d282da2320311ccc98ef0ccf3ab/src/server/outbox/sheets-preview.ts)
+- Neon의 `nazir-step9-test` 프로젝트에서 `nazir_step9_test`에 읽기 전용 조회를 실행했다. PostgreSQL 16.16, public 테이블 0개, 시퀀스 0개. 공유 DB 접근 없음. URL을 관리 UI에서 입력하고 마이그레이션 실행기에 안전하게 공급하는 경로가 확보될 때까지 스키마·fixture·Vercel 바인딩을 보류한다. Prisma 이력 없이 SQL만 실행하면 재실행에 영향을 주므로 해당 SHA의 `prisma migrate deploy`를 사용한다. 광범위한 seed 적용도 보류한다.
+
+#### 사용자 UI 단계와 후속 실행 순서
+
+1. Vercel의 **nazir → Settings → Environment Variables**에서 **Preview → gpt/nazir-step9-outbox** 범위를 확인한다. Google Cloud에서 전용 서비스 계정에 Sheets API를 사용하도록 설정한 프로젝트인지, Google Sheets에서 그 계정이 전용 TEST 문서에만 편집 권한을 받았는지 확인한다. 기존 3개는 우선 유지한다. 앱 smoke bearer 원본이 본인 비밀 저장소에 있으면 Vercel 값을 유지한다. 원본을 잃었다면 로컬 비밀 관리자에서 32자 이상 무작위 값을 생성하여 Step 9 전용 `NAZIR_SHEETS_SMOKE_SECRET`을 교체하고 같은 저장소에 보관한다. 서비스 계정 값은 smoke 오류가 실제로 발생했을 때만 원본을 점검·교체한다. 전체 Preview 항목 제거는 대체 성공 및 활성 소비자 확인 이후 별도 처리한다.
+2. Neon 콘솔의 **nazir-step9-test → Connect**에서 **step9-test / nazir_step9_test**를 선택한다. Vercel 동일 브랜치 범위에 pooled URL을 Sensitive `DATABASE_URL`, direct URL을 Sensitive `DATABASE_URL_UNPOOLED`로 직접 입력하고 `NAZIR_RUNTIME_ENV=test`를 지정한다. direct URL은 승인된 비밀 주입을 통해 마이그레이션 실행기에만 전달한다. 채팅, Git, 명령 인자, 로그에 자격증명을 넣지 않는다. 기존 값과 겹치는 항목은 편집 전에 브랜치 범위를 확인한다. 환경변수 반영을 위해 정확한 SHA의 Step 9 Preview를 재배포한다. write gate는 꺼둔다.
+3. 보호된 배포에 접근할 권한이 있는 Vercel 계정과 앱 bearer를 둘 다 사용할 수 있는 실행 환경에서 `POST /api/v1/internal/jobs/sheets-preview-smoke`를 호출한다. Secret은 요청 헤더로만 주입하며 응답은 HTTP 상태 및 `token/read` 또는 실패 단계만 기록한다. `200`과 `token/read: ok`가 읽기 합격이다. `502`는 configuration/token/read 단계에 따라 진단한다. 별도로 TEST 문서 ID, `Orders` 탭과 12열 헤더 템플릿 일치를 확인한다.
+4. direct 접속에서 DB 이름·endpoint를 확인한 뒤 정확한 SHA에서 `npm run db:migrate:deploy`를 실행하고 Prisma 적용 이력을 점검한다. 전용 TEST 탭의 numeric ID, 행 수, 빈 첫 슬롯과 기존 marker를 확인한다. 격리 DB에서 실제로 발급되는 첫 주문 시퀀스를 관찰하고 최소 합성 fixture 및 주문 하나만 준비한다. 정확한 pooled 호스트·DB 이름, 승인 TEST ID(`NAZIR_SHEETS_PILOT_APPROVED_SPREADSHEET_ID`), `TAB_ID`, `ROW_CAPACITY`, `FIRST_SEQUENCE`, `ORDER_ID`를 `NAZIR_SHEETS_PILOT_` 범위에 등록한다. 별도 write bearer를 `NAZIR_SHEETS_PILOT_WRITE_SECRET`에 설정한다.
+5. 위 조건이 모두 맞을 때 한시적으로 `NAZIR_SHEETS_PILOT_WRITE_ENABLED=true`를 설정해 배포하고 `POST /api/v1/internal/jobs/sheets-preview-order`로 주문당 한 번에 한 이벤트만 처리한다. 합성 주문 ID, outbox 상태·attempt, 슬롯과 marker 개수로 증빙한다. 실패 후 재시도, 응답 유실 후 readback, 동일 이벤트 재생, 중복 요청의 기대값은 동일한 슬롯·이벤트 marker 각 1개와 티켓/주문 추가 발급 0개이다. 재생이나 오류 주입에 필요한 제어 경로는 해당 SHA에서 먼저 확인하고 가능하지 않은 경우 테스트 대역 결과로 별도 기록한다. 완료 또는 중단 시 gate를 끄고 재배포한 후 꺼진 경로를 확인한다. 이전 enabled 배포에도 배포 당시 변수가 남을 수 있으므로 접근 권한과 폐기 방법을 **활성화 전에** 확정한다. 이번에는 쓰기 활성화 및 데이터 변경이 없었다.
+
+### Toss 체험 상점 · 실행 준비 / E-012 계약 대기
+
+- 계약 전 개발자센터 **개발 연동 체험 상점 → API 키**에서 결제창형 테스트 `gck/gsk` 쌍과 MID를 확인한다. F가 지정하는 결제용 격리 Preview에만 `PAYMENT_PROVIDER=toss`, `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`, `TOSS_EXPECTED_MIDS`를 적용하고, 변형을 지정해야 할 때만 `TOSS_VARIANT_KEY`를 사용한다. 서버용 키는 비밀 UI로만 입력한다. 카드·토스페이·네이버페이는 테스트 승인 대상이고 카카오페이는 계약 MID 테스트 키 대상이다. 활성화·체험 상점 결제 실행은 이번에 하지 않았다. [Toss 테스트 환경](https://docs.tosspayments.com/guides/v2/get-started/environment) · [Toss API 키](https://docs.tosspayments.com/reference/using-api/api-keys)
+- 실기기 iOS Safari와 Android Chrome에서 각 수단의 결제창 노출, 앱 전환·복귀, 승인과 취소/실패를 기록한다. 결제 인증 후 이탈, 승인 응답 유실, 중복 요청도 확인하고 주문·MID·금액·최종 PG 상태와 티켓 1회 발급을 대조한다. 증거에는 기기/OS/브라우저, 수단, KST 시각, 상태만 공개한다. 승인·부분취소·잔여 전액취소 후 `GET /v1/transactions`에서 최근 3일 거래의 KST 경계, MID, 결제/취소 금액과 상태, 각각의 `transactionKey`, 페이지 넘김, 겹친 조회와 지연 도착을 비교한다. 정산 기록은 공식 문서상 라이브 범위이다. [Toss API 레퍼런스](https://docs.tosspayments.com/reference)
+- E-012는 차단 상태다. 공식 문서는 결제 성공 리다이렉트와 서버 승인을 설명하며, 웹훅 문서는 서명 검증 중 보안 키 사용을 명시한다. 보안 키 문서는 API 개별 연동 키에만 발급된다고 명시한다. 대상 결제창형 MID에서 사용할 서명 키와 전체 운영에서 웹훅을 생략할 수 있다는 계약 근거는 확인되지 않았다. 현재 Production 시작 조건을 유지한다. [결제 흐름](https://docs.tosspayments.com/guides/v2/get-started/payment-flow) · [웹훅 이벤트](https://docs.tosspayments.com/reference/using-api/webhook-events)
+
+**Toss 문의 초안 · 미발송**
+
+> 공연 티켓 예매에 결제창형 결제위젯을 연동 중입니다. 카드·토스페이·네이버페이 및 계약 후 카카오페이에 대해, 결제창형 테스트/라이브 MID에서 `PAYMENT_STATUS_CHANGED` 서명을 검증할 보안 키의 발급 경로, 적용 이벤트, 키 회전 중첩과 재전송 시 안정적인 중복 식별 기준을 서면으로 확인 부탁드립니다. 동일 MID 서명을 검증할 키가 제공되지 않는 경우, 웹훅을 수신하지 않고 서버 승인과 결제 조회·거래대사로 운영할 수 있는 수단과 계약 조건을 명시해 주세요. 앱 복귀 누락, 승인 응답 유실, paymentKey 미확보, 상점관리자 외부 취소·부분취소에 각각 어떤 조회 키와 최종 상태를 사용할 수 있는지, 거래대사의 완전성·지연·시간대 경계 및 누락 확인 절차도 부탁드립니다.
+
+### NICE · 계약 전 문의 준비
+
+공식 안내상 휴대폰 본인확인 응답에 DI가 포함된다. 계약 상품의 DI 권한, 실제 고정 IP 의무와 비용은 도입 문의에서 확인한다. 테스트/운영 키·등록 도메인·승인 절차도 서면 답변 대기다. [NICE 휴대폰 본인확인](https://www.niceid.co.kr/product/mobile) · [NICE 공식 도입 문의](https://b2b.niceid.co.kr/inquiry)
+
+**NICE 문의 초안 · 미발송**
+
+> 공연 티켓 예매 사이트에 PASS/SMS 휴대폰 본인확인을 검토 중입니다. 사이트 내 동일인 확인에 DI를 사용할 수 있는 상품과 심사 요건, 테스트/운영 환경 및 사이트 코드·도메인/계약주체 변경 시 DI 동일성, DI 이외 응답 필드 최소화 가능 여부를 안내 부탁드립니다. 서버리스 호스팅을 사용하고 있어 테스트/운영별 고정 공인 발신 IP가 필요한 API 단계, 여러 IP와 전환 중 중첩 등록 허용 여부, 콜백 출발지·등록 도메인 조건과 IP 변경 소요시간을 확인하고 싶습니다. 최신 서버 연동 가이드, 테스트 계정 지급 시점, 서류·심사 일정, 초기/월 기본료·건당 단가·최소 약정·부가세·초과요금과 실패·재시도 과금 여부를 포함해 견적 부탁드립니다.
+
+### 스케줄러 / 모니터링 / 운영 DB
+
+- 설계안은 결제 복구·주문 만료 1분, 대사 15분 및 일일 겹침 조회, outbox·정합성·헬스 검사 분리다. F의 내부 GET 라우트와 `CRON_SECRET` 계약을 사용하고, 스케줄러마다 환경·대상 URL을 고정한다. 결제 복구와 대사는 PG 승인 확인·대사 발견을 구분하고, 기존 DB 임대·fencing·중복키를 사용한다. 마지막 **성공** 시각, 처리량, backlog 최고 경과시간, 실패/재시도, 대사 차이, UNKNOWN 지속 시간과 alert 전달을 계측한다. 제안 임계치는 1분 작업의 3회 연속 성공 누락, 대사 30분 누락, UNKNOWN 30분 CRITICAL이다. 장애 후 체크포인트부터 다시 처리하고 PG 조회 속도 제한을 지킨다. 알림 내용에는 고객 정보와 비밀값을 제외한다. 수신자·당직 응답·복구 확인은 운영 승인 필요.
+- Vercel Cron은 Production 대상이고 Hobby 최소 간격은 하루 1회다. 1분 검증은 인증된 수동 호출과 격리 환경의 임시 실행기로 먼저 검증한다. 제공사/플랜은 아직 선정하지 않았다. 무료로 가능한 중복 임대, 중단/재시작, 누락 heartbeat, 지연 복구 및 테스트 수신자 알림을 따로 확인한다. 이번에 통합 `a048949`에서 cron 인증·알림 전송 단위 테스트 **15/15 통과**. 실 스케줄, 알림 전달, 호스팅 장애 시 감시는 대기다. [Vercel Cron](https://vercel.com/docs/schedules/cron-jobs) · [Cron 요금과 제한](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing)
+- 운영 계획은 별도 Neon 프로젝트와 역할 분리(runtime pooled / migration direct / backup direct), 운영과 격리 Preview의 권한 분리, 마이그레이션 전 복원 지점, 암호화된 별도 저장소에 보관하는 논리 백업이다. 테스트 프로젝트에서 확인한 history retention은 6시간이다. Free의 복원 가능 범위는 6시간과 변경량 1GB로 제한된다. 운영 후보 목표로 승인·티켓·재고의 RPO 15분 / RTO 60분을 제안한다. 목표를 충족하려면 PITR 의존 시간·별도 백업 간격·복구 인력과 대사 절차를 확인해야 한다. 일일 논리 백업만 남았을 때 15분 RPO는 보장할 수 없다. 무료 리허설은 합성 데이터의 custom-format dump를 별도 격리 대상에 복원하여 스키마 이력, 행·시퀀스, 주문/결제/티켓/outbox 정합성과 실제 소요시간을 확인한다. 현 환경에는 직접 접속 비밀 주입과 `pg_dump`가 확인되지 않아 리허설은 미실행이다. 장애 복구 시 판매를 일시 중단하고 복구 시점 이후 PG 승인·취소를 대사한 뒤 재개한다. [Neon 플랜](https://neon.com/docs/introduction/plans) · [Neon 백업 가이드](https://neon.com/docs/manage/backup-pg-dump)
+
+### Track A / F 전달
+
+- `5cc263a`의 CI [1차 실행](https://github.com/kkkkmini/NAZIR/actions/runs/46849777388/attempts/1)은 Track F 기록상 DB 및 lint/typecheck/unit 성공, `npm run build` 실패였다. 초기 보고의 Turbopack `next/font/google` Noto Serif KR 모듈 해석 오류와 F가 기록한 `fonts.gstatic.com` HTTP 500을 구분한다. 원시 1차 로그는 이번 환경에서 직접 열지 못했다. 같은 SHA의 [2차 실행](https://github.com/kkkkmini/NAZIR/actions/runs/46849777388/attempts/2) 최신 job 결과에서 build/bundle 및 DB 성공을 재확인했다. 일시적 폰트 다운로드 문제 가능성은 가설이며, 지속적인 앱 코드 결함의 근거는 확인되지 않았다.
+- 현재 통합 `a048949`는 [CI 46864712560](https://github.com/kkkkmini/NAZIR/actions/runs/46864712560)에서 `check`, `db` 성공이며 해당 SHA의 Preview도 READY다. F 인수인계의 1,193 unit + 1,015 PostgreSQL 테스트 결과와 일치한다. A는 향후 자신의 최종 SHA를 별도 확인하고, F는 격리 파일럿 결과가 완료되면 통합 Preview의 Sheets 활성화·호환성을 따로 판단한다.
+
+이번 변경은 Track D 독립 브랜치 문서에 한정한다. 자동 배포 제한은 후순위이며 Vercel 정책·환경변수, 공유 DB·Production, 결제·계약·요금제와 Track F 코드는 변경하지 않았다.
