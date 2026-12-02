@@ -57,8 +57,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma validate
-      - name: Verify PostgreSQL client tools
+      - name: Use matching PostgreSQL 16 client tools
         run: |
-          pg_dump --version
-          pg_restore --version
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
       - run: npm run test:db

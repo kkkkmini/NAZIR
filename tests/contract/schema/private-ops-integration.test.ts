@@ -70,6 +70,11 @@ it("runs authorized mock checkout, duplicate prevention, expiry, outbox and actu
   expect(await runOutboxBatch(repo,mirror,policy,20)).toMatchObject({claimed:0});
   expect(await inspectConsistency(sql,"test")).toMatchObject({quotaMismatches:0,seatMismatches:0,orderMismatches:0});
   // Restore the populated database, not a schema-only template. No remote credentials or external network.
+  const [{major}]=await sql<{major:number}>("SELECT current_setting('server_version_num')::int / 10000 AS major",[]);
+  for(const command of ["pg_dump","pg_restore"]){
+    const version=execFileSync(command,["--version"],{encoding:"utf8",timeout:5000});
+    expect(Number(version.match(/PostgreSQL\) (\d+)/)?.[1]),"backup client major must match database server").toBe(major);
+  }
   const dir=mkdtempSync(join(tmpdir(),"nazir-restore-"));
   const restored=new TestDb(server,newThrowawayName());
   let created=false;
