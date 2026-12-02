@@ -1,5 +1,7 @@
 # NAZIR — DECISIONS
 
+> **2026-12-02 적용 기준:** Track C 개정 D-006(주문당 10매, 누적 제한 없음) 및 Phase 1 기존 적격 전액환불 유지. 수수료 계산·집행은 Phase 2, 법률 검토 전 외부 고지/집행 금지. 이전 정책 수치는 이력이며 최신 구현 기준은 F_BATCH_20261202 및 개정 정책 절 참조.
+
 > 문서 버전: 1.2 · 기준일: 2026-11-15
 > 목적: 사용자 확정 정책, 문서에 반영된 설계 채택안, 미결정 사항(권장안 포함), 외부 확인 필요 사항을 구분해 기록한다.
 > 다른 문서와 이 문서가 충돌하면 **확정 정책(§1)** 이 우선하고, 그 외에는 충돌을 버그로 간주해 같은 작업에서 문서를 정정한다.
@@ -26,7 +28,7 @@
 | D-003 | **결제 승인 확인 단계에서 최대 3분의 별도 보호 시간**을 적용한다. 3분은 보호 시간이며, 3분 경과만으로 결제 실패·좌석 해제를 하지 않는다. | DATABASE §11.6 / ARCH §5 / API §4.7 / TEST PAY-* |
 | D-004 | **본인인증은 Phase 1부터 필수**이며 **좌석 선택 전에 완료**한다. | DATABASE §6 / API §4.2 / ARCH §4 / TEST IDV-* |
 | D-005 | 결제 수단은 **카드 및 PG사가 지원하는 간편결제**. **가상계좌는 Phase 1에서 제외**한다. | DATABASE §7.1 / API §4.6 / TEST PAY-17 |
-| D-006 | 구매 한도는 **동일한 본인인증 식별자 기준, 동일 회차 최대 4석**이다. | DATABASE §6.4, §11.2 / API §4.4 / TEST QTA-* |
+| D-006 | **1회 주문 최대 10석, 동일 회차 누적 구매 제한 없음**이다(2026-12-01 Track C 개정). 활성 주문 1건, 7분 점유 및 남용 방지 유지. | DATABASE §6.4, §11.2 / API §4.4 / TEST QTA-* |
 | D-007 | 환불은 Phase 1에서 **PG 관리자 페이지를 통한 수동 환불**이며, **PG 환불 결과를 확인한 뒤 DB에 반영**한다. | DATABASE §7.4, §11.8 / API §5.3 / TEST REF-* |
 | D-008 | **동일 회차에서 한 사람에게 활성 주문은 하나만 허용**한다. 결제 중, 결제 결과 UNKNOWN인 주문도 활성 주문이다. | DATABASE §5.1, §11.2 / API §4.4 / TEST QTA-* |
 
@@ -83,7 +85,7 @@
 | A-026 | **Mock 코드의 운영 빌드 제거는 필수로 하지 않는다**(런타임 차단 A-024로 대체). 비교: 빌드 제거는 환경별 빌드 분기로 "staging에서 검증한 산출물을 그대로 운영 배포" 원칙을 깨고 조건부 import 관리 비용이 크며, 런타임 차단으로 남는 위험(서버 코드 변조)은 빌드 제거로도 막히지 않는다. Mock은 서버 전용 모듈로 두어 클라이언트 번들에 포함하지 않는다. | 사용자 지침 3 |
 | A-027 | **토스 웹훅은 결제 성공의 직접 증거가 아니다.** 수신 → 서명 검증(헤더 존재 시, 보안 키) → eventId 기반 중복 저장 → 10초 이내 200 응답 → 비동기 작업이 결제 조회 API로 최종 상태 확인 후 반영. 서명 검증 실패는 거부. | H4, 사용자 지침 4 |
 | A-028 | **`identity_verifications.provider_context_encrypted`에는 거래별 임시 문맥만 저장**(NICE `request_no`·`transaction_id`·접근토큰 참조 ID 등, 10분 수준 수명). `client_id`/`client_secret`, 토스 시크릿·보안 키, HMAC 키, 데이터 암호화 키 같은 고정 비밀값은 서버 Secret 관리 체계에만 둔다. NICE 접근토큰(24시간)과 `ticket`·`iterators`는 공유 토큰 캐시(암호화, 만료 < 24시간)에 두며 저장소는 Q-013과 함께 결정. | 사용자 지침 4 |
-| A-029 | **구매 쿼터 동시성**: 쿼터를 잠그는 모든 트랜잭션은 READ COMMITTED. 한도·활성 주문 판정은 잠금 획득 **이후** 실행한 statement 결과로만 한다. `seat_limit`은 행 생성 시 snapshot이며 이후 회차 한도 변경은 기존 행에 반영하지 않는다. | 검증 항목 1 |
+| A-029 | **구매 쿼터 동시성**: 쿼터를 잠그는 모든 트랜잭션은 READ COMMITTED. 한도·활성 주문 판정은 잠금 획득 **이후** 실행한 statement 결과로만 한다. `seat_limit`은 과거 snapshot 보존용(신규 NULL)이며 누적 상한 판정에 사용하지 않는다. | 검증 항목 1 |
 | A-030 | **결제수단 허용 목록 적용**: (1) 서버가 활성화된 수단만 결제수단 목록 API로 제공, (2) 카드는 통합결제창 + 승인 완료 카드사만 `cardCompany`로 지정, 간편결제는 `DIRECT` + `easyPay`로 개별 호출, (3) 승인 응답의 수단·카드사·간편결제사가 허용 목록 밖이면 자동 확정 금지(`role = EXCESS` + review case). 통합결제창의 간편결제 노출 제어는 미확인(Q-021). **(4) 요청 수단과 실제 승인 수단 불일치(Step 6 리뷰 M3, 사용자 승인 2026-11-28):** 결제의 `requested_method_type`(A-039)과 PG가 보고한 승인 수단이 다르면 허용 목록 안의 수단이라도 자동 확정하지 않는다 — 결제 `SUCCEEDED`/`EXCESS`, 주문 `REVIEW_REQUIRED`, 티켓 자동 발급 없음, hold는 기존 보호 상태 유지, 기존 `review_cases(DISALLOWED_METHOD)`. Schema·Migration 변경 없음. `DISALLOWED_METHOD` severity: **CRITICAL**(사용자 승인 2026-11-29, `AMOUNT_MISMATCH`도 CRITICAL — 이전 "미확정"을 대체). 미구현(Tx2 단위 — 현재 `state-machine.ts`는 요청 수단을 비교하지 않는다). | D-011, D-012 |
 | A-031 | **confirm timeout과 3분 보호의 관계**: confirm 호출 timeout은 설정값(초기 60초 — 토스 일반 승인 권장치는 검색만 확인, PROVIDERS §1.8). 3분 보호 안에서 "confirm(멱등키) → 불명확 시 orderId 조회 → `IN_PROGRESS`이고 인증 후 10분 이내면 같은 멱등키로 confirm 재시도"를 반복한다. 3분 경과 시 UNKNOWN으로 전환하되 **좌석은 해제하지 않으며**, 이후 재조회로 `DONE`이면 확정, `EXPIRED`/`ABORTED`이면 실패 확정. | B1, 사용자 지침 4 |
 | A-032 | **결제·주문 정합성을 DB가 보장한다(S3).** 주문당 `PRIMARY` 결제 ≤ 1(partial unique, `EXCESS`는 여러 건), `PRIMARY` 승인 금액 = 요청 금액 = 주문 총액(CHECK + 복합 FK `payments(order_id, requested_amount)` → `orders(id, total_amount)`), 확정 결제는 그 주문의 `SUCCEEDED` `PRIMARY` 결제이며 `PRIMARY` ⇔ 주문의 확정 결제(DEFERRABLE INITIALLY DEFERRED constraint trigger 2개: 커밋 시점 최종 상태 검사, 어떤 문장 순서로도 원자적 판매 확정 허용). A-004·A-005의 구현 강화이며 결제 이력 보존 원칙은 유지. **사용자 승인 2026-11-16.** | Step 2 기술 검토 S3 |
@@ -166,7 +168,7 @@
 ### Q-004. 활성 주문의 정확한 상태 범위
 - **확정 부분:** 결제 중(`PAYMENT_CONFIRMING`), 결제 결과 UNKNOWN(`PAYMENT_UNKNOWN`)은 활성 주문(D-008).
 - **권장안:** 활성 주문 = `PENDING`, `PAYMENT_CONFIRMING`, `PAYMENT_UNKNOWN`, `REVIEW_REQUIRED`. `PAID`, `CANCELED`, `EXPIRED`, `REFUNDED`는 비활성.
-  - `PAID`를 비활성으로 두는 이유: 4석 한도 내에서 추가 구매(예: 2석 결제 후 2석 추가)를 허용하기 위함. 한도는 `purchase_quotas`가 별도로 보장.
+  - `PAID`는 비활성으로 두어 동일 회차 추가 구매를 허용한다. 주문당 10석이며 누적 한도는 없다.
   - `REVIEW_REQUIRED`를 활성으로 두는 이유: 금전·좌석이 미해결인 상태에서 새 주문을 허용하면 중복 결제·한도 회계가 복잡해진다. 단점은 운영자 처리 전까지 고객이 같은 회차를 새로 예매할 수 없다는 점.
 - **대안:** `REVIEW_REQUIRED`를 비활성으로 두고 한도만 적용.
 - **상태:** **확정(D-014, 2026-11-15).** `REVIEW_REQUIRED` 포함, `UNFULFILLED` 신설(비활성). partial unique 조건은 변경 없음.
@@ -185,7 +187,7 @@
 - **상태:** 정책 확정(위 2026-11-30 결정 우선); 구현 및 검증은 별도.
 
 ### Q-006. 동일인 기준 동시 주문 및 구매 한도 잠금 전략
-- **권장안(문서 채택 A-011):** `purchase_quotas(identity_subject_id, show_session_id)` 행을 `INSERT … ON CONFLICT DO NOTHING`으로 보장한 뒤 `SELECT … FOR UPDATE`로 잠그고, `counted_seats + n <= seat_limit` 확인 후 카운터를 갱신한다. DB `CHECK (counted_seats BETWEEN 0 AND seat_limit)`와 활성 주문 partial unique가 최종 방어선이다.
+- **권장안(문서 채택 A-011):** `purchase_quotas(identity_subject_id, show_session_id)` 행을 `INSERT … ON CONFLICT DO NOTHING`으로 보장한 뒤 `SELECT … FOR UPDATE`로 잠그고, 누적 상한 없이 카운터를 갱신한다. DB 비음수 CHECK와 활성 주문 partial unique, 주문당 10항목 삽입 트리거가 최종 방어선이다.
 - **대안 비교:**
   - `pg_advisory_xact_lock(hash)` + 파생 COUNT: 별도 테이블 불필요하나 DB 제약으로 최종 방어가 안 되고, 잠금 키 충돌·누락을 검증하기 어렵다.
   - `SERIALIZABLE` 격리 + 재시도: 정합성은 강하지만 serialization failure 재시도가 잦고 다른 트랜잭션에도 영향을 준다.

@@ -22,7 +22,7 @@ it("first test administrator is enrolled atomically; concurrent provisioning can
  await expect(provisionInitialTestAdmin(tx,{...env,VERCEL_ENV:"preview"},key,input)).rejects.toThrow("ADMIN_BOOTSTRAP_DISABLED");
  const result=await Promise.allSettled([provisionInitialTestAdmin(tx,env,key,input),provisionInitialTestAdmin(tx,env,key,{...input,email:"other@example.test"})]);
  expect(result.filter(x=>x.status==="fulfilled")).toHaveLength(1);
- const [{id,email,password_hash,mfa_secret_encrypted}]=(await db.query("SELECT id,email,password_hash,mfa_secret_encrypted FROM admins")).rows;
+ const [{id,email,password_hash,mfa_secret_encrypted}]=(await db.query<{id:string;email:string;password_hash:string;mfa_secret_encrypted:string}>("SELECT id,email,password_hash,mfa_secret_encrypted FROM admins")).rows;
  expect(password_hash).not.toBe(input.password);expect(mfa_secret_encrypted).not.toBe(secret.toString("base64url"));
  expect((await db.query("SELECT action FROM admin_audit_logs WHERE target_id=$1",[id])).rows).toEqual([{action:"ADMIN_TEST_BOOTSTRAP"}]);
  const deps={tx,allowPasswordOnly:"MFA_REQUIRED" as const,mfaKey:key,limitLogin:async()=>{}};

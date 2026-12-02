@@ -1,5 +1,7 @@
 # Track F verified checkpoint — 2026-12-01
 
+> 2026-12-02: 10매 정책 후보 `30cb340` 검증 완료 후 통합 브랜치로 fast-forward. 최신 운영 보완은 [F_BATCH_20261202](F_BATCH_20261202.md) 참조. 본 문서는 과거 기준점 보존용.
+
 ## Existing policy baseline
 Integration commit `231147bd06f9bbd8e2096e4dceaebac287f381ee`: CI run [46672626902](https://github.com/kkkkmini/NAZIR/actions/runs/46672626902), complete success, 1,189 unit + 1,010 PostgreSQL tests. This is a verified code checkpoint, not launch approval. Ordinary seat refund composition is gated on trusted PG cancellation evidence and paper-ticket intake checks; strict MFA preview requires enrollment and explicit enablement; Sheets history verification and masked monitoring are implemented, but external delivery is not connected.
 

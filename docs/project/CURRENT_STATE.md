@@ -1,5 +1,7 @@
 # NAZIR — CURRENT STATE
 
+> **2026-12-02 최신:** 1회 최대 10매, 동일 회차 누적 한도 없음(D-006 개정). `30cb340` 통합 CI 2,199개 통과. 신규 운영 보완 묶음 `7ff2fb3` 및 후속 CI는 [F_BATCH_20261202](tracks/F_BATCH_20261202.md) 참조. 실제 Preview DB migration / 외부 연결 / 판매 개시는 미완료. 아래 과거 기준점은 이력이다.
+
 ## Release planning clarification — 2026-12-01
 
 User clarified December 12, 2026 is an internal development target and tentative publicity-only website launch; December 25, 2026 is the tentative actual booking opening. Neither is a production deployment/paid-sales authorization. Continue backend integration and separate approved policy implementation; confirm actual dates with A/B/C/D/E before opening. Publicity-only launch must not enable real booking or payment.

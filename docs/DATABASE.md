@@ -1,5 +1,7 @@
 # NAZIR — DATABASE
 
+> **2026-12-02 적용 기준:** Track C 개정 D-006(주문당 10매, 누적 제한 없음) 및 Phase 1 기존 적격 전액환불 유지. 수수료 계산·집행은 Phase 2, 법률 검토 전 외부 고지/집행 금지. 이전 정책 수치는 이력이며 최신 구현 기준은 F_BATCH_20261202 및 개정 정책 절 참조.
+
 > 문서 버전: 1.2
 > 기준일: 2026-11-15
 > 데이터베이스: PostgreSQL
@@ -49,7 +51,7 @@
 - 비회원 예매(회원 계정 없음, **본인인증 필수** [확정 D-004])
 - 본인인증 → 인증 세션 → 공연·회차 선택 → 좌석 선택 → 점유·주문 생성 → 결제 → PG 승인 검증 → 티켓 발급
 - 좌석 7분 임시 점유 [확정 D-002], 결제 확인 중 최대 3분 보호 [확정 D-003]
-- 동일 인증 식별자 기준 동일 회차 최대 4석 [확정 D-006], 동일 회차 활성 주문 1건 [확정 D-008]
+- 1회 주문 최대 10석, 동일 회차 누적 제한 없음 [D-006 개정], 동일 회차 활성 주문 1건 [확정 D-008]
 - 결제 수단: 카드, PG 지원 간편결제. 가상계좌 제외 [확정 D-005]
 - 좌석 변경 없음. 취소 후 재예매 [확정 D-001]
 - 주문 조회(조회용 본인인증) 및 모바일 예매 확인서
@@ -115,7 +117,7 @@ v1.1 기준 핵심 테이블은 **27개**다. (v1.0: 21개)
 
 | 변경 | 내용 | 근거 |
 |---|---|---|
-| 추가 | `identity_subjects`, `identity_sessions`, `purchase_quotas` | 인증 선행(D-004), 4석 한도(D-006), B4 |
+| 추가 | `identity_subjects`, `identity_sessions`, `purchase_quotas` | 인증 선행(D-004), 주문당 10석(D-006 개정), B4 |
 | 추가 | `admin_sessions` | B4 |
 | 추가 | `order_status_logs`, `review_cases` | B2, M7 |
 | 변경 | `identity_verifications`: `order_id` 제거, `purpose`·브라우저 바인딩·nonce 추가 | A, B4, Q-009 |
@@ -218,7 +220,7 @@ erDiagram
 | `starts_at` | timestamptz | NOT NULL |
 | `ends_at` | timestamptz | NULL 가능 |
 | `sales_status` | varchar(20) | `ON_SALE`, `PAUSED`, `CLOSED`, `CANCELED` |
-| `max_seats_per_identity` | smallint | NOT NULL, 기본 4 [확정 D-006], `CHECK (max_seats_per_identity BETWEEN 1 AND 4)` |
+| `max_seats_per_order` | smallint | NOT NULL, 기본 10 [D-006 개정], `CHECK (max_seats_per_order = 10)` |
 | `created_at` / `updated_at` | timestamptz | NOT NULL |
 
 제약:
@@ -226,7 +228,7 @@ erDiagram
 - `UNIQUE (id, venue_id)` — 판매 좌석 복합 FK 대상
 - 인덱스 `(show_id, starts_at)`
 
-`CANCELED`는 공연 취소 표시이며, Phase 1 대량 환불은 수동 절차로 처리한다. `max_seats_per_identity`의 상한 4는 확정 정책이며, 회차별로 더 낮출 수 있으나 4를 넘을 수 없다.
+`CANCELED`는 공연 취소 표시이며, Phase 1 대량 환불은 수동 절차로 처리한다. `max_seats_per_order`는 10으로 고정한다. 동일 회차 누적 한도는 없다.
 
 ### 4.4 `seats` — 공연장의 물리적 좌석
 
@@ -351,7 +353,7 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 - `UNIQUE (order_id, session_seat_id)`
 - `UNIQUE (id, order_id)`, `UNIQUE (id, session_seat_id)`, `UNIQUE (id, order_id, session_seat_id)` — 복합 FK 대상
 
-**불변 규칙** [확정 D-001 / 채택 A-006]: `order_items`는 주문 생성 트랜잭션에서만 삽입하며 이후 UPDATE·DELETE하지 않는다. `updated_at`을 두지 않는다. **UPDATE와 DELETE는 DB 트리거(`order_items_no_update`, `order_items_no_delete`)가 SQLSTATE `23001`로 거부한다** [채택 A-036]. 주문 생성 트랜잭션이 롤백되면 INSERT가 취소될 뿐이며 DELETE가 아니다. 개인정보 파기·보관기간 만료는 이 원장을 임의로 지우는 방식이 아니라 별도 정책·권한으로 다룬다(Q-016). TRUNCATE와 소유자의 트리거 비활성화는 DB 역할 분리로 통제한다(Step 10). 주문 항목 수는 1~`max_seats_per_identity`.
+**불변 규칙** [확정 D-001 / 채택 A-006]: `order_items`는 주문 생성 트랜잭션에서만 삽입하며 이후 UPDATE·DELETE하지 않는다. `updated_at`을 두지 않는다. **UPDATE와 DELETE는 DB 트리거(`order_items_no_update`, `order_items_no_delete`)가 SQLSTATE `23001`로 거부한다** [채택 A-036]. 주문 생성 트랜잭션이 롤백되면 INSERT가 취소될 뿐이며 DELETE가 아니다. 개인정보 파기·보관기간 만료는 이 원장을 임의로 지우는 방식이 아니라 별도 정책·권한으로 다룬다(Q-016). TRUNCATE와 소유자의 트리거 비활성화는 DB 역할 분리로 통제한다(Step 10). 주문 항목 수는 1~10이며 DB 삽입 트리거가 상한을 보장한다.
 
 ### 5.3 `seat_holds` — 좌석 임시 점유 (주문 항목과 1:1)
 
@@ -432,14 +434,14 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 
 ### 5.7 `purchase_quotas` — 동일인·회차 구매 한도 카운터
 
-동일 인증 주체의 동일 회차 구매 한도(최대 4석)를 직렬화하고 DB 제약으로 보장한다 [확정 D-006 / 채택 A-011].
+동일 인증 주체·회차의 주문 직렬화와 좌석 수 회계를 유지한다. 누적 구매 상한은 없다 [D-006 개정 / A-011].
 
 | 컬럼 | 타입 | 제약 / 설명 |
 |---|---|---|
 | `identity_subject_id` | uuid | PK(복합), FK → `identity_subjects.id` |
 | `show_session_id` | uuid | PK(복합), FK → `show_sessions.id` |
-| `seat_limit` | smallint | NOT NULL, 행 생성 시 `show_sessions.max_seats_per_identity` snapshot, `CHECK (seat_limit BETWEEN 1 AND 4)`. **이후 회차 한도를 변경해도 기존 행에는 반영하지 않는다**(변경이 필요하면 관리자 절차로 별도 처리 — Phase 1 범위 밖) [채택 A-029] |
-| `counted_seats` | smallint | NOT NULL, 기본 0, `CHECK (counted_seats >= 0 AND counted_seats <= seat_limit)` |
+| `seat_limit` | smallint | NULL 허용. 과거 1~4석 snapshot 보존용이며 신규 행은 NULL. 구매 가능 여부 판정에 사용하지 않는다. |
+| `counted_seats` | integer | NOT NULL, 기본 0, `CHECK (counted_seats >= 0)`; 누적 상한 없음 |
 | `version` | bigint | NOT NULL, 변경마다 증가 |
 | `created_at` / `updated_at` | timestamptz | NOT NULL |
 
@@ -599,7 +601,7 @@ SVG는 시각적 배치만 담당하며 판매 상태는 DB에서 조회한다. 
 - **같은 브라우저 재사용:** 유효기간 안에서는 주문 취소 후 재예매에 재인증이 필요 없다. 주문 취소·만료는 세션을 폐기하지 않는다.
 - **다른 브라우저:** 바인딩 불일치로 사용할 수 없다. 다른 브라우저는 새로 인증해야 하며, 같은 subject이므로 한도·활성 주문은 공유된다.
 - **주문 생성 최소 잔여 시간:** 주문 생성 시점에 `expires_at - now >= 10분`(점유 7분 + 결제 확인 보호 3분)이어야 한다. 미달이면 422 `IDENTITY_SESSION_TIME_INSUFFICIENT`로 좌석 선택 전 재인증을 안내한다. 이로써 결제 단계 도중 세션이 만료되지 않는다.
-- **주문 생성 횟수 제한:** 세션당 주문 생성 횟수, 인증 주체·회차별 시간당 주문 생성 횟수를 제한한다(수치 권장 Q-013: 3회 / 시간당 5회). 남용 방지 규칙이므로 rate limit 저장소로 관리하며, 동시 요청 경합에서 소폭 초과를 허용한다. 무결성 규칙(한도 4석·활성 주문 1건)은 §11.2의 DB 제약이 보장한다.
+- **주문 생성 횟수 제한:** 세션당 주문 생성 횟수, 인증 주체·회차별 시간당 주문 생성 횟수를 제한한다(수치 권장 Q-013: 3회 / 시간당 5회). 남용 방지 규칙이므로 rate limit 저장소로 관리하며, 동시 요청 경합에서 소폭 초과를 허용한다. 무결성 규칙(주문당 10석·활성 주문 1건)은 §11.2의 DB 제약이 보장한다.
 
 ### 6.4 구매 한도와 인증의 관계
 
@@ -987,7 +989,7 @@ Phase 1: 운영자가 **DB에 환불 요청을 먼저 기록**하고, PG 관리�
 
 ### 11.2 주문 생성 (점유 + 한도 + 활성 주문) [확정 D-002, D-006, D-008 / 채택 A-011]
 
-전제: 유효한 `BOOKING` 인증 세션(바인딩 일치, **잔여 10분 이상**, 주문 생성 횟수 제한 이내 — §6.3), 판매 가능 조건(§11.11), 좌석 수 1 ≤ n ≤ `max_seats_per_identity`.
+전제: 유효한 `BOOKING` 인증 세션(바인딩 일치, **잔여 10분 이상**, 주문 생성 횟수 제한 이내 — §6.3), 판매 가능 조건(§11.11), 좌석 수 1 ≤ n ≤ 10.
 
 **사전 정리(별도 트랜잭션):**
 - 요청 주체의 같은 회차 활성 주문이 `PENDING`이고 `hold_expires_at`이 지났으면 `expireOrder`(§11.4) 실행.
@@ -996,7 +998,7 @@ Phase 1: 운영자가 **DB에 환불 요청을 먼저 기록**하고, PG 관리�
 **메인 트랜잭션(READ COMMITTED):**
 1. `purchase_quotas(subject, session)` 행을 `INSERT … ON CONFLICT DO NOTHING`으로 보장하고 `SELECT … FOR UPDATE`로 잠근다. → **같은 주체의 동시 요청이 여기서 직렬화된다.**
 2. 같은 주체·회차의 활성 주문 존재 여부 확인 → 있으면 409 `ACTIVE_ORDER_EXISTS`(기존 주문 ID 반환). partial unique 인덱스가 최종 방어.
-3. `counted_seats + n <= seat_limit` 확인 → 초과 시 422 `PURCHASE_LIMIT_EXCEEDED`. `counted_seats += n` 갱신(CHECK 제약이 최종 방어).
+3. 누적 한도 판정 없이 주문당 최대 10석 검증. 주문 생성과 같은 트랜잭션에서 `counted_seats += n` 갱신(비음수 CHECK).
 4. 요청 `session_seats`를 `id` 정렬 순서로 `SELECT … FOR UPDATE`. 모두 해당 회차 소속(`show_session_id` 일치)이고 `AVAILABLE`인지 확인.
 5. `orders`(`hold_expires_at = now + 7분`), `order_items`, `seat_holds(ACTIVE)` 삽입. 좌석에 유효 hold가 이미 있으면 partial unique 위반 → **전체 롤백**, 409 `SEAT_UNAVAILABLE`.
 6. `order_access_sessions`, `idempotency_records(COMPLETED)`, `order_status_logs`, `outbox_events` 삽입 후 커밋.
@@ -1005,7 +1007,7 @@ Phase 1: 운영자가 **DB에 환불 요청을 먼저 기록**하고, PG 관리�
 
 **잠금 후 판단 규칙** [채택 A-029]: 2~3단계의 활성 주문·카운터 판정은 1단계 잠금을 획득한 **이후에 실행한 statement 결과**로만 한다. 잠금 전에 읽은 값(사전 조회, 캐시, 앞 요청의 응답)을 판정에 재사용하지 않는다. READ COMMITTED에서는 statement마다 새 snapshot을 쓰므로, 잠금 대기 후 실행한 조회는 앞선 트랜잭션이 커밋한 값을 본다.
 
-**PostgreSQL 동시 실행 순서(행이 아직 없는 경우)**: 같은 주체의 T1·T2가 동시에 1단계를 실행하면 T1이 행을 삽입(미커밋)하고, T2의 `INSERT … ON CONFLICT DO NOTHING`은 unique 인덱스에서 T1 종료까지 대기한다. T1 커밋 후 T2는 충돌로 0행 처리되고 `SELECT … FOR UPDATE`에서 T1이 커밋한 카운터를 읽는다. T1이 롤백하면 T2의 삽입이 진행된다. 행이 이미 있으면 직렬화는 `FOR UPDATE`에서 일어난다. 어느 경우든 한도를 넘지 않는다(TEST QTA-06/07/20/21).
+**PostgreSQL 동시 실행 순서(행이 아직 없는 경우)**: 같은 주체의 T1·T2가 동시에 1단계를 실행하면 T1이 행을 삽입(미커밋)하고, T2의 `INSERT … ON CONFLICT DO NOTHING`은 unique 인덱스에서 T1 종료까지 대기한다. T1 커밋 후 T2는 충돌로 0행 처리되고 `SELECT … FOR UPDATE`에서 T1이 커밋한 카운터를 읽는다. T1이 롤백하면 T2의 삽입이 진행된다. 행이 이미 있으면 직렬화는 `FOR UPDATE`에서 일어난다. 어느 경우든 활성 주문 유일성과 카운터 정합성을 유지한다(TEST QTA-06/07/20/21).
 
 ### 11.3 일반 점유 7분
 
@@ -1265,7 +1267,7 @@ PostgreSQL 실제 환경에서 동시성 테스트를 수행한다. SQLite로 �
 | 테이블 | 제약 / 인덱스 |
 |---|---|
 | `shows` | `UNIQUE (slug)`, `UNIQUE (id, venue_id)` |
-| `show_sessions` | 복합 FK `(show_id, venue_id)`, `UNIQUE (id, venue_id)`, `(show_id, starts_at)`, CHECK `max_seats_per_identity` |
+| `show_sessions` | 복합 FK `(show_id, venue_id)`, `UNIQUE (id, venue_id)`, `(show_id, starts_at)`, CHECK `max_seats_per_order` |
 | `seats` | `UNIQUE (venue_id, svg_seat_id)`, `UNIQUE NULLS NOT DISTINCT (venue_id, section_name, row_label, seat_number)`, `UNIQUE (id, venue_id)` |
 | `session_seats` | `UNIQUE (show_session_id, seat_id)`, `UNIQUE (id, show_session_id)`, 복합 FK 3개, `UNIQUE (sold_order_item_id)`, CHECK SOLD↔소유, `(show_session_id, status)` |
 | `identity_subjects` | `UNIQUE (subject_key_type, key_version, subject_key_hash)` |
@@ -1462,7 +1464,7 @@ v1.2 처리: Q-004는 D-014로 확정(§5.1 partial unique 조건 확정, `UNFUL
 | 8 | 확정 결제는 **같은 주문의 `SUCCEEDED` `PRIMARY` 결제** | `orders_confirmed_payment_fk`(복합), `orders_confirmed_payment_id_uq`, 지연 trigger `orders_confirmed_payment_guard`·`payments_primary_guard` | "rules 8 & 9", `consistency` S3 |
 | 9 | `PAID`는 확정 결제 보유 | `orders_paid_requires_confirmed_payment_ck` | "rules 8 & 9" |
 | 10 | 환불 누적 ≤ 승인 금액 | `payments_refunded_amount_ck` | "rule 10" |
-| 11 | 한도 카운터 0 ≤ counted ≤ limit ≤ 4 | `purchase_quotas_counted_seats_ck`, `purchase_quotas_seat_limit_ck`, `show_sessions_max_seats_per_identity_ck` | "rule 11", `consistency` S4 동시성 |
+| 11 | 카운터 ≥ 0, 주문당 최대 10, 누적 상한 없음 | `purchase_quotas_counted_seats_ck`, 회차 10석 CHECK, 주문 항목 삽입 트리거 | "rule 11", `consistency` S4 동시성 |
 | 12 | 인증 세션 ↔ 주체 일치 | `orders_identity_session_subject_fk`(복합) | "rule 12" |
 | 13 | 주문·hold·항목·티켓·환불 소속 일치 | `seat_holds_item_order_seat_fk`, `tickets_item_seat_fk`, `refunds_payment_order_fk`, `refund_items_refund_order_fk`, `refund_items_item_order_fk` | "rule 13", MIG-08 |
 | 14 | `order_items` 불변(**UPDATE·DELETE 모두**) | 트리거 `order_items_no_update`, `order_items_no_delete` → SQLSTATE `23001` | "rule 14", `consistency` Q-023 (ORD-17) |
@@ -1552,7 +1554,7 @@ D1~D8은 §19 초안에서 구현자가 고른 사항이었고, 사용자가 아
 - **전역 잠금 순서**(§13.2: quota → orders → payments → refunds → session_seats(id 순) → seat_holds → tickets)와 READ COMMITTED 명시는 DB로 강제할 수 없다. 각 잠금 대상은 PK 또는 unique로 단건 조회된다. 이제 `orders`가 쿼터 행을 FK로 참조하므로 **쿼터 행을 먼저 확보하지 않으면 주문 INSERT가 실패**한다(§11.2 1단계와 일치).
 - **지연 constraint trigger의 오류는 COMMIT에서 나온다.** Prisma interactive transaction이면 `$transaction`의 커밋 단계에서 실패하므로, 서비스는 판매 확정·관리자 복구 트랜잭션의 커밋 실패를 재시도·도메인 오류로 처리해야 한다(SQLSTATE `23514` + 제약 이름 `DB_CONSTRAINT.confirmedPayment*`/`primaryPayment*`).
 - `refund_items.amount ≤ order_items.price`와 항목당 환불 1건(§7.5)은 교차 행 규칙이라 환불 트랜잭션이 검증한다. `refunds.total_amount = SUM(refund_items.amount)`(`SEAT`)와 `PAYMENT_EXCESS` 항목 없음은 DB가 COMMIT에서 검사한다(A-042) — 환불 서비스는 커밋 실패(`23514`, `refunds_seat_items_total_ck`)를 도메인 오류로 변환해야 한다.
-- `orders.total_amount = SUM(order_items.price)`와 항목 수 1~`max_seats_per_identity`는 DB가 검사하지 않는다. 결제 금액 보장(S3)은 `total_amount`가 올바르다는 전제 위에 있으므로 주문 생성 트랜잭션과 INV 테스트가 책임진다.
+- `orders.total_amount = SUM(order_items.price)`와 최소 1항목은 애플리케이션에서 검증하며, 최대 10항목은 DB 삽입 트리거도 보장한다. 결제 금액 보장(S3)은 `total_amount`가 올바르다는 전제 위에 있으므로 주문 생성 트랜잭션과 INV 테스트가 책임진다.
 - `purchase_quotas.counted_seats`가 §5.7 규칙의 파생값과 일치하는지(`QUOTA_MISMATCH` 감시)는 정기 검사.
 - **좌석 SOLD ↔ live hold(S2)는 2026-11-25부터 DB가 막는다**(§19.14, A-053 ③). 서비스의 `lockSeatsSorted` + `AVAILABLE` 확인은 그대로 1차 방어이자 올바른 오류(`SEAT_UNAVAILABLE`)·잠금 순서를 위한 것이고, 트리거는 우회 경로·버그·동시 변경에 대한 최종 방어다. **종료 주문의 hold, 미판매 좌석의 티켓**(S5)은 여전히 DB가 막지 않는다(Step 9).
 - **보호하지 않은 원장성 테이블**(A-041의 한정 범위, 2026-11-25 A-053 ⑦로 `order_status_logs`·`seat_status_logs`의 UPDATE/DELETE와 `seat_holds`의 DELETE를 추가 차단): `tickets`·`payment_webhook_events`는 아직 삭제·수정할 수 있고, `seat_holds`는 상태 전이를 위해 UPDATE할 수 있으며, `orders`는 삭제할 수 있다(자식 행이 없는 경우). 각각 보존 정책(Q-016)·운영 절차(상태 전이·재처리)와 얽혀 있어 이번 범위에서 제외했다. 결정은 해당 테이블의 서비스가 구현되는 Step에서 한다.

@@ -1,5 +1,7 @@
 # NAZIR — TEST PLAN
 
+> **2026-12-02 적용 기준:** Track C 개정 D-006(주문당 10매, 누적 제한 없음) 및 Phase 1 기존 적격 전액환불 유지. 수수료 계산·집행은 Phase 2, 법률 검토 전 외부 고지/집행 금지. 이전 정책 수치는 이력이며 최신 구현 기준은 F_BATCH_20261202 및 개정 정책 절 참조.
+
 > 문서 버전: 1.2 · 기준일: 2026-11-15 · 목적: 좌석·금전·구매 한도·개인정보 무결성 검증 및 공개 Go/No-Go
 > 관련 문서: `DATABASE.md`, `API_SPEC.md`, `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`, `DECISIONS.md`, `PROVIDERS.md`
 > 이전 버전 원문: `docs/archive/v1.0/TEST_PLAN`, `docs/archive/v1.1/TEST_PLAN.md`
@@ -24,7 +26,7 @@
 |---|---|
 | INV-1 | 좌석당 `ACTIVE`/`CONFIRMING` hold ≤ 1 |
 | INV-2 | 좌석당 유효 티켓(`ISSUED`/`USED`) ≤ 1, `SOLD` ⇔ `sold_order_item_id` 존재 |
-| INV-3 | `purchase_quotas.counted_seats` = 규칙상 파생 값, ≤ `seat_limit`(≤ 4) |
+| INV-3 | `purchase_quotas.counted_seats` = 규칙상 파생 값, ≥ 0, 누적 상한 없음 |
 | INV-4 | (주체, 회차)당 활성 주문 ≤ 1 |
 | INV-5 | 주문당 진행 중 결제 ≤ 1, `PAID` 주문은 `confirmed_payment_id` 보유 |
 | INV-6 | 결제별 `refunded_amount` ≤ `approved_amount` |
@@ -33,7 +35,7 @@
 | INV-9 | `SOLD` 좌석에 live(`ACTIVE`/`CONFIRMING`) hold가 없다 *(DB 보장 2026-11-25 — guard A/B 트리거, §3.2 S2-*, DATABASE §19.14)* |
 | INV-10 | 종료 주문(`CANCELED`/`EXPIRED`/`UNFULFILLED`/`REFUNDED`)에 live hold가 없고, 유효 티켓은 `SOLD` 좌석·소유 항목과 일치한다 *(DB 미보장 — Step 9 정합성 검사, S5)* |
 | INV-11 | `PRIMARY` 결제 ⇔ 주문의 확정 결제, 주문당 `PRIMARY` ≤ 1, `PRIMARY` 승인 금액 = 요청 금액 = 주문 총액 *(DB 보장 — 사후 확인용)* |
-| INV-12 | 주문 `total_amount` = 항목 가격 합계, 항목 수 1~`max_seats_per_identity` *(DB 미보장 — 주문 생성 트랜잭션·정합성 검사)* |
+| INV-12 | 주문 `total_amount` = 항목 가격 합계, 항목 수 1~10 *(상한 DB 트리거, 금액 합계 및 최소 항목은 서비스 검증)* |
 
 ## 2. P0 스키마 계약 / Migration
 
@@ -406,7 +408,7 @@ v1.0의 SEAT-05(A→B 변경), SEAT-06(A→B 실패), SEAT-07(A→B→A)은 좌�
 | IDM-09·10 | 커밋된 PROCESSING(방어) / 저장 내용 | 409 `REQUEST_IN_PROGRESS` / 키 원문·주체 ID 없음, hash만 | |
 | CO-01·02 | 단일·다중 좌석 | 모든 행(주문·항목·hold·쿼터·로그·접근 세션·outbox·멱등성), DB 가격 합계, 7분, 이름·전화 재암호화, outbox·로그에 개인정보·토큰 없음 | ORD-01, QTA-01 |
 | CO-03 | 접근 세션 만료 | 회차 종료 + 24h / 30일 상한 / `ends_at` NULL → 시작 + 24h(Q-034) | |
-| CO-04·05 | 누적 한도(3석 후 2석 → 422 remaining 1, 1석 → 성공) / 5석 / 활성 주문 | 422 / 422 remaining 4 / 409 `activeOrderId` | QTA-02~05 |
+| CO-04·05 | 동일 회차 추가 구매 / 11석 / 활성 주문 | 누적 10 초과 가능 / 400 VALIDATION_FAILED / 409 `activeOrderId` | QTA-02~05 |
 | CO-06 | DRAFT·CLOSED 공연, PAUSED·CLOSED·CANCELED 회차, 시작 후, 판매 기간 전·후, 없는 회차 | 404 / 422 `SALES_NOT_OPEN` / 404, 쓰기 없음 | ORD-18 |
 | CO-07·08 | 잔여 10분 이상·미만 / 세션 없음·LOOKUP·다른 브라우저·만료·폐기 | 성공·422 / 401·403·401 MISMATCH·401·401 | IDV-18~22, ORD-08 |
 | CO-09 | SOLD·BLOCKED·유효 점유·**만료됐으나 미처리 점유**·다른 회차·없는 좌석 | 409 + `unavailableSeatIds`, 쓰기 없음 | SEAT-01·04·13 |
@@ -480,10 +482,10 @@ v1.0의 SEAT-05(A→B 변경), SEAT-06(A→B 실패), SEAT-07(A→B→A)은 좌�
 
 | ID | 시나리오 | 기대 결과 |
 |---|---|---|
-| QTA-01 | 한 주문 4석 | 성공 |
-| QTA-02 | 한 주문 5석 | 422 `PURCHASE_LIMIT_EXCEEDED` |
-| QTA-03 | 2석 결제 완료 후 같은 회차 2석 추가 주문 | 성공(`PAID`는 비활성 주문, 한도 4 도달) |
-| QTA-04 | 위 상태에서 1석 추가 | 422 |
+| QTA-01 | 한 주문 10석 | 성공 |
+| QTA-02 | 한 주문 11석 | 400 `VALIDATION_FAILED`; DB 직접 삽입도 상한 거부 |
+| QTA-03 | 10석 결제 완료 후 같은 회차 10석 추가 주문 | 성공(`PAID`는 비활성 주문, 누적 20) |
+| QTA-04 | 위 상태에서 1석 추가 | 판매 가능 좌석·인증·남용 방지 조건 충족 시 성공 |
 | QTA-05 | 같은 주체가 같은 회차에 활성 주문 보유 중 새 주문 | 409 `ACTIVE_ORDER_EXISTS` |
 | QTA-06 | 같은 주체가 **다른 브라우저 두 곳에서 동시에** 같은 회차 주문 | 한 요청만 성공, 한도·활성 주문 불변식 유지 |
 | QTA-07 | 같은 주체 동시 요청 3석 + 2석 | 한 요청만 성공 |
@@ -497,7 +499,7 @@ v1.0의 SEAT-05(A→B 변경), SEAT-06(A→B 실패), SEAT-07(A→B→A)은 좌�
 | QTA-15 | 환불 `FAILED` | 한도 미복구 |
 | QTA-16 | 서로 다른 전화번호로 인증했지만 같은 동일인 식별값(DI 등) | 같은 subject로 합산 |
 | QTA-17 | quota 카운터 강제 불일치(fixture) | 정합성 검사가 `QUOTA_MISMATCH` review case 생성, 자동 덮어쓰기 없음 |
-| QTA-18 | `counted_seats`가 `seat_limit`를 넘는 UPDATE 직접 시도 | CHECK 위반 |
+| QTA-18 | `counted_seats` 음수 UPDATE / 과거 `seat_limit` 초과 | 음수 CHECK 위반 / 과거 상한 초과 허용 |
 | QTA-19 | 활성 주문 partial unique 직접 위반 시도 | unique 위반 |
 | QTA-20 | **`purchase_quotas` 행이 없는 상태**에서 같은 주체가 두 브라우저로 동시 주문(barrier로 동시 INSERT 유도) | T2가 T1 종료까지 대기 후 커밋된 카운터 기준 판정, 한도·활성 주문 불변식 유지 |
 | QTA-21 | QTA-20에서 T1을 강제 롤백 | T2의 행 삽입이 진행되어 정상 처리, 카운터 = T2 좌석 수 |
@@ -507,7 +509,7 @@ v1.0의 SEAT-05(A→B 변경), SEAT-06(A→B 실패), SEAT-07(A→B→A)은 좌�
 | QTA-25 | 정상 `PAID` 주문에 초과 승인 발생 | 주문 `PAID` 유지, 결제 EXCESS + review case, 한도 내 추가 주문 가능 |
 | QTA-26 | 같은 주체의 `PAYMENT_UNKNOWN` 주문 존재 시 새 주문 | 409 `ACTIVE_ORDER_EXISTS` |
 | QTA-27 | quota 관련 트랜잭션 격리 수준 검사(계측) | 모두 READ COMMITTED, 판정 쿼리가 잠금 이후 실행 |
-| QTA-28 | 회차 `max_seats_per_identity` 변경 후 기존 쿼터 행 | `seat_limit` 불변(snapshot) |
+| QTA-28 | 10석 정책 마이그레이션 후 기존·신규 쿼터 행 | 과거 snapshot 유지 / 신규 NULL, 상한 판정 미사용 |
 
 ## 6. P0 본인인증/개인정보 [확정 D-004]
 

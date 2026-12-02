@@ -36,9 +36,9 @@ export async function claimAlert(sql:SqlExecutor,p:AlertPolicy):Promise<Claim|nu
 }
 export async function finishAlert(sql:SqlExecutor,c:Claim,outcome:"SENT"|"RETRY"|"DEAD",retryMs:number){
  if(!["SENT","RETRY","DEAD"].includes(outcome)||!validInt(retryMs,1000,1800000))throw new Error("ALERT_OUTCOME_INVALID");
- return (await sql(`UPDATE operational_alert_deliveries SET status=$3,lease_token=NULL,locked_until=NULL,
- next_attempt_at=CASE WHEN $3='RETRY' THEN clock_timestamp()+$4::int*interval '1 millisecond' ELSE NULL END,
- delivered_at=CASE WHEN $3='SENT' THEN clock_timestamp() ELSE NULL END,updated_at=clock_timestamp()
+ return (await sql(`UPDATE operational_alert_deliveries SET status=$3::varchar,lease_token=NULL,locked_until=NULL,
+ next_attempt_at=CASE WHEN $3::varchar='RETRY' THEN clock_timestamp()+$4::int*interval '1 millisecond' ELSE NULL END,
+ delivered_at=CASE WHEN $3::varchar='SENT' THEN clock_timestamp() ELSE NULL END,updated_at=clock_timestamp()
  WHERE alert_id=$1::uuid AND status='PROCESSING' AND lease_token=$2::uuid AND locked_until>clock_timestamp() RETURNING alert_id`,[c.id,c.token,outcome,retryMs])).length===1;
 }
 /** Test/injected delivery only. No live app or scheduler binding. Database failures propagate;

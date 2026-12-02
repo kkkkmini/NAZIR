@@ -1,5 +1,7 @@
 # NAZIR — API SPECIFICATION
 
+> **2026-12-02 적용 기준:** Track C 개정 D-006(주문당 10매, 누적 제한 없음) 및 Phase 1 기존 적격 전액환불 유지. 수수료 계산·집행은 Phase 2, 법률 검토 전 외부 고지/집행 금지. 이전 정책 수치는 이력이며 최신 구현 기준은 F_BATCH_20261202 및 개정 정책 절 참조.
+
 > 문서 버전: 1.2 · 기준일: 2026-11-15 · Base path `/api/v1` · REST + JSON
 > 상태: 개발 전달 기준안. PG는 토스페이먼츠(결제창 API 개별 연동), 본인인증은 NICE아이디(통합인증)로 확정(D-009, D-010). 업체 고유 파라미터는 adapter 내부에서만 다루며, 원문 미확인 항목은 `PROVIDERS.md`에 표시한다.
 > 관련 문서: `DATABASE.md`(테이블·상태·트랜잭션 정본), `DECISIONS.md`(정책·미결정), `PROVIDERS.md`(업체 근거), `ARCHITECTURE.md`, `TEST_PLAN.md`
@@ -60,7 +62,7 @@
 | `INVALID_STATE_TRANSITION` | 409 | 허용되지 않은 상태 전이 |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | 같은 키, 다른 본문 |
 | `REQUEST_IN_PROGRESS` | 409 | 같은 키 요청 처리 중 |
-| `PURCHASE_LIMIT_EXCEEDED` | 422 | 동일인·회차 4석 초과 [확정 D-006] |
+| `PURCHASE_LIMIT_EXCEEDED` | 422 | 주문당 한도 도메인 검증 실패 [D-006 개정]; 11매 이상 입력은 400 VALIDATION_FAILED |
 | `SALES_NOT_OPEN` | 422 | 판매 기간 외, 회차 판매 중지·종료 |
 | `HOLD_EXPIRED` | 422 | 점유 만료 |
 | `HOLD_TIME_INSUFFICIENT` | 422 | 결제 시작 최소 잔여 시간(90초) 미달 [확정 Q-011 / A-058, 2026-12-01] |
@@ -232,7 +234,7 @@
 | `GET /sessions/{sessionId}/seats` | `{ show, session: Session, seatMap: {version, assetUrl}, seats: Seat[] }` | 400, 404 |
 
 - `ShowSummary` = `id, slug, title, description, posterUrl, venue{name,address,timezone}, salesOpensAt, salesClosesAt, priceRange{min,max}|null`
-- `Session` = `id, startsAt, endsAt, status, sellable, maxSeatsPerIdentity, seats{available,held,sold,blocked,total}` — `status`는 `sales-status.ts`가 §11.11과 §11.1 좌석 집계로 계산한다(`ON_SALE`·`TEMPORARILY_UNAVAILABLE`·`SOLD_OUT`·`UPCOMING`·`PAUSED`·`CLOSED`·`CANCELED`). `sellable`은 `status = ON_SALE`일 때만 참이다.
+- `Session` = `id, startsAt, endsAt, status, sellable, maxSeatsPerOrder, seats{available,held,sold,blocked,total}` — `status`는 `sales-status.ts`가 §11.11과 §11.1 좌석 집계로 계산한다(`ON_SALE`·`TEMPORARILY_UNAVAILABLE`·`SOLD_OUT`·`UPCOMING`·`PAUSED`·`CLOSED`·`CANCELED`). `sellable`은 `status = ON_SALE`일 때만 참이다.
 - `Seat` = `id`(session_seats.id), `key`(seats.svg_seat_id, 배치도 매핑 키), `section, row, number, label, price, status`(§11.1: `AVAILABLE`/`HELD`/`SOLD`/`BLOCKED`).
 - 공개 대상은 `PUBLISHED` 공연뿐이다(`CLOSED` 노출은 미결정 Q-030, 임시로 숨김). 주문·hold·결제·인증 식별자와 `sold_order_item_id`는 응답에 없다(허용 목록, CAT-API-05).
 - 시각은 DB 기준(DbClock), 한 요청 안에서 같은 `now`로 좌석과 회차 상태를 함께 계산한다. 금액은 정수 KRW(number).
@@ -251,7 +253,7 @@
 
 서버 처리(DATABASE §11.2):
 - 인증 세션 잔여 10분 미만이면 422 `IDENTITY_SESSION_TIME_INSUFFICIENT`, 주문 생성 횟수 제한 초과면 429 `ORDER_CREATION_LIMITED` [확정 D-015].
-- 판매 가능 조건(DATABASE §11.11) 검증, 좌석 수 1 ≤ n ≤ 회차 `max_seats_per_identity`(최대 4).
+- 판매 가능 조건(DATABASE §11.11) 검증, 좌석 수 1 ≤ n ≤ `max_seats_per_order`(10).
 - 동일 인증 주체·회차의 `purchase_quotas` 행 잠금으로 동시 요청을 직렬화하고, 활성 주문 존재 시 409 `ACTIVE_ORDER_EXISTS`(`details.activeOrderId`), 한도 초과 시 422 `PURCHASE_LIMIT_EXCEEDED`(`details.remaining`).
 - 좌석 전체를 원자적으로 점유. 하나라도 실패하면 전체 롤백, 409 `SEAT_UNAVAILABLE`(`details.unavailableSeatIds`).
 - 점유 만료는 서버 기준 7분 [확정 D-002].
@@ -565,7 +567,7 @@ v1.0의 `/admin/orders/review-required`, `/admin/orders/{id}/resolve`, `/admin/o
 - 쿠키 기반 API CSRF 방어(§3.3), HTTPS, CORS allowlist(관객·관리자 출처만).
 - Rate limit 구현 기반(A-045, 2026-11-24): `RateLimiter.enforce(policy, [[dimension, value]])` — PostgreSQL 공유 카운터, 키는 HMAC. IP 정책을 먼저, 바인딩 정책은 IP 통과 후 검사(클라이언트가 고르는 바인딩 값으로 행이 무한히 늘지 않게). 아직 어떤 API에도 적용하지 않음(인증 시작 API에서 처음 적용). 인증 시작 수치 확정(A-047): IP(IPv4 /32·IPv6 /64) 60회/10분, 바인딩 5회/10분, 초과 시 429 + `Retry-After`. 바인딩 기준은 보조 방어일 뿐 사람 식별 수단이 아니다.
 - Rate limit [권장 Q-013, 수치 미정]: 인증 시작(IP·바인딩), claim, 주문 생성·취소 반복(인증 주체·회차), **BOOKING 세션당 주문 생성 횟수·주체/회차 시간당 주문 생성 횟수(D-015, 권장 3회 / 시간당 5회)**, 결제 시작, 결제 상태 조회 재조회 트리거, 관리자 로그인, 좌석 조회(IP). 저장소는 공유 저장소(PostgreSQL 또는 Redis)이며 서버리스 메모리 기반 금지. NICE 인증은 건당 과금되므로(원문) 인증 시작 rate limit은 비용 통제 수단이기도 하다.
-- 좌석 점유 남용 방지 [H6]: 인증 선행(D-004) + 동일인·회차 4석(D-006) + 활성 주문 1건(D-008) + 취소·재생성 반복 rate limit.
+- 좌석 점유 남용 방지 [H6]: 인증 선행(D-004) + 1회 10매(D-006 개정) + 활성 주문 1건(D-008) + 취소·재생성 반복 rate limit.
 - PG Webhook 서명 검증(보안 키), eventId dedupe, 10초 내 응답, 비동기 조회 기반 처리(§4.9).
 - 운영 환경에서는 Mock provider가 기동되지 않으며(ARCHITECTURE §6.5), Mock 제어 엔드포인트는 local·test에만 존재한다. **Mock 인증을 실제 판매에 사용하지 않는다** [확정 D-013].
 - 토스 시크릿·보안 키, NICE client_id/secret은 서버 Secret 관리 체계에만 두며 클라이언트 번들·응답·로그에 노출하지 않는다(토스 클라이언트 키만 브라우저 사용).
