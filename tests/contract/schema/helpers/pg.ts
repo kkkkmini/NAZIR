@@ -11,7 +11,7 @@
  *    databases matching that pattern.
  */
 import { spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -254,7 +254,8 @@ export default defineConfig({
 `,
   );
   const linkType = process.platform === "win32" ? "junction" : "dir";
-  symlinkSync(resolve(REPO_ROOT, "node_modules"), join(dir, "node_modules"), linkType);
+  const dependencies = join(dir, "node_modules");
+  symlinkSync(resolve(REPO_ROOT, "node_modules"), dependencies, linkType);
   const file = (name: string) => join(dir, "prisma/migrations", name, "migration.sql");
   return {
     dir,
@@ -262,6 +263,9 @@ export default defineConfig({
     read: (name) => readFileSync(file(name), "utf8"),
     write: (name, sql) => writeFileSync(file(name), sql),
     run: (args, databaseUrl) => runPrisma(args, { databaseUrl, cwd: dir }),
-    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+    cleanup: () => {
+      if (linkType === "junction") rmdirSync(dependencies);
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    },
   };
 }
