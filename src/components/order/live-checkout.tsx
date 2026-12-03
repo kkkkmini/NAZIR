@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { apiPost, IdentityApiError } from "@/components/identity/identity-api";
+import { cancelOrder } from "@/components/seats/order-api";
 import type { OrderView } from "@/server/orders/order-types";
 import type { PaymentMethodsView } from "@/server/payments/method-policy";
 import type { LiveCheckoutWindow } from "@/server/payments/live-checkout";
@@ -52,12 +53,15 @@ export function LiveCheckout({
   methods,
   minHoldRemainingMs,
   showTitle,
+  testPayment = false,
 }: {
   order: OrderView;
   window: LiveCheckoutWindow | null;
   methods: PaymentMethodsView;
   minHoldRemainingMs: number;
   showTitle: string;
+  /** local/test Mock 결제: 결제창이 없다(서버가 Mock을 브라우저에서 조작할 경로를 두지 않음, A-024). */
+  testPayment?: boolean;
 }) {
   const router = useRouter();
   const remaining = useServerCountdown(order.holdExpiresAt, order.serverNow);
@@ -69,6 +73,7 @@ export function LiveCheckout({
   const windowRef = useRef<TossWindow | null>(null);
   const asked = useRef(false);
   const pending = order.status === "PENDING";
+  const [cancelStep, setCancelStep] = useState<"idle" | "confirm" | "canceling">("idle");
   const resultHref = `/booking/orders/${encodeURIComponent(order.orderId)}/result`;
   const seatsHref = `/booking/seats?session=${encodeURIComponent(order.sessionId)}`;
 
@@ -168,6 +173,23 @@ export function LiveCheckout({
     }
   }
 
+  async function cancel() {
+    if (busy.current || cancelStep === "canceling") return;
+    busy.current = true;
+    setCancelStep("canceling");
+    setError(null);
+    setNotice(null);
+    const r = await cancelOrder(order.orderId);
+    busy.current = false;
+    setCancelStep("idle");
+    if (!r.ok) {
+      if (r.code === "PAYMENT_IN_PROGRESS" || r.code === "INVALID_STATE_TRANSITION") return router.push(resultHref);
+      setError(r.code === "IDENTITY_SESSION_REQUIRED" ? "본인인증이 만료되어 취소할 수 없습니다. 좌석 확보 시간이 지나면 자동으로 반환됩니다." : r.message);
+      return;
+    }
+    router.refresh();
+  }
+
   const d = order.sessionStartsAt ? new Date(order.sessionStartsAt) : null;
   const tooLate = remaining !== null && remaining < minHoldRemainingMs;
   const canPay = pending && win !== null && phase === "idle" && !tooLate;
@@ -252,8 +274,10 @@ export function LiveCheckout({
           </p>
         )}
         {win === null && (
-          <p role="status" className="text-sm text-char-2">
-            지금은 결제창을 열 수 없습니다. 잠시 후 다시 시도해 주세요.
+          <p role="status" className="text-sm text-char-2" data-payment-window="none">
+            {testPayment
+              ? "테스트 환경(Mock 결제)에서는 결제창이 열리지 않습니다. 실제 결제는 청구되지 않습니다."
+              : "지금은 결제창을 열 수 없습니다. 잠시 후 다시 시도해 주세요."}
           </p>
         )}
         {error && (
@@ -277,6 +301,44 @@ export function LiveCheckout({
           {label}
         </button>
         <p className="text-xs text-char-3">결제 결과는 결제창을 마친 뒤 서버 확인을 거쳐 안내합니다.</p>
+        <div className="flex flex-col gap-2 border-t border-rule pt-4" data-cancel-area>
+          {cancelStep === "idle" ? (
+            <button
+              type="button"
+              onClick={() => setCancelStep("confirm")}
+              disabled={phase !== "idle"}
+              data-action="cancel"
+              className="self-start text-sm text-char-2 underline underline-offset-4 hover:text-char disabled:cursor-not-allowed disabled:text-char-3"
+            >
+              좌석 확보 취소하고 다시 고르기
+            </button>
+          ) : (
+            <div role="group" aria-label="좌석 확보 취소 확인" className="flex flex-col gap-2.5 bg-wash px-4 py-3">
+              <p className="text-sm text-char">확보한 좌석을 모두 반환합니다. 같은 좌석을 다시 확보하지 못할 수 있습니다.</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={cancel}
+                  disabled={cancelStep === "canceling"}
+                  aria-busy={cancelStep === "canceling"}
+                  data-action="cancel-confirm"
+                  className="min-h-10 rounded-[0.25rem] bg-btn px-4 text-sm font-semibold text-white hover:bg-btn-hover disabled:bg-wash disabled:text-char-3"
+                >
+                  {cancelStep === "canceling" ? "취소하는 중…" : "좌석 반환"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCancelStep("idle")}
+                  disabled={cancelStep === "canceling"}
+                  className="min-h-10 rounded-[0.25rem] border border-rule bg-paper px-4 text-sm text-char hover:border-char"
+                >
+                  계속 결제
+                </button>
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-char-3">좌석은 바꿀 수 없습니다. 다른 좌석을 원하면 취소한 뒤 다시 예매해 주세요.</p>
+        </div>
       </aside>
     </div>
   );

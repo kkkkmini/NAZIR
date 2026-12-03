@@ -1,36 +1,41 @@
+import Link from "next/link";
 import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { OrderItemsTable } from "@/components/order/order-items-table";
+import { nazir } from "@/content/nazir";
+import { luminaArtHall } from "@/content/venue";
 import type { OrderDetailView } from "@/server/orders/order-list-types";
 
 /**
- * A4-3 예매 확인서(PAID만) — A안(화이트 미니멀). 결제가 완료된 예매 내역을 보여 주는 문서다.
- * - 입장권·현장 입장 수단이 아니다. QR을 만들지 않는다(IA U3, Phase 1).
- * - 개인정보 최소화: 이름 가운데 가림, 휴대전화 뒤 4자리만. 생년월일·이메일·전체 번호·카드 번호·승인번호는 표시하지 않는다.
- * - 표시 항목은 V-6(현장 대조 항목) 결정에 따라 바뀔 수 있다.
+ * A4-3 예매 확인서(PAID만, 서버 확정 주문만) — A안(화이트 미니멀). Track B VISITOR_AND_CONFIRMATION_COPY 템플릿.
+ * - 입장권·현장 입장 수단이 아니다. QR을 만들지 않는다(Phase 1 실물 티켓 현장 수령).
+ * - 개인정보 최소화: 서버가 가린 값만. 복호화 불가·삭제(null)면 "확인할 수 없음" — 지어내지 않는다.
+ * - 좌석·금액: 실제 주문은 GET /orders/{id}/confirmation의 유효 티켓(ISSUED/USED)과 validTicketAmount.
+ *   원래 주문 금액(totalAmount)과 다르면 둘 다 보여 준다(유효 금액은 환불 장부가 아니다).
+ * - 입장(−30분)·종료 예정(+110분)은 확정 공연 정보로 계산한 안내 시각이다. 실제 진행에 따라 달라질 수 있다.
+ * - 티켓 수령 절차·매표소 운영 시각은 제안 단계라 표시하지 않는다(승인 후 공개). 고객센터 연락처 미확정.
  */
 const dateFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" });
 const paidFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+const MIN = 60_000;
 
-export function OrderConfirmation({
-  order,
-  customer,
-  payment,
-  dev,
-}: {
-  order: OrderDetailView;
-  customer: NonNullable<OrderDetailView["customer"]>;
-  payment: NonNullable<OrderDetailView["payment"]>;
-  dev: boolean;
-}) {
+export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev: boolean }) {
   const d = new Date(order.session.startsAt);
   const devTag = dev ? <span className="ml-1.5 text-[0.625rem] font-semibold text-char-3">[DEV]</span> : null;
+  const conf = order.confirmation;
+  const items = conf ? conf.items : order.items;
+  const validAmount = conf ? conf.validTicketAmount : order.totalAmount;
+  const partial = conf !== undefined && conf !== null && (conf.items.length !== order.items.length || conf.validTicketAmount !== order.totalAmount);
+  const admission = nazir.admissionMinutesBefore != null ? new Date(d.getTime() - nazir.admissionMinutesBefore * MIN) : null;
+  const end = nazir.runtimeMinutes != null ? new Date(d.getTime() + nazir.runtimeMinutes * MIN) : null;
+  const unknown = <span className="text-char-3">확인할 수 없음</span>;
+
   return (
     <section aria-labelledby="conf-title" className="flex flex-col gap-5 border-t-2 border-char pt-6 md:pt-8" data-confirmation>
       <div className="flex flex-col gap-1">
         <h2 id="conf-title" className="text-lg font-bold tracking-[-0.02em] text-char md:text-xl">
           예매 확인서{devTag}
         </h2>
-        <p className="text-sm text-char-3">결제가 완료된 예매 내역입니다.</p>
+        <p className="text-sm text-char-3">결제가 완료된 예매 내역입니다. 입장권이 아니며, 실물 티켓은 공연 당일 현장에서 받습니다.</p>
       </div>
 
       <div className="flex flex-col gap-1 border-y border-rule py-4">
@@ -41,39 +46,90 @@ export function OrderConfirmation({
       </div>
 
       <dl className="text-[0.9375rem]">
-        <Row label="공연">뮤지컬 {order.show.title}</Row>
+        <Row label="공연">뮤지컬 〈{order.show.title}〉</Row>
         <Row label="관람일시">
           {dateFmt.format(d)} ({weekdayFmt.format(d)}) <span className="tabular-nums">{timeFmt.format(d)}</span>
         </Row>
+        {(admission || end) && (
+          <Row label="입장·종료">
+            <span className="tabular-nums" data-admission>
+              {admission && <>객석 입장 {timeFmt.format(admission)}부터</>}
+              {admission && end && " · "}
+              {end && <>종료 예정 {timeFmt.format(end)}</>}
+            </span>
+          </Row>
+        )}
+        <Row label="공연장">
+          {order.venueName ?? luminaArtHall.name}
+          {luminaArtHall.address && <span className="block text-sm font-normal text-char-2">{luminaArtHall.address}</span>}
+        </Row>
         <Row label="예매자">
-          {customer.nameMasked}
+          {order.customer ? order.customer.nameMasked : unknown}
           {devTag}
         </Row>
         <Row label="휴대전화" last>
-          <span className="tabular-nums">뒤 4자리 {customer.phoneLast4}</span>
+          {order.customer ? <span className="tabular-nums">뒤 4자리 {order.customer.phoneLast4}</span> : unknown}
           {devTag}
         </Row>
       </dl>
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-bold text-char">좌석 {order.items.length}석</h3>
-        <OrderItemsTable items={order.items.map((i) => ({ sessionSeatId: i.seatId, label: i.label, price: i.price }))} />
+        <h3 className="text-sm font-bold text-char">좌석 {items.length}석</h3>
+        {items.length > 0 ? (
+          <OrderItemsTable items={items.map((i) => ({ sessionSeatId: i.seatId, label: i.label, price: i.price }))} />
+        ) : (
+          <p className="border-y border-rule py-3 text-sm text-char-2" data-no-valid-tickets>
+            유효한 티켓이 없습니다.
+          </p>
+        )}
       </div>
 
       <dl className="text-[0.9375rem]">
-        <Row label="총 결제 금액">
-          <span className="text-lg font-bold tabular-nums">{formatWon(order.totalAmount)}</span>
-          {devTag}
-        </Row>
-        <Row label="결제수단">{payment.methodLabel}</Row>
+        {partial ? (
+          <>
+            <Row label="원래 결제 금액">
+              <span className="tabular-nums" data-total-amount>
+                {formatWon(order.totalAmount)}
+              </span>
+            </Row>
+            <Row label="유효 티켓 금액">
+              <span className="text-lg font-bold tabular-nums" data-valid-amount>
+                {formatWon(validAmount)}
+              </span>
+            </Row>
+          </>
+        ) : (
+          <Row label="총 결제 금액">
+            <span className="text-lg font-bold tabular-nums" data-total-amount>
+              {formatWon(order.totalAmount)}
+            </span>
+            {devTag}
+          </Row>
+        )}
+        {order.payment && <Row label="결제수단">{order.payment.methodLabel}</Row>}
         <Row label="결제 완료" last>
-          <span className="tabular-nums">{paidFmt.format(new Date(payment.paidAt))}</span>
+          {order.payment ? <span className="tabular-nums">{paidFmt.format(new Date(order.payment.paidAt))}</span> : unknown}
         </Row>
       </dl>
+      {partial && <p className="text-xs text-char-3">일부 좌석이 취소·환불되어 유효한 티켓만 표시합니다. 환불 처리 내역은 별도로 안내됩니다.</p>}
 
-      <p className="bg-wash px-4 py-3 text-sm text-char-2" data-onsite-note>
-        현장 확인 방법은 별도로 안내됩니다.
-      </p>
+      <div className="flex flex-col gap-2 bg-wash px-4 py-4 text-sm text-char-2" data-onsite-note>
+        <p className="font-semibold text-char">관람 안내</p>
+        <ul className="flex list-disc flex-col gap-1 pl-4">
+          {nazir.visitorNotes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+          <li>티켓 수령 방법은 별도로 안내됩니다.</li>
+        </ul>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+          <Link href="/policies/refund" className="text-char underline underline-offset-4">
+            취소·환불 안내
+          </Link>
+          <Link href="/policies/support" className="text-char underline underline-offset-4">
+            고객 문의 안내
+          </Link>
+        </p>
+      </div>
     </section>
   );
 }

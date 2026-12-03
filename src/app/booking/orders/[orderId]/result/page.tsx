@@ -7,7 +7,10 @@ import { DevNote } from "@/components/site/dev-note";
 import { nazir } from "@/content/nazir";
 import { connection } from "next/server";
 import { catalogSource } from "@/server/catalog/catalog-source";
-import { getLiveCheckout } from "@/server/payments/live-checkout-app";
+import { getOrderDetail } from "@/server/orders/get-order-detail";
+import { Actions, HoldRemaining, ResultMark } from "@/components/order/order-parts";
+import { OrderItemsTable } from "@/components/order/order-items-table";
+import { formatWon, fullFmt } from "@/components/booking/format";
 import { ORDER_STATUS_UI } from "@/components/order/order-status";
 import { PaymentStatusPoll } from "@/components/order/payment-status-poll";
 import { getOrderView } from "@/server/seats/get-seat-map";
@@ -17,7 +20,7 @@ export const metadata: Metadata = { title: "결제 결과 | 뮤지컬 〈나지�
 /**
  * A3-5 결제 결과 (IA §4.1·4.2, User Flow 0.2·AF-10~AF-13b, API §4.7·4.8).
  * 결제창 복귀 후 서버가 처리한 주문 상태를 조회해 표시만 한다. 결제 성공 여부를 화면이 판단하지 않는다.
- * - DB 출처: 이 브라우저의 BOOKING 세션이 소유한 주문의 서버 상태만 표시한다. 결제창 복귀(`?return=success|fail`)는
+ * - DB 출처: Step 7 주문 조회 권한(예매·조회 인증 또는 주문 접근 세션)으로 읽은 서버 상태만 표시한다. 결제창 복귀(`?return=success|fail`)는
  *   결제 결과가 아니다 — 복귀 Route가 서버에서 승인 확인(Unit 5)을 마친 뒤의 DB 상태를 보여 주고, 확인 중이면 §4.8을 polling한다.
  * - local/test: [DEV] 개발용 주문 상태.
  */
@@ -72,39 +75,75 @@ async function ResultLoader({
 }
 
 async function LiveResult({ orderId, returned }: { orderId: string; returned: "success" | "fail" | null }) {
-  const r = await getLiveCheckout(orderId);
+  const r = await getOrderDetail(orderId);
   if (r.kind !== "live") {
+    const auth = r.kind === "identity-required";
     return (
-      <section className="flex flex-col items-start gap-2.5 border-y border-rule py-12 md:py-16">
-        <h2 className="text-xl font-bold text-char">{r.kind === "session-required" ? "예매 본인인증이 필요합니다" : "주문 정보를 찾을 수 없습니다"}</h2>
-        <p className="text-[0.9375rem] text-char-2">결제 결과는 본인인증을 마친 같은 브라우저에서 확인할 수 있습니다.</p>
-        <Link href="/booking" className="text-sm font-medium text-char underline underline-offset-4">
-          회차 선택으로 돌아가기
+      <section className="flex flex-col items-start gap-2.5 border-y border-rule py-12 md:py-16" data-result-unavailable={r.kind}>
+        <h2 className="text-xl font-bold text-char">{auth ? "본인인증 후 확인할 수 있습니다" : "주문 정보를 찾을 수 없습니다"}</h2>
+        <p className="text-[0.9375rem] text-char-2">
+          {auth
+            ? "결제 결과는 결제를 진행한 브라우저에서 확인하거나, 예매 확인에서 본인인증 후 확인할 수 있습니다. 결제가 실패한 것으로 판단하지 마세요."
+            : "주문 정보가 없거나 이 인증 정보로 볼 수 없는 주문입니다."}
+        </p>
+        <Link href="/orders" className="text-sm font-medium text-char underline underline-offset-4" data-action="go-lookup">
+          예매 확인으로 이동
         </Link>
       </section>
     );
   }
-  const o = r.order;
   // The DB state only. A window redirect is not a result: PENDING means nothing was confirmed (decline, window
   // closed, refused return) and the buyer may retry within the hold time; CONFIRMING / UNKNOWN keep polling.
+  const o = r;
   const ui = ORDER_STATUS_UI[o.status];
+  const detailHref = `/orders/${encodeURIComponent(o.orderId)}`;
+  const actions = ui.actions;
   return (
-    <section role={ui.tone === "error" ? "alert" : "status"} data-status={o.status} data-return={returned ?? undefined} className="flex flex-col gap-4 border-t-2 border-char pt-7 md:pt-9">
-      <h2 className="text-xl font-bold tracking-[-0.02em] text-char md:text-2xl">{ui.title}</h2>
-      <p className="text-[0.9375rem] leading-relaxed text-char-2">{ui.body}</p>
-      <p className="text-sm text-char-3">{ui.seats}</p>
-      {ui.noRepay && <p className="text-sm font-semibold text-char">다시 결제하지 마세요. 결과가 확인되면 이 화면과 예매 확인에 표시됩니다.</p>}
-      {ui.poll && o.latestPayment && <PaymentStatusPoll orderId={o.orderId} paymentId={o.latestPayment.paymentId} orderStatus={o.status} />}
-      {o.status === "PENDING" && (
-        <div>
-          <Link
-            href={`/booking/order?orderId=${encodeURIComponent(o.orderId)}`}
-            className="inline-flex min-h-12 items-center justify-center rounded-[0.25rem] border border-rule px-6 text-[0.9375rem] text-char hover:border-char-3"
-          >
-            주문 확인으로 돌아가기
-          </Link>
+    <div className="flex flex-col gap-7 md:gap-9">
+      <section role={ui.tone === "error" ? "alert" : "status"} data-status={o.status} data-return={returned ?? undefined} className="flex flex-col gap-4 border-t-2 border-char pt-7 md:pt-9">
+        <div className="flex items-start gap-3.5">
+          <ResultMark kind={o.status === "PAID" ? "done" : ui.poll ? "waiting" : "notice"} />
+          <div className="flex min-w-0 flex-col gap-2">
+            <h2 className="text-xl font-bold tracking-[-0.02em] text-char md:text-2xl">{ui.title}</h2>
+            <p className="text-[0.9375rem] leading-relaxed text-char-2">{ui.body}</p>
+            <p className="text-sm text-char-3">{ui.seats}</p>
+          </div>
         </div>
-      )}
-    </section>
+        {o.status === "PENDING" && returned === "fail" && (
+          <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm text-char-2" data-return-fail>
+            결제가 완료되지 않았습니다. 좌석 확보 시간 안에는 다시 결제할 수 있습니다.
+          </p>
+        )}
+        {ui.noRepay && <p className="text-sm font-semibold text-char">다시 결제하지 마세요. 결과가 확인되면 이 화면과 예매 확인에 표시됩니다.</p>}
+        {o.status === "PENDING" && o.holdExpiresAt && <HoldRemaining holdExpiresAt={o.holdExpiresAt} serverNow={o.serverNow} />}
+        {ui.poll && o.latestPayment && <PaymentStatusPoll orderId={o.orderId} paymentId={o.latestPayment.paymentId} orderStatus={o.status} />}
+      </section>
+
+      <section aria-labelledby="result-summary" className="flex flex-col gap-3">
+        <h2 id="result-summary" className="text-[0.9375rem] font-bold text-char md:text-base">
+          주문 내역
+        </h2>
+        <p className="text-[0.9375rem] text-char">
+          뮤지컬 〈{o.show.title}〉 · <span className="tabular-nums">{fullFmt.format(new Date(o.session.startsAt))}</span>
+        </p>
+        <OrderItemsTable items={o.items.map((i) => ({ sessionSeatId: i.seatId, label: i.label, price: i.price }))} />
+        <p className="flex items-baseline justify-between tabular-nums">
+          <span className="text-sm text-char-2">합계 {o.items.length}석</span>
+          <span className="text-lg font-bold text-char">{formatWon(o.totalAmount)}</span>
+        </p>
+        <p className="text-xs text-char-3">예매 번호 {o.orderNumber}</p>
+      </section>
+
+      <Actions
+        orderId={o.orderId}
+        sessionId={o.session.id}
+        actions={actions}
+        canPay={o.canPay}
+        canCancel={o.canCancel}
+        laterHref="/orders"
+        confirmationHref={detailHref}
+        live
+      />
+    </div>
   );
 }

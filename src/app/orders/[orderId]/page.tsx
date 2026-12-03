@@ -11,8 +11,9 @@ export const metadata: Metadata = { title: "예매 상세 | 뮤지컬 〈나지�
 
 /**
  * A4-3 예매 상세·모바일 확인서 (IA §4.1·4.2, User Flow 1.4) — A안 화이트 미니멀.
- * 주문 접근 권한(인증 세션·주문 접근 세션)과 상세 API가 없으므로 운영은 항상 준비 중이다.
- * local/test에서만 A4-2와 같은 [DEV] 고정 샘플을 보여 준다(서버에서 환경 확인).
+ * 실제 주문(catalog db): Step 7 getOrder/getConfirmation — 이 브라우저의 예매·조회 인증 또는 주문 접근 세션으로만 연다.
+ * 권한이 없으면 본인인증(A4-1)으로 안내하고, 없는 주문과 남의 주문은 같은 "찾을 수 없음"으로 보인다.
+ * local fixture 모드에서만 A4-2와 같은 [DEV] 고정 샘플을 보여 준다. 그 밖(운영 미연결)은 준비 중.
  */
 export default function OrderDetailPage(props: PageProps<"/orders/[orderId]">) {
   return (
@@ -44,6 +45,30 @@ async function DetailLoader({ params }: { params: PageProps<"/orders/[orderId]">
       <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">예매 상세</h1>
     </div>
   );
+
+  if (result.kind === "identity-required") {
+    return (
+      <>
+        {header}
+        <section className="flex flex-col items-start gap-2.5 border-y border-rule py-12 md:py-16" data-detail-unavailable="identity-required">
+          <h2 className="text-xl font-bold text-char">본인인증 후 확인할 수 있습니다</h2>
+          <p className="text-[0.9375rem] text-char-2">예매할 때 사용한 휴대전화 번호로 본인인증하면 예매 상세와 확인서를 볼 수 있습니다.</p>
+          <Link href="/orders" className="text-sm font-medium text-char underline underline-offset-4" data-action="go-lookup">
+            본인인증하고 예매 확인하기
+          </Link>
+        </section>
+      </>
+    );
+  }
+
+  if (result.kind === "live") {
+    return (
+      <>
+        {header}
+        <OrderDetail order={result} dev={false} listHref={listHref} live />
+      </>
+    );
+  }
 
   if (result.kind !== "dev-sample") {
     return (

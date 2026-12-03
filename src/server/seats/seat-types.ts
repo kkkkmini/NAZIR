@@ -41,6 +41,22 @@ export type SeatMapResult =
    * seatLimit은 회차의 maxSeatsPerOrder(서버 값)이며 남은 구매 가능 수가 아니다.
    */
   | { kind: "live-readonly"; sessionId: string; sessionStartsAt: string; seats: SeatView[]; seatLimit: number; testData: boolean }
+  /**
+   * 실제 좌석 선택(Step 5 POST /orders 연결). 좌석·가격·상태는 서버 값, 배치는 서버 seatMap.version과 정확히 일치하는
+   * 번들 배치도에만 묶는다(venue-layout.ts). 묶기에 실패하면 layout.ok=false이며 화면은 선택을 막는다.
+   * quota는 GET /sessions/{id}/my-quota(1회 주문 최대 좌석 수·진행 중 주문). 누적 한도는 없다(D-006 2026-12-01).
+   */
+  | {
+      kind: "live";
+      sessionId: string;
+      sessionStartsAt: string;
+      seats: SeatView[];
+      layout: import("@/components/seats/venue/venue-layout").LayoutBinding;
+      quota: QuotaView;
+      testData: boolean;
+    }
+  /** 실제 좌석 선택에는 이 브라우저의 유효한 예매용(BOOKING) 본인인증 세션이 필요하다(D-004). */
+  | { kind: "identity-required"; sessionId: string; reason: "missing" | "lookup-only" | "other-browser" }
   | { kind: "dev-fixture"; sessionId: string; sessionStartsAt: string; seats: SeatView[]; quota: QuotaView };
 
 /** [DEV] 점유 응답 미리보기 선택값. "auto"는 개발용 좌석 상태 그대로 판단한다. */
@@ -54,6 +70,11 @@ export type HoldSeatsResult =
   | { ok: false; code: "PURCHASE_LIMIT_EXCEEDED"; remaining: number }
   | { ok: false; code: "ACTIVE_ORDER_EXISTS"; activeOrderId: string | null }
   | { ok: false; code: "IDENTITY_SESSION_TIME_INSUFFICIENT" }
+  | { ok: false; code: "IDENTITY_SESSION_REQUIRED" }
+  | { ok: false; code: "SALES_NOT_OPEN" }
+  | { ok: false; code: "ORDER_CREATION_LIMITED"; retryAfterSec: number | null }
+  | { ok: false; code: "BUSY" }
+  | { ok: false; code: "NETWORK" }
   | { ok: false; code: "INVALID_REQUEST" }
   | { ok: false; code: "NOT_AVAILABLE" };
 

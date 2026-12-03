@@ -7,7 +7,13 @@ import { catalogSource } from "@/server/catalog/catalog-source";
 import { loadCurrentShow } from "@/server/catalog/current-show";
 import { getPublicSeatMap } from "@/server/catalog/public-catalog";
 import { toSeatView } from "./seat-adapter";
-import type { SeatMapResult } from "./seat-types";
+import type { QuotaView, SeatMapResult } from "./seat-types";
+import { headers } from "next/headers";
+import { bindLayout } from "@/components/seats/venue/venue-layout";
+import { bookingTxDeps } from "@/server/booking/app-deps";
+import { readCredentials } from "@/server/booking/order-read-access";
+import { getMyQuota } from "@/server/booking/quota-read";
+import { AppError } from "@/server/lib/errors";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,12 +34,16 @@ export async function getSeatMap(sessionId: string | undefined): Promise<SeatMap
     const { db, clock } = appCatalogDeps();
     const map = await getPublicSeatMap(db, sessionId, await clock.now(), current.show.slug);
     if (!map || !map.session.sellable) return { kind: "invalid-session" };
+    const quota = await readQuota(map.session.id);
+    if (quota.kind === "identity-required") return { kind: "identity-required", sessionId: map.session.id, reason: quota.reason };
+    const seats = map.seats.map(toSeatView);
     return {
-      kind: "live-readonly",
+      kind: "live",
       sessionId: map.session.id,
       sessionStartsAt: map.session.startsAt,
-      seats: map.seats.map(toSeatView),
-      seatLimit: map.session.maxSeatsPerOrder,
+      seats,
+      layout: bindLayout(map.seatMap.version, seats),
+      quota: quota.quota,
       testData: source.testData,
     };
   }
@@ -68,4 +78,23 @@ export async function getPaymentMethods(): Promise<import("@/server/orders/order
   if (!devPreviewEnabled()) return { kind: "not-ready" };
   const { DEV_PAYMENT_METHODS } = await import("@/server/dev/dev-payment-methods");
   return { kind: "dev-fixture", methods: DEV_PAYMENT_METHODS };
+}
+
+/**
+ * GET /sessions/{id}/my-quota를 같은 서비스로 직접 읽는다(이 요청의 쿠키 그대로). 쓰기·세션 연장 없음.
+ * 인증 세션 없음·조회용(LOOKUP) 세션·다른 브라우저는 "identity-required"로 돌려 A3-2로 안내한다. 그 밖의 오류는 던진다.
+ */
+async function readQuota(sessionId: string): Promise<{ kind: "ok"; quota: QuotaView } | { kind: "identity-required"; reason: "missing" | "lookup-only" | "other-browser" }> {
+  try {
+    const cookie = (await headers()).get("cookie");
+    const q = await getMyQuota(bookingTxDeps(), readCredentials(cookie), sessionId);
+    return { kind: "ok", quota: q };
+  } catch (e) {
+    if (e instanceof AppError) {
+      if (e.code === "IDENTITY_SESSION_REQUIRED" || e.code === "BROWSER_BINDING_REQUIRED") return { kind: "identity-required", reason: "missing" };
+      if (e.code === "SESSION_PURPOSE_MISMATCH") return { kind: "identity-required", reason: "lookup-only" };
+      if (e.code === "BROWSER_BINDING_MISMATCH") return { kind: "identity-required", reason: "other-browser" };
+    }
+    throw e;
+  }
 }

@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { holdSeatsAction } from "@/app/booking/seats/actions";
 import { formatWon, fullFmt } from "@/components/booking/format";
 import { HOLD_SIMULATIONS, type HoldSeatsResult, type HoldSimulation, type QuotaView, type SeatView } from "@/server/seats/seat-types";
+import { createOrder } from "./order-api";
 import { SeatLegend, SeatMap } from "./seat-map";
+import { VenueSeatMap } from "./venue-seat-map";
+import type { BoundCell } from "./venue/venue-layout";
 import { useSeatSelection } from "./use-seat-selection";
 
 /**
@@ -34,13 +37,19 @@ type SeatPickerProps = {
   showTitle: string;
   seats: SeatView[];
   dev: boolean;
+  /** 실제 주문 생성(POST /orders)과 실제 배치도. 없으면 [DEV] 시뮬레이션·격자 배치. */
+  live?: { version: string; cells: BoundCell[] };
 } & ({ readOnly?: false; quota: QuotaView } | { readOnly: true; quota: null; seatLimit: number });
 
 export function SeatPicker(props: SeatPickerProps) {
-  const { sessionId, sessionStartsAt, showTitle, seats, dev, readOnly, quota } = props;
+  const { sessionId, sessionStartsAt, showTitle, seats, dev, readOnly, quota, live } = props;
   const router = useRouter();
   const seatLimit = props.readOnly ? props.seatLimit : props.quota.seatLimit;
-  const remaining = props.readOnly ? 0 : props.quota.remaining;
+  // D-006(2026-12-01): 한 주문당 최대 좌석 수만 있고 누적 한도는 없다. 서버 seatLimit을 그대로 쓴다.
+  const remaining = props.readOnly ? 0 : props.quota.seatLimit;
+  const orderHref = (id: string) => (live ? `/booking/order?orderId=${encodeURIComponent(id)}` : `/booking/order?hold=${encodeURIComponent(id)}`);
+  /** 같은 선택의 같은 시도에는 같은 Idempotency-Key(응답 유실 후 재시도해도 주문 1건). 확정 응답을 받으면 버린다. */
+  const attempt = useRef<{ sig: string; key: string } | null>(null);
   const { selected, selectedIds, displayTotal, toggle, clear } = useSeatSelection(seats, remaining);
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -67,7 +76,7 @@ export function SeatPicker(props: SeatPickerProps) {
   function onToggle(seat: SeatView) {
     const r = toggle(seat);
     if (r === "limit") {
-      setNotice({ tone: "info", title: `한 주문에서는 최대 ${remaining}석까지 선택할 수 있습니다.`, body: "한 주문당 최대 10석이며, 주문 완료 후 추가 예매할 수 있습니다." });
+      setNotice({ tone: "info", title: `한 주문에서는 최대 ${remaining}석까지 선택할 수 있습니다.`, body: "더 많은 좌석이 필요하면 이 주문을 마친 뒤 새로 예매할 수 있습니다." });
     } else if (notice?.tone === "info") {
       setNotice(null);
     }
@@ -80,14 +89,24 @@ export function SeatPicker(props: SeatPickerProps) {
     setNotice(null);
     setFailedIds(new Set());
     startTransition(async () => {
-      const result = await holdSeatsAction(sessionId, ids, sim);
+      let result: HoldSeatsResult;
+      if (live) {
+        const sig = [...ids].sort().join(",");
+        if (attempt.current?.sig !== sig) attempt.current = { sig, key: crypto.randomUUID() };
+        result = await createOrder(sessionId, ids, attempt.current.key);
+        if (result.ok || (result.code !== "NETWORK" && result.code !== "BUSY")) attempt.current = null;
+      } else {
+        result = await holdSeatsAction(sessionId, ids, sim);
+      }
       if (result.ok) {
-        router.push(`/booking/order?hold=${encodeURIComponent(result.holdId)}`);
+        router.push(orderHref(result.holdId));
         return;
       }
-      clear();
+      // 응답을 받지 못했거나 서버가 바쁜 경우: 선택을 유지해 같은 요청(같은 키)으로 다시 시도할 수 있게 한다.
+      if (result.code !== "NETWORK" && result.code !== "BUSY") clear();
       if (result.code === "SEAT_UNAVAILABLE") setFailedIds(new Set(result.unavailableSeatIds));
-      setNotice(failureNotice(result, labels));
+      setNotice(failureNotice(result, labels, orderHref));
+      if (live && result.code === "SEAT_UNAVAILABLE") router.refresh();
     });
   }
 
@@ -106,10 +125,11 @@ export function SeatPicker(props: SeatPickerProps) {
     ? {
         tone: "info",
         title: "이 회차에 진행 중인 예매가 있습니다.",
-        action: { href: `/booking/order?hold=${encodeURIComponent(quota!.activeOrderId!)}`, label: "진행 중인 예매 보기" },
+        body: "같은 회차에는 진행 중인 예매가 1건만 있을 수 있습니다. 진행 중인 예매를 결제하거나 취소한 뒤 새로 예매해 주세요.",
+        action: { href: orderHref(quota!.activeOrderId!), label: "진행 중인 예매 보기" },
       }
     : noQuota
-      ? { tone: "info", title: "이 회차에서 더 선택할 수 있는 좌석이 없습니다.", body: "한 주문당 최대 10석이며, 주문 완료 후 추가 예매할 수 있습니다." }
+      ? { tone: "info", title: "지금은 이 회차의 좌석을 선택할 수 없습니다.", body: "회차를 다시 선택해 주세요." }
       : null;
 
   const holdButton = (size: "lg" | "sm") =>
@@ -163,7 +183,7 @@ export function SeatPicker(props: SeatPickerProps) {
                 <>1회 주문 최대 {seatLimit}석 · 지금은 좌석 조회만 가능합니다</>
               ) : (
                 <>
-                  1회 주문 최대 {seatLimit}석 · 이 회차에서 <strong className="font-semibold text-char">{remaining}석</strong>까지 선택할 수 있습니다
+                  한 주문에 최대 <strong className="font-semibold text-char">{seatLimit}석</strong>까지 선택할 수 있습니다
                 </>
               )}
             </p>
@@ -176,7 +196,11 @@ export function SeatPicker(props: SeatPickerProps) {
             <SeatLegend />
             <p className="text-xs text-char-3 md:hidden">좌석표가 화면보다 넓으면 좌우로 밀어 전체 좌석을 볼 수 있습니다.</p>
           </div>
-          <SeatMap seats={seats} selectedIds={selectedIds} failedIds={failedIds} onToggle={onToggle} disabled={pending || noQuota} dev={dev} />
+          {live ? (
+            <VenueSeatMap version={live.version} cells={live.cells} selectedIds={selectedIds} failedIds={failedIds} onToggle={onToggle} disabled={pending || noQuota || Boolean(quota?.activeOrderId)} />
+          ) : (
+            <SeatMap seats={seats} selectedIds={selectedIds} failedIds={failedIds} onToggle={onToggle} disabled={pending || noQuota} dev={dev} />
+          )}
 
           <ul className="flex flex-col gap-1 border-t border-rule pt-4 text-[0.8125rem] leading-relaxed text-char-3 lg:hidden">
             <li>· 좌석 확보를 누르면 선택한 좌석 전체를 7분간 확보합니다.</li>
@@ -294,7 +318,7 @@ function SimSelect({ value, onChange }: { value: HoldSimulation; onChange: (v: H
   );
 }
 
-function failureNotice(r: Exclude<HoldSeatsResult, { ok: true }>, labels: Map<string, string>): Notice {
+function failureNotice(r: Exclude<HoldSeatsResult, { ok: true }>, labels: Map<string, string>, orderHref: (id: string) => string): Notice {
   switch (r.code) {
     case "SEAT_UNAVAILABLE":
       return {
@@ -310,7 +334,7 @@ function failureNotice(r: Exclude<HoldSeatsResult, { ok: true }>, labels: Map<st
         tone: "error",
         title: "같은 회차에 진행 중인 예매가 있습니다.",
         body: "새 좌석은 확보되지 않았습니다. 진행 중인 예매를 먼저 확인해 주세요.",
-        action: r.activeOrderId ? { href: `/booking/order?hold=${encodeURIComponent(r.activeOrderId)}`, label: "진행 중인 예매 보기" } : undefined,
+        action: r.activeOrderId ? { href: orderHref(r.activeOrderId), label: "진행 중인 예매 보기" } : { href: "/orders", label: "예매 확인" },
       };
     case "IDENTITY_SESSION_TIME_INSUFFICIENT":
       return {
@@ -321,6 +345,25 @@ function failureNotice(r: Exclude<HoldSeatsResult, { ok: true }>, labels: Map<st
       };
     case "NOT_AVAILABLE":
       return { tone: "error", title: "지금은 좌석을 확보할 수 없습니다.", body: "좌석 선택 기능을 준비하고 있습니다." };
+    case "IDENTITY_SESSION_REQUIRED":
+      return {
+        tone: "error",
+        title: "본인인증이 만료되었거나 확인되지 않았습니다.",
+        body: "좌석이 확보되지 않았습니다. 본인인증을 다시 진행한 뒤 좌석을 선택해 주세요.",
+        action: { href: "/booking/verify", label: "다시 인증하기" },
+      };
+    case "SALES_NOT_OPEN":
+      return { tone: "error", title: "지금은 이 회차를 예매할 수 없습니다.", body: "판매 상태가 바뀌었을 수 있습니다. 회차를 다시 선택해 주세요.", action: { href: "/booking", label: "회차 다시 선택" } };
+    case "ORDER_CREATION_LIMITED":
+      return {
+        tone: "error",
+        title: "짧은 시간에 예매 요청이 많아 지금은 좌석을 확보할 수 없습니다.",
+        body: r.retryAfterSec ? `약 ${Math.max(1, Math.ceil(r.retryAfterSec / 60))}분 뒤에 다시 시도해 주세요.` : "잠시 후 다시 시도해 주세요.",
+      };
+    case "BUSY":
+      return { tone: "error", title: "요청이 많아 처리하지 못했습니다.", body: "좌석 선택은 그대로 두었습니다. 잠시 후 좌석 확보를 다시 눌러 주세요." };
+    case "NETWORK":
+      return { tone: "error", title: "네트워크 연결을 확인해 주세요.", body: "좌석 선택은 그대로 두었습니다. 연결을 확인한 뒤 좌석 확보를 다시 눌러 주세요. 같은 요청으로 처리되어 주문이 중복되지 않습니다." };
     case "INVALID_REQUEST":
       return { tone: "error", title: "요청을 처리하지 못했습니다.", body: "회차를 다시 선택해 주세요.", action: { href: "/booking", label: "회차 다시 선택" } };
   }

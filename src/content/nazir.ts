@@ -1,6 +1,7 @@
 /**
  * 뮤지컬 〈나지르〉 공연 소개 콘텐츠 — A1 랜딩 전용 임시 정적 콘텐츠.
  *
+ * - 공연 사실(장르·제작·기간·시간·관람 연령·관람 안내)은 Track B 정본 d6db598(사용자 확정 2026-12-02)을 따른다.
  * - 확정된 값만 넣는다. 확정되지 않은 값은 `null`로 두고 화면은 "추후 공개"로 표시한다.
  * - 공연 콘텐츠의 저장 위치와 응답 구조는 개발팀 확인 사항이다(docs/design/01_IA.md R-D).
  *   API가 정해지면 이 파일은 그 응답으로 대체한다.
@@ -32,6 +33,16 @@ export interface ShowContent {
   ageRating: string | null;
   synopsis: string[] | null;
   description: string[] | null;
+  /** 제작사 */
+  producer: string | null;
+  /** 공연 시간(분, 인터미션 포함) — 확인서의 종료 예정 시각 계산용 */
+  runtimeMinutes: number | null;
+  /** 객석 입장 시작(공연 시작 N분 전) */
+  admissionMinutesBefore: number | null;
+  /** 온라인 예매 마감(공연 시작 N분 전). 실제 마감 판단은 서버가 한다(표시용). */
+  onlineCutoffMinutesBefore: number | null;
+  /** 확정된 관람 안내(Track B VISITOR_AND_CONFIRMATION_COPY의 "확정" 항목만). 제안 단계 항목은 넣지 않는다. */
+  visitorNotes: string[];
   /** 작품 전체 출연진. 회차별 캐스팅은 표시하지 않는다(D3). */
   cast: CreditEntry[] | null;
   creatives: CreditEntry[] | null;
@@ -40,14 +51,26 @@ export interface ShowContent {
 export const nazir: ShowContent = {
   title: "나지르",
   titleLatin: "NAZIR",
-  genre: "뮤지컬",
+  genre: "창작 뮤지컬",
   tagline: null,
   posterUrl: null,
   keyVisualUrl: null,
   venue: luminaArtHall.name,
-  period: null,
-  runningTime: null,
-  ageRating: null,
+  period: "2027. 2. 12 – 2. 14",
+  runningTime: "110분 (인터미션 10분 포함)",
+  ageRating: "미취학 아동 입장 불가",
+  producer: "PRAY SOUND",
+  runtimeMinutes: 110,
+  admissionMinutesBefore: 30,
+  onlineCutoffMinutesBefore: 15,
+  visitorNotes: [
+    "전석 지정좌석입니다.",
+    "객석 입장은 공연 시작 30분 전부터 가능합니다.",
+    "공연 시작 후에는 지정된 시점(1막 시작 후 약 5분·10분, 2막 시작 후 약 5분)에 안내원의 안내에 따라 입장할 수 있습니다. 시각은 공연 진행에 따라 달라질 수 있습니다.",
+    "공연 중 촬영·녹음은 전면 금지됩니다.",
+    "물품·음식물은 반입할 수 없습니다. 세부 범위는 현장에서 안내합니다.",
+    "공연장 주차가 어려우니 대중교통을 이용해 주세요.",
+  ],
   synopsis: null,
   description: null,
   cast: null,

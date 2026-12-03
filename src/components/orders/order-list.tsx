@@ -40,9 +40,23 @@ export function OrderList({ view, dev }: { view: OrderListView; dev: boolean }) 
         <Empty />
       ) : (
         <>
-          <Group id="attention" title="확인이 필요한 예매" items={attention} dev={dev} />
+          <Group id="attention" title="확인이 필요한 예매" items={attention} dev={dev} lookup={view.viewer.purpose === "LOOKUP"} />
           <Group id="done" title="예매 완료" items={done} dev={dev} />
           <Group id="past" title="지난 공연 · 무효 예매" items={past} dev={dev} muted />
+          {(view.hasMore || (view.page ?? 1) > 1) && (
+            <nav aria-label="예매 목록 페이지" className="flex gap-4 text-sm">
+              {(view.page ?? 1) > 1 && (
+                <Link href={`/orders?page=${(view.page ?? 1) - 1}`} className="text-char underline underline-offset-4">
+                  이전
+                </Link>
+              )}
+              {view.hasMore && (
+                <Link href={`/orders?page=${(view.page ?? 1) + 1}`} className="text-char underline underline-offset-4" data-action="more">
+                  더 보기
+                </Link>
+              )}
+            </nav>
+          )}
         </>
       )}
     </div>
@@ -54,7 +68,13 @@ function ViewerBar({ view, dev }: { view: OrderListView; dev: boolean }) {
   return (
     <section aria-label="인증 상태" className="flex flex-col gap-1.5 border-t-2 border-char pt-5 sm:flex-row sm:items-baseline sm:justify-between" data-viewer>
       <p className="text-[0.9375rem] text-char">
-        <span className="font-semibold">{view.viewer.displayName}</span> 님의 예매
+        {view.viewer.displayName ? (
+          <>
+            <span className="font-semibold">{view.viewer.displayName}</span> 님의 예매
+          </>
+        ) : (
+          <span className="font-semibold">내 예매</span>
+        )}
         {dev && <span className="ml-1.5 text-xs font-semibold text-char-3">[DEV]</span>}
       </p>
       <p className="text-[0.8125rem] text-char-3">{lookup ? "조회 전용 인증 · 결제·취소는 예매용 인증 후 가능" : "예매용 인증"}</p>
@@ -62,7 +82,7 @@ function ViewerBar({ view, dev }: { view: OrderListView; dev: boolean }) {
   );
 }
 
-function Group({ id, title, items, dev, muted }: { id: string; title: string; items: OrderListItem[]; dev: boolean; muted?: boolean }) {
+function Group({ id, title, items, dev, muted, lookup }: { id: string; title: string; items: OrderListItem[]; dev: boolean; muted?: boolean; lookup?: boolean }) {
   if (items.length === 0) return null;
   return (
     <section aria-labelledby={`g-${id}`} className="flex flex-col gap-3" data-group={id}>
@@ -73,7 +93,7 @@ function Group({ id, title, items, dev, muted }: { id: string; title: string; it
       <ul className="border-t border-rule">
         {items.map((o) => (
           <li key={o.orderId} className="border-b border-rule">
-            <Row order={o} dev={dev} muted={muted} />
+            <Row order={o} dev={dev} muted={muted} lookup={lookup} />
           </li>
         ))}
       </ul>
@@ -81,7 +101,7 @@ function Group({ id, title, items, dev, muted }: { id: string; title: string; it
   );
 }
 
-function Row({ order, dev, muted }: { order: OrderListItem; dev: boolean; muted?: boolean }) {
+function Row({ order, dev, muted, lookup }: { order: OrderListItem; dev: boolean; muted?: boolean; lookup?: boolean }) {
   const ui = ORDER_STATUS_UI[order.status];
   const d = new Date(order.session.startsAt);
   const seats = order.items.length > 1 ? `${order.items[0].label} 외 ${order.items.length - 1}석` : order.items[0]?.label ?? "—";
@@ -111,7 +131,7 @@ function Row({ order, dev, muted }: { order: OrderListItem; dev: boolean; muted?
       {(order.status === "PENDING" || ui.noRepay) && (
         <span className="col-span-2 text-xs text-char-3 md:col-start-2 md:col-end-6" data-row-note>
           {order.status === "PENDING"
-            ? `좌석 유지 ${order.holdExpiresAt ? timeFmt.format(new Date(order.holdExpiresAt)) + "까지" : ""} · ${order.canPay ? "상세에서 결제를 이어갈 수 있습니다" : "결제·취소는 예매용 본인인증 후 가능합니다"}`
+            ? `좌석 유지 ${order.holdExpiresAt ? timeFmt.format(new Date(order.holdExpiresAt)) + "까지" : ""} · ${order.canPay ? "상세에서 결제를 이어갈 수 있습니다" : lookup ? "결제·취소는 예매용 본인인증 후 가능합니다" : "상세에서 상태를 확인해 주세요"}`
             : waiting
               ? "좌석 보호 중 · 다시 결제하지 마세요"
               : "좌석 보호 중 · 문의 안내를 확인해 주세요"}

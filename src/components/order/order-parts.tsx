@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useState, useTransition } from "react";
 import { cancelOrderAction } from "@/app/booking/orders/actions";
+import { cancelOrder } from "@/components/seats/order-api";
 import { timeFmt } from "@/components/booking/format";
 import type { OrderAction } from "./order-status";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
@@ -61,6 +62,8 @@ export function Actions({
   canCancel = true,
   allowReselect = true,
   laterHref = "/orders",
+  live = false,
+  confirmationHref,
 }: {
   orderId: string;
   sessionId: string;
@@ -69,6 +72,10 @@ export function Actions({
   canCancel?: boolean;
   allowReselect?: boolean;
   laterHref?: string;
+  /** 실제 주문: 결제는 /booking/order?orderId=, 취소는 POST /orders/{id}/cancel. false면 [DEV] 시뮬레이션. */
+  live?: boolean;
+  /** PAID 확인서 링크(실제 주문). 없으면 "준비 중" */
+  confirmationHref?: string;
 }) {
   const router = useRouter();
   const [canceling, startCancel] = useTransition();
@@ -91,7 +98,7 @@ export function Actions({
   function cancel() {
     setError(null);
     startCancel(async () => {
-      const r = await cancelOrderAction(orderId);
+      const r = live ? await cancelOrder(orderId) : await cancelOrderAction(orderId);
       if (r.ok) router.push(seatsHref);
       else {
         setConfirm(false);
@@ -106,16 +113,22 @@ export function Actions({
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         {show("confirmation") && (
           <>
-            <button type="button" disabled className={primary} data-action="confirmation">
-              확인서 보기 (준비 중)
-            </button>
+            {confirmationHref ? (
+              <Link href={confirmationHref} className={primary} data-action="confirmation">
+                예매 확인서 보기
+              </Link>
+            ) : (
+              <button type="button" disabled className={primary} data-action="confirmation">
+                확인서 보기 (준비 중)
+              </button>
+            )}
             <Link href={laterHref} className={secondary} data-action="check-later">
               예매 확인으로 이동
             </Link>
           </>
         )}
         {show("pay-again") && (
-          <Link href={`/booking/order?hold=${encodeURIComponent(orderId)}`} className={primary} data-action="pay-again">
+          <Link href={live ? `/booking/order?orderId=${encodeURIComponent(orderId)}` : `/booking/order?hold=${encodeURIComponent(orderId)}`} className={primary} data-action="pay-again">
             다시 결제하기
           </Link>
         )}
@@ -161,7 +174,10 @@ export function Actions({
       {show("contact") && (
         <div data-action="contact" className="flex flex-col gap-1 border-y border-rule py-4 text-sm">
           <p className="font-semibold text-char">문의 안내</p>
-          <p className="text-char-3">문의 채널은 준비 중입니다. 확정되면 이곳에 안내됩니다.</p>
+          <p className="text-char-3">고객 문의 채널은 확정 후 안내합니다. 예매 번호를 함께 보관해 주세요.</p>
+          <Link href="/policies/support" className="self-start text-char underline underline-offset-4">
+            고객 문의 안내
+          </Link>
         </div>
       )}
       {error && (
