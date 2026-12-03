@@ -1,0 +1,105 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const S = process.env.S; const BASE = 'http://localhost:3000';
+const IDS = require(process.env.S + '/verify/ids.json'); const ORDER_A = IDS.orders[0].orderId, ORDER_B = IDS.orders[1].orderId, SESSION = IDS.session, STAFF_ID = IDS.staff;
+const results = []; const ok = (name, cond, extra='') => { results.push({ name, pass: !!cond, extra }); console.log(`${cond ? 'PASS' : 'FAIL'} ${name} ${extra}`); };
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  const page = await ctx.newPage();
+  const api = []; page.on('response', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/v1/')) api.push({ m: r.request().method(), p: u.pathname + u.search, s: r.status(), h: r.headers()['cache-control'] }); });
+  const consoleErrors = []; page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+  const shot = (n) => page.screenshot({ path: `${S}/verify/shots/${n}.png`, fullPage: true });
+
+  // 1. 미로그인 → 로그인으로
+  await page.goto(`${BASE}/admin/orders`); await page.waitForURL(/\/admin\/login/);
+  ok('unauthenticated /admin/orders redirects to login with next', page.url().includes('next=%2Fadmin%2Forders'));
+  await shot('01-login');
+  // 2. 잘못된 비밀번호
+  await page.fill('#adm-email', 'staff@local.nazir.test'); await page.fill('#adm-password', 'wrong-password-xx'); await page.click('button[type=submit]');
+  await page.waitForSelector('.adm-callout'); ok('wrong password shows generic error, password cleared', (await page.inputValue('#adm-password')) === '');
+  // 3. STAFF 로그인 → next 경로 복귀
+  await page.fill('#adm-password', process.env.LOCAL_STAFF_PW); await page.click('button[type=submit]');
+  await page.waitForURL(/\/admin\/orders$/); await page.waitForSelector('table.adm-table tbody tr');
+  ok('STAFF login returns to next path', page.url().endsWith('/admin/orders'));
+  const ls = await page.evaluate(() => JSON.stringify({ l: Object.keys(localStorage), s: Object.keys(sessionStorage), c: document.cookie }));
+  ok('no tokens in web storage / JS-visible cookies', ls === JSON.stringify({ l: [], s: [], c: '' }), ls);
+  await shot('03-orders-list');
+  // 4. 주문 번호 검색
+  await page.fill('input[placeholder^="예: NZ-"]', 'NZ-209912-000002'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('table.adm-table tbody tr').length === 1);
+  ok('order number exact search', (await page.textContent('table.adm-table tbody')).includes('NZ-209912-000002'));
+  // 5. 대시보드
+  await page.goto(`${BASE}/admin`); await page.waitForFunction(() => !document.body.innerText.includes('…'), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(800); await shot('02-dashboard');
+  ok('STAFF dashboard shows Sheets queue (OUTBOX_RETRY)', (await page.textContent('body')).includes('Sheets 전송 실패'));
+  ok('STAFF nav hides audit log', !(await page.locator('nav a[href="/admin/audit"]').count()));
+  // 6. 주문 상세: 마스킹, 원문 보기 없음
+  await page.goto(`${BASE}/admin/orders/${ORDER_A}`); await page.waitForSelector('text=좌석·티켓');
+  const body = await page.textContent('body');
+  ok('order detail shows masked name/phone only', !body.includes('홍길동') && !body.includes('010-0000-1234') && /\*/.test(body));
+  ok('STAFF has no PII reveal button', !(await page.locator('button:has-text("원문 보기")').count()));
+  await shot('04-order-detail-staff');
+  // 7. STAFF가 감사 로그 직접 접근 → 권한 안내, 서버도 403
+  await page.goto(`${BASE}/admin/audit`); await page.waitForSelector('text=최고 관리자만 볼 수 있습니다');
+  ok('STAFF audit page shows permission notice', true);
+  const r403 = await page.evaluate(async () => (await fetch('/api/v1/admin/audit-logs', { cache: 'no-store' })).status);
+  ok('server rejects STAFF audit-logs with 403', r403 === 403, String(r403));
+  // 8. 모니터링: 비밀번호 전용 세션 → MFA 세션 필요 안내
+  await page.goto(`${BASE}/admin/system`); await page.waitForSelector('text=MFA 인증 세션이 필요합니다');
+  ok('password-only session gets MFA-required notice on monitoring', true); await shot('09-system-mfa-required');
+  // 9. 좌석: 회차 선택 → 좌석 차단 (A열 7번) / 판매석은 선택해도 차단 불가
+  await page.goto(`${BASE}/admin/seats?session=${SESSION}`); await page.waitForSelector('.adm-seat');
+  const sold = page.locator('.adm-seat-row .adm-seat[data-status=SOLD]').first(); await sold.click();
+  await page.waitForSelector('text=변경 불가 1석'); ok('sold seat cannot be blocked (UI)', await page.locator('button.adm-btn-danger:has-text("0석 차단")').isDisabled());
+  await page.click('button:has-text("선택 해제")');
+  const avail = page.locator('.adm-seat-row .adm-seat[data-status=AVAILABLE]').first(); const label = await avail.getAttribute('aria-label');
+  await avail.click(); await page.click('button.adm-btn-danger:has-text("1석 차단")');
+  await page.waitForSelector('.adm-modal');
+  await shot('05-seat-block-confirm');
+  const before = api.filter(a => a.p.includes('/block')).length;
+  await page.locator('.adm-modal button.adm-btn-danger').dblclick();
+  await page.waitForSelector('text=처리 결과', { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  const posts = api.filter(a => a.p.includes('/block') && a.m === 'POST').length - before;
+  ok('double-click on confirm sends one block request', posts === 1, `posts=${posts}`);
+  const after = await page.locator(`.adm-seat-row .adm-seat[aria-label="${label.replace(/판매 가능$/, '').trim()} 차단"]`).count();
+  ok('seat shows BLOCKED after server re-fetch', after === 1, label);
+  await shot('06-seat-after-block');
+  // 서버 직접: SOLD 좌석 차단 시도 → 409 SOLD
+  const soldId = await page.evaluate(async (sid) => { const r = await fetch(`/api/v1/admin/sessions/${sid}/seats`, { cache: 'no-store' }); const j = await r.json(); return j.seats.find(s => s.status === 'SOLD').id; }, SESSION);
+  const soldRes = await page.evaluate(async (id) => { const b = await (await fetch('/api/v1/bootstrap', { cache: 'no-store' })).json(); const r = await fetch(`/api/v1/admin/session-seats/${id}/block`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': b.csrfToken }, body: '{}' }); return [r.status, (await r.json()).error]; }, soldId);
+  ok('server rejects blocking SOLD seat', soldRes[0] === 409 && soldRes[1].details.reason === 'SOLD', JSON.stringify(soldRes));
+  // CSRF 없는 POST 거부
+  const noCsrf = await page.evaluate(async (id) => (await fetch(`/api/v1/admin/session-seats/${id}/block`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, soldId);
+  ok('POST without CSRF token rejected', noCsrf === 403, String(noCsrf));
+  // 10. 환불 요청 (주문 B, 좌석 환불) — STAFF
+  await page.goto(`${BASE}/admin/orders/${ORDER_B}`); await page.waitForSelector('text=좌석·티켓');
+  await page.click('button:has-text("환불 요청")'); await page.waitForSelector('.adm-modal');
+  await page.locator('.adm-modal input[type=checkbox]').first().check();
+  await page.locator('.adm-modal input.adm-input').last().fill('[TEST] 고객 환불 요청(로컬 검증)');
+  await shot('07-refund-request-dialog');
+  await page.locator('.adm-modal .adm-modal-foot button.adm-btn-primary, .adm-modal button.adm-btn-primary').last().click();
+  await page.waitForSelector('text=환불 요청을 기록했습니다', { timeout: 10000 });
+  const refundPosts = api.filter(a => a.p.endsWith('/refunds') && a.m === 'POST');
+  ok('refund request recorded (201/200) with server re-fetch', refundPosts.length === 1 && refundPosts[0].s < 300, JSON.stringify(refundPosts));
+  await page.waitForTimeout(800);
+  ok('STAFF sees unknown intake/approval steps', (await page.textContent('body')).includes('접수·승인 기록은 감사 로그 권한'));
+  ok('STAFF actions: intake + withdraw only', (await page.locator('button:has-text("접수·미사용 확인 기록")').count()) === 1 && !(await page.locator('button:has-text("승인")').filter({ hasText: /^승인$/ }).count()));
+  await shot('08-refund-requested-staff');
+  // 접수 기록 시도 → MFA 세션 필요
+  await page.click('button:has-text("접수·미사용 확인 기록")'); await page.waitForSelector('.adm-modal');
+  await page.check('.adm-modal input[type=checkbox]'); await page.locator('.adm-modal .adm-btn-primary').click();
+  await page.waitForSelector('.adm-modal >> text=MFA 인증으로 로그인한 세션에서만', { timeout: 8000 }).catch(() => {});
+  ok('intake without MFA session shows MFA-required', (await page.textContent('.adm-modal')).includes('MFA'));
+  await page.keyboard.press('Escape');
+  // 11. 세션 만료: 쿠키 삭제 후 API 호출 화면 이동
+  await ctx.clearCookies(); await page.goto(`${BASE}/admin/payments`); await page.waitForURL(/\/admin\/login/);
+  ok('expired session returns to login with next', page.url().includes('next=%2Fadmin%2Fpayments'));
+  // 12. 응답 헤더: 관리자 API no-store
+  const nonNoStore = api.filter(a => a.p.startsWith('/api/v1/admin') && !(a.h || '').includes('no-store'));
+  ok('all admin API responses are no-store', nonNoStore.length === 0, JSON.stringify(nonNoStore.slice(0, 3)));
+  ok('no browser console errors', consoleErrors.filter(e => !e.includes('401') && !e.includes('403') && !e.includes('409') && !e.includes('Failed to load resource')).length === 0, JSON.stringify(consoleErrors.slice(0, 5)));
+  fs.writeFileSync(`${S}/verify/staff-results.json`, JSON.stringify({ results, api }, null, 1));
+  await browser.close();
+})().catch(e => { console.error('E2E ERROR', e.message); process.exit(1); });
