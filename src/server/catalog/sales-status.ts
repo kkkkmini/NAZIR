@@ -3,7 +3,7 @@
  *
  * Source rules:
  *   - DATABASE.md §11.11 (판매 가능 조건): show `PUBLISHED`, `sales_opens_at <= now < sales_closes_at` (NULL = no limit),
- *     session `ON_SALE`, session `starts_at > now` (판매 마감 시점 정책은 미정 — 기본 시작 시각).
+ *     session `ON_SALE`, session `starts_at - 15 minutes > now` (approved session cutoff).
  *   - DATABASE.md §4.2 / §4.3: show `DRAFT | PUBLISHED | CLOSED`, session `ON_SALE | PAUSED | CLOSED | CANCELED`,
  *     `CANCELED` = 공연 취소 표시.
  *   - API_SPEC.md §4.0 / §4.3: the catalog API is public and lists public shows only.
@@ -16,7 +16,7 @@
  *
  *   1. NOT_PUBLIC  show DRAFT                     → the public API answers 404 (never shown)
  *   2. CANCELED    session CANCELED               → 공연 취소
- *   3. CLOSED      show CLOSED | session CLOSED | now >= starts_at | now >= sales_closes_at → 판매 종료
+ *   3. CLOSED      show CLOSED | session CLOSED | now >= starts_at - 15 minutes | now >= sales_closes_at → 판매 종료
  *   4. PAUSED      session PAUSED                 → 판매 중지
  *   5. UPCOMING    now < sales_opens_at           → 판매 예정
  *   6. ON_SALE     all of §11.11 and >= 1 AVAILABLE seat           → 예매 가능
@@ -30,7 +30,7 @@
  * is AVAILABLE. Q-032/Q-033 distinguish blocked inventory and empty inventory from actual sold-out sessions.
  *
  * Time boundaries (half-open window, as §11.11): opens_at itself is ON SALE, closes_at itself is CLOSED, and the
- * session's start instant itself is CLOSED (§11.11 needs starts_at > now).
+ * session cutoff (15 minutes before start) itself is CLOSED.
  *
  * This status is for display only. The order-creation transaction (Step 5) re-checks §11.11 under locks with DB time,
  * and payment start re-checks the session (§11.11). Never use this result as the sole guard for a write.
@@ -39,6 +39,7 @@
  * a value outside them breaks a DB CHECK invariant, so it throws instead of guessing a status.
  */
 import { SESSION_SALES_STATUS, SHOW_STATUS } from "../db/constants";
+import { SALES_CUTOFF_MS } from "./sales-cutoff";
 
 export const SALES_DISPLAY_STATUS = [
   "NOT_PUBLIC",
@@ -116,7 +117,7 @@ export function computeSalesStatus(input: SalesStatusInput): SalesDisplayStatus 
   if (
     show.status === "CLOSED" ||
     session.salesStatus === "CLOSED" ||
-    t >= session.startsAt.getTime() ||
+    t >= session.startsAt.getTime() - SALES_CUTOFF_MS ||
     (show.salesClosesAt !== null && t >= show.salesClosesAt.getTime())
   ) {
     return "CLOSED";

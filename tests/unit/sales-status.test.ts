@@ -55,15 +55,17 @@ describe("CAT-01 time boundaries (half-open sales window, start instant closes s
     ["1 ms before sales close", { now: at(CLOSES, -MS) }, "ON_SALE"],
     ["exactly at sales close", { now: CLOSES }, "CLOSED"],
     ["1 ms after sales close", { now: at(CLOSES, MS) }, "CLOSED"],
-    // no close time: the session start instant is the cut-off (§11.11 needs starts_at > now)
-    ["no close time, 1 ms before start", { closesAt: null, now: at(STARTS, -MS) }, "ON_SALE"],
+    // no close time: the session cutoff is 15 minutes before start
+    ["no close time, 1 ms before cutoff", { closesAt: null, now: at(STARTS, -900_000-MS) }, "ON_SALE"],
+    ["no close time, exactly at cutoff", { closesAt: null, now: at(STARTS, -900_000) }, "CLOSED"],
+    ["no close time, 1 ms after cutoff", { closesAt: null, now: at(STARTS, -899_999) }, "CLOSED"],
     ["no close time, exactly at start", { closesAt: null, now: STARTS }, "CLOSED"],
     ["no close time, after start", { closesAt: null, now: at(STARTS, MS) }, "CLOSED"],
     // the session starts BEFORE the show-level close time: the start wins
-    ["start before close: 1 ms before start", { startsAt: at(CLOSES, -60_000), now: at(CLOSES, -60_001) }, "ON_SALE"],
+    ["start before close: 1 ms before cutoff", { startsAt: at(CLOSES, -60_000), now: at(CLOSES, -960_001) }, "ON_SALE"],
     ["start before close: exactly at start", { startsAt: at(CLOSES, -60_000), now: at(CLOSES, -60_000) }, "CLOSED"],
     // start and close at the same instant
-    ["close == start, 1 ms before", { startsAt: CLOSES, now: at(CLOSES, -MS) }, "ON_SALE"],
+    ["close == start, 1 ms before cutoff", { startsAt: CLOSES, now: at(CLOSES, -900_000-MS) }, "ON_SALE"],
     ["close == start, at that instant", { startsAt: CLOSES, now: CLOSES }, "CLOSED"],
   ];
   it.each(rows)("%s", (_label, over, expected) => {
@@ -75,7 +77,7 @@ describe("CAT-02 NULL sales window = no limit (§11.11)", () => {
   const FAR_PAST = new Date("2000-01-01T00:00:00.000Z");
   const rows: Row[] = [
     ["both NULL, long before start", { opensAt: null, closesAt: null, now: FAR_PAST }, "ON_SALE"],
-    ["both NULL, 1 ms before start", { opensAt: null, closesAt: null, now: at(STARTS, -MS) }, "ON_SALE"],
+    ["both NULL, 1 ms before cutoff", { opensAt: null, closesAt: null, now: at(STARTS, -900_000-MS) }, "ON_SALE"],
     ["both NULL, at start", { opensAt: null, closesAt: null, now: STARTS }, "CLOSED"],
     ["open NULL, before close", { opensAt: null, now: FAR_PAST }, "ON_SALE"],
     ["open NULL, at close", { opensAt: null, now: CLOSES }, "CLOSED"],
@@ -151,7 +153,7 @@ describe("CAT-05 ON_SALE is exactly DATABASE.md §11.11 plus 'a seat is availabl
       (i.show.salesOpensAt === null || i.show.salesOpensAt.getTime() <= t) &&
       (i.show.salesClosesAt === null || t < i.show.salesClosesAt.getTime()) &&
       i.session.salesStatus === "ON_SALE" &&
-      i.session.startsAt.getTime() > t
+      i.session.startsAt.getTime() - 900_000 > t
     );
   };
   const times = [at(OPENS, -MS), OPENS, MID, at(CLOSES, -MS), CLOSES, at(STARTS, -MS), STARTS, at(STARTS, MS)];

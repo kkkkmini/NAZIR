@@ -30,6 +30,7 @@ import { lockBookingSession } from "../booking/session-lock";
 import { paymentCreationMethodColumns } from "../db/payment-method";
 import type { SqlExecutor } from "../db/sql";
 import { AppError } from "../lib/errors";
+import { SALES_CUTOFF_SQL } from "../catalog/sales-cutoff";
 import { RateLimiter, type RateLimiterDeps } from "../rate-limit/service";
 import { snapshotOf } from "./policy-snapshot";
 import { approvalAllowList, checkRequestedMethod, type RequestedMethod } from "./method-policy";
@@ -158,8 +159,8 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
   const [sale] = await tx<{ title: string; open: boolean }>(
     `SELECT sh."title",
             (sh."status" = 'PUBLISHED' AND ss."sales_status" = 'ON_SALE'
-             AND (sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= now()) AND (sh."sales_closes_at" IS NULL OR now() < sh."sales_closes_at")
-             AND ss."starts_at" > now()) AS "open"
+             AND (sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= clock_timestamp()) AND (sh."sales_closes_at" IS NULL OR clock_timestamp() < sh."sales_closes_at")
+             AND ss."starts_at" - ${SALES_CUTOFF_SQL} > clock_timestamp()) AS "open"
        FROM "show_sessions" ss JOIN "shows" sh ON sh."id" = ss."show_id" WHERE ss."id" = $1::uuid`,
     [locked.showSessionId],
   );

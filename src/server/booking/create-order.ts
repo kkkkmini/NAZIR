@@ -32,6 +32,7 @@ import type { SqlExecutor } from "../db/sql";
 import { sha256Hex } from "../lib/crypto/hmac";
 import { decryptPii, encryptPii } from "../lib/crypto/pii";
 import { POLICY } from "../lib/clock";
+import { SALES_CUTOFF_SQL } from "../catalog/sales-cutoff";
 import { AppError } from "../lib/errors";
 import type { Keyring } from "../lib/secrets";
 import { acquireIdempotency, completeIdempotency, idempotencyOwnerHash, requestHash } from "./idempotency";
@@ -257,8 +258,8 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       // 5. sales condition (§11.11)
       const [sale] = await tx<{ show_status: string; sales_status: string; window_open: boolean; not_started: boolean }>(
         `SELECT sh."status" AS "show_status", ss."sales_status",
-                ((sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= now()) AND (sh."sales_closes_at" IS NULL OR now() < sh."sales_closes_at")) AS "window_open",
-                (ss."starts_at" > now()) AS "not_started"
+                ((sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= clock_timestamp()) AND (sh."sales_closes_at" IS NULL OR clock_timestamp() < sh."sales_closes_at")) AS "window_open",
+                (ss."starts_at" - ${SALES_CUTOFF_SQL} > clock_timestamp()) AS "not_started"
            FROM "show_sessions" ss JOIN "shows" sh ON sh."id" = ss."show_id"
           WHERE ss."id" = $1::uuid`,
         [req.sessionId],
@@ -314,6 +315,15 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       const customerName = encryptPii(deps.piiKeys, "orders.customer_name", decryptPii(deps.piiKeys, "identity_verifications.verified_name", v.verified_name));
       const customerPhone = encryptPii(deps.piiKeys, "orders.customer_phone", decryptPii(deps.piiKeys, "identity_verifications.verified_phone", v.verified_phone));
 
+      // A request waiting on quota/seat locks must not cross the sales boundary unnoticed.
+      const [freshSale] = await tx<{open:boolean}>(
+        `SELECT (sh."status"='PUBLISHED' AND ss."sales_status"='ON_SALE'
+          AND (sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= c.t)
+          AND (sh."sales_closes_at" IS NULL OR c.t < sh."sales_closes_at")
+          AND c.t < ss."starts_at" - ${SALES_CUTOFF_SQL}) AS open
+          FROM "show_sessions" ss JOIN "shows" sh ON sh."id"=ss."show_id"
+          CROSS JOIN (SELECT clock_timestamp() AS t) c WHERE ss."id"=$1::uuid`, [req.sessionId]);
+      if (!freshSale?.open) throw new AppError("SALES_NOT_OPEN", "지금은 이 회차를 예매할 수 없습니다.");
       const orderNumber = await nextOrderNumber(tx);
       const [order] = await tx<{ id: string; hold_expires_ms: unknown }>(
         `INSERT INTO "orders" ("order_number", "show_session_id", "identity_subject_id", "identity_session_id", "status",
