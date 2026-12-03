@@ -67,8 +67,8 @@ export function SystemView() {
                     {m.data.jobs.map((j) => (
                       <tr key={j.job}>
                         <td>{JOB_LABEL[j.job] ?? j.job}</td>
-                        <td className="num">{formatDateTime(j.startedAt, true)}</td>
-                        <td className="num">{formatDateTime(j.finishedAt, true)}</td>
+                        <td className="time">{formatDateTime(j.startedAt, true)}</td>
+                        <td className="time">{formatDateTime(j.finishedAt, true)}</td>
                         <td>{j.outcome ?? <span className="muted">진행 중·미기록</span>}</td>
                       </tr>
                     ))}
@@ -103,7 +103,7 @@ export function SystemView() {
                           <StatusBadge map={CASE_SEVERITY} value={a.severity} />
                         </td>
                         <td>{textOf(DELIVERY, a.deliveryState)}</td>
-                        <td className="num">{formatDateTime(a.createdAt, true)}</td>
+                        <td className="time">{formatDateTime(a.createdAt, true)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -131,12 +131,12 @@ export function SystemView() {
                   <tbody>
                     {m.data.reports.map((r) => (
                       <tr key={r.id}>
-                        <td className="num">
+                        <td className="time">
                           {formatDateTime(r.from)} ~ {formatDateTime(r.to)}
                         </td>
                         <td className="num">{r.reportEntries}</td>
                         <td className="num">{r.matchedLedgerRows}</td>
-                        <td className="num">{formatDateTime(r.createdAt, true)}</td>
+                        <td className="time">{formatDateTime(r.createdAt, true)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -205,7 +205,7 @@ export function SheetsView() {
                     <td className="num">{e.version}</td>
                     <td className="num">{e.attemptCount}</td>
                     <td>{e.failureCode ? textOf(OUTBOX_FAILURE, e.failureCode) : <span className="muted">미분류</span>}</td>
-                    <td className="num">{formatDateTime(e.updatedAt)}</td>
+                    <td className="time">{formatDateTime(e.updatedAt)}</td>
                     <td>
                       {retryable ? (
                         <button type="button" className="adm-btn adm-btn-sm" onClick={() => setTarget(e)}>

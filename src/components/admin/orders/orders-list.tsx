@@ -118,8 +118,8 @@ export function OrdersList() {
                       <td>
                         <IdText id={o.sessionId} />
                       </td>
-                      <td className="num">{formatDateTime(o.createdAt)}</td>
-                      <td className="num">{formatDateTime(o.paidAt)}</td>
+                      <td className="time">{formatDateTime(o.createdAt)}</td>
+                      <td className="time">{formatDateTime(o.paidAt)}</td>
                     </tr>
                   ))}
                 </tbody>

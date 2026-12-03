@@ -139,7 +139,7 @@ export function OrderDetailView() {
                         <td className="num">{formatWon(p.requestedAmount)}</td>
                         <td className="num">{formatWon(p.approvedAmount)}</td>
                         <td className="num">{formatWon(p.refundedAmount)}</td>
-                        <td className="num">{formatDateTime(p.approvedAt)}</td>
+                        <td className="time">{formatDateTime(p.approvedAt)}</td>
                       </tr>
                     ))}
                   </tbody>

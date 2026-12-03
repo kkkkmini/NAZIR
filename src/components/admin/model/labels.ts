@@ -194,7 +194,7 @@ export const REASON_TEXT: Record<string, string> = {
   INVALID_EVIDENCE: "PG 조회 결과를 신뢰할 수 없습니다.",
   SELECTED_CANCEL_NOT_VERIFIED: "선택한 취소 거래가 검증되지 않았습니다.",
   NO_VERIFIED_CANDIDATE: "금액이 일치하는 검증된 취소 거래가 없습니다.",
-  REFUND_NOT_VERIFYING: "PG 실행 기록 후(검증 중) 상태에서만 검증할 수 있습니다.",
+  REFUND_NOT_VERIFYING: "서버 검증 조건이 충족되지 않았습니다(검증 중 상태, PG 실행 기록, 승인 결제의 PG 결제 키가 모두 필요). 결제 상세를 확인하세요.",
   SELECTION_ALREADY_RECORDED: "이미 다른 취소 거래가 선택되어 있습니다.",
   SEAT_REFUND_NOT_READY: "좌석 환불의 최종 정산 연결이 아직 비활성화되어 있습니다. 환불은 검증 중 상태로 유지됩니다.",
   EXCESS_REFUND_NOT_READY: "초과 결제 환불의 최종 정산 조건(PG 실행 기록·취소 거래 번호 등)이 아직 충족되지 않았습니다. 검증 중 상태로 유지됩니다.",

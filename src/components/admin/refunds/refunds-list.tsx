@@ -89,9 +89,9 @@ export function RefundsList() {
                     <td onClick={(e) => e.stopPropagation()}>
                       <IdText id={r.paymentId} href={`/admin/payments/${r.paymentId}`} />
                     </td>
-                    <td className="num">{formatDateTime(r.createdAt)}</td>
-                    <td className="num">{formatDateTime(r.verifiedAt)}</td>
-                    <td className="num">{formatDateTime(r.completedAt)}</td>
+                    <td className="time">{formatDateTime(r.createdAt)}</td>
+                    <td className="time">{formatDateTime(r.verifiedAt)}</td>
+                    <td className="time">{formatDateTime(r.completedAt)}</td>
                   </tr>
                 ))}
               </tbody>

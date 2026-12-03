@@ -183,7 +183,7 @@ html:has(.adm) body {
 .adm-topbar-spacer {
   flex: 1;
 }
-.adm-menu-btn {
+.adm-btn.adm-menu-btn {
   display: none;
 }
 .adm-env {
@@ -437,6 +437,10 @@ html:has(.adm) body {
 }
 .adm-table .num {
   text-align: right;
+}
+.adm-table .time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .adm-table a.adm-link,
 .adm a.adm-link {
@@ -946,7 +950,7 @@ a.adm-stat:hover {
     z-index: 40;
     background: rgba(24, 24, 27, 0.35);
   }
-  .adm-menu-btn {
+  .adm-btn.adm-menu-btn {
     display: inline-flex;
   }
   .adm-topbar {

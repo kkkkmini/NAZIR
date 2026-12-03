@@ -126,7 +126,7 @@ export function AuditLogView() {
               <tbody>
                 {list.data.items.map((r) => (
                   <tr key={r.id}>
-                    <td className="num">{formatDateTime(r.createdAt, true)}</td>
+                    <td className="time">{formatDateTime(r.createdAt, true)}</td>
                     <td>{textOf(AUDIT_ACTION, r.action)}</td>
                     <td>
                       <Link className="adm-link mono" href={`/admin/audit?adminId=${r.adminId}`} title={r.adminId}>

@@ -106,8 +106,8 @@ export function ReviewCasesList() {
                     <td>
                       <IdText id={c.refundId} />
                     </td>
-                    <td className="num">{formatDateTime(c.createdAt)}</td>
-                    <td className="num">{formatDateTime(c.resolvedAt)}</td>
+                    <td className="time">{formatDateTime(c.createdAt)}</td>
+                    <td className="time">{formatDateTime(c.resolvedAt)}</td>
                   </tr>
                 ))}
               </tbody>

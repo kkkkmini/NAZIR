@@ -88,7 +88,7 @@ export function Dashboard() {
                     <td>
                       주문 <IdText id={c.orderId} href={c.orderId ? `/admin/orders/${c.orderId}` : undefined} />
                     </td>
-                    <td className="num">{formatDateTime(c.createdAt)}</td>
+                    <td className="time">{formatDateTime(c.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

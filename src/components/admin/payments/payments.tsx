@@ -98,8 +98,8 @@ export function PaymentsList() {
                     <td onClick={(e) => e.stopPropagation()}>
                       <IdText id={p.orderId} href={`/admin/orders/${p.orderId}`} />
                     </td>
-                    <td className="num">{formatDateTime(p.createdAt)}</td>
-                    <td className="num">{formatDateTime(p.lastVerifiedAt)}</td>
+                    <td className="time">{formatDateTime(p.createdAt)}</td>
+                    <td className="time">{formatDateTime(p.lastVerifiedAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -217,7 +217,7 @@ export function PaymentDetailView() {
                         <td>
                           <StatusBadge map={CASE_STATUS} value={c.status} />
                         </td>
-                        <td className="num">{formatDateTime(c.createdAt)}</td>
+                        <td className="time">{formatDateTime(c.createdAt)}</td>
                       </tr>
                     ))}
                   </tbody>
