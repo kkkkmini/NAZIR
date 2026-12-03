@@ -165,6 +165,10 @@ function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): Toss
   if (runtimeEnv !== "production" && keyMode === "live") {
     violations.push(`Toss live_ keys are only allowed in production (current: ${runtimeEnv})`);
   }
+  const isVercelPreview = read(env, "VERCEL_ENV") === "preview";
+  if (isVercelPreview && keyMode === "live") {
+    violations.push("Vercel Preview requires Toss test_ keys");
+  }
   if (runtimeEnv === "production" && !securityKey) {
     violations.push("production requires TOSS_SECURITY_KEY (webhook signature verification)");
   }
@@ -175,6 +179,9 @@ function parseToss(env: Env, runtimeEnv: RuntimeEnv, violations: string[]): Toss
   violations.push(...mids.violations);
   if (mids.violations.length === 0 && mids.ids.length === 0 && (runtimeEnv === "staging" || runtimeEnv === "production")) {
     violations.push(`${runtimeEnv} requires TOSS_EXPECTED_MIDS (the Toss mId allowlist for approvals, H2)`);
+  }
+  if (isVercelPreview && runtimeEnv === "test" && mids.violations.length === 0 && mids.ids.length === 0) {
+    violations.push("Vercel Preview test requires TOSS_EXPECTED_MIDS (the Toss mId allowlist for approvals, H2)");
   }
   const rawVariant = read(env, "TOSS_VARIANT_KEY") ?? null;
   const variantKey = rawVariant !== null && /^[A-Za-z0-9_-]{1,100}$/.test(rawVariant) ? rawVariant : null;

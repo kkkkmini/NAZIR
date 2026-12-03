@@ -34,6 +34,21 @@ function violationsOf(env: Record<string, string>): string[] {
 }
 
 describe("provider stage guard (ARCHITECTURE §6.5)", () => {
+  it("rejects live Toss credentials on Preview even with a production runtime setting", () => {
+    expect(violationsOf({ ...PROD_OK, VERCEL_ENV: "preview" })).toContain("Vercel Preview requires Toss test_ keys");
+  });
+
+  it("requires the merchant allowlist for Toss sandbox with mock identity on Preview", () => {
+    const preview = { ...TOSS_TEST, VERCEL_ENV: "preview", NAZIR_RUNTIME_ENV: "test", PAYMENT_PROVIDER: "toss", IDENTITY_PROVIDER: "mock" };
+    expect(violationsOf({ ...preview, TOSS_EXPECTED_MIDS: "" })).toContain(
+      "Vercel Preview test requires TOSS_EXPECTED_MIDS (the Toss mId allowlist for approvals, H2)",
+    );
+    expect(loadRuntimeConfig(preview)).toMatchObject({
+      payment: { kind: "toss", stage: "SANDBOX", toss: { expectedMerchantIds: ["mid_stage_a"] } },
+      identity: { kind: "mock", stage: "MOCK" },
+    });
+  });
+
   it("Unit 3d / E-012: an otherwise correct production Toss configuration is refused until the webhook signature key is verified", () => {
     expect(violationsOf(PROD_OK)).toEqual(["production Toss payments are blocked until E-012 (webhook signature key for 결제창형 MIDs) is verified"]);
   });
