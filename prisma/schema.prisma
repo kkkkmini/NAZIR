@@ -120,6 +120,7 @@ model SessionSeat {
   venueId         String   @map("venue_id") @db.Uuid // guarded by composite FKs to show_sessions and seats
   price           BigInt // CHECK >= 0
   status          String   @db.VarChar(20) // CHECK: AVAILABLE | SOLD | BLOCKED ; HELD is never stored (§11.1)
+  reserveReleaseEligible Boolean @default(false) @map("reserve_release_eligible")
   soldOrderItemId String?  @map("sold_order_item_id") @db.Uuid // sale owner (A-013)
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)

@@ -159,9 +159,10 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
   const [sale] = await tx<{ title: string; open: boolean }>(
     `SELECT sh."title",
             (sh."status" = 'PUBLISHED' AND ss."sales_status" = 'ON_SALE'
-             AND (sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= clock_timestamp()) AND (sh."sales_closes_at" IS NULL OR clock_timestamp() < sh."sales_closes_at")
-             AND ss."starts_at" - ${SALES_CUTOFF_SQL} > clock_timestamp()) AS "open"
-       FROM "show_sessions" ss JOIN "shows" sh ON sh."id" = ss."show_id" WHERE ss."id" = $1::uuid`,
+             AND (sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= c.t) AND (sh."sales_closes_at" IS NULL OR c.t < sh."sales_closes_at")
+             AND ss."starts_at" - ${SALES_CUTOFF_SQL} > c.t) AS "open"
+       FROM "show_sessions" ss JOIN "shows" sh ON sh."id" = ss."show_id"
+       CROSS JOIN (SELECT clock_timestamp() AS t) c WHERE ss."id" = $1::uuid`,
     [locked.showSessionId],
   );
   if (!sale?.open) throw new AppError("SALES_NOT_OPEN", "지금은 이 회차를 결제할 수 없습니다.");

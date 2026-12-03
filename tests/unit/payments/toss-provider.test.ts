@@ -142,3 +142,35 @@ describe("Toss adapter — classification (APPROVED / DECLINED / INDETERMINATE)"
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("Toss cancellation evidence", () => {
+  const input = {paymentKey: INPUT.providerPaymentId, merchantRef: INPUT.merchantPaymentRef};
+  const payload = done({status:"PARTIAL_CANCELED", cancels:[
+    {transactionKey:"cancel-1",cancelAmount:40000,cancelStatus:"DONE"},
+    {transactionKey:"cancel-2",cancelAmount:70000,cancelStatus:"PENDING"},
+  ]});
+  const lookup = (body: unknown, mids = ["tosspayments"]) =>
+    new TossPaymentProvider({secretKey:SECRET,fetch:async()=>Response.json(body)}).lookupCancellation(input,mids);
+
+  it("maps only a completed cancellation to successful evidence", async()=>{
+    expect(await lookup(payload)).toMatchObject({kind:"OBSERVED",merchantVerified:true,cancels:[
+      {id:"cancel-1",amount:BigInt(40000),state:"SUCCEEDED"},
+      {id:"cancel-2",amount:BigInt(70000),state:"UNKNOWN"},
+    ]});
+  });
+
+  it.each([
+    {mId:"different"},
+    {orderId:"different"},
+    {paymentKey:"different"},
+    {currency:"USD"},
+    {status:"DONE"},
+    {cancels:[{transactionKey:"cancel-1",cancelAmount:0,cancelStatus:"DONE"}]},
+  ])("rejects mismatched or malformed observations %#", async override=>{
+    expect(await lookup({...payload,...override})).toEqual({kind:"UNAVAILABLE"});
+  });
+
+  it("requires a configured merchant allowlist", async()=>{
+    expect(await lookup(payload,[])).toEqual({kind:"UNAVAILABLE"});
+  });
+});

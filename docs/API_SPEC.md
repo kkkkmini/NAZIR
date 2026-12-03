@@ -490,7 +490,7 @@
 | GET | `/admin/orders/{id}` | 주문 상세(항목·hold·결제·환불·티켓·로그) |
 | GET | `/admin/sessions/{id}/seats` | 회차 좌석 현황 |
 | POST | `/admin/session-seats/{id}/block` | 좌석 차단(AVAILABLE + 유효 hold 없음) |
-| POST | `/admin/session-seats/{id}/unblock` | 차단 해제 |
+| POST | `/admin/session-seats/{id}/unblock` | 승인된 예비석 해제. SUPER_ADMIN, CSRF, JSON `{"reason":"…"}` (1~200자), 판매 창 내 요청 필요. |
 | GET | `/admin/payments` | 결제 목록(상태·role 필터) |
 | GET | `/admin/payments/{id}` | 결제 상세 |
 | POST | `/admin/payments/{id}/requery` | PG 재조회 실행 |

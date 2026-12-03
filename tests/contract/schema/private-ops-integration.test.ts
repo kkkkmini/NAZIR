@@ -99,13 +99,16 @@ it("runs authorized mock checkout, duplicate prevention, expiry, outbox and actu
   }finally{if(created)await destroyTestDb(restored);else await restored.close();}
 },120000);
 
- it("rejects new orders and payment starts in the final fifteen minutes without changing existing hold or order",async()=>{
+it("rejects new orders and payment starts in the final fifteen minutes without changing existing hold or order",async()=>{
  const w=await fx.world(),p=await fx.person();
- const order=await fx.createFor(p,w,[w.seats[0]]),id=order.body.orderId as string;
+ const key=randomUUID();
+ const order=await fx.createFor(p,w,[w.seats[0]],{key}),id=order.body.orderId as string;
  const before=await fx.state(id);
- await fx.q("UPDATE show_sessions SET starts_at=clock_timestamp()+interval '14 minutes' WHERE id=$1",[w.sessionId]);
+ await fx.q("UPDATE show_sessions SET starts_at=clock_timestamp()+interval '15 minutes' WHERE id=$1",[w.sessionId]);
+ expect((await fx.createFor(p,w,[w.seats[0]],{key})).body.orderId).toBe(id);
  await expect(fx.createFor(await fx.person(),w,[w.seats[1]])).rejects.toMatchObject({code:"SALES_NOT_OPEN"});
  const result=await pay(p,id,randomUUID());expect(result.status).toBe(422);
+ expect(await result.json()).toMatchObject({error:{code:"SALES_NOT_OPEN"}});
  expect(await fx.state(id)).toEqual(before);
  expect((await fx.q("SELECT count(*)::int AS n FROM payments WHERE order_id=$1",[id]))[0].n).toBe(0);
  });

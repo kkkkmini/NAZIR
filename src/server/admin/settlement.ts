@@ -3,6 +3,7 @@
  * The event sink MUST append an agreed durable outbox event using the supplied executor.
  * No real app wiring until Step 6 cancellation evidence and Step 9 event contract are agreed.
  */
+import { SALES_CUTOFF_SQL } from '../catalog/sales-cutoff';
 import type { SqlExecutor } from '../db/sql';
 import { AppError } from '../lib/errors';
 import { lockSeatsSorted } from '../booking/locks';
@@ -80,10 +81,10 @@ export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:st
     if(expectedExcess?.refundType==='SEAT')await verifyRecordedSeatIntake(tx,id);
     // Never return inventory to sale after closure or performance start. A caller's
     // AVAILABLE request is only an upper bound; paper-ticket eligibility remains external.
-    const [sale]=await tx<{sellable:boolean}>(`SELECT (ss.sales_status='ON_SALE' AND ss.starts_at>clock_timestamp()
-      AND sh.status='PUBLISHED' AND (sh.sales_opens_at IS NULL OR sh.sales_opens_at<=clock_timestamp())
-      AND (sh.sales_closes_at IS NULL OR sh.sales_closes_at>clock_timestamp())) AS sellable
-      FROM show_sessions ss JOIN shows sh ON sh.id=ss.show_id WHERE ss.id=$1::uuid`,[o.show_session_id]);
+    const [sale]=await tx<{sellable:boolean}>(`SELECT (ss.sales_status='ON_SALE' AND c.t<ss.starts_at-${SALES_CUTOFF_SQL}
+      AND sh.status='PUBLISHED' AND (sh.sales_opens_at IS NULL OR sh.sales_opens_at<=c.t)
+      AND (sh.sales_closes_at IS NULL OR sh.sales_closes_at>c.t)) AS sellable
+      FROM show_sessions ss JOIN shows sh ON sh.id=ss.show_id CROSS JOIN (SELECT clock_timestamp() AS t) c WHERE ss.id=$1::uuid`,[o.show_session_id]);
     const returnStatus=policy==='AVAILABLE'&&sale?.sellable===true?'AVAILABLE':'BLOCKED';
     for(const i of items){
       await exactly(tx,`UPDATE session_seats SET status=$2,sold_order_item_id=NULL,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='SOLD' AND sold_order_item_id=$3::uuid RETURNING id`,[i.session_seat_id,returnStatus,i.id]);

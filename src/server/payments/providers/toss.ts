@@ -18,6 +18,8 @@
 import { buildTossConfirmRequest, buildTossLookupRequest, interpretTossConfirmResponse, interpretTossLookupResponse, type TossHttpOutcome, type TossRequest } from "./toss-mapping";
 import type { ConfirmPaymentInput, PaymentProvider, ProviderConfirmResult, ProviderLookupResult } from "./types";
 
+import type { CancelFact, CancelObservation } from "../../admin/refund-verification";
+
 export const TOSS_API_BASE = "https://api.tosspayments.com";
 /** A-031 initial value of the confirm timeout setting (ARCHITECTURE §5.2a). */
 export const DEFAULT_TOSS_CONFIRM_TIMEOUT_MS = 60_000;
@@ -93,6 +95,37 @@ export class TossPaymentProvider implements PaymentProvider {
   async confirm(input: ConfirmPaymentInput): Promise<ProviderConfirmResult> {
     const req = buildTossConfirmRequest(input); // throws on malformed input (caller bug, never a PG outcome)
     return interpretTossConfirmResponse(input, await this.#send(req, this.#confirmTimeoutMs));
+  }
+
+  async lookupCancellation(
+    input: { paymentKey: string; merchantRef: string },
+    expectedMerchantIds: readonly string[],
+  ): Promise<CancelObservation> {
+    const unavailable = { kind: "UNAVAILABLE" } as const;
+    if (expectedMerchantIds.length === 0) return unavailable;
+    const result = await this.#send(buildTossLookupRequest(input.paymentKey), this.#lookupTimeoutMs);
+    if (result.kind !== "response" || result.status !== 200) return unavailable;
+    let payment;
+    try {
+      payment = JSON.parse(result.body);
+    } catch {
+      return unavailable;
+    }
+    if (!payment || payment.paymentKey !== input.paymentKey || payment.orderId !== input.merchantRef ||
+        !expectedMerchantIds.includes(payment.mId) || payment.currency !== "KRW" ||
+        !["CANCELED", "PARTIAL_CANCELED"].includes(payment.status) || !Array.isArray(payment.cancels)) return unavailable;
+
+    const cancels: CancelFact[] = [];
+    for (const cancel of payment.cancels) {
+      if (!cancel || typeof cancel.transactionKey !== "string" ||
+          !Number.isSafeInteger(cancel.cancelAmount) || cancel.cancelAmount <= 0) return unavailable;
+      cancels.push({
+        id: cancel.transactionKey,
+        amount: BigInt(cancel.cancelAmount),
+        state: cancel.cancelStatus === "DONE" ? "SUCCEEDED" : "UNKNOWN",
+      });
+    }
+    return { kind: "OBSERVED", provider: this.name, ...input, currency: payment.currency, merchantVerified: true, cancels };
   }
 
   async getPaymentByKey(input: { providerPaymentId: string }): Promise<ProviderLookupResult> {

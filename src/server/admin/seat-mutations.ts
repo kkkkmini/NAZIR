@@ -1,5 +1,6 @@
 import type { SqlExecutor } from '../db/sql';
 import { AppError } from '../lib/errors';
+import { SALES_CUTOFF_SQL } from '../catalog/sales-cutoff';
 import { UUID } from './queries';
 export type SeatAction='SEAT_BLOCK'|'SEAT_UNBLOCK';
 export function seatConflict(reason:string):AppError{return new AppError('INVALID_STATE_TRANSITION','현재 좌석 상태에서는 작업할 수 없습니다.',{reason});}
@@ -9,9 +10,14 @@ export async function expiredSeatOrder(tx:SqlExecutor,id:string):Promise<string|
   return row?.id??null;
 }
 /** Caller authenticates and authorizes in this same transaction. Never edits another order's hold. */
-export async function changeSeat(tx:SqlExecutor,id:string,action:SeatAction,adminId:string){
+export async function changeSeat(tx:SqlExecutor,id:string,action:SeatAction,adminId:string,reason?:string){
   if(!UUID.test(id))throw new AppError('VALIDATION_FAILED','좌석 식별자가 올바르지 않습니다.');
-  const [seat]=await tx<{status:string;sold_order_item_id:string|null}>(`SELECT status,sold_order_item_id FROM session_seats WHERE id=$1::uuid FOR UPDATE`,[id]);
+  const release = action === 'SEAT_UNBLOCK';
+  reason = reason?.trim();
+  if (release && (!reason || reason.length > 200 || /[\x00-\x1f\x7f]/u.test(reason))) {
+    throw new AppError('VALIDATION_FAILED','예비석 해제 사유를 입력해 주세요.');
+  }
+  const [seat]=await tx<{status:string;sold_order_item_id:string|null;reserve_release_eligible:boolean}>(`SELECT status,sold_order_item_id,reserve_release_eligible FROM session_seats WHERE id=$1::uuid FOR UPDATE`,[id]);
   if(!seat)throw new AppError('NOT_FOUND','좌석을 찾을 수 없습니다.');
   const from=action==='SEAT_BLOCK'?'AVAILABLE':'BLOCKED';const to=action==='SEAT_BLOCK'?'BLOCKED':'AVAILABLE';
   if(seat.sold_order_item_id!==null)throw seatConflict('SOLD');
@@ -20,9 +26,19 @@ export async function changeSeat(tx:SqlExecutor,id:string,action:SeatAction,admi
   if(holds.length)throw seatConflict('LIVE_HOLD');
   if(seat.status===to)return {id,status:to,changed:false};
   if(seat.status!==from)throw seatConflict(seat.status);
-  const changed=await tx(`UPDATE session_seats SET status=$2,updated_at=clock_timestamp() WHERE id=$1::uuid AND status=$3 AND sold_order_item_id IS NULL RETURNING id`,[id,to,from]);
+  if (release) {
+    if (!seat.reserve_release_eligible) throw seatConflict('RESERVE_NOT_APPROVED');
+    const [sale] = await tx<{open:boolean}>(`SELECT (sh.status='PUBLISHED' AND ss.sales_status='ON_SALE'
+      AND (sh.sales_opens_at IS NULL OR sh.sales_opens_at<=c.t)
+      AND (sh.sales_closes_at IS NULL OR c.t<sh.sales_closes_at)
+      AND c.t<ss.starts_at-${SALES_CUTOFF_SQL}) AS open
+      FROM session_seats s JOIN show_sessions ss ON ss.id=s.show_session_id JOIN shows sh ON sh.id=ss.show_id
+      CROSS JOIN (SELECT clock_timestamp() AS t) c WHERE s.id=$1::uuid`, [id]);
+    if (!sale?.open) throw seatConflict('SALES_NOT_OPEN');
+  }
+  const changed=await tx(`UPDATE session_seats SET status=$2,reserve_release_eligible=false,updated_at=clock_timestamp() WHERE id=$1::uuid AND status=$3 AND sold_order_item_id IS NULL RETURNING id`,[id,to,from]);
   if(changed.length!==1)throw seatConflict('CONCURRENT_CHANGE');
   await tx(`INSERT INTO seat_status_logs (session_seat_id,from_status,to_status,actor_type,admin_id) VALUES ($1::uuid,$2,$3,'ADMIN',$4::uuid) RETURNING id`,[id,from,to,adminId]);
-  await tx(`INSERT INTO admin_audit_logs (admin_id,action,target_type,target_id,before_data,after_data) VALUES ($1::uuid,$2,'SESSION_SEAT',$3::uuid,jsonb_build_object('status',$4::text),jsonb_build_object('status',$5::text)) RETURNING id`,[adminId,action,id,from,to]);
+  await tx(`INSERT INTO admin_audit_logs (admin_id,action,target_type,target_id,before_data,after_data) VALUES ($1::uuid,$2,'SESSION_SEAT',$3::uuid,jsonb_build_object('status',$4::text),jsonb_strip_nulls(jsonb_build_object('status',$5::text,'reason',$6::text))) RETURNING id`,[adminId,action,id,from,to,release?reason:null]);
   return {id,status:to,changed:true};
 }

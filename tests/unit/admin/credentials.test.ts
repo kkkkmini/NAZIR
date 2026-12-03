@@ -52,7 +52,11 @@ describe('Q-015 approved capability boundaries', () => {
     expect(adminCan('SUPER_ADMIN', action)).toBe(true);
     expect(adminCan('UNKNOWN', action)).toBe(false);
   });
-  it.each(['READ','SEAT_BLOCK','SEAT_UNBLOCK','PAYMENT_REQUERY','REFUND_REQUEST','OUTBOX_RETRY'])('preserves shared capability %s', action => {
+  it('restricts approved reserve release to SUPER_ADMIN', () => {
+    expect(adminCan('STAFF', 'SEAT_UNBLOCK')).toBe(false);
+    expect(adminCan('SUPER_ADMIN', 'SEAT_UNBLOCK')).toBe(true);
+  });
+  it.each(['READ','SEAT_BLOCK','PAYMENT_REQUERY','REFUND_REQUEST','OUTBOX_RETRY'])('preserves shared capability %s', action => {
     expect(adminCan('STAFF', action)).toBe(true);
     expect(adminCan('SUPER_ADMIN', action)).toBe(true);
   });

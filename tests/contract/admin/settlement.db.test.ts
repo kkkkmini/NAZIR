@@ -186,7 +186,7 @@ it("Phase 1 requires actual pre-start intake and manual unused-paper verificatio
  await expect(tx(q=>recordSeatRefundIntake(q,r.id,f.a.id,{...input,channel:"KAKAO_CHANNEL"}))).rejects.toMatchObject({details:{reason:"INTAKE_ALREADY_RECORDED"}});
  await tx(q=>requireSeatRefundIntake(q,r.id));
  expect(await state(f)).toMatchObject({orderStatus:"PAID",seatStatus:"SOLD",ticketStatus:"ISSUED",refunded:"0",quota:1});
- expect((await db.query("SELECT action,after_data FROM admin_audit_logs WHERE target_id=$1 AND action='SEAT_REFUND_INTAKE'",[r.id])).rows).toEqual([{action:"SEAT_REFUND_INTAKE",after_data:input}]);
+ expect((await db.query("SELECT action,after_data FROM admin_audit_logs WHERE target_id=$1 AND action='SEAT_REFUND_INTAKE'",[r.id])).rows).toEqual([{action:"SEAT_REFUND_INTAKE",after_data:{...input,ticketIds:[f.k!.id]}}]);
 });
 
 it("ordinary authenticated refund settlement requires recorded intake under settlement locks",async()=>{
@@ -194,7 +194,7 @@ it("ordinary authenticated refund settlement requires recorded intake under sett
  const body={paymentId:f.p.id,refundType:"SEAT",items:[{orderItemId:f.i.id,amount:100000}],reason:"고객 요청"};
  const r=await tx(q=>createRefundRequest(q,f.o.id,parseRefundRequest(body),f.a.id));
  const {rows:[times]}=await db.query<{now:Date}>("SELECT clock_timestamp() AS now");
- const input={receivedAt:times.now.toISOString(),channel:"EMAIL",physicalStatus:"NOT_COLLECTED_CONFIRMED",customerVerified:true};
+ const input={receivedAt:times.now.toISOString(),channel:"EMAIL",physicalStatus:"RECOVERED_AND_INVALIDATED",customerVerified:true};
  await tx(q=>recordSeatRefundIntake(q,r.id,f.a.id,input));
  await tx(q=>approveRefund(q,r.id,f.a.id));
  const cancelId="cancel-"+r.id;

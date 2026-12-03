@@ -258,9 +258,10 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       // 5. sales condition (§11.11)
       const [sale] = await tx<{ show_status: string; sales_status: string; window_open: boolean; not_started: boolean }>(
         `SELECT sh."status" AS "show_status", ss."sales_status",
-                ((sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= clock_timestamp()) AND (sh."sales_closes_at" IS NULL OR clock_timestamp() < sh."sales_closes_at")) AS "window_open",
-                (ss."starts_at" - ${SALES_CUTOFF_SQL} > clock_timestamp()) AS "not_started"
+                ((sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= c.t) AND (sh."sales_closes_at" IS NULL OR c.t < sh."sales_closes_at")) AS "window_open",
+                (ss."starts_at" - ${SALES_CUTOFF_SQL} > c.t) AS "not_started"
            FROM "show_sessions" ss JOIN "shows" sh ON sh."id" = ss."show_id"
+           CROSS JOIN (SELECT clock_timestamp() AS t) c
           WHERE ss."id" = $1::uuid`,
         [req.sessionId],
       );

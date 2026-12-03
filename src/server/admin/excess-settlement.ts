@@ -1,6 +1,6 @@
-/** Internal only: selected excess cancellation -> fresh provider observation -> atomic settlement.
- * Ordinary seat refunds remain blocked until onsite evidence policy is implemented.
- * No HTTP or live provider wiring; no external request inside a transaction.
+/** Selected cancellation, fresh provider observation, and atomic settlement.
+ * Ordinary seat refunds require recorded onsite evidence and return seats to BLOCKED.
+ * The provider lookup runs outside the database transaction.
  */
 import type { SqlExecutor } from '../db/sql';
 import { AppError } from '../lib/errors';
