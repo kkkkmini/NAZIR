@@ -1,18 +1,23 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { adminApi, PAGE_SIZE_DEFAULT } from "../api/endpoints";
+import { useAdminApi } from "../api/context";
+import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { ORDER_STATUSES } from "../api/types";
 import { formatDateTime, formatWon, ORDER_NUMBER_RE, UUID_RE } from "../model/format";
 import { ORDER_STATUS, labelOf } from "../model/labels";
 import { useAsync } from "../ui/hooks";
-import { Callout, EmptyState, ErrorState, IdText, LoadingRows, PageHeader, Pagination, StatusBadge } from "../ui/primitives";
+import Link, { useAdminRouter } from "../ui/link";
+import { Callout, EmptyState, ErrorState, freshLabel, LoadingRows, PageHeader, Pagination, StaleNotice, StatusBadge } from "../ui/primitives";
 import { oneOf, parseOffset, useQueryState } from "../ui/query-state";
+import { useSessionDirectory } from "../ui/sessions";
 
+/** 주문 목록. 고객 문의 대응 순서(주문번호 → 상태 → 예매자 → 회차·금액)로 열을 둔다. 고객 정보는 서버 마스킹 값만. */
 export function OrdersList() {
-  const router = useRouter();
+  const api = useAdminApi();
+  const router = useAdminRouter();
   const q = useQueryState();
+  const dir = useSessionDirectory();
   const status = oneOf(q.get("status"), ORDER_STATUSES);
   const orderNumber = ORDER_NUMBER_RE.test(q.get("orderNumber")) ? q.get("orderNumber") : null;
   const sessionId = UUID_RE.test(q.get("sessionId")) ? q.get("sessionId") : null;
@@ -20,7 +25,11 @@ export function OrdersList() {
   const [draft, setDraft] = useState(orderNumber ?? "");
   const [draftError, setDraftError] = useState<string | null>(null);
 
-  const list = useAsync(() => adminApi().orders({ status, orderNumber, sessionId, offset, limit: PAGE_SIZE_DEFAULT }), [status, orderNumber, sessionId, offset]);
+  const list = useAsync(() => api.orders({ status, orderNumber, sessionId, offset, limit: PAGE_SIZE_DEFAULT }), [status, orderNumber, sessionId, offset]);
+  const sessionLabel = (id: string) => {
+    const s = dir.byId.get(id);
+    return s ? `${s.index}회 · ${s.short}` : null;
+  };
 
   function search(e: FormEvent) {
     e.preventDefault();
@@ -35,7 +44,20 @@ export function OrdersList() {
 
   return (
     <>
-      <PageHeader title="주문 관리" description="주문번호(정확히 일치)·상태·회차로 조회합니다. 고객 정보는 기본 마스킹됩니다." />
+      <PageHeader
+        title="주문 관리"
+        description="주문번호로 찾거나 상태·회차로 좁혀 봅니다. 고객 이름·연락처는 가려서 표시합니다."
+        actions={
+          <>
+            <span className="adm-fresh" style={{ alignSelf: "center" }}>
+              {list.status === "loading" ? "조회 중…" : freshLabel(list.updatedAt)}
+            </span>
+            <button type="button" className="adm-btn" onClick={list.reload} disabled={list.status === "loading"}>
+              새로고침
+            </button>
+          </>
+        }
+      />
       <form className="adm-filters" onSubmit={search} role="search">
         <label className="adm-filter">
           <span>주문번호</span>
@@ -52,7 +74,19 @@ export function OrdersList() {
             ))}
           </select>
         </label>
-        <button className="adm-btn" type="submit">
+        <label className="adm-filter">
+          <span>회차</span>
+          <select className="adm-select" value={sessionId ?? ""} onChange={(e) => q.set({ sessionId: e.target.value || null })}>
+            <option value="">전체 회차</option>
+            {sessionId && !dir.byId.has(sessionId) && <option value={sessionId}>목록에 없는 회차</option>}
+            {dir.sessions.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.index}회 · {s.short}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="adm-btn adm-btn-primary" type="submit">
           검색
         </button>
         {(status || orderNumber || sessionId) && (
@@ -67,67 +101,66 @@ export function OrdersList() {
             조건 초기화
           </button>
         )}
-        {sessionId && (
-          <span className="muted" style={{ fontSize: 12.5, alignSelf: "center" }}>
-            회차 <span className="mono">{sessionId.slice(0, 8)}</span> 주문만 표시 중
-          </span>
-        )}
       </form>
       {draftError && <Callout tone="red">{draftError}</Callout>}
-      {list.status === "error" ? (
+      <StaleNotice state={list} onRetry={list.reload} what="주문 목록" />
+      {list.status === "error" && !list.data ? (
         <div className="adm-table-wrap">
           <ErrorState error={list.error} onRetry={list.reload} />
         </div>
-      ) : list.status === "loading" && !list.data ? (
+      ) : !list.data ? (
         <LoadingRows cols={7} />
-      ) : list.data && list.data.items.length === 0 ? (
+      ) : list.data.items.length === 0 ? (
         <div className="adm-table-wrap">
-          <EmptyState title="조건에 맞는 주문이 없습니다">{orderNumber ? "주문번호는 정확히 일치해야 합니다. 이름·전화번호 검색은 지원하지 않습니다." : null}</EmptyState>
+          <EmptyState title="조건에 맞는 주문이 없습니다">{orderNumber ? "주문번호는 정확히 일치해야 합니다. 이름·전화번호로는 찾을 수 없습니다." : null}</EmptyState>
         </div>
       ) : (
-        list.data && (
-          <>
-            <div className="adm-table-wrap" aria-busy={list.status === "loading"}>
-              <table className="adm-table">
-                <thead>
-                  <tr>
-                    <th>주문번호</th>
-                    <th>상태</th>
-                    <th>예매자</th>
-                    <th>연락처</th>
-                    <th className="num">금액</th>
-                    <th>회차</th>
-                    <th>생성</th>
-                    <th>결제 완료</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.data.items.map((o) => (
-                    <tr key={o.id} className="adm-row-link" onClick={() => router.push(`/admin/orders/${o.id}`)}>
-                      <td>
-                        <a className="adm-link mono" href={`/admin/orders/${o.id}`} onClick={(e) => e.stopPropagation()}>
-                          {o.orderNumber}
-                        </a>
-                      </td>
-                      <td>
+        <>
+          <div className="adm-table-wrap" aria-busy={list.status === "loading"}>
+            <table className="adm-table adm-table-cards">
+              <thead>
+                <tr>
+                  <th>주문번호</th>
+                  <th>상태</th>
+                  <th>예매자</th>
+                  <th>연락처</th>
+                  <th>회차</th>
+                  <th className="num">결제 금액</th>
+                  <th>주문 시각</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.data.items.map((o) => (
+                  <tr key={o.id} className="adm-row-link" onClick={() => router.push(`/admin/orders/${o.id}`)}>
+                    <td className="adm-card-title">
+                      <Link className="adm-link mono" href={`/admin/orders/${o.id}`} onClick={(e) => e.stopPropagation()}>
+                        {o.orderNumber}
+                      </Link>
+                      <span className="adm-only-mobile">
                         <StatusBadge map={ORDER_STATUS} value={o.status} />
-                      </td>
-                      <td>{o.customerName ?? <span className="muted">—</span>}</td>
-                      <td className="mono">{o.customerPhone ?? <span className="muted">—</span>}</td>
-                      <td className="num">{formatWon(o.totalAmount)}</td>
-                      <td>
-                        <IdText id={o.sessionId} />
-                      </td>
-                      <td className="time">{formatDateTime(o.createdAt)}</td>
-                      <td className="time">{formatDateTime(o.paidAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pagination offset={offset} limit={list.data.limit} count={list.data.items.length} hasMore={list.data.hasMore} onChange={(o) => q.set({ offset: o || null }, false)} />
-          </>
-        )
+                      </span>
+                    </td>
+                    <td data-label="상태" className="adm-hide-mobile">
+                      <StatusBadge map={ORDER_STATUS} value={o.status} />
+                    </td>
+                    <td data-label="예매자">{o.customerName ?? <span className="muted">—</span>}</td>
+                    <td data-label="연락처" className="mono">
+                      {o.customerPhone ? `끝자리 ${o.customerPhone.slice(-4)}` : <span className="muted">—</span>}
+                    </td>
+                    <td data-label="회차">{sessionLabel(o.sessionId) ?? <span className="muted">확인 중</span>}</td>
+                    <td data-label="금액" className="num">
+                      {formatWon(o.totalAmount)}
+                    </td>
+                    <td data-label="주문" className="time">
+                      {formatDateTime(o.createdAt)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination offset={offset} limit={list.data.limit} count={list.data.items.length} hasMore={list.data.hasMore} onChange={(o) => q.set({ offset: o || null }, false)} />
+        </>
       )}
     </>
   );

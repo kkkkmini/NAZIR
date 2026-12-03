@@ -1,24 +1,50 @@
 "use client";
 
-import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { adminApi } from "../api/endpoints";
+import { useAdminApi } from "../api/context";
 import type { OrderDetail as Order } from "../api/types";
-import { formatDateTime, formatWon, sumAmounts } from "../model/format";
-import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_ROLE, PAYMENT_STATUS, TICKET_STATUS, textOf } from "../model/labels";
+import { formatDateTime, formatWon } from "../model/format";
+import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_ROLE, PAYMENT_STATUS, REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, textOf } from "../model/labels";
 import { excessPayments, primaryPayments } from "../model/refund";
 import { RefundRequestDialog } from "../refunds/refund-request-dialog";
 import { RefundWorkflow } from "../refunds/refund-workflow";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
-import { Callout, ErrorState, IdText, LoadingBlock, PageHeader, StatusBadge, useToast } from "../ui/primitives";
+import Link from "../ui/link";
+import { ErrorState, freshLabel, LoadingBlock, PageHeader, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
+import { useSessionDirectory } from "../ui/sessions";
 import { PiiValue } from "./pii-reveal";
 
+/** 주문 상태별 '지금 할 일' 안내(서버 상태만 근거로 한다). */
+export function orderGuide(o: Order): string | null {
+  const inFlight = o.refunds.filter((r) => r.status === "REQUESTED" || r.status === "VERIFYING");
+  if (inFlight.length > 0) return `환불 ${inFlight.length}건이 진행 중입니다. 아래 ‘환불’에서 다음 단계를 진행하세요. 검증이 끝나기 전에는 고객에게 환불 완료를 안내하지 마세요.`;
+  switch (o.status) {
+    case "PENDING":
+      return `고객이 결제를 진행 중입니다. 좌석은 ${formatDateTime(o.holdExpiresAt, true)}까지 임시 점유되며, 결제가 없으면 자동으로 풀립니다.`;
+    case "PAYMENT_CONFIRMING":
+    case "PAYMENT_UNKNOWN":
+      return "결제 결과를 PG에 확인하는 중입니다. 자동 재조회가 계속되며, 오래가면 ‘확인 필요 사안’이 열립니다. 고객에게 결제 완료를 단정해 안내하지 마세요.";
+    case "REVIEW_REQUIRED":
+    case "UNFULFILLED":
+      return "결제는 승인됐지만 좌석을 발권하지 못한 주문입니다. 연결된 확인 필요 사안을 먼저 처리하세요.";
+    case "PAID":
+      return null;
+    case "CANCELED":
+    case "EXPIRED":
+      return "결제되지 않은 주문입니다. 좌석은 다시 판매 가능 상태로 돌아갔습니다.";
+    default:
+      return null;
+  }
+}
+
 export function OrderDetailView() {
+  const api = useAdminApi();
   const { id } = useParams<{ id: string }>();
   const focusRefund = useSearchParams().get("refund");
-  const detail = useAsync(() => adminApi().order(id), [id]);
+  const detail = useAsync(() => api.order(id), [id]);
+  const dir = useSessionDirectory();
   const { can } = useAdminSession();
   const toast = useToast();
   const [requesting, setRequesting] = useState(false);
@@ -31,39 +57,72 @@ export function OrderDetailView() {
   if (!detail.data) return <LoadingBlock />;
   const o: Order = detail.data;
   const canRequest = can("REFUND_REQUEST") && (primaryPayments(o).length > 0 || excessPayments(o).length > 0);
-  const itemTotal = sumAmounts(o.items.map((i) => i.price));
+  const session = dir.byId.get(o.sessionId);
+  const primary = o.payments.find((p) => p.role === "PRIMARY" && p.status === "SUCCEEDED") ?? o.payments[0];
+  const method = primary ? [textOf(PAYMENT_METHOD, primary.methodType), primary.cardCompany, primary.easyPayProvider].filter((x) => x && x !== "—").join(" · ") : "";
+  const guide = orderGuide(o);
+  const busy = detail.status === "loading" || detail.stale;
 
   return (
     <>
       <PageHeader
         crumbs={[{ href: "/admin/orders", label: "주문 관리" }]}
         title={
-          <span style={{ display: "inline-flex", gap: 10, alignItems: "center" }}>
-            <span className="mono" style={{ fontSize: 18 }}>
+          <span style={{ display: "inline-flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <span className="mono" style={{ fontSize: 19 }}>
               {o.orderNumber}
             </span>
             <StatusBadge map={ORDER_STATUS} value={o.status} />
           </span>
         }
-        description={`생성 ${formatDateTime(o.createdAt)} · 조회 시점 데이터이며 작업 전 서버가 상태를 다시 확인합니다.`}
+        description={`주문 ${formatDateTime(o.createdAt)} · ${detail.status === "loading" ? "다시 조회 중…" : freshLabel(detail.updatedAt)} · 모든 작업은 서버가 상태를 다시 확인한 뒤 처리합니다.`}
         actions={
           <>
             <button type="button" className="adm-btn" onClick={detail.reload} disabled={detail.status === "loading"}>
               {detail.status === "loading" ? "새로고침 중…" : "새로고침"}
             </button>
             {canRequest && (
-              <button type="button" className="adm-btn adm-btn-primary" onClick={() => setRequesting(true)}>
+              <button type="button" className="adm-btn adm-btn-primary" onClick={() => setRequesting(true)} disabled={busy}>
                 환불 요청
               </button>
             )}
           </>
         }
       />
-      {detail.status === "error" && (
-        <Callout tone="red" title="최신 정보를 불러오지 못했습니다.">
-          아래는 이전에 조회한 내용입니다.
-        </Callout>
-      )}
+      <StaleNotice state={detail} onRetry={detail.reload} what="주문 정보" />
+      {guide && <p className="adm-next">{guide}</p>}
+
+      <dl className="adm-summary">
+        <div>
+          <dt>회차</dt>
+          <dd>
+            {session ? `${session.index}회 · ${session.short}` : "—"}
+            <small>{session ? session.show.title : "회차 정보 확인 중"}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>좌석</dt>
+          <dd>
+            {o.items.length}석
+            <small>{o.items.map((i) => i.seatLabel ?? "—").join(", ")}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>결제 금액</dt>
+          <dd>
+            {formatWon(o.totalAmount)}
+            <small>{primary ? `${labelOf(PAYMENT_STATUS, primary.status).label}${method ? ` · ${method}` : ""}` : "결제 시도 없음"}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>예매자</dt>
+          <dd>
+            {o.customerName ?? "—"}
+            <small>{o.customerPhone ? `연락처 끝자리 ${o.customerPhone.slice(-4)}` : "연락처 없음"}</small>
+          </dd>
+        </div>
+      </dl>
+
       <div className="adm-grid-2">
         <div>
           <section className="adm-panel">
@@ -72,7 +131,7 @@ export function OrderDetailView() {
               <span className="muted">{o.items.length}석</span>
               <span className="adm-spacer" />
               <Link className="adm-link" href={`/admin/seats?session=${o.sessionId}`} style={{ fontSize: 12.5 }}>
-                회차 좌석 보기
+                배치도에서 보기
               </Link>
             </div>
             <div className="adm-table-wrap">
@@ -80,27 +139,45 @@ export function OrderDetailView() {
                 <thead>
                   <tr>
                     <th>좌석</th>
-                    <th>좌석 키</th>
                     <th className="num">가격</th>
-                    <th>점유</th>
                     <th>티켓</th>
                     <th>티켓 번호</th>
+                    <th>점유</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {o.items.map((i) => (
-                    <tr key={i.id}>
-                      <td>{i.seatLabel ?? "—"}</td>
-                      <td className="mono">{i.svgSeatId}</td>
-                      <td className="num">{formatWon(i.price)}</td>
-                      <td>{textOf(HOLD_STATUS, i.holdStatus)}</td>
-                      <td>{i.ticketStatus ? <StatusBadge map={TICKET_STATUS} value={i.ticketStatus} /> : <span className="muted">미발권</span>}</td>
-                      <td className="mono">{i.ticketNumber ?? "—"}</td>
-                    </tr>
-                  ))}
+                  {o.items.map((i) => {
+                    return (
+                      <tr key={i.id}>
+                        <td style={{ fontWeight: 600 }}>{i.seatLabel ?? "—"}</td>
+                        <td className="num">{formatWon(i.price)}</td>
+                        <td>{i.ticketStatus ? <StatusBadge map={TICKET_STATUS} value={i.ticketStatus} /> : <span className="muted">미발권</span>}</td>
+                        <td className="mono">{i.ticketNumber ?? "—"}</td>
+                        <td className="muted">{textOf(HOLD_STATUS, i.holdStatus)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
+          </section>
+
+          <section className="adm-panel">
+            <div className="adm-panel-head">
+              <h2>환불</h2>
+              <span className="muted">{o.refunds.length}건</span>
+              <span className="adm-spacer" />
+              {canRequest && (
+                <button type="button" className="adm-btn adm-btn-sm" onClick={() => setRequesting(true)} disabled={busy}>
+                  환불 요청
+                </button>
+              )}
+            </div>
+            {o.refunds.length === 0 ? (
+              <div className="adm-panel-body muted">환불 요청이 없습니다.</div>
+            ) : (
+              o.refunds.map((r) => <RefundWorkflow key={r.id} refund={r} onChanged={detail.reload} disabled={busy} />)
+            )}
           </section>
 
           <section className="adm-panel">
@@ -115,31 +192,31 @@ export function OrderDetailView() {
                 <table className="adm-table">
                   <thead>
                     <tr>
-                      <th>결제</th>
                       <th>상태</th>
-                      <th>역할</th>
+                      <th>구분</th>
                       <th>수단</th>
-                      <th className="num">요청</th>
-                      <th className="num">승인</th>
+                      <th className="num">승인 금액</th>
                       <th className="num">환불 누적</th>
                       <th>승인 시각</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
                     {o.payments.map((p) => (
                       <tr key={p.id}>
                         <td>
-                          <IdText id={p.id} href={`/admin/payments/${p.id}`} />
-                        </td>
-                        <td>
                           <StatusBadge map={PAYMENT_STATUS} value={p.status} />
                         </td>
                         <td>{p.role ? <StatusBadge map={PAYMENT_ROLE} value={p.role} /> : <span className="muted">—</span>}</td>
                         <td>{[textOf(PAYMENT_METHOD, p.methodType), p.cardCompany, p.easyPayProvider].filter((x) => x && x !== "—").join(" · ") || "—"}</td>
-                        <td className="num">{formatWon(p.requestedAmount)}</td>
-                        <td className="num">{formatWon(p.approvedAmount)}</td>
-                        <td className="num">{formatWon(p.refundedAmount)}</td>
+                        <td className="num">{formatWon(p.approvedAmount ?? p.requestedAmount)}</td>
+                        <td className="num">{p.refundedAmount === "0" ? <span className="muted">0원</span> : formatWon(p.refundedAmount)}</td>
                         <td className="time">{formatDateTime(p.approvedAt)}</td>
+                        <td>
+                          <Link className="adm-link" href={`/admin/payments/${p.id}`}>
+                            결제 상세
+                          </Link>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -150,19 +227,7 @@ export function OrderDetailView() {
 
           <section className="adm-panel">
             <div className="adm-panel-head">
-              <h2>환불</h2>
-              <span className="muted">{o.refunds.length}건</span>
-            </div>
-            {o.refunds.length === 0 ? (
-              <div className="adm-panel-body muted">환불 요청이 없습니다.</div>
-            ) : (
-              o.refunds.map((r) => <RefundWorkflow key={r.id} refund={r} onChanged={detail.reload} />)
-            )}
-          </section>
-
-          <section className="adm-panel">
-            <div className="adm-panel-head">
-              <h2>주문 상태 변경 이력</h2>
+              <h2>처리 이력</h2>
             </div>
             <div className="adm-panel-body">
               {o.logs.length === 0 ? (
@@ -174,12 +239,6 @@ export function OrderDetailView() {
                       {l.fromStatus ? `${labelOf(ORDER_STATUS, l.fromStatus).label} → ` : ""}
                       <strong>{labelOf(ORDER_STATUS, l.toStatus).label}</strong>
                       <span className="muted"> · {textOf(LOG_SOURCE, l.source)}</span>
-                      {l.adminId && (
-                        <span className="muted">
-                          {" "}
-                          · 관리자 <IdText id={l.adminId} />
-                        </span>
-                      )}
                       <time>{formatDateTime(l.createdAt, true)}</time>
                     </li>
                   ))}
@@ -190,31 +249,6 @@ export function OrderDetailView() {
         </div>
 
         <aside>
-          <section className="adm-panel">
-            <div className="adm-panel-head">
-              <h2>주문 정보</h2>
-            </div>
-            <div className="adm-panel-body">
-              <dl className="adm-dl">
-                <dt>주문 금액</dt>
-                <dd className="num">{formatWon(o.totalAmount)}</dd>
-                <dt>좌석 합계</dt>
-                <dd className="num">{itemTotal === null ? "—" : formatWon(itemTotal)}</dd>
-                <dt>회차</dt>
-                <dd>
-                  <IdText id={o.sessionId} href={`/admin/seats?session=${o.sessionId}`} />
-                </dd>
-                <dt>생성</dt>
-                <dd>{formatDateTime(o.createdAt, true)}</dd>
-                <dt>점유 만료</dt>
-                <dd>{formatDateTime(o.holdExpiresAt, true)}</dd>
-                <dt>결제 완료</dt>
-                <dd>{formatDateTime(o.paidAt, true)}</dd>
-                <dt>주문 ID</dt>
-                <dd className="mono">{o.id}</dd>
-              </dl>
-            </div>
-          </section>
           <section className="adm-panel">
             <div className="adm-panel-head">
               <h2>예매자</h2>
@@ -231,23 +265,62 @@ export function OrderDetailView() {
                 </dd>
               </dl>
               <p className="muted" style={{ margin: "12px 0 0", fontSize: 12 }}>
-                기본 마스킹 표시입니다. 원문 열람은 최고 관리자만 사유를 남기고 한 항목씩 가능합니다.
+                기본은 가려서 표시합니다. 원문은 최고 관리자가 사유를 남기고 한 항목씩 볼 수 있으며 1분 뒤 다시 가려집니다.
               </p>
+            </div>
+          </section>
+          <section className="adm-panel">
+            <div className="adm-panel-head">
+              <h2>주문 정보</h2>
+            </div>
+            <div className="adm-panel-body">
+              <dl className="adm-dl">
+                <dt>주문 시각</dt>
+                <dd>{formatDateTime(o.createdAt, true)}</dd>
+                <dt>결제 완료</dt>
+                <dd>{formatDateTime(o.paidAt, true)}</dd>
+                <dt>점유 만료</dt>
+                <dd>{formatDateTime(o.holdExpiresAt, true)}</dd>
+                <dt>환불</dt>
+                <dd>
+                  {o.refunds.length === 0
+                    ? "없음"
+                    : o.refunds.map((r) => (
+                        <div key={r.id}>
+                          {REFUND_TYPE[r.refundType]} {formatWon(r.totalAmount)} · {labelOf(REFUND_STATUS, r.status).label}
+                        </div>
+                      ))}
+                </dd>
+              </dl>
+              <details className="adm-details">
+                <summary>기술 정보</summary>
+                <dl className="adm-dl">
+                  <dt>주문 ID</dt>
+                  <dd className="mono">{o.id}</dd>
+                  <dt>회차 ID</dt>
+                  <dd className="mono">{o.sessionId}</dd>
+                  <dt>좌석 키</dt>
+                  <dd className="mono">{o.items.map((i) => i.svgSeatId).join(", ")}</dd>
+                </dl>
+              </details>
             </div>
           </section>
           <section className="adm-panel">
             <div className="adm-panel-head">
               <h2>관련 화면</h2>
             </div>
-            <div className="adm-panel-body" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div className="adm-panel-body" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <Link className="adm-link" href={`/admin/review-cases?orderId=${o.id}`}>
-                이 주문의 확인 필요 사안
+                이 주문의 확인 필요 사안 →
               </Link>
               <Link className="adm-link" href={`/admin/payments?orderId=${o.id}`}>
-                이 주문의 결제 목록
+                이 주문의 결제 목록 →
               </Link>
               <Link className="adm-link" href={`/admin/refunds?orderId=${o.id}`}>
-                이 주문의 환불 목록
+                이 주문의 환불 목록 →
+              </Link>
+              <Link className="adm-link" href={`/admin/orders?sessionId=${o.sessionId}`}>
+                같은 회차 주문 →
               </Link>
             </div>
           </section>

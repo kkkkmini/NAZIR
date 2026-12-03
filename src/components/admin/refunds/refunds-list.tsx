@@ -1,27 +1,42 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { adminApi, PAGE_SIZE_DEFAULT } from "../api/endpoints";
+import { useAdminApi } from "../api/context";
+import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { REFUND_STATUSES } from "../api/types";
 import { formatDateTime, formatWon, UUID_RE } from "../model/format";
 import { REFUND_STATUS, REFUND_TYPE, labelOf } from "../model/labels";
 import { useAsync } from "../ui/hooks";
-import { Callout, EmptyState, ErrorState, IdText, LoadingRows, PageHeader, Pagination, StatusBadge } from "../ui/primitives";
+import { useAdminRouter } from "../ui/link";
+import { Callout, EmptyState, ErrorState, freshLabel, IdText, LoadingRows, PageHeader, Pagination, StaleNotice, StatusBadge } from "../ui/primitives";
 import { oneOf, parseOffset, useQueryState } from "../ui/query-state";
 
 /** 환불 목록. 단건 상세 API가 없어 처리는 주문 상세의 환불 영역에서 한다(같은 주문의 결제·좌석과 함께 확인). */
 export function RefundsList() {
-  const router = useRouter();
+  const api = useAdminApi();
+  const router = useAdminRouter();
   const q = useQueryState();
   const status = oneOf(q.get("status"), REFUND_STATUSES);
   const orderId = UUID_RE.test(q.get("orderId")) ? q.get("orderId") : null;
   const offset = parseOffset(q.get("offset"));
-  const list = useAsync(() => adminApi().refunds({ status, orderId, offset, limit: PAGE_SIZE_DEFAULT }), [status, orderId, offset]);
+  const list = useAsync(() => api.refunds({ status, orderId, offset, limit: PAGE_SIZE_DEFAULT }), [status, orderId, offset]);
   const open = (r: { id: string; orderId: string }) => router.push(`/admin/orders/${r.orderId}?refund=${r.id}`);
 
   return (
     <>
-      <PageHeader title="환불 관리" description="Phase 1 수동 환불: 요청 기록 → 접수·미사용 확인 → 최고 관리자 승인 → 토스 상점관리자에서 실제 취소 → PG 실행 기록 → 서버 검증." />
+      <PageHeader
+        title="환불 관리"
+        description="수동 환불 6단계: 요청 기록 → 접수·미사용 확인 → 최고 관리자 승인 → PG 상점관리자에서 실제 취소 → 실행 기록 → 서버 검증. 처리는 주문 상세의 ‘환불’에서 합니다."
+        actions={
+          <>
+            <span className="adm-fresh" style={{ alignSelf: "center" }}>
+              {list.status === "loading" ? "조회 중…" : freshLabel(list.updatedAt)}
+            </span>
+            <button type="button" className="adm-btn" onClick={list.reload} disabled={list.status === "loading"}>
+              새로고침
+            </button>
+          </>
+        }
+      />
       <Callout tone="blue">
         이 콘솔은 PG 취소를 자동으로 실행하지 않습니다. 실제 환불은 외부 PG 관리자 화면에서 이루어지고, 콘솔은 그 실행을 기록한 뒤 서버의 PG 조회로 결과를 검증합니다. 차등 수수료는 적용되지 않습니다(좌석 가격 전액).
       </Callout>
@@ -45,7 +60,8 @@ export function RefundsList() {
           </button>
         )}
       </div>
-      {list.status === "error" ? (
+      <StaleNotice state={list} onRetry={list.reload} what="환불 목록" />
+      {list.status === "error" && !list.data ? (
         <div className="adm-table-wrap">
           <ErrorState error={list.error} onRetry={list.reload} />
         </div>

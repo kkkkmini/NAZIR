@@ -25,6 +25,9 @@
 | BE-15 | 검증 보류 사유 코드 세분화 | `lookupRefundEvidence`가 상태 불일치·PG 실행 기록 없음·결제 키 없음 모두 `REFUND_NOT_VERIFYING` | `PAYMENT_KEY_MISSING`, `PG_EXECUTION_NOT_RECORDED` 등 분리(화면은 현재 통합 문구로 안내) | — | 주문 상세(환불) | P2 |
 | BE-16 | 관리자 이름 표시 | 목록·감사 로그·상태 이력에 관리자 ID만 | 응답에 `adminName` 포함 또는 `GET /admin/accounts/names?ids=` | READ | 감사 로그, 이력 | P2 |
 | BE-17 | `/admin/me`에 MFA 상태 | 등록 여부·현재 세션 MFA 인증 여부를 알 수 없어 MFA 필요 기능은 실패 후 안내 | `GET /admin/me` → `{…, mfaEnrolled, sessionMfaVerified, sessionExpiresAt}` | 본인 | 전체(버튼 사전 안내), 설정 | P1 |
+| BE-18 | 관리자 좌석 응답에 배치 버전 | 관리자 `GET /admin/sessions/{id}/seats`에 `seat_map_version` 없음 → 공개 좌석 API에서 따로 읽음(공개 회차만 가능) | 응답에 `seatMap:{version}` 추가(공개 API와 같은 값) | READ | 좌석 관리 | P1 |
+| BE-19 | 예비 사석(사석) 구분 | 서버는 `BLOCKED` 하나뿐 → 운영 차단과 예비 사석을 구분할 수 없어 실서버 화면은 "판매 차단(사석 포함)"으로만 표시 | 좌석 응답에 `holdbackKind: "RESERVE" \| "OPERATOR" \| null`(또는 `blockReason`) 추가, 개방 시 감사 로그에 구분 기록. 값의 확정은 C·B 결정 | READ / SEAT_UNBLOCK | 좌석 관리, 운영 현황 | P1 |
+| CM-03 | 데모(/admin/demo) 접근 보호 | 데모는 Preview에서만 열림(`VERCEL_ENV=preview`). Preview는 Vercel Authentication으로 보호됨을 확인(비로그인 → SSO 302). A-2는 보호 설정을 바꿀 권한이 없음 | 1) Preview 보호 유지 2) 검수자에게 팀 초대 또는 기한 있는 공유 링크 발급(소유자) 3) 필요 시 프로젝트 환경 변수 `NAZIR_ADMIN_DEMO=off`로 즉시 차단 4) 운영 도메인에는 열리지 않음(코드 고정) | — | 데모 | P0 |
 | CM-01 | `/admin` 응답 헤더(공통 설정) | robots 메타만 가능. HTML 캐시 금지는 관리자 레이아웃에서 해결(`private, no-store` 확인) | `next.config` `headers()`에 `/admin/:path*` → `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`(공통 영역이라 A-2가 수정하지 않음) | — | 전체 | P0 |
 | CM-02 | `robots.txt`에 `/admin` 제외 | 공통 영역 | `Disallow: /admin` (단, 경로 노출이 문제면 메타·헤더만 유지 — F 판단) | — | 전체 | P2 |
 
@@ -32,4 +35,5 @@
 
 - 운영 환경(`VERCEL_ENV=production` 등)에서는 관리자 API 503 `ADMIN_AUTH_UNAVAILABLE` → 화면은 비활성 안내만 표시(우회 없음).
 - MFA 세션 필요: 모니터링, 환불 접수 기록, 개인정보 원문 열람, 계정 제어. 비밀번호 전용 로컬 세션에서는 서버 401 → 화면이 "MFA 세션 필요"로 구분 안내.
+- 대시보드 매출·환불 집계는 BE-08 전까지 실서버에서 "집계 미연결"로 표시하고 숫자를 만들지 않는다(데모만 합성 집계).
 - 좌석 정산(검증 → 완료)은 서버에서 비활성(`SEAT_REFUND_NOT_READY`) — 화면은 "검증 중 유지"로 안내.

@@ -1,79 +1,120 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import { adminApi } from "../api/endpoints";
+import { useAdminApi, useAdminEnv } from "../api/context";
 import type { AdminSeat } from "../api/types";
 import { describeError } from "../model/errors";
 import { formatDateTime, formatSessionTime, formatWon, UUID_RE } from "../model/format";
-import { SALES_STATUS, SEAT_STATUS, labelOf } from "../model/labels";
-import { canChangeSeat, SEAT_BATCH_MAX, seatCounts, seatGrid, seatName, summarizeResults, type SeatOp, type SeatOpResult } from "../model/seats";
+import { SALES_STATUS, labelOf } from "../model/labels";
+import { canChangeSeat, runSeatBatch, SEAT_BATCH_MAX, seatCounts, seatName, seatView, summarizeResults, type SeatOp, type SeatOpResult, type SeatView } from "../model/seats";
 import { useAdminSession } from "../shell/session";
 import { useAsync, useMutation } from "../ui/hooks";
-import { Callout, ConfirmDialog, EmptyState, ErrorState, LoadingBlock, PageHeader, StatusBadge, useToast } from "../ui/primitives";
+import Link from "../ui/link";
+import { Callout, ConfirmDialog, EmptyState, ErrorState, freshLabel, LoadingBlock, PageHeader, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
 import { useQueryState } from "../ui/query-state";
-import { SessionPicker } from "./session-picker";
+import { useSessionDirectory } from "../ui/sessions";
+import { BIND_FAILURE_TEXT, bindLayout } from "../venue/layout";
+import { SeatLegend, SeatRowsFallback, VenueMap, VIEW_LABEL } from "./venue-map";
 
-const LEGEND: { status: AdminSeat["displayStatus"]; label: string }[] = [
-  { status: "AVAILABLE", label: "판매 가능" },
-  { status: "HELD", label: "임시 점유" },
-  { status: "SOLD", label: "판매 완료" },
-  { status: "BLOCKED", label: "차단" },
-];
+/**
+ * 좌석 관리 — 실제 공연장 배치도가 화면의 중심.
+ * 회차 탭 → 상태별 좌석 수(누르면 강조) → 배치도에서 선택(열 이름으로 한 열 선택) → 하단 작업 막대에서 차단/판매 개방 →
+ * 좌석별 결과 + 서버 재조회로 성공 확인.
+ */
+/** 결과 시각 기록용(렌더 밖 이벤트 처리에서만 호출). */
+const clock = () => Date.now();
 
 export function SeatManager() {
   const q = useQueryState();
   const raw = q.get("session");
-  const sessionId = UUID_RE.test(raw) ? raw.toLowerCase() : null;
+  const dir = useSessionDirectory();
+  const env = useAdminEnv();
+  const requested = UUID_RE.test(raw) ? raw.toLowerCase() : null;
+  const sessionId = requested ?? dir.sessions[0]?.id ?? null;
+  const [direct, setDirect] = useState("");
+
   return (
     <>
-      <PageHeader title="좌석 관리" description="회차별 실제 좌석 상태를 확인하고, 판매 가능 좌석을 차단하거나 차단을 해제합니다." />
-      <SessionPicker value={sessionId} onChange={(id) => q.set({ session: id })} />
-      {sessionId ? <SessionSeats key={sessionId} sessionId={sessionId} /> : <EmptyState title="회차를 선택하세요">공연과 회차를 고르면 좌석 배치와 상태가 표시됩니다.</EmptyState>}
+      <PageHeader title="좌석 관리" description="회차를 고르고 배치도에서 좌석을 선택해 판매를 막거나(차단) 다시 엽니다(판매 개방). 판매·결제 중 좌석은 바꿀 수 없습니다." />
+      {dir.status === "error" && !dir.data ? (
+        <ErrorState error={dir.error} onRetry={dir.reload} title="회차 목록을 불러오지 못했습니다" />
+      ) : (
+        <div className="adm-tabs" role="tablist" aria-label="회차 선택">
+          {!dir.data && <span className="muted">회차를 불러오는 중…</span>}
+          {dir.sessions.map((s) => (
+            <button key={s.id} type="button" role="tab" className="adm-tab" aria-selected={s.id === sessionId} onClick={() => q.set({ session: s.id })}>
+              <b>
+                {s.index}회 · {s.short}
+              </b>
+              <span>
+                잔여 {s.seats.available}석 · 판매 {s.seats.sold}석
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {env.mode === "live" && (
+        <details className="adm-details" style={{ margin: "-6px 0 14px" }}>
+          <summary>목록에 없는 회차(비공개 공연) 직접 조회</summary>
+          <form
+            className="adm-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (UUID_RE.test(direct.trim())) q.set({ session: direct.trim().toLowerCase() });
+            }}
+          >
+            <input className="adm-input mono" style={{ width: 320, maxWidth: "100%" }} value={direct} onChange={(e) => setDirect(e.target.value)} placeholder="회차 ID (UUID)" aria-label="회차 ID" />
+            <button className="adm-btn" type="submit" disabled={!UUID_RE.test(direct.trim())}>
+              조회
+            </button>
+          </form>
+        </details>
+      )}
+      {sessionId ? (
+        <SessionSeats key={sessionId} sessionId={sessionId} onChanged={dir.reload} />
+      ) : dir.data ? (
+        <EmptyState title="표시할 회차가 없습니다">공개된 공연의 회차가 없습니다.</EmptyState>
+      ) : (
+        <LoadingBlock label="좌석을 불러오는 중…" />
+      )}
     </>
   );
 }
 
-function SessionSeats({ sessionId }: { sessionId: string }) {
+function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: () => void }) {
+  const api = useAdminApi();
+  const env = useAdminEnv();
   const { can } = useAdminSession();
   const toast = useToast();
-  const data = useAsync(() => adminApi().sessionSeats(sessionId), [sessionId]);
+  const data = useAsync(async () => {
+    const [seats, version] = await Promise.all([api.sessionSeats(sessionId), api.seatMapVersion(sessionId).catch(() => null)]);
+    return { ...seats, version };
+  }, [sessionId]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [focus, setFocus] = useState<string | null>(null);
   const [op, setOp] = useState<SeatOp | null>(null);
-  const [results, setResults] = useState<SeatOpResult[] | null>(null);
-  const [filter, setFilter] = useState<AdminSeat["displayStatus"] | "ALL">("ALL");
+  const [results, setResults] = useState<{ op: SeatOp; list: SeatOpResult[]; at: number } | null>(null);
+  const [filter, setFilter] = useState<SeatView | "ALL">("ALL");
 
   const seats = useMemo(() => data.data?.seats ?? [], [data.data]);
-  const grid = useMemo(() => seatGrid(seats), [seats]);
+  const binding = useMemo(() => (data.data ? bindLayout(data.data.version, seats) : null), [data.data, seats]);
   const counts = useMemo(() => seatCounts(seats), [seats]);
   const byId = useMemo(() => new Map(seats.map((s) => [s.id, s])), [seats]);
   const chosen = [...selected].map((id) => byId.get(id)).filter((s): s is AdminSeat => !!s);
   const blockable = chosen.filter((s) => canChangeSeat(s, "BLOCK").ok);
   const unblockable = chosen.filter((s) => canChangeSeat(s, "UNBLOCK").ok);
-  const focused = focus ? byId.get(focus) ?? null : null;
+  const focused = focus ? (byId.get(focus) ?? null) : null;
+  const stale = data.stale || data.status === "loading";
 
-  /** 서버는 좌석 1개씩 처리한다 — 순차 실행하고 좌석별 결과를 남긴 뒤 전체를 다시 조회한다. */
-  const batch = useMutation(async (kind: SeatOp, targets: AdminSeat[]) => {
-    const out: SeatOpResult[] = [];
-    for (const seat of targets) {
-      try {
-        const r = kind === "BLOCK" ? await adminApi().blockSeat(seat.id) : await adminApi().unblockSeat(seat.id);
-        out.push({ seatId: seat.id, ok: true, changed: r.changed });
-      } catch (e) {
-        out.push({ seatId: seat.id, ok: false, message: describeError(e) });
-        // 세션 만료·권한 거부면 나머지를 시도하지 않는다.
-        const code = (e as { code?: string }).code;
-        if (code === "ADMIN_AUTH_REQUIRED" || code === "ADMIN_PERMISSION_DENIED" || code === "ADMIN_AUTH_UNAVAILABLE") break;
-      }
-    }
-    return out;
-  });
+  const batch = useMutation((kind: SeatOp, targets: AdminSeat[]) => runSeatBatch(targets, (id) => (kind === "BLOCK" ? api.blockSeat(id) : api.unblockSeat(id)), describeError));
 
   if (data.status === "error" && !data.data) return <ErrorState error={data.error} onRetry={data.reload} title="좌석을 불러오지 못했습니다" />;
   if (!data.data) return <LoadingBlock label="좌석을 불러오는 중…" />;
   const { session } = data.data;
   const targets = op === "BLOCK" ? blockable : unblockable;
+  // 실서버는 예비 사석을 따로 표시하지 않는다 — 사석 칸은 서버가 구분해 줄 때(데모)만 보인다.
+  const views: SeatView[] = env.mode === "demo" || counts.RESERVE > 0 ? ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED"] : ["AVAILABLE", "HELD", "SOLD", "BLOCKED"];
+  const reserveTargets = targets.filter((s) => s.reserve === true).length;
 
   function toggle(seat: AdminSeat) {
     setFocus(seat.id);
@@ -81,101 +122,110 @@ function SessionSeats({ sessionId }: { sessionId: string }) {
       const next = new Set(prev);
       if (next.has(seat.id)) next.delete(seat.id);
       else if (next.size < SEAT_BATCH_MAX) next.add(seat.id);
+      else toast(`한 번에 최대 ${SEAT_BATCH_MAX}석까지 선택할 수 있습니다.`, "red");
       return next;
     });
   }
+  function selectMany(list: AdminSeat[]) {
+    setSelected((prev) => {
+      const allIn = list.length > 0 && list.every((s) => prev.has(s.id));
+      const next = new Set(prev);
+      if (allIn) for (const s of list) next.delete(s.id);
+      else
+        for (const s of list) {
+          if (next.size >= SEAT_BATCH_MAX) {
+            toast(`한 번에 최대 ${SEAT_BATCH_MAX}석까지 선택할 수 있습니다.`, "red");
+            break;
+          }
+          next.add(s.id);
+        }
+      return next;
+    });
+  }
+  const matching = (v: SeatView | "ALL") => (v === "ALL" ? seats : seats.filter((s) => seatView(s) === v));
 
   return (
     <>
-      <div className="adm-stat-grid">
-        <div className="adm-stat">
-          <div className="adm-stat-label">회차</div>
-          <div style={{ marginTop: 6, fontWeight: 700 }}>{formatSessionTime(session.startsAt)}</div>
-          <div className="adm-stat-note">
-            운영 판매 상태 <StatusBadge map={SALES_STATUS} value={session.salesStatus} />
-          </div>
-        </div>
-        {LEGEND.map((l) => (
-          <button key={l.status} type="button" className="adm-stat" style={{ textAlign: "left", cursor: "pointer", font: "inherit", outline: filter === l.status ? "2px solid var(--adm-focus)" : undefined }} onClick={() => setFilter((f) => (f === l.status ? "ALL" : l.status))} aria-pressed={filter === l.status}>
-            <div className="adm-stat-label">{l.label}</div>
-            <div className="adm-stat-value">{counts[l.status].toLocaleString("ko-KR")}</div>
-            <div className="adm-stat-note">전체 {counts.total}석 중 · 눌러서 강조</div>
+      <div className="adm-row" style={{ marginBottom: 12 }}>
+        <strong style={{ fontSize: 15 }}>{formatSessionTime(session.startsAt)}</strong>
+        <StatusBadge map={SALES_STATUS} value={session.salesStatus} />
+        <span className="adm-spacer" />
+        <span className="adm-fresh">{data.status === "loading" ? "다시 조회 중…" : freshLabel(data.updatedAt)}</span>
+        <button type="button" className="adm-btn adm-btn-sm" onClick={data.reload} disabled={data.status === "loading"}>
+          새로고침
+        </button>
+      </div>
+      <StaleNotice state={data} onRetry={data.reload} what="좌석 상태" />
+      {session.salesStatus !== "ON_SALE" && (
+        <Callout tone="amber">이 회차의 운영 판매 상태는 ‘{labelOf(SALES_STATUS, session.salesStatus).label}’입니다. 판매 상태 변경은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다.</Callout>
+      )}
+
+      <div className="adm-seat-stats" role="group" aria-label="상태별 좌석 수 — 누르면 배치도에서 강조">
+        {views.map((v) => (
+          <button key={v} type="button" className="adm-seat-stat" aria-pressed={filter === v} onClick={() => setFilter((f) => (f === v ? "ALL" : v))}>
+            <span className="adm-swatch adm-vseat" data-view={v} style={{ width: 18, height: 18 }} aria-hidden="true" />
+            <span>
+              <b>{counts[v]}</b>
+              <span>{v === "BLOCKED" && !views.includes("RESERVE") ? "판매 차단(사석 포함)" : VIEW_LABEL[v]}</span>
+            </span>
           </button>
         ))}
       </div>
 
-      {session.salesStatus !== "ON_SALE" && (
-        <Callout tone="amber">이 회차의 운영 판매 상태는 &lsquo;{labelOf(SALES_STATUS, session.salesStatus).label}&rsquo;입니다. 판매 상태 변경은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다.</Callout>
-      )}
-
-      {results && (
-        <ResultSummary
-          results={results}
-          byId={byId}
-          onClose={() => setResults(null)}
-        />
-      )}
+      {results && <ResultSummary results={results} byId={byId} reloading={data.status === "loading"} reloadedAt={data.updatedAt} onClose={() => setResults(null)} />}
 
       <div className="adm-grid-2">
         <section className="adm-panel">
-          <div className="adm-panel-head">
-            <h2>좌석 배치</h2>
+          <div className="adm-panel-head" style={{ flexWrap: "wrap" }}>
+            <h2>좌석 배치도</h2>
+            <span className="muted" style={{ fontSize: 12.5 }}>
+              전체 {counts.total}석
+            </span>
             <span className="adm-spacer" />
-            <button type="button" className="adm-btn adm-btn-sm" onClick={data.reload} disabled={data.status === "loading"}>
-              {data.status === "loading" ? "조회 중…" : "다시 조회"}
-            </button>
+            {filter !== "ALL" && (
+              <>
+                <button type="button" className="adm-btn adm-btn-sm" onClick={() => selectMany(matching(filter))}>
+                  {VIEW_LABEL[filter]} 모두 선택
+                </button>
+                <button type="button" className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => setFilter("ALL")}>
+                  강조 해제
+                </button>
+              </>
+            )}
           </div>
           <div className="adm-panel-body">
-            <div className="adm-seat-legend" style={{ marginBottom: 14 }}>
-              {LEGEND.map((l) => (
-                <span key={l.status}>
-                  <span className="adm-seat adm-seat-swatch" data-status={l.status} />
-                  {l.label}
-                </span>
-              ))}
-              <span className="muted">· 좌석을 눌러 선택(최대 {SEAT_BATCH_MAX}석)</span>
+            <div style={{ marginBottom: 12 }}>
+              <SeatLegend views={views} />
             </div>
-            {seats.length === 0 ? (
+            {binding?.ok ? (
+              <VenueMap
+                layout={binding.layout}
+                cells={binding.cells}
+                selected={selected}
+                filter={filter}
+                focusId={focus}
+                onToggle={toggle}
+                onFocusSeat={(s) => setFocus(s.id)}
+                onRow={(row) => selectMany(matching(filter).filter((s) => s.rowLabel === row))}
+              />
+            ) : seats.length === 0 ? (
               <EmptyState title="이 회차에 좌석 데이터가 없습니다" />
             ) : (
-              <div className="adm-seat-scroll">
-                {grid.map((sec) => (
-                  <div className="adm-seat-section" key={sec.name}>
-                    <h3>{sec.name}</h3>
-                    {sec.rows.map((row) => (
-                      <div className="adm-seat-row" key={row.label}>
-                        <span className="adm-seat-row-label">{row.label}</span>
-                        {row.seats.map((s) => (
-                          <button
-                            key={s.id}
-                            type="button"
-                            className="adm-seat"
-                            data-status={s.displayStatus}
-                            aria-pressed={selected.has(s.id)}
-                            aria-label={`${seatName(s)} ${labelOf(SEAT_STATUS, s.displayStatus).label}`}
-                            title={`${seatName(s)} · ${labelOf(SEAT_STATUS, s.displayStatus).label} · ${s.svgSeatId}`}
-                            style={filter !== "ALL" && s.displayStatus !== filter ? { opacity: 0.25 } : undefined}
-                            onClick={() => toggle(s)}
-                          >
-                            {s.seatNumber}
-                          </button>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
+              <>
+                <Callout tone="amber" title="배치도를 표시할 수 없습니다.">
+                  {binding && !binding.ok ? BIND_FAILURE_TEXT[binding.reason] : ""} 좌석 위치를 추정하지 않고 열·번호 순서로만 표시합니다.
+                </Callout>
+                <SeatRowsFallback seats={seats} selected={selected} filter={filter} onToggle={toggle} />
+              </>
             )}
-            <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>
-              공연장 배치도 SVG가 확정되지 않아(E-003) 실제 좌석 데이터의 구역·열·번호 순서로 표시합니다. 좌석 위치를 임의로 만들지 않습니다.
-            </p>
+            {binding?.ok && binding.missing > 0 && <p className="muted" style={{ fontSize: 12 }}>배치도 위치 {binding.missing}곳은 서버 좌석 데이터가 없어 빈칸(점선)으로 표시했습니다.</p>}
           </div>
         </section>
 
         <aside>
           <section className="adm-panel">
             <div className="adm-panel-head">
-              <h2>선택 {selected.size}석</h2>
+              <h2>선택한 좌석 {selected.size}석</h2>
               <span className="adm-spacer" />
               {selected.size > 0 && (
                 <button type="button" className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => setSelected(new Set())}>
@@ -185,25 +235,11 @@ function SessionSeats({ sessionId }: { sessionId: string }) {
             </div>
             <div className="adm-panel-body">
               {selected.size === 0 ? (
-                <span className="muted">좌석을 선택하면 차단·해제할 수 있습니다.</span>
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                  배치도에서 좌석을 누르거나 열 이름(A~J)을 눌러 한 열을 선택하세요. 상태 칸을 누르면 그 상태의 좌석만 강조됩니다.
+                </p>
               ) : (
-                <>
-                  <p style={{ margin: "0 0 10px", fontSize: 13 }}>
-                    차단 가능 {blockable.length}석 · 해제 가능 {unblockable.length}석 · 변경 불가 {chosen.length - blockable.length - unblockable.length}석
-                  </p>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {can("SEAT_BLOCK") && (
-                      <button type="button" className="adm-btn adm-btn-sm adm-btn-danger" disabled={blockable.length === 0} onClick={() => setOp("BLOCK")}>
-                        {blockable.length}석 차단
-                      </button>
-                    )}
-                    {can("SEAT_UNBLOCK") && (
-                      <button type="button" className="adm-btn adm-btn-sm" disabled={unblockable.length === 0} onClick={() => setOp("UNBLOCK")}>
-                        {unblockable.length}석 차단 해제
-                      </button>
-                    )}
-                  </div>
-                </>
+                <SelectedList chosen={chosen} onRemove={(id) => setSelected((p) => new Set([...p].filter((x) => x !== id)))} onFocus={setFocus} />
               )}
             </div>
           </section>
@@ -211,30 +247,63 @@ function SessionSeats({ sessionId }: { sessionId: string }) {
         </aside>
       </div>
 
+      {selected.size > 0 && (
+        <div className="adm-selbar" role="region" aria-label="선택 좌석 작업">
+          <span>
+            <b>{selected.size}석 선택</b> <small>차단 가능 {blockable.length} · 개방 가능 {unblockable.length} · 변경 불가 {chosen.length - blockable.length - unblockable.length}</small>
+          </span>
+          <span className="adm-spacer" />
+          {stale && <small>최신 상태 확인 후 작업할 수 있습니다</small>}
+          {can("SEAT_UNBLOCK") && (
+            <button type="button" className="adm-btn adm-btn-sm adm-btn-light" disabled={unblockable.length === 0 || stale} onClick={() => setOp("UNBLOCK")}>
+              {unblockable.length}석 판매 개방
+            </button>
+          )}
+          {can("SEAT_BLOCK") && (
+            <button type="button" className="adm-btn adm-btn-sm adm-btn-danger" disabled={blockable.length === 0 || stale} onClick={() => setOp("BLOCK")}>
+              {blockable.length}석 차단
+            </button>
+          )}
+          <button type="button" className="adm-btn adm-btn-sm" onClick={() => setSelected(new Set())}>
+            취소
+          </button>
+        </div>
+      )}
+
       {op && (
         <ConfirmDialog
-          title={op === "BLOCK" ? `좌석 ${targets.length}석 차단` : `좌석 ${targets.length}석 차단 해제`}
+          title={op === "BLOCK" ? `${targets.length}석 판매 차단` : `${targets.length}석 판매 개방`}
           description={
             op === "BLOCK"
-              ? "차단한 좌석은 고객에게 '판매 불가'로 표시되어 예매할 수 없습니다. 판매·점유 중 좌석은 서버가 거부합니다."
-              : "해제한 좌석은 즉시 판매 가능 상태가 되어 고객이 예매할 수 있습니다. 승인된 개방 대상인지 확인하세요."
+              ? "차단한 좌석은 고객 화면에서 선택할 수 없게 됩니다. 이미 판매·결제 중인 좌석은 서버가 거부합니다."
+              : "개방한 좌석은 즉시 고객이 예매할 수 있습니다. 예비 사석 개방은 승인된 기준(회차·좌석·시야 확인)에 따른 것인지 확인하세요."
           }
-          confirmLabel={op === "BLOCK" ? "차단" : "해제"}
+          confirmLabel={op === "BLOCK" ? "차단" : "판매 개방"}
           tone={op === "BLOCK" ? "danger" : "primary"}
+          confirmPhrase={op === "UNBLOCK" ? "판매 개방" : undefined}
           busy={batch.busy}
           onClose={() => setOp(null)}
           onConfirm={async () => {
             const r = await batch.run(op, targets);
             if (!r.ok) return;
             setOp(null);
-            setResults(r.value);
+            setResults({ op, list: r.value, at: clock() });
             setSelected(new Set());
             const s = summarizeResults(r.value);
-            toast(`변경 ${s.changed}석 · 이미 반영 ${s.unchanged}석 · 실패 ${s.failed}석`, s.failed ? "red" : undefined);
+            toast(`변경 ${s.changed}석 · 이미 반영 ${s.unchanged}석 · 실패 ${s.failed}석${s.skipped ? ` · 미처리 ${s.skipped}석` : ""}`, s.failed || s.skipped ? "red" : undefined);
             data.reload();
+            onChanged();
           }}
         >
-          <p style={{ margin: 0, fontSize: 13 }}>{targets.map(seatName).join(", ")}</p>
+          <p style={{ margin: "0 0 6px", fontSize: 13 }}>
+            <b>{formatSessionTime(session.startsAt)}</b> 회차
+          </p>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.7 }}>{targets.map(seatName).join(", ")}</p>
+          {reserveTargets > 0 && (
+            <Callout tone="amber" title={`예비 사석 ${reserveTargets}석이 포함되어 있습니다.`}>
+              사석 개방은 회차별로 수동 결정하며 자동으로 일어나지 않습니다. 개방 기준은 운영 정책(C)·개발(F) 확정 사항을 따릅니다.
+            </Callout>
+          )}
           {chosen.length > targets.length && <p className="muted" style={{ fontSize: 12.5 }}>변경할 수 없는 {chosen.length - targets.length}석은 제외됩니다.</p>}
         </ConfirmDialog>
       )}
@@ -242,64 +311,107 @@ function SessionSeats({ sessionId }: { sessionId: string }) {
   );
 }
 
+function SelectedList({ chosen, onRemove, onFocus }: { chosen: AdminSeat[]; onRemove: (id: string) => void; onFocus: (id: string) => void }) {
+  const groups = new Map<SeatView, AdminSeat[]>();
+  for (const s of chosen) groups.set(seatView(s), [...(groups.get(seatView(s)) ?? []), s]);
+  return (
+    <div className="adm-stack" style={{ gap: 10 }}>
+      {[...groups.entries()].map(([v, list]) => (
+        <div key={v}>
+          <div className="adm-row" style={{ marginBottom: 6 }}>
+            <span className="adm-swatch adm-vseat" data-view={v} aria-hidden="true" />
+            <b style={{ fontSize: 12.5 }}>
+              {VIEW_LABEL[v]} {list.length}석
+            </b>
+          </div>
+          <div className="adm-chips">
+            {list.map((s) => (
+              <span key={s.id} className="adm-chip" style={{ display: "inline-flex", alignItems: "center", gap: 4, paddingRight: 4, cursor: "default" }}>
+                <button type="button" style={{ all: "unset", cursor: "pointer" }} onClick={() => onFocus(s.id)}>
+                  {seatName(s)}
+                </button>
+                <button type="button" aria-label={`${seatName(s)} 선택 해제`} style={{ all: "unset", cursor: "pointer", padding: "0 4px", color: "var(--adm-text-3)" }} onClick={() => onRemove(s.id)}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function SeatInfo({ seat, sessionId }: { seat: AdminSeat; sessionId: string }) {
+  const v = seatView(seat);
   const check = canChangeSeat(seat, seat.status === "BLOCKED" ? "UNBLOCK" : "BLOCK");
-  const guide = check.ok ? `${seat.status === "BLOCKED" ? "차단 해제" : "차단"} 가능${check.note ? ` — ${check.note}` : ""}` : check.reason;
+  const guide = check.ok ? `${seat.status === "BLOCKED" ? "판매 개방" : "차단"} 가능${check.note ? ` — ${check.note}` : ""}` : check.reason;
   return (
     <section className="adm-panel">
       <div className="adm-panel-head">
         <h2>{seatName(seat)}</h2>
         <span className="adm-spacer" />
-        <StatusBadge map={SEAT_STATUS} value={seat.displayStatus} />
+        <span className="adm-row" style={{ gap: 6, fontSize: 12.5 }}>
+          <span className="adm-swatch adm-vseat" data-view={v} aria-hidden="true" />
+          {VIEW_LABEL[v]}
+        </span>
       </div>
       <div className="adm-panel-body">
         <dl className="adm-dl">
-          <dt>좌석 키</dt>
-          <dd className="mono">{seat.svgSeatId}</dd>
           <dt>가격</dt>
           <dd>{formatWon(seat.price)}</dd>
-          <dt>물리 상태</dt>
-          <dd>{labelOf(SEAT_STATUS, seat.status).label}</dd>
           <dt>점유</dt>
-          <dd>{seat.holdStatus ? `${seat.holdStatus}${seat.holdExpiresAt ? ` · 만료 ${formatDateTime(seat.holdExpiresAt, true)}` : ""}` : "없음"}</dd>
-          <dt>좌석 ID</dt>
-          <dd className="mono">{seat.id}</dd>
+          <dd>{seat.holdStatus ? `${seat.holdStatus === "CONFIRMING" ? "결제 확인 중" : "예매 진행 중"}${seat.holdExpiresAt ? ` · ${formatDateTime(seat.holdExpiresAt, true)} 만료` : ""}` : "없음"}</dd>
+          <dt>작업</dt>
+          <dd>{guide}</dd>
         </dl>
-        <p style={{ margin: "12px 0 0", fontSize: 12.5 }} className={check.ok ? "muted" : undefined}>
-          {guide}
-        </p>
-        {(seat.status === "SOLD" || seat.displayStatus === "HELD") && (
-          <p style={{ margin: "8px 0 0", fontSize: 12.5 }}>
+        {(seat.status === "SOLD" || v === "HELD") && (
+          <p style={{ margin: "10px 0 0", fontSize: 12.5 }}>
             <Link className="adm-link" href={`/admin/orders?sessionId=${sessionId}`}>
               이 회차의 주문 보기
             </Link>
           </p>
         )}
+        <details className="adm-details">
+          <summary>기술 정보</summary>
+          <dl className="adm-dl">
+            <dt>배치 키</dt>
+            <dd className="mono">{seat.svgSeatId}</dd>
+            <dt>좌석 ID</dt>
+            <dd className="mono">{seat.id}</dd>
+          </dl>
+        </details>
       </div>
     </section>
   );
 }
 
-function ResultSummary({ results, byId, onClose }: { results: SeatOpResult[]; byId: Map<string, AdminSeat>; onClose: () => void }) {
-  const s = summarizeResults(results);
-  const failed = results.filter((r) => !r.ok);
+function ResultSummary({ results, byId, reloading, reloadedAt, onClose }: { results: { op: SeatOp; list: SeatOpResult[]; at: number }; byId: Map<string, AdminSeat>; reloading: boolean; reloadedAt: number | null; onClose: () => void }) {
+  const s = summarizeResults(results.list);
+  const problems = results.list.filter((r) => !r.ok);
+  const confirmed = !reloading && reloadedAt !== null && reloadedAt >= results.at;
+  const name = (id: string) => (byId.get(id) ? seatName(byId.get(id)!) : "좌석");
   return (
-    <div className="adm-callout" data-tone={s.failed ? "amber" : "green"}>
-      <div style={{ flex: 1 }}>
-        <strong>작업 결과</strong> 변경 {s.changed}석 · 이미 반영 {s.unchanged}석 · 실패 {s.failed}석 (다시 조회한 서버 상태가 아래 배치에 반영되었습니다)
-        {failed.length > 0 && (
-          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-            {failed.map((f) => (
-              <li key={f.seatId}>
-                {byId.get(f.seatId) ? seatName(byId.get(f.seatId)!) : f.seatId}: {f.message}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <button type="button" className="adm-btn adm-btn-sm adm-btn-ghost" onClick={onClose}>
-        닫기
-      </button>
-    </div>
+    <Callout
+      tone={s.failed || s.skipped ? "amber" : "green"}
+      title={`${results.op === "BLOCK" ? "차단" : "판매 개방"} 결과 — 요청 ${s.total}석:`}
+      action={
+        <button type="button" className="adm-btn adm-btn-sm adm-btn-ghost" onClick={onClose}>
+          닫기
+        </button>
+      }
+    >
+      변경 {s.changed}석 · 이미 반영 {s.unchanged}석 · 실패 {s.failed}석{s.skipped ? ` · 미처리 ${s.skipped}석` : ""}.{" "}
+      {reloading ? "서버 상태를 다시 조회하는 중입니다…" : confirmed ? "아래 배치도는 작업 후 다시 조회한 서버 상태입니다." : "서버 상태를 다시 조회하지 못했습니다 — 새로고침으로 결과를 확인하세요."}
+      {problems.length > 0 && (
+        <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+          {problems.map((f) => (
+            <li key={f.seatId}>
+              {name(f.seatId)}: {f.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Callout>
   );
 }

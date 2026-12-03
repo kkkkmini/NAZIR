@@ -1,7 +1,8 @@
 "use client";
 
+import { useAdminApi } from "../api/context";
 import { useState } from "react";
-import { adminApi, INTAKE_CHANNELS, INTAKE_PHYSICAL, type RefundIntakeBody } from "../api/endpoints";
+import { INTAKE_CHANNELS, INTAKE_PHYSICAL, type RefundIntakeBody } from "../api/endpoints";
 import type { RefundRow, RefundVerifyResult } from "../api/types";
 import { describeError } from "../model/errors";
 import { formatDateTime, formatWon, kstLocalToIso, nowKstLocal, reasonError } from "../model/format";
@@ -25,11 +26,12 @@ const ACTION_LABEL: Record<RefundAction, string> = {
  * 콘솔은 PG 취소를 직접 실행하지 않는다(자동 환불 아님). 운영자 입력만으로 완료 처리하지 않는다.
  * 모든 작업 후 주문을 다시 조회해 서버 상태로 결과를 확인한다(onChanged).
  */
-export function RefundWorkflow({ refund, onChanged }: { refund: RefundRow; onChanged: () => void }) {
+export function RefundWorkflow({ refund, onChanged, disabled = false }: { refund: RefundRow; onChanged: () => void; disabled?: boolean }) {
+  const api = useAdminApi();
   const { can } = useAdminSession();
   const toast = useToast();
   const audit = useAsync(
-    () => (can("AUDIT_READ") ? adminApi().auditLogs({ targetId: refund.id, limit: 100 }).then((p) => p.items) : Promise.resolve(null)),
+    () => (can("AUDIT_READ") ? api.auditLogs({ targetId: refund.id, limit: 100 }).then((p) => p.items) : Promise.resolve(null)),
     [refund.id, refund.status],
   );
   const auditRows = audit.status === "ready" ? audit.data : null;
@@ -69,11 +71,22 @@ export function RefundWorkflow({ refund, onChanged }: { refund: RefundRow; onCha
           PG 취소 실행이 기록되었습니다. 서버의 PG 조회로 실제 취소가 확인되기 전에는 완료로 처리되지 않으며, 고객에게 환불 완료를 안내하지 마세요.
         </Callout>
       )}
-      {verifyResult && <VerifyResultView result={verifyResult} refundId={refund.id} onSelected={() => done("선택한 취소 거래로 검증을 요청했습니다.")} />}
+      {verifyResult && (
+        <VerifyResultView
+          result={verifyResult}
+          refundId={refund.id}
+          onSelected={(r) => {
+            // 후보 선택 후의 서버 응답으로 화면을 바꾼다(이전 '후보 선택' 결과를 그대로 두지 않는다).
+            setVerifyResult((prev) => latestVerifyResult(prev, r));
+            done(verifyToast(r));
+          }}
+        />
+      )}
+      {actions.length > 0 && refund.status !== "VERIFYING" && <p className="adm-next">다음 단계: {ACTION_LABEL[actions[0]]}</p>}
       {actions.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {actions.map((a) => (
-            <button key={a} type="button" className={`adm-btn adm-btn-sm ${a === "WITHDRAW" ? "adm-btn-ghost" : ""}`} onClick={() => setOpen(a)}>
+            <button key={a} type="button" className={`adm-btn adm-btn-sm ${a === "WITHDRAW" ? "adm-btn-ghost" : a === actions[0] ? "adm-btn-primary" : ""}`} onClick={() => setOpen(a)} disabled={disabled} title={disabled ? "최신 정보를 다시 불러온 뒤 진행하세요" : undefined}>
               {ACTION_LABEL[a]}
             </button>
           ))}
@@ -85,7 +98,7 @@ export function RefundWorkflow({ refund, onChanged }: { refund: RefundRow; onCha
           title="환불 승인"
           description={`${formatWon(refund.totalAmount)} 환불 요청을 승인합니다. 승인은 감사 로그에 남으며, 승인 후 토스 상점관리자에서 실제 취소를 실행할 수 있습니다.`}
           confirmLabel="승인"
-          run={() => adminApi().refundApprove(refund.id)}
+          run={() => api.refundApprove(refund.id)}
           onClose={() => setOpen(null)}
           onDone={(r) => done(r.changed ? "환불을 승인했습니다." : "이미 승인된 요청입니다.")}
         />
@@ -96,11 +109,11 @@ export function RefundWorkflow({ refund, onChanged }: { refund: RefundRow; onCha
           title="PG 결과 검증"
           description="서버가 PG에서 취소 거래를 조회해 금액·결제를 대조합니다. 콘솔에서 입력한 내용만으로는 완료되지 않습니다."
           confirmLabel="검증 요청"
-          run={() => adminApi().refundVerify(refund.id)}
+          run={() => api.refundVerify(refund.id)}
           onClose={() => setOpen(null)}
           onDone={(r) => {
-            setVerifyResult(r);
-            done(r.kind === "SETTLED" || r.kind === "ALREADY_COMPLETED" ? "환불 완료가 확인되었습니다." : "검증 결과를 확인하세요.");
+            setVerifyResult((prev) => latestVerifyResult(prev, r));
+            done(verifyToast(r));
           }}
         />
       )}
@@ -128,12 +141,13 @@ function SimpleAction<R>({ title, description, confirmLabel, run, onClose, onDon
 }
 
 function IntakeDialog({ refund, onClose, onDone }: { refund: RefundRow; onClose: () => void; onDone: () => void }) {
+  const api = useAdminApi();
   const [received, setReceived] = useState(nowKstLocal());
   const [channel, setChannel] = useState<RefundIntakeBody["channel"]>("KAKAO_CHANNEL");
   const [physical, setPhysical] = useState<RefundIntakeBody["physicalStatus"]>("NOT_COLLECTED_CONFIRMED");
   const [verified, setVerified] = useState(false);
   const iso = kstLocalToIso(received);
-  const m = useMutation(() => adminApi().refundIntake(refund.id, { receivedAt: iso!, channel, physicalStatus: physical, customerVerified: true }));
+  const m = useMutation(() => api.refundIntake(refund.id, { receivedAt: iso!, channel, physicalStatus: physical, customerVerified: true }));
   return (
     <ConfirmDialog
       title="환불 접수·미사용 확인"
@@ -183,9 +197,10 @@ function IntakeDialog({ refund, onClose, onDone }: { refund: RefundRow; onClose:
 }
 
 function PgExecutedDialog({ refund, onClose, onDone }: { refund: RefundRow; onClose: () => void; onDone: (changed: boolean) => void }) {
+  const api = useAdminApi();
   const [providerRefundId, setProviderRefundId] = useState("");
   const valid = providerRefundId === "" || /^[\x21-\x7e]{1,200}$/.test(providerRefundId);
-  const m = useMutation(() => adminApi().refundPgExecuted(refund.id, providerRefundId || undefined));
+  const m = useMutation(() => api.refundPgExecuted(refund.id, providerRefundId || undefined));
   return (
     <ConfirmDialog
       title="PG 취소 실행 기록"
@@ -216,10 +231,11 @@ function PgExecutedDialog({ refund, onClose, onDone }: { refund: RefundRow; onCl
 }
 
 function WithdrawDialog({ refund, onClose, onDone }: { refund: RefundRow; onClose: () => void; onDone: (changed: boolean) => void }) {
+  const api = useAdminApi();
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const err = reasonError(reason);
-  const m = useMutation(() => adminApi().refundWithdraw(refund.id, reason.trim()));
+  const m = useMutation(() => api.refundWithdraw(refund.id, reason.trim()));
   return (
     <ConfirmDialog
       title="환불 요청 철회"
@@ -241,9 +257,29 @@ function WithdrawDialog({ refund, onClose, onDone }: { refund: RefundRow; onClos
   );
 }
 
-function VerifyResultView({ result, refundId, onSelected }: { result: RefundVerifyResult; refundId: string; onSelected: () => void }) {
+/** 검증 응답이 오면 항상 그 응답을 최신 결과로 쓴다(응답이 없으면 이전 결과 유지). */
+export function latestVerifyResult(prev: RefundVerifyResult | null, next: RefundVerifyResult | null | undefined): RefundVerifyResult | null {
+  return next ?? prev;
+}
+
+export function verifyToast(r: RefundVerifyResult): string {
+  switch (r.kind) {
+    case "SETTLED":
+    case "ALREADY_COMPLETED":
+      return "환불 완료가 확인되었습니다.";
+    case "EVIDENCE_MATCHED":
+      return "선택한 취소 거래가 확인되었습니다. 결과를 확인하세요.";
+    case "SELECT_CANDIDATE":
+      return "취소 거래 후보를 선택해야 합니다.";
+    default:
+      return "검증이 보류되었습니다. 사유를 확인하세요.";
+  }
+}
+
+function VerifyResultView({ result, refundId, onSelected }: { result: RefundVerifyResult; refundId: string; onSelected: (r: RefundVerifyResult) => void }) {
+  const api = useAdminApi();
   const [choice, setChoice] = useState<string | null>(null);
-  const m = useMutation((id: string) => adminApi().refundVerify(refundId, id));
+  const m = useMutation((id: string) => api.refundVerify(refundId, id));
   if (result.kind === "SETTLED" || result.kind === "ALREADY_COMPLETED") return <Callout tone="green">PG 조회로 취소가 확인되어 환불이 완료되었습니다.</Callout>;
   if (result.kind === "EVIDENCE_MATCHED") return <Callout tone="blue">취소 거래가 확인되었지만 최종 정산은 아직 진행되지 않았습니다(검증 중 유지).</Callout>;
   if (result.kind === "PENDING")
@@ -271,7 +307,7 @@ function VerifyResultView({ result, refundId, onSelected }: { result: RefundVeri
           onClick={async () => {
             if (!choice) return;
             const r = await m.run(choice);
-            if (r.ok) onSelected();
+            if (r.ok) onSelected(r.value);
           }}
         >
           {m.busy ? "검증 중…" : "선택한 거래로 검증"}

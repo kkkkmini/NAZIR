@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { useAdminApi } from "../api/context";
+import Link from "../ui/link";
 import { useState, type FormEvent } from "react";
-import { adminApi, PAGE_SIZE_DEFAULT } from "../api/endpoints";
+import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { formatDateTime, UUID_RE } from "../model/format";
 import { AUDIT_ACTION, textOf } from "../model/labels";
 import { useAdminSession } from "../shell/session";
@@ -31,6 +32,7 @@ function targetHref(type: string, id: string): string | undefined {
  * 서버는 메타데이터만 돌려준다(사유·변경 전후 값은 응답에 없음).
  */
 export function AuditLogView() {
+  const api = useAdminApi();
   const { can } = useAdminSession();
   const qs = useQueryState();
   const offset = parseOffset(qs.get("offset"));
@@ -39,7 +41,7 @@ export function AuditLogView() {
   const action = qs.get("action");
   const allowed = can("AUDIT_READ");
   const list = useAsync(
-    () => (allowed ? adminApi().auditLogs({ limit: PAGE_SIZE_DEFAULT, offset, adminId, targetId, action }) : Promise.resolve(null)),
+    () => (allowed ? api.auditLogs({ limit: PAGE_SIZE_DEFAULT, offset, adminId, targetId, action }) : Promise.resolve(null)),
     [allowed, offset, adminId, targetId, action],
   );
 

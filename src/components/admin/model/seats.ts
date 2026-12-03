@@ -41,11 +41,24 @@ export function seatGrid(seats: readonly AdminSeat[]): SeatSection[] {
   }));
 }
 
-export type SeatCounts = Record<SeatDisplayStatus, number> & { total: number };
+/**
+ * 화면 표시 분류. RESERVE(예비 사석)는 서버가 구분해 줄 때(현재는 데모 데이터만)만 쓰고, 그 밖의 차단은 BLOCKED.
+ * 실서버 응답에는 reserve 필드가 없으므로 실제 운영 화면에서 사석을 추정하지 않는다.
+ */
+export type SeatView = SeatDisplayStatus | "RESERVE";
+export const SEAT_VIEWS: readonly SeatView[] = ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED"];
 
+export function seatView(seat: AdminSeat): SeatView {
+  return seat.displayStatus === "BLOCKED" && seat.reserve === true ? "RESERVE" : seat.displayStatus;
+}
+
+export type SeatCounts = Record<SeatView, number> & { total: number; sellable: number };
+
+/** sellable = 판매 대상(판매 가능 + 점유 + 판매 완료). 차단·사석은 제외. */
 export function seatCounts(seats: readonly AdminSeat[]): SeatCounts {
-  const c: SeatCounts = { AVAILABLE: 0, HELD: 0, SOLD: 0, BLOCKED: 0, total: seats.length };
-  for (const s of seats) c[s.displayStatus] += 1;
+  const c: SeatCounts = { AVAILABLE: 0, HELD: 0, SOLD: 0, BLOCKED: 0, RESERVE: 0, total: seats.length, sellable: 0 };
+  for (const s of seats) c[seatView(s)] += 1;
+  c.sellable = c.AVAILABLE + c.HELD + c.SOLD;
   return c;
 }
 
@@ -74,21 +87,56 @@ export function seatName(seat: AdminSeat): string {
 /** 한 번에 처리할 최대 좌석 수(서버는 좌석 1개씩 처리 — 순차 호출 수 제한). */
 export const SEAT_BATCH_MAX = 50;
 
+/** 좌석별 결과. skipped = 앞선 오류(세션 만료·권한 거부 등)로 요청을 보내지 않은 좌석 — 결과 집계에서 빠뜨리지 않는다. */
 export interface SeatOpResult {
   seatId: string;
   ok: boolean;
   changed?: boolean;
+  skipped?: boolean;
   message?: string;
 }
 
-export function summarizeResults(results: readonly SeatOpResult[]): { changed: number; unchanged: number; failed: number } {
+export function summarizeResults(results: readonly SeatOpResult[]): { changed: number; unchanged: number; failed: number; skipped: number; total: number } {
   let changed = 0,
     unchanged = 0,
-    failed = 0;
+    failed = 0,
+    skipped = 0;
   for (const r of results) {
-    if (!r.ok) failed++;
+    if (r.skipped) skipped++;
+    else if (!r.ok) failed++;
     else if (r.changed) changed++;
     else unchanged++;
   }
-  return { changed, unchanged, failed };
+  return { changed, unchanged, failed, skipped, total: results.length };
+}
+
+/** 일괄 작업을 멈추는 오류: 세션 만료·권한 거부·환경 비활성(이후 좌석도 같은 이유로 실패한다). */
+const STOP_CODES = new Set(["ADMIN_AUTH_REQUIRED", "ADMIN_PERMISSION_DENIED", "ADMIN_AUTH_UNAVAILABLE", "MFA_SESSION_REQUIRED"]);
+
+/**
+ * 좌석을 하나씩 순서대로 변경한다(서버는 좌석 1개 단위). 중단되면 남은 좌석을 skipped로 모두 남겨
+ * '요청한 좌석 수 = 결과 수'가 항상 성립한다.
+ */
+export async function runSeatBatch(
+  targets: readonly { id: string }[],
+  change: (seatId: string) => Promise<{ changed: boolean }>,
+  describe: (e: unknown) => string,
+): Promise<SeatOpResult[]> {
+  const out: SeatOpResult[] = [];
+  let stopped: string | null = null;
+  for (const seat of targets) {
+    if (stopped !== null) {
+      out.push({ seatId: seat.id, ok: false, skipped: true, message: `요청하지 않음 — ${stopped}` });
+      continue;
+    }
+    try {
+      const r = await change(seat.id);
+      out.push({ seatId: seat.id, ok: true, changed: r.changed });
+    } catch (e) {
+      out.push({ seatId: seat.id, ok: false, message: describe(e) });
+      const code = (e as { code?: unknown } | null)?.code;
+      if (typeof code === "string" && STOP_CODES.has(code)) stopped = "앞 좌석에서 세션·권한 오류가 발생해 중단했습니다.";
+    }
+  }
+  return out;
 }

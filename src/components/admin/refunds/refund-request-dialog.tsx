@@ -1,7 +1,8 @@
 "use client";
 
+import { useAdminApi } from "../api/context";
 import { useState } from "react";
-import { adminApi } from "../api/endpoints";
+
 import { newIdempotencyKey } from "../api/client";
 import type { OrderDetail, RefundCreated } from "../api/types";
 import { outcomeUncertain } from "../model/errors";
@@ -17,6 +18,7 @@ import { Badge, Callout, ConfirmDialog, ReasonField } from "../ui/primitives";
  * - Idempotency-Key는 대화상자를 열 때 한 번 만들어, 같은 제출의 재시도(네트워크 오류 등)에 그대로 쓴다.
  */
 export function RefundRequestDialog({ order, onClose, onCreated }: { order: OrderDetail; onClose: () => void; onCreated: (r: RefundCreated) => void }) {
+  const api = useAdminApi();
   const primaries = primaryPayments(order);
   const excesses = excessPayments(order);
   const [type, setType] = useState<"SEAT" | "PAYMENT_EXCESS">(primaries.length ? "SEAT" : "PAYMENT_EXCESS");
@@ -50,7 +52,7 @@ export function RefundRequestDialog({ order, onClose, onCreated }: { order: Orde
     }
   }
 
-  const m = useMutation(() => adminApi().createRefund(order.id, body!, idemKey));
+  const m = useMutation(() => api.createRefund(order.id, body!, idemKey));
 
   if (!primaries.length && !excesses.length) {
     return (

@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { useAdminApi } from "../api/context";
+import Link from "../ui/link";
 import { useState } from "react";
 import { AdminApiError } from "../api/client";
-import { adminApi, PAGE_SIZE_DEFAULT } from "../api/endpoints";
+import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import type { DeadOutboxRow } from "../api/types";
 import { formatDateTime, reasonError } from "../model/format";
 import { CASE_SEVERITY, OUTBOX_FAILURE, textOf } from "../model/labels";
@@ -20,7 +21,8 @@ const DELIVERY: Record<string, string> = { PENDING: "발송 대기(채널 미연
 
 /** 시스템 상태 (GET /admin/monitoring — MFA 인증 세션 필요). 알림은 '의도 기록'일 뿐 실제 발송 확인이 아니다. */
 export function SystemView() {
-  const m = useAsync(() => adminApi().monitoring(PAGE_SIZE_DEFAULT), []);
+  const api = useAdminApi();
+  const m = useAsync(() => api.monitoring(PAGE_SIZE_DEFAULT), []);
   const mfaNeeded = m.error instanceof AdminApiError && m.error.code === "MFA_SESSION_REQUIRED";
   return (
     <>
@@ -152,7 +154,8 @@ export function SystemView() {
 
 /** Sheets 연동 실패 이벤트 (GET /admin/outbox?status=DEAD, POST /admin/outbox/{id}/retry). DB가 정본, Sheets는 읽기 전용 미러. */
 export function SheetsView() {
-  const list = useAsync(() => adminApi().deadOutbox(100), []);
+  const api = useAdminApi();
+  const list = useAsync(() => api.deadOutbox(100), []);
   const toast = useToast();
   const [target, setTarget] = useState<DeadOutboxRow | null>(null);
   return (
@@ -240,10 +243,11 @@ export function SheetsView() {
 }
 
 function RetryDialog({ row, onClose, onDone }: { row: DeadOutboxRow; onClose: () => void; onDone: () => void }) {
+  const api = useAdminApi();
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const err = reasonError(reason);
-  const m = useMutation(() => adminApi().retryOutbox(row.id, reason.trim()));
+  const m = useMutation(() => api.retryOutbox(row.id, reason.trim()));
   return (
     <ConfirmDialog
       title="Sheets 재전송"

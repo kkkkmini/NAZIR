@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { adminApi, PAGE_SIZE_DEFAULT } from "../api/endpoints";
+import { useAdminApi } from "../api/context";
+import Link, { useAdminRouter } from "../ui/link";
+import { useParams } from "next/navigation";
+import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { PAYMENT_ROLES, PAYMENT_STATUSES } from "../api/types";
 import { formatDateTime, formatWon, UUID_RE } from "../model/format";
 import { CASE_SEVERITY, CASE_STATUS, CASE_TYPE, LOG_SOURCE, PAYMENT_METHOD, PAYMENT_ROLE, PAYMENT_STATUS, labelOf, textOf } from "../model/labels";
@@ -11,13 +12,14 @@ import { Callout, EmptyState, ErrorState, IdText, LoadingBlock, LoadingRows, Pag
 import { oneOf, parseOffset, useQueryState } from "../ui/query-state";
 
 export function PaymentsList() {
-  const router = useRouter();
+  const api = useAdminApi();
+  const router = useAdminRouter();
   const q = useQueryState();
   const status = oneOf(q.get("status"), PAYMENT_STATUSES);
   const role = oneOf(q.get("role"), PAYMENT_ROLES);
   const orderId = UUID_RE.test(q.get("orderId")) ? q.get("orderId") : null;
   const offset = parseOffset(q.get("offset"));
-  const list = useAsync(() => adminApi().payments({ status, role, orderId, offset, limit: PAGE_SIZE_DEFAULT }), [status, role, orderId, offset]);
+  const list = useAsync(() => api.payments({ status, role, orderId, offset, limit: PAGE_SIZE_DEFAULT }), [status, role, orderId, offset]);
 
   return (
     <>
@@ -113,10 +115,11 @@ export function PaymentsList() {
 }
 
 export function PaymentDetailView() {
+  const api = useAdminApi();
   const { id } = useParams<{ id: string }>();
-  const d = useAsync(() => adminApi().payment(id), [id]);
+  const d = useAsync(() => api.payment(id), [id]);
   const p = d.data;
-  const cases = useAsync(() => (p ? adminApi().reviewCases({ orderId: p.orderId, limit: 100 }) : Promise.resolve(null)), [p?.orderId]);
+  const cases = useAsync(() => (p ? api.reviewCases({ orderId: p.orderId, limit: 100 }) : Promise.resolve(null)), [p?.orderId]);
 
   if (d.status === "error" && !p) return <ErrorState error={d.error} onRetry={d.reload} title="결제를 불러오지 못했습니다" />;
   if (!p) return <LoadingBlock />;

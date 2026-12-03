@@ -1,19 +1,21 @@
 "use client";
 
-import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useAdminApi } from "../api/context";
+import Link, { useAdminRouter } from "../ui/link";
+import { useParams } from "next/navigation";
 import { useState } from "react";
-import { adminApi, PAGE_SIZE_DEFAULT } from "../api/endpoints";
+import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { CASE_SEVERITIES, CASE_STATUSES, type ReviewCaseRow } from "../api/types";
 import { formatDateTime, reasonError, UUID_RE } from "../model/format";
-import { CASE_SEVERITY, CASE_STATUS, CASE_TYPE, labelOf } from "../model/labels";
+import { CASE_SEVERITY, CASE_STATUS, CASE_TYPE, PAYMENT_STATUS, labelOf } from "../model/labels";
 import { useAdminSession } from "../shell/session";
 import { useAsync, useMutation } from "../ui/hooks";
 import { Callout, ConfirmDialog, EmptyState, ErrorState, IdText, LoadingBlock, LoadingRows, PageHeader, Pagination, ReasonField, StatusBadge, useToast } from "../ui/primitives";
 import { oneOf, parseOffset, useQueryState } from "../ui/query-state";
 
 export function ReviewCasesList() {
-  const router = useRouter();
+  const api = useAdminApi();
+  const router = useAdminRouter();
   const q = useQueryState();
   const raw = q.get("status");
   // 기본은 미처리. "ALL"은 전체.
@@ -21,7 +23,7 @@ export function ReviewCasesList() {
   const severity = oneOf(q.get("severity"), CASE_SEVERITIES);
   const orderId = UUID_RE.test(q.get("orderId")) ? q.get("orderId") : null;
   const offset = parseOffset(q.get("offset"));
-  const list = useAsync(() => adminApi().reviewCases({ status, severity, orderId, offset, limit: PAGE_SIZE_DEFAULT }), [status, severity, orderId, offset]);
+  const list = useAsync(() => api.reviewCases({ status, severity, orderId, offset, limit: PAGE_SIZE_DEFAULT }), [status, severity, orderId, offset]);
 
   return (
     <>
@@ -120,6 +122,22 @@ export function ReviewCasesList() {
   );
 }
 
+/** 서버 재조회 응답({kind, results})을 운영자 문장으로 바꾼다. 형태를 모르면 단정하지 않는다. */
+export function describeRequery(r: Record<string, unknown>): { tone: "green" | "amber" | "red"; text: string } {
+  const kind = r.kind;
+  const res = (r.results && typeof r.results === "object" ? r.results : {}) as Record<string, unknown>;
+  const n = (k: string) => (typeof res[k] === "number" ? (res[k] as number) : 0);
+  if (kind === "PROVIDER_UNAVAILABLE") return { tone: "red", text: "PG 조회 기능이 연결되지 않아 재조회하지 못했습니다." };
+  if (kind === "NOT_DUE_OR_INELIGIBLE") return { tone: "amber", text: "지금은 재조회 대상이 아니거나 다른 처리가 진행 중입니다. 잠시 뒤 다시 확인하세요." };
+  if (kind === "CHECKED") {
+    if (n("approved") > 0) return { tone: "green", text: "PG에서 결제 승인을 확인했습니다. 주문이 결제 완료로 처리되었는지 확인하세요." };
+    if (n("failed") > 0) return { tone: "amber", text: "PG에서 결제 실패를 확인했습니다. 좌석 점유는 해제됩니다." };
+    if (n("rescheduled") > 0) return { tone: "amber", text: "PG 결과가 아직 확정되지 않아 다음 자동 재조회로 미뤘습니다." };
+    return { tone: "amber", text: "재조회를 실행했지만 결과를 확정하지 못했습니다." };
+  }
+  return { tone: "amber", text: "재조회 요청이 처리되었습니다. 결과는 결제 상태에서 확인하세요." };
+}
+
 /** 서버가 실제로 처리하는 작업만 노출한다: ACKNOWLEDGE(정보성 사안), REQUERY(결과 미확인 결제가 연결된 사안). */
 export function availableCaseActions(c: ReviewCaseRow, paymentStatus: string | null): ("ACKNOWLEDGE" | "REQUERY")[] {
   if (c.status === "RESOLVED") return [];
@@ -130,12 +148,13 @@ export function availableCaseActions(c: ReviewCaseRow, paymentStatus: string | n
 }
 
 export function ReviewCaseDetail() {
+  const api = useAdminApi();
   const { id } = useParams<{ id: string }>();
   const { can } = useAdminSession();
   const toast = useToast();
-  const d = useAsync(() => adminApi().reviewCase(id), [id]);
+  const d = useAsync(() => api.reviewCase(id), [id]);
   const c = d.data;
-  const payment = useAsync(() => (c?.paymentId ? adminApi().payment(c.paymentId) : Promise.resolve(null)), [c?.paymentId, c?.status]);
+  const payment = useAsync(() => (c?.paymentId ? api.payment(c.paymentId) : Promise.resolve(null)), [c?.paymentId, c?.status]);
   const [action, setAction] = useState<"ACKNOWLEDGE" | "REQUERY" | null>(null);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
 
@@ -171,11 +190,14 @@ export function ReviewCaseDetail() {
       <Callout tone="blue">
         사안 상세 내용(원문 detail·처리 메모)은 개인정보 노출 방지 정책 확정 전까지 서버가 제공하지 않습니다. 연결된 주문·결제 화면에서 상황을 확인하세요. 증빙 기반 결제 확정·좌석 해제·초과 결제 반환 생성 등 다른 처리는 아직 서버에서 지원하지 않습니다.
       </Callout>
-      {result && (
-        <Callout tone="green" title="재조회 결과">
-          <span className="mono">{JSON.stringify(result)}</span>
-        </Callout>
-      )}
+      {result && (() => {
+        const r = describeRequery(result);
+        return (
+          <Callout tone={r.tone} title="재조회 결과">
+            {r.text} 아래 결제 상태와 연결된 주문을 다시 확인하세요.
+          </Callout>
+        );
+      })()}
       <section className="adm-panel">
         <div className="adm-panel-head">
           <h2>연결 정보</h2>
@@ -192,7 +214,7 @@ export function ReviewCaseDetail() {
               {payment.data && (
                 <>
                   {" "}
-                  · 현재 결제 상태 <strong>{payment.data.status}</strong>
+                  · 현재 결제 상태 <StatusBadge map={PAYMENT_STATUS} value={payment.data.status} />
                 </>
               )}
             </dd>
@@ -232,10 +254,11 @@ export function ReviewCaseDetail() {
 }
 
 function CaseActionDialog({ caseId, action, onClose, onDone }: { caseId: string; action: "ACKNOWLEDGE" | "REQUERY"; onClose: () => void; onDone: (r: Record<string, unknown>) => void }) {
+  const api = useAdminApi();
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState(false);
   const err = reasonError(note);
-  const m = useMutation(() => adminApi().reviewAction(caseId, action, note.trim()));
+  const m = useMutation(() => api.reviewAction(caseId, action, note.trim()));
   return (
     <ConfirmDialog
       title={action === "ACKNOWLEDGE" ? "정보성 사안 확인 종료" : "PG 재조회 요청"}

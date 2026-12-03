@@ -1,10 +1,12 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../ui/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ROLE_LABEL, type Capability } from "../model/permissions";
-import { ErrorState, LoadingBlock, ToastProvider } from "../ui/primitives";
+import { toCanonicalPath, useAdminEnv } from "../api/context";
+import { describeError } from "../model/errors";
+import { ErrorState, LoadingBlock, ToastProvider, useToast } from "../ui/primitives";
 import { AdminSessionProvider, useAdminSession } from "./session";
 
 type Icon = "home" | "alert" | "ticket" | "seat" | "order" | "card" | "refund" | "pulse" | "sheet" | "log" | "gear";
@@ -79,9 +81,13 @@ export function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function Shell({ children }: { children: ReactNode }) {
+/** 콘솔 화면 틀(메뉴·상단바). 세션은 바깥 프로바이더(실서버: AdminSessionProvider, 데모: FixedSessionProvider)가 준다. */
+export function ConsoleShell({ children, banner, topbarExtra }: { children: ReactNode; banner?: ReactNode; topbarExtra?: ReactNode }) {
   const { me, can, logout } = useAdminSession();
-  const pathname = usePathname();
+  const { base } = useAdminEnv();
+  const toast = useToast();
+  const rawPath = usePathname();
+  const pathname = toCanonicalPath(base, rawPath);
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   // 경로가 바뀌면 모바일 메뉴를 닫는다(렌더 중 상태 조정 패턴).
@@ -90,10 +96,14 @@ function Shell({ children }: { children: ReactNode }) {
     setNavPath(pathname);
     setOpen(false);
   }
+  const current = NAV_GROUPS.flatMap((g) => g.items).find((i) => isActive(pathname, i.href));
 
   return (
     <div className="adm-shell" data-nav-open={open}>
-      <aside className="adm-sidebar" aria-label="관리자 메뉴">
+      <a className="adm-skip" href="#adm-main">
+        본문으로 건너뛰기
+      </a>
+      <aside className="adm-sidebar" aria-label="관리자 메뉴" id="adm-sidebar">
         <div className="adm-brand">
           <span className="adm-brand-mark">N</span>
           <span>
@@ -117,13 +127,18 @@ function Shell({ children }: { children: ReactNode }) {
         </nav>
         <div className="adm-sidebar-foot muted">세션은 30분 동안 사용하지 않거나 로그인 후 12시간이 지나면 만료됩니다.</div>
       </aside>
-      <div className="adm-scrim" onClick={() => setOpen(false)} />
+      <div className="adm-scrim" onClick={() => setOpen(false)} aria-hidden="true" />
       <div className="adm-main">
+        {banner}
         <header className="adm-topbar">
-          <button type="button" className="adm-btn adm-btn-ghost adm-menu-btn" aria-label="메뉴 열기" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            ☰
+          <button type="button" className="adm-btn adm-btn-ghost adm-menu-btn" aria-label={open ? "메뉴 닫기" : "메뉴 열기"} aria-expanded={open} aria-controls="adm-sidebar" onClick={() => setOpen((o) => !o)}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d={open ? "M6 6l12 12M18 6 6 18" : "M4 7h16M4 12h16M4 17h16"} />
+            </svg>
           </button>
+          <span className="adm-topbar-title">{current?.label ?? "운영 콘솔"}</span>
           <span className="adm-topbar-spacer" />
+          {topbarExtra}
           <div className="adm-who">
             <span className="adm-who-name">{me.name}</span>
             <span className="adm-badge" data-tone={me.role === "SUPER_ADMIN" ? "purple" : "gray"}>
@@ -136,13 +151,21 @@ function Shell({ children }: { children: ReactNode }) {
             disabled={loggingOut}
             onClick={async () => {
               setLoggingOut(true);
-              await logout();
+              try {
+                await logout();
+              } catch (e) {
+                // 서버가 로그아웃을 확인하지 못했다 — 세션이 남아 있을 수 있으므로 화면을 옮기지 않는다.
+                toast(`로그아웃하지 못했습니다. ${describeError(e)} 세션이 아직 유효할 수 있으니 다시 시도하세요.`, "red");
+                setLoggingOut(false);
+              }
             }}
           >
             {loggingOut ? "로그아웃 중…" : "로그아웃"}
           </button>
         </header>
-        <main className="adm-content">{children}</main>
+        <main className="adm-content" id="adm-main" tabIndex={-1}>
+          {children}
+        </main>
       </div>
     </div>
   );
@@ -171,7 +194,7 @@ export function AdminConsole({ children }: { children: ReactNode }) {
           )
         }
       >
-        <Shell>{children}</Shell>
+        <ConsoleShell>{children}</ConsoleShell>
       </AdminSessionProvider>
     </ToastProvider>
   );

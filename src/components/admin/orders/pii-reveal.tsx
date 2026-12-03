@@ -1,7 +1,8 @@
 "use client";
 
+import { useAdminApi } from "../api/context";
 import { useEffect, useState } from "react";
-import { adminApi, PII_REASONS, type PiiReason } from "../api/endpoints";
+import { PII_REASONS, type PiiReason } from "../api/endpoints";
 import { PII_REASON } from "../model/labels";
 import { useMutation } from "../ui/hooks";
 import { ConfirmDialog } from "../ui/primitives";
@@ -16,11 +17,12 @@ const VISIBLE_MS = 60_000;
  * 서버가 감사 로그를 커밋한 뒤에만 값을 돌려준다. 한 번에 한 항목만 열람한다.
  */
 export function PiiValue({ orderId, field, masked }: { orderId: string; field: "customerName" | "customerPhone"; masked: string | null }) {
+  const api = useAdminApi();
   const { can } = useAdminSession();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<PiiReason>("CUSTOMER_CONTACT");
   const [value, setValue] = useState<string | null>(null);
-  const m = useMutation(() => adminApi().revealPii(orderId, field, reason));
+  const m = useMutation(() => api.revealPii(orderId, field, reason));
 
   useEffect(() => {
     if (value === null) return;

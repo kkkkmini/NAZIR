@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./link";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { describeError } from "../model/errors";
 import { labelOf, type LabelDef, type Tone } from "../model/labels";
@@ -99,14 +99,43 @@ export function ErrorState({ error, onRetry, title = "불러오지 못했습니�
   );
 }
 
-export function Callout({ tone, title, children }: { tone?: "amber" | "red" | "blue" | "green"; title?: string; children: ReactNode }) {
+export function Callout({ tone, title, children, action }: { tone?: "amber" | "red" | "blue" | "green"; title?: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="adm-callout" data-tone={tone} role={tone === "red" ? "alert" : undefined}>
-      <div>
+      <div style={{ flex: 1, minWidth: 0 }}>
         {title && <strong>{title} </strong>}
         {children}
       </div>
+      {action}
     </div>
+  );
+}
+
+/** "14:05 기준" — 마지막 조회 성공 시각(KST). */
+export function freshLabel(at: number | null): string {
+  if (!at) return "";
+  const t = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(at));
+  return `${t} 기준`;
+}
+
+/**
+ * 재조회 실패 안내. 이전 데이터를 계속 보여줄 때 '최신이 아님'과 기준 시각을 분명히 밝힌다.
+ * 화면은 이 안내와 함께 변경 작업 버튼을 막는 것이 좋다(오래된 상태로 판단하지 않도록).
+ */
+export function StaleNotice({ state, onRetry, what = "정보" }: { state: { stale: boolean; error: unknown; updatedAt: number | null }; onRetry: () => void; what?: string }) {
+  if (!state.stale) return null;
+  return (
+    <Callout
+      tone="red"
+      title={`최신 ${what}를 불러오지 못했습니다.`}
+      action={
+        <button type="button" className="adm-btn adm-btn-sm" onClick={onRetry}>
+          다시 시도
+        </button>
+      }
+    >
+      아래는 {freshLabel(state.updatedAt) || "이전 조회"} 화면이며 현재 상태와 다를 수 있습니다. {describeError(state.error)}
+    </Callout>
   );
 }
 
@@ -133,19 +162,43 @@ export function Pagination({ offset, limit, count, hasMore, onChange, maxOffset 
 export function Modal({ title, description, onClose, children, footer, busy }: { title: string; description?: ReactNode; onClose: () => void; children?: ReactNode; footer: ReactNode; busy?: boolean }) {
   const titleId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
+  // onClose·busy는 렌더마다 바뀔 수 있다 — 최신 값은 ref로 읽고, 포커스 이동·키 처리 설정은 열릴 때 한 번만 한다
+  // (입력할 때마다 포커스가 첫 칸으로 튀지 않도록).
+  const latest = useRef({ busy, onClose });
+  useEffect(() => {
+    latest.current = { busy, onClose };
+  });
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    const first = cardRef.current?.querySelector<HTMLElement>("input,select,textarea,button:not([data-close])");
-    first?.focus();
+    const card = cardRef.current;
+    const focusables = () => Array.from(card?.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])') ?? []);
+    const first = card?.querySelector<HTMLElement>("input:not(:disabled),select:not(:disabled),textarea:not(:disabled),button:not([data-close]):not(:disabled)");
+    (first ?? card)?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onClose();
+      if (e.key === "Escape" && !latest.current.busy) latest.current.onClose();
+      if (e.key !== "Tab") return;
+      // 포커스를 모달 안에 가둔다(Tab / Shift+Tab 순환).
+      const list = focusables();
+      if (list.length === 0) return;
+      const a = list[0];
+      const z = list[list.length - 1];
+      if (e.shiftKey && (document.activeElement === a || !card?.contains(document.activeElement))) {
+        e.preventDefault();
+        z.focus();
+      } else if (!e.shiftKey && document.activeElement === z) {
+        e.preventDefault();
+        a.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
       prev?.focus?.();
     };
-  }, [busy, onClose]);
+  }, []);
   return (
     <div
       className="adm-modal"
@@ -153,7 +206,7 @@ export function Modal({ title, description, onClose, children, footer, busy }: {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="adm-modal-card" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={cardRef}>
+      <div className="adm-modal-card" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={cardRef} tabIndex={-1}>
         <header>
           <h2 id={titleId}>{title}</h2>
           {description && <p>{description}</p>}

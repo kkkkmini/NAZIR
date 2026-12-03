@@ -11,7 +11,27 @@ type SessionState = { status: "checking" } | { status: "signed-in"; me: AdminMe 
 interface SessionValue {
   me: AdminMe;
   can: (c: Capability) => boolean;
+  /** 실패하면 예외를 던진다 — 서버가 세션을 끝냈다고 확인되지 않으면 로그인 화면으로 이동하지 않는다. */
   logout: () => Promise<void>;
+}
+
+/**
+ * 로그아웃 성공 판정: 서버 200, 또는 401(세션이 이미 없음 — 결과적으로 로그아웃 상태)만 성공으로 본다.
+ * 네트워크 오류·5xx·CSRF 거부 등은 세션이 서버에 남아 있을 수 있으므로 실패로 돌려준다(화면 이동 없음).
+ */
+export async function performLogout(call: () => Promise<unknown>): Promise<void> {
+  try {
+    await call();
+  } catch (e) {
+    if (e instanceof AdminApiError && e.status === 401) return;
+    throw e;
+  }
+}
+
+/** 고정 세션 제공자 — /admin/demo 전용(서버 세션 없음, 데모 어댑터와만 쓰인다). 실서버 콘솔은 AdminSessionProvider만 쓴다. */
+export function FixedSessionProvider({ me, onLogout, children }: { me: AdminMe; onLogout: () => Promise<void>; children: ReactNode }) {
+  const value = useMemo<SessionValue>(() => ({ me, can: (c) => can(me.role, c), logout: onLogout }), [me, onLogout]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 const Ctx = createContext<SessionValue | null>(null);
@@ -65,12 +85,9 @@ export function AdminSessionProvider({ children, fallback }: { children: ReactNo
   }, [router]);
 
   const logout = useCallback(async () => {
-    try {
-      await adminApi().logout();
-    } finally {
-      adminClient().resetCsrf();
-      router.replace(loginHref("", "signed-out"));
-    }
+    await performLogout(() => adminApi().logout());
+    adminClient().resetCsrf();
+    router.replace(loginHref("", "signed-out"));
   }, [router]);
 
   const value = useMemo<SessionValue | null>(() => {

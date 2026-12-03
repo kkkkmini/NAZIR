@@ -1,6 +1,6 @@
-# NAZIR — Track A-2: 관리자 프론트엔드 (Batch 0–2)
+# NAZIR — Track A-2: 관리자 프론트엔드 (Batch 0–2 + 1차 사용자 검수 준비)
 
-작성 2026-12-03 KST · 담당 Track A-2(관리자 UI) · 상태: **Batch 0–2 구현·검증 완료, 통합 전(Track F 검토 대기)**
+작성 2026-12-03 KST · 담당 Track A-2(관리자 UI) · 상태: **Batch 0–2 구현·검증 완료 + 1차 사용자 검수 준비(데모·배치도·UI 개선, §11) 완료, 통합 전(Track F 검토 대기)**
 
 이 문서는 A-2 작업의 단일 기준 문서다. 다른 세션은 이 문서와 [A2_TO_F_BACKEND_REQUESTS.md](./A2_TO_F_BACKEND_REQUESTS.md)만 읽고 이어서 작업할 수 있어야 한다.
 
@@ -153,3 +153,72 @@ Batch 3 이후 기능(공연·회차 등록, 가격·판매 상태 변경, 결�
 1. PostgreSQL 16을 로컬에 띄우고 `nazir_dev` 생성, `.env.example` 형식으로 로컬 키를 새로 만든 env 파일 준비(`NAZIR_RUNTIME_ENV=local`, `NAZIR_ADMIN_MFA_KEY`, `NAZIR_CATALOG_SOURCE=db`). 저장소에 커밋하지 않는다.
 2. `npx prisma migrate deploy && npx prisma db seed`, `LOCAL_STAFF_PW`/`LOCAL_SUPER_PW`를 정해 `verification/scripts/local-data.ts.txt`를 `.ts`로 복사해 `npx tsx local-data.ts > ids.json`(lint·typecheck 대상에서 빠지도록 저장소에는 `.txt`로 보관, 상단 import 경로는 위치에 맞게 조정).
 3. `npm run build && npx next start`, `S=<ids.json이 있는 폴더의 상위>`로 `e2e-staff.js.txt`, `e2e-super.js.txt`를 `.js`로 복사해 실행. 로그인 rate limit(10분 5회)에 걸리면 로컬 DB의 `rate_limit_counters`만 비운다.
+
+
+## 11. 1차 사용자 검수 준비 (2026-12-04)
+
+목표: 총괄이 관리자 콘솔을 직접 써 보고 디자인 피드백을 줄 수 있는 상태. 기존 백엔드·DB 스키마·고객 화면·공통 운영 설정은 바꾸지 않았고, A-1 브랜치는 병합하지 않았다.
+
+### 11.1 구조 — 실서버 콘솔과 데모의 분리
+
+| | 실서버 콘솔 `/admin/**` | 데모 `/admin/demo/**` |
+|---|---|---|
+| 데이터 | 관리자 API(`adminApi()`, 서버 인증·CSRF·권한·감사) | 브라우저 탭 메모리의 합성 데이터(`components/admin/demo/`) — 네트워크 호출 0, 저장소·DB 기록 없음, 새로고침하면 초기화 |
+| 인증 | 기존 로그인·MFA·세션 가드 그대로(변경 없음) | 로그인 없음. 관리자 API를 전혀 부르지 않으므로 인증을 우회하는 경로가 아니다. 로그인·MFA 화면은 `DEMO_UNSUPPORTED`로 막힘 |
+| 화면 | 같은 화면 컴포넌트 | 같은 화면 컴포넌트(데이터 어댑터만 다름) |
+| 열림 조건 | 기존 환경 규칙(운영에선 API 503) | `demo/gate.ts`: `VERCEL_ENV=production` → 항상 닫힘, `NAZIR_ADMIN_DEMO=off` → 닫힘, `VERCEL_ENV=preview` → 열림, 그 밖에는 `NAZIR_RUNTIME_ENV=local|test`만 |
+
+- 데이터 어댑터: `api/context.tsx`의 `AdminEnv{mode, base, api, insights}`. 기본값은 실서버(`mode:"live"`, `insights:null`). 데모 레이아웃만 `AdminEnvProvider`로 데모 API를 넣는다. 실서버 화면 코드에는 데모 분기·가짜 성공이 없다.
+- 링크·이동: `ui/link.tsx`(`AdminLink`, `useAdminRouter`)가 `/admin/…`를 현재 환경 접두사로 바꾼다(실서버는 그대로).
+- 게이트 2중: 빌드 시점(닫힌 빌드는 경로 전체를 404로 미리 렌더링) + 요청 시점(`connection()` 뒤 재확인, 통과한 경우에만 데모 콘솔 모듈을 동적 import).
+- 확인한 사실(로컬 `next start`): `VERCEL_ENV=production` 빌드·실행에서 `/admin/demo/**`는 404 본문(`NEXT_HTTP_ERROR_FALLBACK;404`)만 내려가고 데모 콘솔은 렌더링되지 않는다. 실서버 화면(`/admin`, `/admin/orders`, `/admin/login`)은 데모 청크를 참조하지 않는다. **주의**: 상위 `/admin` 레이아웃의 부분 사전 렌더링(PPR) 재개 때문에 `next start`에서는 HTTP 상태가 200으로 나간다(사전 렌더 메타는 `status: 404`). 데모 경로의 클라이언트 청크 파일 자체는 빌드 산출물에 남는다(합성 데이터·UI 코드만, 비밀 없음).
+- 데모 접근 보호: 데모는 Vercel **Preview**에서만 열린다. 이 프로젝트의 Preview는 Vercel Authentication(팀 SSO)로 보호되어 있음을 확인했다(비로그인 요청 → `vercel.com/sso-api` 302). 보호 설정은 A-2 권한 밖이라 바꾸지 않았다 — 해제·공유 링크 발급은 프로젝트 소유자 판단(CM-03).
+
+### 11.2 검수 데이터(합성, 미승인 값)
+
+창작 뮤지컬 나지르 · 루미나아트홀 · 200석(번호 좌석) · 전석 40,000원 · 6회차 2027-02-12 16:00/20:00, 02-13 15:00/19:00, 02-14 15:00/19:00. 생성 `demo/data.ts`(시드 고정, 결정적).
+
+- 좌석: 일반 판매 후보 171석 + 예비 사석 29석(Track B 워크북 기본 시트 회색 좌석, `reserve-plan.generated.ts`). 보조석 16석은 좌석 데이터에 없음(판매 대상 제외).
+- 회차별 판매: 1회 163(점유 2, 매진 임박) · 2회 121(점유 3 + 결제 확인 중 2, 차단 2) · 3회 146(차단 2) · 4회 171 + 예비 사석 4석 개방(잔여 4, 매진 임박) · 5회 92(점유 4) · 6회 67.
+- 주문: 결제 완료, 결제 대기(점유 중), 결제 결과 미확인, 취소·만료 14건, 확인 필요(늦은 승인), 초과 결제 2건.
+- 환불: 요청(접수 전), 요청+접수(좌석 1석 부분 환불), 요청+승인, 검증 중(후보 2건 선택 필요), 검증 중(PG 취소 번호 있음), 철회, 완료(초과 결제 반환).
+- 확인 필요 사안 7건, Sheets 전송 실패(DEAD) 3건, 감사 로그, 모니터링(결제 복구 결과).
+- 개인정보처럼 보이지 않게: 주문번호 `DEMO-…`, 연락처 `010-0000-xxxx`, 티켓 `T-DEMO-…`, ID는 `d`로 시작하는 UUID 형식, 이름은 서버와 같은 규칙으로 마스킹.
+- 데모에서만 있는 것: 좌석 `reserve` 표시(예비 사석 구분), 매출·환불 집계(`insights`, BE-08 요청 형태와 같음). 실서버 화면은 서버가 구분하지 않는 예비 사석을 추정하지 않고 "판매 차단(사석 포함)"으로, 집계는 "집계 미연결"로 표시한다.
+
+### 11.3 실제 배치도(A-1과 같은 원본)
+
+- `venue/lumina-seats.generated.ts`: Track B `seat-inventory.workbook-draft.csv`(final_250407 기본 시트)에서 생성, 튜플 형식·값이 A-1 `src/components/seats/venue/lumina-seats.generated.ts`와 같다. `tests/unit/admin-frontend/venue.test.ts`가 CSV와 좌표까지 대조한다(200석, 키 유일, A~I열 21번 열 통로, J열 연속, A열이 무대 쪽, 회색 29석 = 예비 사석 목록).
+- `venue/layout.ts`의 `bindLayout`: 서버 `seat_map_version`이 `lumina-final_250407-basic`과 정확히 같고 좌석 키가 유일·배치 안에 있을 때만 배치도를 쓴다(실패 시 닫힘 → 열·번호 목록으로 대체 표시, 위치 추정 없음). 작업 대상은 항상 서버 `session_seats.id`.
+- 실서버 버전 값은 공개 `GET /api/v1/sessions/{id}/seats`의 `seatMap.version`에서 읽는다(관리자 좌석 API에 없음 → BE-18).
+
+### 11.4 UI·UX 변경 요약
+
+- 공통: 건너뛰기 링크, 상단바에 현재 메뉴 제목, 모바일 메뉴 버튼(aria-controls), 모달 포커스 가두기·배경 스크롤 잠금·포커스 튐 수정, 조회 시각 표시(`HH:MM:SS 기준`), 재조회 실패 시 "이전 데이터" 경고(StaleNotice)와 작업 버튼 비활성, 서버 오류 문구 정리(한글·짧은 문구만 덧붙임), 모바일 표 → 카드, 모바일 모달 → 하단 시트.
+- 운영 현황: KPI(판매 티켓·예매율·결제 승인·환불 완료), 회차별 판매 진행 막대·잔여·예매율·매진 임박, 처리할 업무 큐, 긴급 사안.
+- 공연·회차: 6회차 카드 비교. "매진 임박" 기준(잔여 10석 이하)은 검수용 제안값(미승인).
+- 좌석 관리: 회차 탭, 상태별 집계 버튼(누르면 강조 필터), 범례, 실제 배치도(무대 위·통로·출입구·콘솔), 좌석 단일/다중 선택·열 이름으로 열 전체 선택·방향키 이동, 선택 목록·좌석 정보, 하단 고정 작업 바(판매 개방 / 차단), 개방은 확인 문구 입력, 예비 사석 개방 경고, 결과 요약(요청·변경·이미 반영·실패·미처리)과 재조회 확인 여부 표시.
+- 주문: 고객 문의 순서(주문번호 → 상태 → 예매자 → 연락처 끝자리 → 회차·금액), 회차 필터. 주문 상세: 요약 헤더(회차·좌석·결제·예매자), "다음" 안내, 기술 정보(ID)는 접기, 관련 화면 바로가기.
+- 환불: 다음 단계 표시·주 버튼 강조, 후보 선택 후 최신 결과 반영. 확인 필요 사안: 재조회 결과를 문장으로(JSON 노출 제거).
+
+### 11.5 GPT 검토 지적 수정(회귀 테스트 `regressions.test.ts`)
+
+1. 로그아웃 API 실패를 성공처럼 이동 → `performLogout`: 서버 성공 또는 401(이미 만료)만 성공, 그 외는 오류 토스트 후 화면 유지.
+2. 다중 좌석 변경이 세션·권한 오류로 중단될 때 남은 좌석이 결과에서 빠짐 → `runSeatBatch`가 남은 좌석을 "미처리"로 기록, 요약에 `skipped`·`total`.
+3. 환불 검증 후보 선택 뒤 이전 "후보 선택" 결과가 남음 → 선택 응답으로 결과 교체(`latestVerifyResult`).
+4. 재조회 실패 시 이전 데이터가 최신처럼 보임 → `useAsync`의 `stale`·`updatedAt`, StaleNotice, 작업 버튼 비활성, 좌석 결과는 재조회 성공 시각으로 확인 여부 표시.
+
+### 11.6 검증
+
+- 단위 테스트: 전체 74파일 1,250건 통과(관리자 7파일 — 신규 `venue`, `demo`, `regressions`).
+- lint(기존 경고 1건, 관리자 외 파일), `npm run typecheck`, `npm run build`, `npm run check:bundle` 통과.
+- 로컬 E2E(Playwright, `NAZIR_RUNTIME_ENV=local` 빌드): 데모 전 화면 이동, 좌석 다중 선택·차단 확인·결과, 회차 전환, 환불 검증 후보 선택, 권한 전환(운영 담당자 → 감사 로그 차단), 모바일 메뉴·좌석·주문. 콘솔 오류 0, `/api/` 요청 0.
+- 스크린샷: `a2-admin-frontend/screenshots/review-1/`(PC 1440×900, iPhone 13) + `A2-review-1-screenshots.pdf`.
+
+### 11.7 A-1 통합 시 주의
+
+- 중복: `venue/lumina-seats.generated.ts`, `venue/layout.ts`(바인딩 규칙)는 A-1 `src/components/seats/venue/`와 같은 원본·규칙의 복제다. 통합 때 공통 좌석 배치 모델 하나로 합치고, 관리자 화면은 그 모델 + 관리자 상태 표시(`seatView`)만 쓴다.
+- 버전 문자열 `lumina-final_250407-basic`은 A-1·Track F import와 같아야 한다. 바뀌면 관리자 배치도는 자동으로 목록 표시로 내려간다(안전).
+- 출입구·콘솔 표시 위치는 A-1과 같게 두었다(대략 위치).
+- 예비 사석 구분은 데모 전용 필드(`AdminSeat.reserve`)다. 서버가 구분 값을 주기 전(BE-19)에는 실서버 화면에서 쓰지 않는다.
+- 데모 데이터의 예비 사석 29석은 Track B authoring 값(운영 승인 전)이다.

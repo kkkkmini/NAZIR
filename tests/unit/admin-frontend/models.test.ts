@@ -100,7 +100,7 @@ describe("seat model", () => {
 
   it("counts by display status", () => {
     const c = seatCounts([seat("1"), seat("2", { status: "SOLD", displayStatus: "SOLD" }), seat("3", { displayStatus: "HELD", hasLiveHold: true })]);
-    expect(c).toEqual({ AVAILABLE: 1, HELD: 1, SOLD: 1, BLOCKED: 0, total: 3 });
+    expect(c).toEqual({ AVAILABLE: 1, HELD: 1, SOLD: 1, BLOCKED: 0, RESERVE: 0, total: 3, sellable: 3 });
   });
 
   it("refuses to change sold or held seats and only unblocks blocked seats", () => {
@@ -114,7 +114,7 @@ describe("seat model", () => {
   });
 
   it("summarizes batch results by server outcome", () => {
-    expect(summarizeResults([{ seatId: "1", ok: true, changed: true }, { seatId: "2", ok: true, changed: false }, { seatId: "3", ok: false }])).toEqual({ changed: 1, unchanged: 1, failed: 1 });
+    expect(summarizeResults([{ seatId: "1", ok: true, changed: true }, { seatId: "2", ok: true, changed: false }, { seatId: "3", ok: false }])).toEqual({ changed: 1, unchanged: 1, failed: 1, skipped: 0, total: 3 });
   });
 });
 

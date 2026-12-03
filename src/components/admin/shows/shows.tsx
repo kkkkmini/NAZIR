@@ -1,95 +1,107 @@
 "use client";
 
-import Link from "next/link";
-import { adminApi } from "../api/endpoints";
-import type { CatalogShow } from "../api/types";
-import { formatDateTime, formatSessionTime } from "../model/format";
+import { formatDateTime, formatSessionTime, percent } from "../model/format";
 import { SALES_STATUS } from "../model/labels";
-import { useAsync } from "../ui/hooks";
-import { Callout, EmptyState, ErrorState, LoadingBlock, LoadingRows, PageHeader, StatusBadge } from "../ui/primitives";
+import Link from "../ui/link";
+import { Callout, EmptyState, ErrorState, freshLabel, LoadingRows, PageHeader, StaleNotice, StatusBadge } from "../ui/primitives";
+import { useSessionDirectory, type SessionEntry } from "../ui/sessions";
+import { SessionMeter, sessionHot, SOLDOUT_SOON_NOTE } from "./session-stats";
 
-/** 공연·회차 조회(읽기 전용). 등록·수정·판매 상태 변경은 관리자 API가 없어 제공하지 않는다(BE-01~03). */
+/**
+ * 공연·회차(읽기 전용). 6개 회차를 카드로 나란히 비교한다 — 시각, 판매 상태, 판매량·잔여, 좌석·주문 이동.
+ * 등록·수정·판매 상태 변경은 관리자 API가 없어 제공하지 않는다(BE-01~03).
+ */
 export function ShowsView() {
-  const shows = useAsync(() => adminApi().shows(), []);
+  const dir = useSessionDirectory();
+  const shows = [...new Map(dir.sessions.map((s) => [s.show.id, s.show])).values()];
+
   return (
     <>
-      <PageHeader title="공연·회차" description="공개 카탈로그 기준 공연과 회차별 좌석 현황입니다. 좌석 수는 서버가 조회 시점에 계산한 값입니다." />
-      <Callout tone="blue">
-        공연·회차 등록, 가격 변경, 회차 판매 상태 변경은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다(개발팀 관리). 비공개(DRAFT) 공연은 이 목록에 나타나지 않습니다.
-      </Callout>
-      {shows.status === "error" ? (
-        <ErrorState error={shows.error} onRetry={shows.reload} />
-      ) : !shows.data ? (
-        <LoadingBlock />
-      ) : shows.data.items.length === 0 ? (
-        <EmptyState title="공개된 공연이 없습니다" />
+      <PageHeader
+        title="공연·회차"
+        description={`회차별 판매 현황을 비교합니다. 좌석 수는 서버가 조회 시점에 계산한 값입니다.${dir.updatedAt ? ` (${freshLabel(dir.updatedAt)})` : ""}`}
+        actions={
+          <button type="button" className="adm-btn" onClick={dir.reload} disabled={dir.status === "loading"}>
+            {dir.status === "loading" ? "갱신 중…" : "새로고침"}
+          </button>
+        }
+      />
+      <StaleNotice state={dir} onRetry={dir.reload} what="회차 현황" />
+      {dir.status === "error" && !dir.data ? (
+        <ErrorState error={dir.error} onRetry={dir.reload} />
+      ) : !dir.data ? (
+        <LoadingRows rows={6} cols={4} />
+      ) : shows.length === 0 ? (
+        <EmptyState title="공개된 공연이 없습니다">비공개(준비 중) 공연은 관리자 전용 목록 API가 준비되면 표시됩니다.</EmptyState>
       ) : (
-        shows.data.items.map((s) => <ShowSessions key={s.id} show={s} />)
+        shows.map((show) => {
+          const list = dir.sessions.filter((s) => s.show.id === show.id);
+          return (
+            <section key={show.id} style={{ marginBottom: 24 }}>
+              <div className="adm-section-title">
+                <h2>{show.title}</h2>
+                {show.status === "CLOSED" && <span className="adm-badge">종료</span>}
+                <small>
+                  {show.venue.name} · {list.length}회차 · 판매 기간 {formatDateTime(show.salesOpensAt)} ~ {formatDateTime(show.salesClosesAt)}
+                </small>
+              </div>
+              <div className="adm-session-grid">
+                {list.map((s) => (
+                  <SessionCard key={s.id} s={s} />
+                ))}
+              </div>
+            </section>
+          );
+        })
       )}
+      <p className="muted" style={{ fontSize: 12, margin: "0 0 14px" }}>
+        {SOLDOUT_SOON_NOTE}
+      </p>
+      <Callout tone="blue">
+        공연·회차 등록, 가격 변경, 판매 상태 변경(일시 중지·종료)은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다. 필요한 경우 개발팀에 요청하세요.
+      </Callout>
     </>
   );
 }
 
-function ShowSessions({ show }: { show: CatalogShow }) {
-  const sessions = useAsync(() => adminApi().showSessions(show.id), [show.id]);
+function SessionCard({ s }: { s: SessionEntry }) {
+  const hot = sessionHot(s);
+  const rate = percent(s.seats.sold, s.seats.total - s.seats.blocked);
   return (
-    <section className="adm-panel">
-      <div className="adm-panel-head">
-        <h2>{show.title}</h2>
-        {show.status === "CLOSED" && <span className="adm-badge">종료</span>}
+    <article className="adm-session-card" data-hot={hot ? "true" : undefined} aria-label={`${s.index}회 ${formatSessionTime(s.startsAt)}`}>
+      <header>
+        <div className="adm-session-when">
+          {formatSessionTime(s.startsAt)}
+          <small>
+            {s.index}회차 · 주문당 최대 {s.maxSeatsPerOrder}매
+          </small>
+        </div>
         <span className="adm-spacer" />
-        <span className="muted" style={{ fontSize: 12.5 }}>
-          {show.venue.name} · 판매 {formatDateTime(show.salesOpensAt)} ~ {formatDateTime(show.salesClosesAt)}
+        {hot ? (
+          <span className="adm-badge" data-tone="red">
+            매진 임박
+          </span>
+        ) : (
+          <StatusBadge map={SALES_STATUS} value={s.status} />
+        )}
+      </header>
+      <div className="adm-session-nums">
+        <strong>{s.seats.available}</strong>
+        <span>석 남음</span>
+        <span className="adm-spacer" />
+        <span>
+          판매 {s.seats.sold}석{rate === null ? "" : ` · ${rate}%`}
         </span>
       </div>
-      {sessions.status === "error" ? (
-        <ErrorState error={sessions.error} onRetry={sessions.reload} />
-      ) : !sessions.data ? (
-        <LoadingRows rows={3} cols={7} />
-      ) : (
-        <div className="adm-table-wrap">
-          <table className="adm-table">
-            <thead>
-              <tr>
-                <th>회차</th>
-                <th>판매 표시 상태</th>
-                <th className="num">판매 가능</th>
-                <th className="num">임시 점유</th>
-                <th className="num">판매 완료</th>
-                <th className="num">차단</th>
-                <th className="num">전체</th>
-                <th>주문당 최대</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.data.items.map((x) => (
-                <tr key={x.id}>
-                  <td>{formatSessionTime(x.startsAt)}</td>
-                  <td>
-                    <StatusBadge map={SALES_STATUS} value={x.status} />
-                  </td>
-                  <td className="num">{x.seats.available}</td>
-                  <td className="num">{x.seats.held}</td>
-                  <td className="num">{x.seats.sold}</td>
-                  <td className="num">{x.seats.blocked}</td>
-                  <td className="num">{x.seats.total}</td>
-                  <td className="num">{x.maxSeatsPerOrder}매</td>
-                  <td>
-                    <Link className="adm-link" href={`/admin/seats?session=${x.id}`}>
-                      좌석
-                    </Link>
-                    {" · "}
-                    <Link className="adm-link" href={`/admin/orders?sessionId=${x.id}`}>
-                      주문
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+      <SessionMeter s={s} />
+      <footer>
+        <Link className="adm-btn adm-btn-sm adm-btn-primary" href={`/admin/seats?session=${s.id}`}>
+          좌석 관리
+        </Link>
+        <Link className="adm-btn adm-btn-sm" href={`/admin/orders?sessionId=${s.id}`}>
+          주문 보기
+        </Link>
+      </footer>
+    </article>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
+import { useAdminApi } from "../api/context";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { adminClient } from "../api/client";
-import { ACCOUNT_CONTROL_REASONS, adminApi, type AccountControlReason } from "../api/endpoints";
+import { ACCOUNT_CONTROL_REASONS, type AccountControlReason } from "../api/endpoints";
 import type { MfaBegin } from "../api/types";
 import { describeError } from "../model/errors";
 import { formatDateTime, UUID_RE } from "../model/format";
@@ -58,6 +59,7 @@ function otpauthUri(name: string, secret: string): string {
 }
 
 function MfaSection() {
+  const api = useAdminApi();
   const { me } = useAdminSession();
   const router = useRouter();
   const [state, setState] = useState<MfaStep>({ step: "idle" });
@@ -66,8 +68,8 @@ function MfaSection() {
   const [currentCode, setCurrentCode] = useState("");
   const [now, setNow] = useState(() => Date.now());
 
-  const begin = useMutation((pw: string) => adminApi().mfaBegin(pw));
-  const finish = useMutation((input: { password: string; challenge: string; newCode: string; currentCode?: string }) => adminApi().mfaFinish(input));
+  const begin = useMutation((pw: string) => api.mfaBegin(pw));
+  const finish = useMutation((input: { password: string; challenge: string; newCode: string; currentCode?: string }) => api.mfaFinish(input));
 
   // 비밀값은 컴포넌트 상태(메모리)에만 둔다. 화면을 떠나거나 만료되면 지운다.
   useEffect(() => {
@@ -198,12 +200,13 @@ function MfaSection() {
 /* ───────── 계정 제어 (SUPER_ADMIN + MFA 세션) ───────── */
 
 function AccountControlSection({ selfId }: { selfId: string }) {
+  const api = useAdminApi();
   const [targetId, setTargetId] = useState("");
   const [action, setAction] = useState<"REVOKE_SESSIONS" | "DEACTIVATE">("REVOKE_SESSIONS");
   const [reason, setReason] = useState<AccountControlReason>("ACCESS_REVIEW");
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<string | null>(null);
-  const m = useMutation(() => adminApi().accountControl(targetId.trim(), action, reason));
+  const m = useMutation(() => api.accountControl(targetId.trim(), action, reason));
   const id = targetId.trim();
   const idError = id && !UUID_RE.test(id) ? "관리자 ID(UUID) 전체를 입력하세요." : id.toLowerCase() === selfId.toLowerCase() ? "자기 계정은 제어할 수 없습니다." : null;
 

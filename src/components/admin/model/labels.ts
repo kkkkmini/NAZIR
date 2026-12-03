@@ -78,7 +78,8 @@ export const SEAT_STATUS: Record<string, LabelDef> = {
   AVAILABLE: { label: "판매 가능", tone: "green" },
   HELD: { label: "임시 점유", tone: "amber" },
   SOLD: { label: "판매 완료", tone: "gray" },
-  BLOCKED: { label: "차단", tone: "red" },
+  BLOCKED: { label: "판매 차단", tone: "red" },
+  RESERVE: { label: "예비 사석", tone: "purple" },
 };
 
 export const SALES_STATUS: Record<string, LabelDef> = {
@@ -218,7 +219,10 @@ export const ERROR_TEXT: Record<string, string> = {
   IDEMPOTENCY_KEY_REUSED: "같은 요청 키로 다른 내용이 제출되었습니다. 화면을 새로고침하세요.",
   REQUEST_IN_PROGRESS: "같은 요청이 처리 중입니다. 잠시 후 결과를 다시 조회하세요.",
   NETWORK_ERROR: "네트워크 연결을 확인한 뒤 다시 시도해 주세요.",
-  INTERNAL_ERROR: "서버 오류가 발생했습니다.",
+  INTERNAL_ERROR: "서버에 일시적인 문제가 있습니다. 잠시 후 다시 시도하고, 계속되면 개발팀에 알려 주세요.",
+  INVALID_RESPONSE: "서버 응답을 확인하지 못했습니다. 화면을 새로고침해 결과를 확인하세요.",
+  UNKNOWN_ERROR: "요청을 처리하지 못했습니다. 화면을 새로고침한 뒤 다시 시도해 주세요.",
+  DEMO_UNSUPPORTED: "데모 환경에서는 체험할 수 없는 기능입니다. 실제 관리자 콘솔에서만 동작합니다.",
 };
 
 export function labelOf(map: Record<string, LabelDef>, value: string | null | undefined): LabelDef {

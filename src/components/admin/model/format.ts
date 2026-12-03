@@ -131,3 +131,29 @@ export function boundedCount(page: { items: readonly unknown[]; hasMore: boolean
   return page.hasMore ? `${page.items.length}건 이상` : `${page.items.length}건`;
 }
 
+
+/** "2/12(금) 16:00" — 표·탭용 짧은 회차 표시(KST). */
+export function formatSessionShort(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const p = parts(dateTimeFmt, d);
+  const hour = p.hour === "24" ? "00" : p.hour;
+  return `${Number(p.month)}/${Number(p.day)}(${weekday.format(d)}) ${hour}:${p.minute}`;
+}
+
+/** 정수 비율(%) — 분모 0이면 null. 표시만 반올림한다. */
+export function percent(part: number, whole: number): number | null {
+  if (!Number.isFinite(part) || !Number.isFinite(whole) || whole <= 0) return null;
+  return Math.round((part / whole) * 1000) / 10;
+}
+
+/** 큰 금액 요약: 41,040,000 → "4,104만원". 1만원 미만은 그대로. */
+export function formatWonCompact(value: string | null | undefined): string {
+  if (!value || !/^\d+$/.test(value)) return formatWon(value);
+  const n = BigInt(value);
+  if (n < BigInt(10000)) return formatWon(value);
+  const man = n / BigInt(10000);
+  const rest = n % BigInt(10000);
+  return `${man.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")}만${rest === BigInt(0) ? "" : ` ${rest.toString()}`}원`;
+}
