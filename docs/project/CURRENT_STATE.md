@@ -1,5 +1,9 @@
 # NAZIR — CURRENT STATE
 
+## 2026-12-03 KST — F protected rehearsal
+
+Track F now owns the inherited Track C operating policy and the technical infrastructure. Track D owns business, foundation and contracts. A-1 owns the customer experience and performance inventory. A-2 owns the admin experience. E performs independent QA after integration. See the [F protected rehearsal record](tracks/F_PROTECTED_REHEARSAL.md) for the local candidate and external verification gates.
+
 ## 2026-12-02 KST — D → F technical ownership accepted (current; overrides historical assignments)
 
 F is the sole technical owner of backend, Neon/Prisma and database permissions/backups/restore, Vercel/deployment/configuration/security, Google Sheets/Outbox, scheduling/monitoring/alerts, future Toss/NICE engineering and technical validation. D is business registration, foundation/seller entity, commercial contracts/screening and obtaining vendor requirements only; no technical delegation back to D. A-1 owns customer frontend plus B performance data; A-2 owns admin frontend; C remains independent pending owner discussion Dec 3; E independent final QA after F integration. No new policy decisions here. Plan A automatic PG remains primary, actual Toss/NICE activity deferred; Plan B bank transfer separate later, not started. Dec 6 target: one protected isolated test service using mock payment/identity, not public sales. Dec 12 publicity and Dec 25 sale remain conditional.

@@ -1,5 +1,9 @@
 # NAZIR — SESSION HANDOFF
 
+## 2026-12-03 KST — F 보호 리허설 후보
+
+[F 통합 정본과 보호 리허설](tracks/F_PROTECTED_REHEARSAL.md)에 SHA, 후보 변경, 검증 증거와 외부 격리 조건을 기록했다. F는 백엔드·C 운영 정책·인프라를 소유한다. D는 사업·재단·계약, A-1은 고객 화면·공연 좌석, A-2는 관리자 화면, E는 통합 후 독립 QA다.
+
 ## 2026-12-02 KST — D → F technical ownership accepted (current; overrides historical assignments)
 
 F is the sole technical owner of backend, Neon/Prisma and database permissions/backups/restore, Vercel/deployment/configuration/security, Google Sheets/Outbox, scheduling/monitoring/alerts, future Toss/NICE engineering and technical validation. D is business registration, foundation/seller entity, commercial contracts/screening and obtaining vendor requirements only; no technical delegation back to D. A-1 owns customer frontend plus B performance data; A-2 owns admin frontend; C remains independent pending owner discussion Dec 3; E independent final QA after F integration. No new policy decisions here. Plan A automatic PG remains primary, actual Toss/NICE activity deferred; Plan B bank transfer separate later, not started. Dec 6 target: one protected isolated test service using mock payment/identity, not public sales. Dec 12 publicity and Dec 25 sale remain conditional.
