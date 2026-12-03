@@ -33,7 +33,11 @@ export async function getSeatMap(sessionId: string | undefined): Promise<SeatMap
     if (current.kind !== "show") return { kind: "not-ready" };
     const { db, clock } = appCatalogDeps();
     const map = await getPublicSeatMap(db, sessionId, await clock.now(), current.show.slug);
-    if (!map || !map.session.sellable) return { kind: "invalid-session" };
+    if (!map) return { kind: "invalid-session" };
+    if (!map.session.sellable) {
+      const st = map.session.status;
+      return st === "NOT_PUBLIC" ? { kind: "invalid-session" } : { kind: "not-sellable", status: st };
+    }
     const quota = await readQuota(map.session.id);
     if (quota.kind === "identity-required") return { kind: "identity-required", sessionId: map.session.id, reason: quota.reason };
     const seats = map.seats.map(toSeatView);

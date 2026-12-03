@@ -34,6 +34,9 @@ export function useSeatSelection(seats: SeatView[], limit: number) {
 
   const clear = useCallback(() => setPicked([]), []);
 
+  /** 재조회로 더 이상 선택할 수 없게 된 좌석을 선택에서 뺀다(선택 목록은 위의 selected 계산으로도 이미 걸러진다). */
+  const prune = useCallback((ids: readonly string[]) => setPicked((p) => p.filter((id) => !ids.includes(id))), []);
+
   return {
     selected,
     selectedIds: useMemo(() => new Set(selected.map((s) => s.sessionSeatId)), [selected]),
@@ -41,5 +44,6 @@ export function useSeatSelection(seats: SeatView[], limit: number) {
     displayTotal: selected.reduce((sum, s) => sum + s.price, 0),
     toggle,
     clear,
+    prune,
   };
 }

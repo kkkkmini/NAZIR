@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BookingStepHeader } from "@/components/booking/booking-step-header";
 import { SeatPicker } from "@/components/seats/seat-picker";
+import { STATE_LABEL } from "@/components/booking/session-labels";
 import { SessionRedirect } from "@/components/seats/session-redirect";
 import { DevNote } from "@/components/site/dev-note";
 import { nazir } from "@/content/nazir";
@@ -63,6 +64,20 @@ async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking
     if (!sessionId) return <SessionRedirect />;
     return (
       <Panel title="이 회차는 지금 좌석을 선택할 수 없습니다" body="판매 상태가 바뀌었을 수 있습니다. 회차를 다시 선택해 주세요.">
+        <Link href="/booking" className="text-sm font-medium text-char underline underline-offset-4">
+          회차 다시 선택
+        </Link>
+      </Panel>
+    );
+  }
+
+  if (map.kind === "not-sellable") {
+    const copy = NOT_SELLABLE[map.status] ?? NOT_SELLABLE.UNAVAILABLE;
+    return (
+      <Panel title={copy.title} body={copy.body}>
+        <p className="text-xs text-char-3" data-session-status={map.status}>
+          회차 상태: {STATE_LABEL[map.status]}
+        </p>
         <Link href="/booking" className="text-sm font-medium text-char underline underline-offset-4">
           회차 다시 선택
         </Link>
@@ -164,3 +179,15 @@ function Panel({ title, body, children }: { title: string; body: string; childre
     </section>
   );
 }
+
+/** Q-032/033: 서버가 구분한 회차 상태별 안내. 운영 상태가 좌석 수보다 우선한다. 사석(BLOCKED)만 남은 경우를 매진으로 부르지 않는다(서버 판단). */
+const NOT_SELLABLE: Record<string, { title: string; body: string }> = {
+  UPCOMING: { title: "아직 예매가 시작되지 않았습니다", body: "예매 오픈 일정에 맞춰 다시 방문해 주세요." },
+  TEMPORARILY_UNAVAILABLE: { title: "지금은 선택할 수 있는 좌석이 없습니다", body: "다른 고객이 결제 중인 좌석이 있습니다. 결제가 끝나지 않으면 좌석이 다시 열리니 잠시 후 다시 확인해 주세요." },
+  SOLD_OUT: { title: "이 회차는 매진되었습니다", body: "다른 회차를 선택해 주세요." },
+  PREPARING: { title: "이 회차의 좌석 정보를 준비하고 있습니다", body: "좌석이 등록되면 예매할 수 있습니다." },
+  PAUSED: { title: "이 회차의 판매가 일시 중지되었습니다", body: "잠시 후 다시 확인해 주세요." },
+  CLOSED: { title: "이 회차의 예매가 종료되었습니다", body: "온라인 예매 가능 시간이 지났거나 판매가 끝났습니다." },
+  CANCELED: { title: "이 회차 공연이 취소되었습니다", body: "예매하신 분께는 별도로 안내합니다." },
+  UNAVAILABLE: { title: "이 회차는 지금 좌석을 선택할 수 없습니다", body: "판매 상태가 바뀌었을 수 있습니다. 회차를 다시 선택해 주세요." },
+};

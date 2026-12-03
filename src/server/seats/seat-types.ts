@@ -36,6 +36,8 @@ export type QuotaView = {
 export type SeatMapResult =
   | { kind: "not-ready" }
   | { kind: "invalid-session" }
+  /** 회차는 있으나 지금 판매 대상이 아님 — 서버가 계산한 표시 상태(Q-032/033)를 그대로 전달한다. */
+  | { kind: "not-sellable"; status: import("@/server/api-contract/catalog").ApiSessionStatus }
   /**
    * 실제 공개 좌석(Step 3, 읽기 전용). 구매 한도(my-quota)와 좌석 확보(Step 5)가 연결되지 않았으므로 quota가 없다.
    * seatLimit은 회차의 maxSeatsPerOrder(서버 값)이며 남은 구매 가능 수가 아니다.

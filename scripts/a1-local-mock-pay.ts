@@ -13,8 +13,11 @@
  *   set -a; . ./.env.local; set +a; npx tsx scripts/a1-local-mock-pay.ts <orderId> [approve|decline|unknown]
  *
  * approve → PAID; decline → PENDING again (proven failure, buyer may retry within the hold); unknown → the PG response
- * is lost (INDETERMINATE) → protected confirming/unknown state, recovered later by the recovery job (Mock ledger is
- * in-memory, so a separate recovery process cannot see it — the order stays protected until hold policy handles it).
+ * is lost (INDETERMINATE) → protected PAYMENT_CONFIRMING. With `--recover-on-stdin` the process then keeps its in-memory
+ * PG ledger, waits for a line "recover" on stdin and runs the server's targeted payment recovery (PG lookup by payment
+ * key, no confirm resend) after compressing the protection window (Tx3 → PAYMENT_UNKNOWN) — the order becomes PAID,
+ * as the scheduled jobs would do with a real PG.
+ * Without it, an "unknown" order stays protected (the Mock ledger dies with this process).
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -26,6 +29,10 @@ import { buildPgPoolConfig } from "../src/server/db/pg-adapter";
 import { processSuccessReturn } from "../src/server/payments/confirm-flow";
 import { MOCK_MERCHANT_ID, MockPaymentProvider } from "../src/server/payments/providers/mock";
 import { startPayment } from "../src/server/payments/start-payment";
+import { runTargetedPaymentRecovery } from "../src/server/payments/recovery";
+import { markConfirmUnknown } from "../src/server/payments/tx3";
+import { loadRecoveryConfig } from "../src/server/payments/recovery-config";
+import { createInterface } from "node:readline";
 
 type Mode = "approve" | "decline" | "unknown";
 
@@ -61,6 +68,12 @@ async function main() {
       { orderId, sessionTokenHash: o.token_hash, bindingHash: o.binding, idempotencyKeyHash: idempotencyKeyHash(randomUUID()), method: { methodType: "CARD" } },
     );
     const mock = new MockPaymentProvider(runtimeEnv, { now: async () => new Date() });
+    // The Mock ledger is per process and numbers its PG transactions from 1; continue after the ids already stored so
+    // a second harness run never collides with payments_provider_pg_txn_uq (local DB only).
+    const [seq] = await prisma.$queryRawUnsafe<{ n: number }[]>(
+      `SELECT COALESCE(MAX(substring(pg_transaction_id from 'mock_tx_([0-9]+)')::int), 0) AS n FROM payments WHERE provider = 'MOCK'`,
+    );
+    mock.control.txSeq = Number(seq?.n ?? 0);
     const key = `pk_${randomUUID().replace(/-/g, "")}`;
     const amount = BigInt(o.total);
     await mock.control.authorize({ providerPaymentId: key, merchantPaymentRef: st.body.checkout.orderId, amount, method: { methodType: "CARD", methodRaw: "카드", cardCompany: "SHINHAN" } });
@@ -70,8 +83,25 @@ async function main() {
       { tx, provider: mock, policy: { allowList: { card: true, cardCompanies: ["SHINHAN"], easyPayProviders: [] }, expectedMerchantIds: [MOCK_MERCHANT_ID] } },
       { provider: "MOCK", merchantPaymentRef: st.body.checkout.orderId, providerPaymentId: key, amount },
     );
-    const [after] = await prisma.$queryRawUnsafe<{ status: string }[]>(`SELECT status FROM orders WHERE id = $1::uuid`, orderId);
-    console.log(JSON.stringify({ orderId, mode, paymentId: st.body.paymentId, flow: r, orderStatus: after?.status }, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
+    const status = async () => (await prisma.$queryRawUnsafe<{ status: string }[]>(`SELECT status FROM orders WHERE id = $1::uuid`, orderId))[0]?.status;
+    const out = (o: object) => console.log(JSON.stringify(o, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
+    out({ orderId, mode, paymentId: st.body.paymentId, flow: r, orderStatus: await status() });
+    if (mode === "unknown" && process.argv.includes("--recover-on-stdin")) {
+      const rl = createInterface({ input: process.stdin });
+      for await (const line of rl) if (line.trim() === "recover") break;
+      rl.close();
+      // Compress time for this one order (local DB only): the confirm protection window elapses → Tx3 marks it
+      // PAYMENT_UNKNOWN, the payment is due → the real targeted recovery (PG lookup, no confirm resend).
+      await prisma.$executeRawUnsafe(`UPDATE orders SET confirm_protected_until = now() - interval '1 second' WHERE id = $1::uuid AND status = 'PAYMENT_CONFIRMING'`, orderId);
+      const t3 = await markConfirmUnknown(tx, orderId);
+      out({ orderId, tx3: t3.kind, orderStatus: await status() });
+      await prisma.$executeRawUnsafe(`UPDATE payments SET next_requery_at = now() - interval '1 second' WHERE id = $1::uuid`, st.body.paymentId);
+      const rec = await runTargetedPaymentRecovery(
+        { tx, provider: mock, policy: { allowList: { card: true, cardCompanies: ["SHINHAN"], easyPayProviders: [] }, expectedMerchantIds: [MOCK_MERCHANT_ID] }, config: loadRecoveryConfig(process.env) },
+        st.body.paymentId,
+      );
+      out({ orderId, recovery: rec.kind, results: rec.results, orderStatus: await status() });
+    }
   } finally {
     await prisma.$disconnect();
   }
