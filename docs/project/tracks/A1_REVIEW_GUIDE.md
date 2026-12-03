@@ -3,16 +3,14 @@
 - 대상 브랜치: `claude/nazir-a1-customer-frontend` (통합 브랜치·Track F와 통합하지 않음)
 - 디자인은 검수 전까지 변경하지 않음. 이 문서는 체험 방법만 정리한다.
 
-## 1. 보호된 Preview 제공 가능 여부 — 현재 불가 (필요 사항)
-확인 결과(2026-12-03): 연결된 Vercel 팀 `kkkkmini's projects`에 프로젝트가 **0개**. 새 프로젝트 생성·외부 DB 연결은 외부 서비스 활성화라 별도 승인 없이 하지 않았다.
-
-Preview를 열려면 다음이 필요하다(모두 승인 필요):
-1. Vercel 프로젝트 생성(저장소 `kkkkmini/nazir`, 브랜치 `claude/nazir-a1-customer-frontend`) + **Deployment Protection**(Vercel 인증 또는 비밀번호) — 휴대폰·PC 모두 같은 URL로 접속.
-2. 검수 전용 PostgreSQL(운영과 분리, 예: Neon/Supabase 무료 DB) 1개 → `prisma migrate deploy` + `scripts/a1-local-lumina-test-data.ts`(200석×6회차, 40,000원).
-3. 환경 변수(값은 새로 생성, 운영 키 재사용 금지): `A1_CUSTOMER_FRONTEND.md` 6절 목록.
-4. **인증·결제 방식 결정**: Mock 본인인증·Mock 결제는 코드상 `NAZIR_RUNTIME_ENV=local|test`에서만 동작한다. 공개 URL에 test 런타임을 띄울지(보호 필수)는 F/사용자 결정. 결제창은 Toss Sandbox 키가 있어야 열린다.
-
-→ 위가 준비되기 전에는 **아래 2절의 로컬 검수 환경**으로 전 화면을 체험할 수 있다.
+## 1. 보호된 Preview (구성 완료, 2026-12-03)
+- URL(브랜치 고정 주소): https://nazir-git-claude-nazir-a1-customer-frontend-kkkkminis-projects.vercel.app
+- 접근: Vercel 로그인 보호(팀 `kkkkminis-projects` 멤버). 휴대폰·PC 동일.
+- DB: Neon `nazir-preview` 프로젝트 안의 A-1 전용 DB `nazir_a1_review_test`(전용 role). 기존 `nazir_preview_test`·다른 Neon 프로젝트는 변경 없음.
+  - 마이그레이션 17개(최신), 6회차 × 200석 = 1,200, 사석 29 × 6, 40,000원, version `lumina-final_250407-basic`.
+- Vercel 환경 변수: `claude/nazir-a1-customer-frontend` 브랜치 전용(preview, gitBranch 지정) 20개. 보안 키는 새로 생성(운영·통합 키 재사용 없음), 값은 어디에도 기록하지 않음.
+  - `NAZIR_RUNTIME_ENV=test`, 본인인증·결제 Mock, `NAZIR_CLIENT_IP_SOURCE=vercel`. test 런타임은 `_test` DB만 허용하고 운영(production)에서는 Mock을 거부하는 기존 안전장치를 그대로 쓴다.
+- 결제: Mock 결제는 결제창이 없어 Preview에서는 주문 확인까지 체험 가능. 결제 결과·확인서까지는 Toss Sandbox 테스트 키 필요(미설정).
 
 ## 2. 로컬 검수 환경 (PC, 같은 Wi-Fi의 휴대폰)
 ```
