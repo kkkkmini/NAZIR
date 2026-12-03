@@ -4,58 +4,10 @@ const STEPS = ["회차 선택", "본인인증", "좌석 선택", "결제"] as co
 
 /**
  * 예매 단계 헤더 (IA 4.3): 현재 단계, 작품명, 예매 나가기. 사이트 메뉴는 두지 않는다.
- * tone="light"는 A안(화이트 미니멀). 아직 다크인 A3-2 이후 화면은 기본 dark 톤을 쓴다.
+ * A안(화이트 미니멀) 하나만 쓴다. tone prop은 기존 호출 호환용(값은 "light"만).
  */
-export function BookingStepHeader({ current, showTitle, tone = "dark" }: { current: number; showTitle: string; tone?: "dark" | "light" }) {
-  if (tone === "light") return <LightStepHeader current={current} showTitle={showTitle} />;
-  return (
-    <header className="border-b border-line bg-night">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-4 sm:px-8 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <span className="text-xs font-bold tracking-[0.32em] text-ink">NAZIR</span>
-            <span className="h-4 w-px bg-line" aria-hidden />
-            <span className="type-heading text-base text-ink">뮤지컬 〈{showTitle}〉</span>
-          </div>
-          <Link href="/" className="text-sm text-muted underline-offset-4 hover:text-ink hover:underline md:hidden">
-            예매 나가기
-          </Link>
-        </div>
-        <div className="flex items-center gap-8">
-          <ol className="flex items-center gap-2 text-xs sm:gap-3 sm:text-sm" aria-label="예매 단계">
-            {STEPS.map((s, i) => {
-              const n = i + 1;
-              const state = n === current ? "current" : n < current ? "done" : "todo";
-              return (
-                <li key={s} aria-current={state === "current" ? "step" : undefined} className="flex items-center gap-2 sm:gap-3">
-                  <span
-                    className={
-                      "flex items-center gap-1.5 " +
-                      (state === "current" ? "font-semibold text-ink" : state === "done" ? "text-muted" : "text-subtle")
-                    }
-                  >
-                    <span
-                      className={
-                        "grid h-5 w-5 place-items-center rounded-full text-[0.65rem] " +
-                        (state === "current" ? "bg-ink text-night" : "border border-line")
-                      }
-                    >
-                      {n}
-                    </span>
-                    <span className={state === "current" ? "" : "hidden sm:inline"}>{s}</span>
-                  </span>
-                  {n < STEPS.length && <span className="h-px w-3 bg-line sm:w-5" aria-hidden />}
-                </li>
-              );
-            })}
-          </ol>
-          <Link href="/" className="hidden text-sm text-muted underline-offset-4 hover:text-ink hover:underline md:inline">
-            예매 나가기
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
+export function BookingStepHeader({ current, showTitle }: { current: number; showTitle: string; tone?: "light" }) {
+  return <LightStepHeader current={current} showTitle={showTitle} />;
 }
 
 function LightStepHeader({ current, showTitle }: { current: number; showTitle: string }) {

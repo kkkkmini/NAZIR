@@ -122,7 +122,7 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
           <li>티켓 수령 방법은 별도로 안내됩니다.</li>
         </ul>
         <p className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
-          <Link href="/policies/refund" className="text-char underline underline-offset-4">
+          <Link href="/refund-policy" className="text-char underline underline-offset-4">
             취소·환불 안내
           </Link>
           <Link href="/policies/support" className="text-char underline underline-offset-4">

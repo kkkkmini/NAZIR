@@ -147,7 +147,7 @@ export function VerifyStart({
             </h2>
             <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-char-2 md:text-[0.9375rem]">
               <li>· 좌석을 고르기 전에 휴대전화 본인인증이 필요합니다. 회원가입 없이 비회원으로 예매할 수 있습니다.</li>
-              <li>· 한 회차에 1인 최대 4석 기준은 본인인증 정보로 적용됩니다.</li>
+              <li>· 같은 회차에는 본인인증 정보 기준으로 결제 전 주문을 하나만 진행할 수 있습니다.</li>
             </ul>
           </section>
 

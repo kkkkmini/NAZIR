@@ -7,7 +7,6 @@ import { useSelectedSessionId } from "./selected-session";
 
 /**
  * 선택한 회차 정보 — A안(화이트 미니멀) 버전. A3-2·A7에서 쓴다.
- * 기존 다크 버전(selected-session-summary.tsx)은 아직 다크인 화면을 위해 그대로 둔다.
  * 회차 ID는 sessionStorage에서 읽고, 회차 정보는 서버가 준 목록(sessions)에서 찾는다.
  */
 const dateFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" });

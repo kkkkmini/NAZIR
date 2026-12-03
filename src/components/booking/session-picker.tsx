@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { dayKeyFmt, fullFmt, timeFmt, weekdayFmt } from "./format";
+import { STATE_LABEL } from "./session-labels";
 import { saveSelectedSessionId } from "./selected-session";
 import { SessionCalendar, type CalendarDay } from "./session-calendar";
-import type { BookingSessionView, SessionState } from "@/server/booking/session-types";
+import type { BookingSessionView } from "@/server/booking/session-types";
 
 /**
  * A3-1 회차 선택: 컴팩트 월간 달력 + 선택 날짜의 회차 목록 + 선택 요약.
@@ -15,17 +16,6 @@ import type { BookingSessionView, SessionState } from "@/server/booking/session-
  *   유효한 예매 인증 세션이 있으면 A3-3으로 건너뛰어야 하지만, 세션 조회 API가 없어 지금은 항상 A3-2로 간다.
  */
 
-const STATE_LABEL: Record<SessionState, string> = {
-  ON_SALE: "예매 가능",
-  TEMPORARILY_UNAVAILABLE: "일시 품절",
-  SOLD_OUT: "매진",
-  PREPARING: "준비 중",
-  UNAVAILABLE: "판매 불가",
-  UPCOMING: "판매 예정",
-  PAUSED: "판매 일시 중지",
-  CLOSED: "판매 종료",
-  CANCELED: "공연 취소",
-};
 
 const monthLabelFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
 
