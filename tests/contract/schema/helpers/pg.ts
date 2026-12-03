@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client, Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
 import { parseDatabaseUrl, TEST_DB_SUFFIX } from "../../../../src/server/config/database-config";
@@ -152,7 +152,7 @@ export function runPrisma(
     // tests that exercise the environment guard pass it explicitly ("" = missing).
     const env: NodeJS.ProcessEnv = { ...process.env, NAZIR_RUNTIME_ENV: "test", ...opts.env, DATABASE_URL: opts.databaseUrl };
     // `prisma db seed` runs "tsx prisma/seed.ts" through the shell: make node_modules/.bin resolvable (npx would do this).
-    env.PATH = `${resolve(REPO_ROOT, "node_modules/.bin")}:${env.PATH ?? ""}`;
+    env.PATH = [resolve(REPO_ROOT, "node_modules/.bin"), env.PATH ?? process.env.PATH ?? ""].join(delimiter);
     if (opts.shadowUrl) env.SHADOW_DATABASE_URL = opts.shadowUrl;
     else delete env.SHADOW_DATABASE_URL;
     // Same for the direct (Neon "unpooled") URL: never inherit an ambient value.
@@ -253,7 +253,8 @@ export default defineConfig({
 });
 `,
   );
-  symlinkSync(resolve(REPO_ROOT, "node_modules"), join(dir, "node_modules"), "dir");
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+  symlinkSync(resolve(REPO_ROOT, "node_modules"), join(dir, "node_modules"), linkType);
   const file = (name: string) => join(dir, "prisma/migrations", name, "migration.sql");
   return {
     dir,

@@ -205,6 +205,7 @@ const vocab = (table: string, column: string, values: readonly string[], suffix 
 });
 
 export const CHECKS: CheckSpec[] = [
+  { table: "session_seats", name: "session_seats_reserve_release_requires_blocked", columns: ["reserve_release_eligible", "status"] },
  {name:"operational_alert_deliveries_status_ck",table:"operational_alert_deliveries",columns:["status"]},
  {name:"operational_alert_deliveries_attempt_ck",table:"operational_alert_deliveries",columns:["attempt_count"]},
  {name:"operational_alert_deliveries_state_ck",table:"operational_alert_deliveries",columns:["status","lease_token","locked_until","next_attempt_at","delivered_at"]},
