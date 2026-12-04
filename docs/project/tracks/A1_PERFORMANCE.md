@@ -75,3 +75,20 @@
    - 공개 카탈로그 `getPublicShow`·`getPublicSeatMap`: 내부 순차 조회 3회(병렬 가능)
 4. **Vercel 함수 Cold Start**: 미측정(로그 접근은 가능하나 보호된 Preview 요청을 자동화할 수 없음).
 5. **좌석 갱신 부하**: 5초 주기, 탭당 분당 12회는 기존과 같다(IP당 300회/60초 한도 기준 약 25탭).
+
+## 회귀 방지 기준 (다음 UI/UX 작업부터 적용)
+- 단계별 상한(로컬 sin1 재현, Warm 중앙값): 일반 이동 ≤ 500ms, 예매 내부 단계 ≤ 1,000ms, 클릭 후 URL·셸 반응 ≤ 100ms.
+- DB 왕복 상한(`scripts/perf/measure.mjs`의 `dbRoundTrips`):
+  - 홈·회차·본인인증 화면: 6회
+  - 좌석 화면: 12회
+  - 예매 목록·상세: 10회 / 11회
+- 로딩 크기 상한(첫 방문): JS 170KB, CSS 120KB. 폰트는 다음 작업에서 줄이고 새 기준을 정한다.
+- UI/UX 변경 후 짧은 확인(데스크톱·모바일 각 Warm 2회)으로 위 기준을 넘지 않는지 본다.
+
+## 실제 Preview 자동 검증 방법 (다음 작업)
+- Vercel 공식 방식인 **Protection Bypass for Automation**을 쓴다. 요청 헤더 `x-vercel-protection-bypass`로 보호된 Preview를 연다.
+- 보호 설정 자체는 그대로 둔다.
+- 이 세션에서는 bypass 키 생성이 권한 정책에 막혔다. 다음 둘 중 하나가 필요하다.
+  - 사용자가 Vercel 대시보드(Project → Settings → Deployment Protection → Protection Bypass for Automation)에서 키를 만들고, 안전 입력 창으로 전달한다.
+  - 사용자가 이 작업을 명시적으로 허용한다.
+- 키는 문서·로그·GitHub에 남기지 않는다. 검증이 끝나면 폐기한다.
