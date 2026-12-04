@@ -1,0 +1,194 @@
+| run | profile | state | step | n | median | p75 | p95 | DB RT | req |
+|---|---|---|---|---|---|---|---|---|---|
+| before-iad1 | desktop | cold | home | 3 | 2307 | 2311 | 2311 | 9 | 29 |
+| before-iad1 | desktop | cold | home→booking | 3 | 2192 | 2193 | 2193 | 9 | 8 |
+| before-iad1 | desktop | cold | booking→verify | 3 | 2153 | 2154 | 2154 | 9 | 2 |
+| before-iad1 | desktop | cold | verify→mockIdentity | 3 | 3643 | 3658 | 3658 | 16 | 53 |
+| before-iad1 | desktop | cold | identity→complete | 3 | 8391 | 8475 | 8475 | 37 | 43 |
+| before-iad1 | desktop | cold | complete→seats | 3 | 4658 | 4676 | 4676 | 20 | 1 |
+| before-iad1 | desktop | cold | seats→order | 3 | 9185 | 9199 | 9199 | 47 | 5 |
+| before-iad1 | desktop | cold | order→orders | 3 | 2348 | 2349 | 2349 | 10 | 54 |
+| before-iad1 | desktop | cold | orders→detail | 3 | 2518 | 2520 | 2520 | 11 | 1 |
+| before-iad1 | desktop | cold | back→orders | 3 | 20 | 20 | 20 | 0 | 0 |
+| before-iad1 | desktop | cold | revisit home | 3 | 2313 | 2317 | 2317 | 9 | 40 |
+| before-iad1 | desktop | cold | home→booking(2nd) | 3 | 2144 | 2177 | 2177 | 9 | 1 |
+| before-iad1 | desktop | warm | home | 3 | 2308 | 2313 | 2313 | 9 | 29 |
+| before-iad1 | desktop | warm | home→booking | 3 | 2100 | 2131 | 2131 | 9 | 9 |
+| before-iad1 | desktop | warm | booking→verify | 3 | 2106 | 2139 | 2139 | 9 | 2 |
+| before-iad1 | desktop | warm | verify→mockIdentity | 3 | 3625 | 3626 | 3626 | 16 | 53 |
+| before-iad1 | desktop | warm | identity→complete | 3 | 8379 | 8394 | 8394 | 37 | 43 |
+| before-iad1 | desktop | warm | complete→seats | 3 | 4668 | 4670 | 4670 | 20 | 1 |
+| before-iad1 | desktop | warm | seats→order | 3 | 9175 | 9186 | 9186 | 47 | 5 |
+| before-iad1 | desktop | warm | order→orders | 3 | 2314 | 2328 | 2328 | 10 | 49 |
+| before-iad1 | desktop | warm | orders→detail | 3 | 2516 | 2520 | 2520 | 11 | 1 |
+| before-iad1 | desktop | warm | back→orders | 3 | 20 | 21 | 21 | 0 | 0 |
+| before-iad1 | desktop | warm | revisit home | 3 | 2313 | 2319 | 2319 | 9 | 40 |
+| before-iad1 | desktop | warm | home→booking(2nd) | 3 | 2129 | 2182 | 2182 | 9 | 1 |
+| before-iad1 | mobile | cold | home | 1 | 2329 | 2329 | 2329 | 9 | 29 |
+| before-iad1 | mobile | cold | home→booking | 1 | 2368 | 2368 | 2368 | 9 | 8 |
+| before-iad1 | mobile | cold | booking→verify | 1 | 2168 | 2168 | 2168 | 9 | 2 |
+| before-iad1 | mobile | cold | verify→mockIdentity | 1 | 3723 | 3723 | 3723 | 16 | 53 |
+| before-iad1 | mobile | cold | identity→complete | 1 | 8575 | 8575 | 8575 | 37 | 43 |
+| before-iad1 | mobile | cold | complete→seats | 1 | 4858 | 4858 | 4858 | 20 | 1 |
+| before-iad1 | mobile | cold | seats→order | 1 | 9256 | 9256 | 9256 | 47 | 5 |
+| before-iad1 | mobile | cold | order→orders | 1 | 2417 | 2417 | 2417 | 10 | 53 |
+| before-iad1 | mobile | cold | orders→detail | 1 | 2649 | 2649 | 2649 | 11 | 1 |
+| before-iad1 | mobile | cold | back→orders | 1 | 121 | 121 | 121 | 0 | 0 |
+| before-iad1 | mobile | cold | revisit home | 1 | 2318 | 2318 | 2318 | 9 | 40 |
+| before-iad1 | mobile | cold | home→booking(2nd) | 1 | 2279 | 2279 | 2279 | 9 | 1 |
+| before-iad1 | mobile | warm | home | 3 | 2320 | 2321 | 2321 | 9 | 29 |
+| before-iad1 | mobile | warm | home→booking | 3 | 2310 | 2329 | 2329 | 9 | 8 |
+| before-iad1 | mobile | warm | booking→verify | 3 | 2125 | 2202 | 2202 | 9 | 2 |
+| before-iad1 | mobile | warm | verify→mockIdentity | 3 | 3707 | 3771 | 3771 | 16 | 53 |
+| before-iad1 | mobile | warm | identity→complete | 3 | 8550 | 8556 | 8556 | 37 | 43 |
+| before-iad1 | mobile | warm | complete→seats | 3 | 4824 | 4835 | 4835 | 20 | 1 |
+| before-iad1 | mobile | warm | seats→order | 3 | 9231 | 9287 | 9287 | 47 | 5 |
+| before-iad1 | mobile | warm | order→orders | 3 | 2419 | 2442 | 2442 | 10 | 54 |
+| before-iad1 | mobile | warm | orders→detail | 3 | 2630 | 2631 | 2631 | 11 | 1 |
+| before-iad1 | mobile | warm | back→orders | 3 | 67 | 98 | 98 | 0 | 0 |
+| before-iad1 | mobile | warm | revisit home | 3 | 2317 | 2323 | 2323 | 9 | 40 |
+| before-iad1 | mobile | warm | home→booking(2nd) | 3 | 2210 | 2213 | 2213 | 9 | 1 |
+| after-code-iad1 | desktop | cold | home | 1 | 1955 | 1955 | 1955 | 6 | 30 |
+| after-code-iad1 | desktop | cold | home→booking | 1 | 1215 | 1215 | 1215 | 6 | 10 |
+| after-code-iad1 | desktop | cold | booking→verify | 1 | 1234 | 1234 | 1234 | 6 | 1 |
+| after-code-iad1 | desktop | cold | verify→mockIdentity | 1 | 3643 | 3643 | 3643 | 16 | 53 |
+| after-code-iad1 | desktop | cold | identity→complete | 1 | 8207 | 8207 | 8207 | 34 | 43 |
+| after-code-iad1 | desktop | cold | complete→seats | 1 | 2090 | 2090 | 2090 | 12 | 2 |
+| after-code-iad1 | desktop | cold | seats→order | 1 | 9186 | 9186 | 9186 | 47 | 3 |
+| after-code-iad1 | desktop | cold | order→orders | 1 | 2348 | 2348 | 2348 | 10 | 54 |
+| after-code-iad1 | desktop | cold | orders→detail | 1 | 2513 | 2513 | 2513 | 11 | 1 |
+| after-code-iad1 | desktop | cold | back→orders | 1 | 29 | 29 | 29 | 0 | 0 |
+| after-code-iad1 | desktop | cold | revisit home | 1 | 1837 | 1837 | 1837 | 6 | 40 |
+| after-code-iad1 | desktop | cold | home→booking(2nd) | 1 | 1194 | 1194 | 1194 | 6 | 2 |
+| after-code-iad1 | desktop | warm | home | 2 | 1165 | 1204 | 1204 | 6 | 31 |
+| after-code-iad1 | desktop | warm | home→booking | 2 | 1209 | 1221 | 1221 | 6 | 10 |
+| after-code-iad1 | desktop | warm | booking→verify | 2 | 1204 | 1207 | 1207 | 6 | 1 |
+| after-code-iad1 | desktop | warm | verify→mockIdentity | 2 | 3628 | 3642 | 3642 | 16 | 53 |
+| after-code-iad1 | desktop | warm | identity→complete | 2 | 8126 | 8211 | 8211 | 34 | 43 |
+| after-code-iad1 | desktop | warm | complete→seats | 2 | 2066 | 2074 | 2074 | 12 | 1 |
+| after-code-iad1 | desktop | warm | seats→order | 2 | 9165 | 9198 | 9198 | 47 | 3 |
+| after-code-iad1 | desktop | warm | order→orders | 2 | 2307 | 2340 | 2340 | 10 | 49 |
+| after-code-iad1 | desktop | warm | orders→detail | 2 | 2515 | 2519 | 2519 | 11 | 1 |
+| after-code-iad1 | desktop | warm | back→orders | 2 | 17 | 19 | 19 | 0 | 0 |
+| after-code-iad1 | desktop | warm | revisit home | 2 | 1833 | 1881 | 1881 | 6 | 40 |
+| after-code-iad1 | desktop | warm | home→booking(2nd) | 2 | 1198 | 1224 | 1224 | 6 | 1 |
+| after-code-iad1 | mobile | cold | home | 1 | 2088 | 2088 | 2088 | 6 | 31 |
+| after-code-iad1 | mobile | cold | home→booking | 1 | 1372 | 1372 | 1372 | 6 | 8 |
+| after-code-iad1 | mobile | cold | booking→verify | 1 | 1232 | 1232 | 1232 | 6 | 1 |
+| after-code-iad1 | mobile | cold | verify→mockIdentity | 1 | 3677 | 3677 | 3677 | 16 | 53 |
+| after-code-iad1 | mobile | cold | identity→complete | 1 | 8340 | 8340 | 8340 | 34 | 43 |
+| after-code-iad1 | mobile | cold | complete→seats | 1 | 2300 | 2300 | 2300 | 12 | 1 |
+| after-code-iad1 | mobile | cold | seats→order | 1 | 9240 | 9240 | 9240 | 47 | 3 |
+| after-code-iad1 | mobile | cold | order→orders | 1 | 2453 | 2453 | 2453 | 10 | 53 |
+| after-code-iad1 | mobile | cold | orders→detail | 1 | 2626 | 2626 | 2626 | 11 | 1 |
+| after-code-iad1 | mobile | cold | back→orders | 1 | 93 | 93 | 93 | 0 | 0 |
+| after-code-iad1 | mobile | cold | revisit home | 1 | 1934 | 1934 | 1934 | 6 | 41 |
+| after-code-iad1 | mobile | cold | home→booking(2nd) | 1 | 1323 | 1323 | 1323 | 6 | 2 |
+| after-code-iad1 | mobile | warm | home | 2 | 1215 | 1252 | 1252 | 6 | 30 |
+| after-code-iad1 | mobile | warm | home→booking | 2 | 1385 | 1394 | 1394 | 6 | 8 |
+| after-code-iad1 | mobile | warm | booking→verify | 2 | 1244 | 1254 | 1254 | 6 | 1 |
+| after-code-iad1 | mobile | warm | verify→mockIdentity | 2 | 3672 | 3672 | 3672 | 16 | 53 |
+| after-code-iad1 | mobile | warm | identity→complete | 2 | 8310 | 8319 | 8319 | 34 | 43 |
+| after-code-iad1 | mobile | warm | complete→seats | 2 | 2234 | 2277 | 2277 | 12 | 1 |
+| after-code-iad1 | mobile | warm | seats→order | 2 | 9231 | 9246 | 9246 | 47 | 3 |
+| after-code-iad1 | mobile | warm | order→orders | 2 | 2432 | 2478 | 2478 | 10 | 49 |
+| after-code-iad1 | mobile | warm | orders→detail | 2 | 2621 | 2656 | 2656 | 11 | 1 |
+| after-code-iad1 | mobile | warm | back→orders | 2 | 74 | 129 | 129 | 0 | 0 |
+| after-code-iad1 | mobile | warm | revisit home | 2 | 1910 | 1937 | 1937 | 6 | 41 |
+| after-code-iad1 | mobile | warm | home→booking(2nd) | 2 | 1239 | 1289 | 1289 | 6 | 1 |
+| before-sin1 | desktop | cold | home | 2 | 503 | 555 | 555 | 9 | 29 |
+| before-sin1 | desktop | cold | home→booking | 2 | 374 | 392 | 392 | 9 | 9 |
+| before-sin1 | desktop | cold | booking→verify | 2 | 371 | 373 | 373 | 9 | 2 |
+| before-sin1 | desktop | cold | verify→mockIdentity | 2 | 409 | 459 | 459 | 16 | 53 |
+| before-sin1 | desktop | cold | identity→complete | 2 | 525 | 527 | 527 | 37 | 43 |
+| before-sin1 | desktop | cold | complete→seats | 2 | 389 | 394 | 394 | 20 | 1 |
+| before-sin1 | desktop | cold | seats→order | 2 | 476 | 488 | 488 | 41 | 4 |
+| before-sin1 | desktop | cold | order→orders | 2 | 326 | 329 | 329 | 10 | 49 |
+| before-sin1 | desktop | cold | orders→detail | 2 | 360 | 377 | 377 | 11 | 1 |
+| before-sin1 | desktop | cold | back→orders | 2 | 19 | 24 | 24 | 0 | 0 |
+| before-sin1 | desktop | cold | revisit home | 2 | 349 | 360 | 360 | 9 | 40 |
+| before-sin1 | desktop | cold | home→booking(2nd) | 2 | 359 | 362 | 362 | 9 | 1 |
+| before-sin1 | desktop | warm | home | 4 | 380 | 382 | 456 | 9 | 29 |
+| before-sin1 | desktop | warm | home→booking | 4 | 364 | 364 | 373 | 9 | 9 |
+| before-sin1 | desktop | warm | booking→verify | 4 | 353 | 353 | 372 | 9 | 2 |
+| before-sin1 | desktop | warm | verify→mockIdentity | 4 | 426 | 438 | 459 | 16 | 53 |
+| before-sin1 | desktop | warm | identity→complete | 4 | 527 | 528 | 544 | 37 | 43 |
+| before-sin1 | desktop | warm | complete→seats | 4 | 373 | 395 | 396 | 20 | 1 |
+| before-sin1 | desktop | warm | seats→order | 4 | 482 | 483 | 499 | 41 | 4 |
+| before-sin1 | desktop | warm | order→orders | 4 | 344 | 346 | 346 | 10 | 49 |
+| before-sin1 | desktop | warm | orders→detail | 4 | 359 | 375 | 377 | 11 | 1 |
+| before-sin1 | desktop | warm | back→orders | 4 | 17 | 20 | 22 | 0 | 0 |
+| before-sin1 | desktop | warm | revisit home | 4 | 341 | 346 | 348 | 9 | 40 |
+| before-sin1 | desktop | warm | home→booking(2nd) | 4 | 362 | 372 | 377 | 9 | 1 |
+| before-sin1 | mobile | cold | home | 2 | 933 | 1259 | 1259 | 9 | 26 |
+| before-sin1 | mobile | cold | home→booking | 2 | 481 | 599 | 599 | 9 | 8 |
+| before-sin1 | mobile | cold | booking→verify | 2 | 411 | 519 | 519 | 9 | 2 |
+| before-sin1 | mobile | cold | verify→mockIdentity | 2 | 451 | 524 | 524 | 16 | 37 |
+| before-sin1 | mobile | cold | identity→complete | 2 | 756 | 820 | 820 | 37 | 43 |
+| before-sin1 | mobile | cold | complete→seats | 2 | 527 | 595 | 595 | 20 | 1 |
+| before-sin1 | mobile | cold | seats→order | 2 | 326 | 348 | 348 | 41 | 4 |
+| before-sin1 | mobile | cold | order→orders | 2 | 437 | 539 | 539 | 10 | 49 |
+| before-sin1 | mobile | cold | orders→detail | 2 | 440 | 454 | 454 | 11 | 1 |
+| before-sin1 | mobile | cold | back→orders | 2 | 56 | 102 | 102 | 0 | 0 |
+| before-sin1 | mobile | cold | revisit home | 2 | 359 | 368 | 368 | 9 | 37 |
+| before-sin1 | mobile | cold | home→booking(2nd) | 2 | 407 | 502 | 502 | 9 | 1 |
+| before-sin1 | mobile | warm | home | 4 | 868 | 927 | 1167 | 9 | 26 |
+| before-sin1 | mobile | warm | home→booking | 4 | 467 | 470 | 502 | 9 | 8 |
+| before-sin1 | mobile | warm | booking→verify | 4 | 440 | 444 | 454 | 9 | 2 |
+| before-sin1 | mobile | warm | verify→mockIdentity | 4 | 432 | 436 | 546 | 16 | 37 |
+| before-sin1 | mobile | warm | identity→complete | 4 | 765 | 773 | 780 | 37 | 43 |
+| before-sin1 | mobile | warm | complete→seats | 4 | 544 | 606 | 624 | 20 | 1 |
+| before-sin1 | mobile | warm | seats→order | 4 | 335 | 352 | 370 | 41 | 4 |
+| before-sin1 | mobile | warm | order→orders | 4 | 398 | 439 | 448 | 10 | 49 |
+| before-sin1 | mobile | warm | orders→detail | 4 | 229 | 399 | 477 | 11 | 1 |
+| before-sin1 | mobile | warm | back→orders | 4 | 86 | 110 | 155 | 0 | 0 |
+| before-sin1 | mobile | warm | revisit home | 4 | 394 | 394 | 434 | 9 | 37 |
+| before-sin1 | mobile | warm | home→booking(2nd) | 4 | 470 | 489 | 499 | 9 | 1 |
+| after-sin1 | desktop | cold | home | 2 | 491 | 494 | 494 | 6 | 29 |
+| after-sin1 | desktop | cold | home→booking | 2 | 388 | 393 | 393 | 6 | 11 |
+| after-sin1 | desktop | cold | booking→verify | 2 | 354 | 355 | 355 | 6 | 1 |
+| after-sin1 | desktop | cold | verify→mockIdentity | 2 | 458 | 476 | 476 | 16 | 53 |
+| after-sin1 | desktop | cold | identity→complete | 2 | 543 | 608 | 608 | 34 | 43 |
+| after-sin1 | desktop | cold | complete→seats | 2 | 377 | 397 | 397 | 12 | 2 |
+| after-sin1 | desktop | cold | seats→order | 2 | 468 | 469 | 469 | 41 | 2 |
+| after-sin1 | desktop | cold | order→orders | 2 | 327 | 347 | 347 | 10 | 49 |
+| after-sin1 | desktop | cold | orders→detail | 2 | 359 | 377 | 377 | 11 | 1 |
+| after-sin1 | desktop | cold | back→orders | 2 | 11 | 21 | 21 | 0 | 0 |
+| after-sin1 | desktop | cold | revisit home | 2 | 346 | 361 | 361 | 6 | 40 |
+| after-sin1 | desktop | cold | home→booking(2nd) | 2 | 361 | 362 | 362 | 6 | 4 |
+| after-sin1 | desktop | warm | home | 4 | 362 | 366 | 368 | 6 | 29 |
+| after-sin1 | desktop | warm | home→booking | 4 | 361 | 375 | 377 | 6 | 11 |
+| after-sin1 | desktop | warm | booking→verify | 4 | 354 | 354 | 370 | 6 | 1 |
+| after-sin1 | desktop | warm | verify→mockIdentity | 4 | 412 | 455 | 458 | 16 | 53 |
+| after-sin1 | desktop | warm | identity→complete | 4 | 560 | 562 | 675 | 34 | 43 |
+| after-sin1 | desktop | warm | complete→seats | 4 | 378 | 381 | 425 | 12 | 2 |
+| after-sin1 | desktop | warm | seats→order | 4 | 460 | 465 | 474 | 41 | 2 |
+| after-sin1 | desktop | warm | order→orders | 4 | 341 | 342 | 344 | 10 | 49 |
+| after-sin1 | desktop | warm | orders→detail | 4 | 360 | 360 | 360 | 11 | 1 |
+| after-sin1 | desktop | warm | back→orders | 4 | 18 | 21 | 29 | 0 | 0 |
+| after-sin1 | desktop | warm | revisit home | 4 | 336 | 345 | 353 | 6 | 40 |
+| after-sin1 | desktop | warm | home→booking(2nd) | 4 | 361 | 376 | 377 | 6 | 4 |
+| after-sin1 | mobile | cold | home | 2 | 944 | 953 | 953 | 6 | 26 |
+| after-sin1 | mobile | cold | home→booking | 2 | 346 | 480 | 480 | 6 | 9 |
+| after-sin1 | mobile | cold | booking→verify | 2 | 170 | 388 | 388 | 6 | 1 |
+| after-sin1 | mobile | cold | verify→mockIdentity | 2 | 584 | 590 | 590 | 16 | 53 |
+| after-sin1 | mobile | cold | identity→complete | 2 | 783 | 814 | 814 | 34 | 43 |
+| after-sin1 | mobile | cold | complete→seats | 2 | 530 | 553 | 553 | 12 | 2 |
+| after-sin1 | mobile | cold | seats→order | 2 | 291 | 309 | 309 | 41 | 2 |
+| after-sin1 | mobile | cold | order→orders | 2 | 392 | 411 | 411 | 10 | 49 |
+| after-sin1 | mobile | cold | orders→detail | 2 | 224 | 271 | 271 | 11 | 1 |
+| after-sin1 | mobile | cold | back→orders | 2 | 58 | 59 | 59 | 0 | 0 |
+| after-sin1 | mobile | cold | revisit home | 2 | 351 | 406 | 406 | 6 | 37 |
+| after-sin1 | mobile | cold | home→booking(2nd) | 2 | 187 | 444 | 444 | 6 | 2 |
+| after-sin1 | mobile | warm | home | 4 | 847 | 890 | 894 | 6 | 26 |
+| after-sin1 | mobile | warm | home→booking | 4 | 423 | 460 | 464 | 6 | 9 |
+| after-sin1 | mobile | warm | booking→verify | 4 | 224 | 419 | 441 | 6 | 1 |
+| after-sin1 | mobile | warm | verify→mockIdentity | 4 | 550 | 607 | 980 | 16 | 37 |
+| after-sin1 | mobile | warm | identity→complete | 4 | 665 | 726 | 822 | 34 | 43 |
+| after-sin1 | mobile | warm | complete→seats | 4 | 536 | 565 | 606 | 12 | 2 |
+| after-sin1 | mobile | warm | seats→order | 4 | 539 | 540 | 592 | 41 | 2 |
+| after-sin1 | mobile | warm | order→orders | 4 | 395 | 432 | 440 | 10 | 43 |
+| after-sin1 | mobile | warm | orders→detail | 4 | 357 | 434 | 447 | 11 | 2 |
+| after-sin1 | mobile | warm | back→orders | 4 | 78 | 90 | 103 | 0 | 0 |
+| after-sin1 | mobile | warm | revisit home | 4 | 386 | 404 | 457 | 6 | 37 |
+| after-sin1 | mobile | warm | home→booking(2nd) | 4 | 441 | 457 | 473 | 6 | 2 |
