@@ -23,6 +23,11 @@ export type VenueLayout = {
   rows: [number, number];
   /** Non-interactive reference marks, drawn approximately (not to scale). */
   marks: { label: string; col: number; gridRow: number; span?: number }[];
+  /**
+   * 무대 가로 범위(좌석 격자 열, 포함). 원본 안내도 사진(docs/design/reference/lumina-art-hall-seat-guide.jpg) 실측:
+   * 무대 왼쪽 끝은 B1 왼쪽 약 2석 = C3 열, 오른쪽 끝은 A16 오른쪽 = C21·E22·G24 열. Track B 자료에는 무대 치수가 없다.
+   */
+  stage: { from: number; to: number };
 };
 
 /** Version string the venue record must carry for this layout. Track F's import must use exactly this value. */
@@ -43,7 +48,14 @@ function build(): VenueLayout {
       { label: "출입구", col: Math.max(...cs) - 2, gridRow: Math.max(...rs) + 1, span: 3 },
       { label: "콘솔", col: Math.min(...cs) + 1, gridRow: Math.max(...rs) - 1, span: 3 },
     ],
+    stage: { from: colOf(seats, "seat-c-03"), to: colOf(seats, "seat-c-21") },
   };
+}
+
+function colOf(seats: readonly LayoutSeat[], key: string): number {
+  const s = seats.find((x) => x.key === key);
+  if (!s) throw new Error(`layout anchor ${key} missing`);
+  return s.col;
 }
 
 const LAYOUTS: Record<string, VenueLayout> = { [LUMINA_LAYOUT_VERSION]: build() };

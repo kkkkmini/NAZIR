@@ -74,3 +74,16 @@ describe("bindLayout — fail closed", () => {
     expect(c.seat).toBe(s[3]);
   });
 });
+
+describe("stage extent (original seat-guide photo)", () => {
+  it("spans from the C3 column to the C21 column, covering all of row A and B", () => {
+    const l = layoutFor(LUMINA_LAYOUT_VERSION)!;
+    expect(l.stage).toEqual({ from: 11, to: 30 });
+    for (const s of l.seats.filter((x) => x.row === "A" || x.row === "B")) {
+      expect(s.col).toBeGreaterThanOrEqual(l.stage.from);
+      expect(s.col).toBeLessThanOrEqual(l.stage.to);
+    }
+    // 사진상 무대 오른쪽 끝은 A16 바깥(A15에서 끝나지 않는다).
+    expect(l.stage.to).toBeGreaterThan(l.seats.find((x) => x.key === "seat-a-16")!.col);
+  });
+});

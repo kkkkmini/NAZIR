@@ -122,7 +122,7 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
             </button>
           ))}
         </div>
-        <Overview cells={cells} cols={layout.cols} rows={layout.rows} selectedIds={selectedIds} view={view} onJump={jump} />
+        <Overview cells={cells} cols={layout.cols} rows={layout.rows} stage={layout.stage} selectedIds={selectedIds} view={view} onJump={jump} />
       </div>
       {missing > 0 && (
         <p role="status" className="border-l-2 border-char bg-wash px-3 py-2 text-xs text-char-2" data-missing-seats={missing}>
@@ -131,9 +131,19 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
       )}
     <div ref={scroller} onScroll={measure} className="-mx-5 overflow-x-auto px-5 pb-2 sm:mx-0 sm:px-0" data-seat-scroll data-layout-version={version} data-zoom-level={zoom}>
       <div className="mx-auto flex w-max min-w-full flex-col items-center gap-6">
-        <div className="flex w-full max-w-[30rem] flex-col items-center gap-1.5">
-          <div className="h-1.5 w-full rounded-full bg-char/80" aria-hidden />
-          <p className="text-[0.6875rem] font-semibold tracking-[0.4em] text-char-3">STAGE</p>
+        {/* 무대: 좌석과 같은 격자 열에 맞춰 원본 안내도의 가로 범위(C3~C21 열)로 그린다. */}
+        <div
+          className="grid"
+          aria-hidden
+          data-stage={`${layout.stage.from}-${layout.stage.to}`}
+          style={{ ["--seat" as string]: z.seat, columnGap: z.gap, gridTemplateColumns: `repeat(${colCount}, var(--seat))` }}
+        >
+          <div
+            className="flex h-7 items-center justify-center rounded-[0.25rem] bg-char text-[0.625rem] font-semibold tracking-[0.4em] text-white"
+            style={{ gridColumn: `${layout.stage.from - c0 + 1} / ${layout.stage.to - c0 + 2}` }}
+          >
+            STAGE
+          </div>
         </div>
         <div
           role="group"
@@ -199,10 +209,11 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
 }
 
 /** 전체 객석 미니맵: 좌석 상태(선택 가능·선택함·불가)와 지금 화면에 보이는 영역. 누르면 그 위치로 이동한다. */
-function Overview({ cells, cols, rows, selectedIds, view, onJump }: { cells: BoundCell[]; cols: [number, number]; rows: [number, number]; selectedIds: ReadonlySet<string>; view: { left: number; width: number }; onJump: (fraction: number) => void }) {
+function Overview({ cells, cols, rows, stage, selectedIds, view, onJump }: { cells: BoundCell[]; cols: [number, number]; rows: [number, number]; stage: { from: number; to: number }; selectedIds: ReadonlySet<string>; view: { left: number; width: number }; onJump: (fraction: number) => void }) {
   const W = 3.5;
   const w = (cols[1] - cols[0] + 1) * W;
-  const h = (rows[1] - rows[0] + 1) * W;
+  const top = W * 2; // 무대 띠
+  const h = (rows[1] - rows[0] + 1) * W + top;
   return (
     <button
       type="button"
@@ -215,10 +226,11 @@ function Overview({ cells, cols, rows, selectedIds, view, onJump }: { cells: Bou
       data-overview
     >
       <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="block">
+        <rect x={(stage.from - cols[0]) * W} y={0} width={(stage.to - stage.from + 1) * W - 0.8} height={W} fill="#1f1f22" rx={0.6} data-overview-stage />
         {cells.map((c) => {
           const sel = c.seat && selectedIds.has(c.seat.sessionSeatId);
           const fill = !c.seat ? "none" : sel ? "#1f1f22" : c.seat.state === "AVAILABLE" ? "#9a9aa2" : "#e4e4e8";
-          return <rect key={c.key} x={(c.col - cols[0]) * W} y={(c.gridRow - rows[0]) * W} width={W - 0.8} height={W - 0.8} fill={fill} stroke={c.seat ? "none" : "#c8c8cc"} strokeWidth={0.4} />;
+          return <rect key={c.key} x={(c.col - cols[0]) * W} y={(c.gridRow - rows[0]) * W + top} width={W - 0.8} height={W - 0.8} fill={fill} stroke={c.seat ? "none" : "#c8c8cc"} strokeWidth={0.4} />;
         })}
         {view.width < 1 && <rect x={view.left * w} y={0.3} width={view.width * w} height={h - 0.6} fill="none" stroke="#1f1f22" strokeWidth={0.9} rx={1} data-viewport />}
       </svg>
