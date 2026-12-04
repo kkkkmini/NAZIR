@@ -44,7 +44,6 @@ export async function getSeatMap(sessionId: string | undefined): Promise<SeatMap
     const qr = await quotaP;
     if (!qr.ok) throw qr.e;
     const quota = qr.v;
-    if (quota.kind === "identity-required") return { kind: "identity-required", sessionId: map.session.id, reason: quota.reason };
     const seats = map.seats.map(toSeatView);
     return {
       kind: "live",
@@ -52,7 +51,14 @@ export async function getSeatMap(sessionId: string | undefined): Promise<SeatMap
       sessionStartsAt: map.session.startsAt,
       seats,
       layout: bindLayout(map.seatMap.version, seats),
-      quota: quota.quota,
+      // 본인인증 순서 개선(2026-12-04): 인증 전에도 좌석 배치를 보고 "희망 좌석"을 고를 수 있다(점유 아님).
+      // 그때 quota는 회차의 1회 주문 최대 좌석 수(서버 값)만 쓰고, 확보 버튼은 본인인증으로 안내한다.
+      // 실제 확보는 인증 후 POST /orders가 다시 검증한다(인증·CSRF·한도·진행 중 주문·이중 판매 방지 그대로).
+      quota:
+        quota.kind === "ok"
+          ? quota.quota
+          : { seatLimit: map.session.maxSeatsPerOrder, countedSeats: 0, remaining: map.session.maxSeatsPerOrder, activeOrderId: null },
+      identity: quota.kind === "ok" ? "verified" : { required: quota.reason },
       testData: source.testData,
     };
   }

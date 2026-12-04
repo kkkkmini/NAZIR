@@ -13,6 +13,8 @@ import type { BoundCell } from "./venue/venue-layout";
 import { useSeatSelection } from "./use-seat-selection";
 import { useLiveSeats } from "./use-live-seats";
 import { STATE_LABEL } from "@/components/booking/session-labels";
+import { clearWishSeats, saveWishSeats, takeWishSeats } from "@/components/booking/wish-seats";
+import { saveSelectedSessionId } from "@/components/booking/selected-session";
 
 /**
  * A3-3 좌석 선택 컨테이너: 선택 로직 + 점유 요청 + 결과 처리.
@@ -41,10 +43,16 @@ type SeatPickerProps = {
   dev: boolean;
   /** 실제 주문 생성(POST /orders)과 실제 배치도. 없으면 [DEV] 시뮬레이션·격자 배치. */
   live?: { version: string; cells: BoundCell[] };
+  /**
+   * 본인인증 순서 개선(2026-12-04): 예매용 본인인증 세션이 없으면 그 사유. 이때 고른 좌석은 "희망 좌석"이며
+   * 서버에 확보 요청을 보내지 않는다. 버튼은 희망 좌석을 이 탭에 기억하고 본인인증으로 보낸다.
+   */
+  identityRequired?: "missing" | "lookup-only" | "other-browser" | null;
 } & ({ readOnly?: false; quota: QuotaView } | { readOnly: true; quota: null; seatLimit: number });
 
 export function SeatPicker(props: SeatPickerProps) {
   const { sessionId, sessionStartsAt, showTitle, dev, readOnly, quota, live } = props;
+  const needsIdentity = !readOnly && Boolean(live) && Boolean(props.identityRequired);
   // 실제 좌석: 5초 갱신(Q-031). 배치도·상태는 항상 최신 서버 응답 기준.
   /** 갱신 콜백은 아래 상태를 쓰므로 ref로 넘긴다(선언 순서와 무관하게 최신 함수 호출). */
   const seatsUpdateRef = useRef<((cells: BoundCell[]) => void) | null>(null);
@@ -59,7 +67,7 @@ export function SeatPicker(props: SeatPickerProps) {
   const orderHref = (id: string) => (live ? `/booking/order?orderId=${encodeURIComponent(id)}` : `/booking/order?hold=${encodeURIComponent(id)}`);
   /** 같은 선택의 같은 시도에는 같은 Idempotency-Key(응답 유실 후 재시도해도 주문 1건). 확정 응답을 받으면 버린다. */
   const attempt = useRef<{ sig: string; key: string } | null>(null);
-  const { selected, selectedIds, displayTotal, toggle, clear, prune } = useSeatSelection(seats, remaining);
+  const { selected, selectedIds, displayTotal, toggle, clear, prune, restore } = useSeatSelection(seats, remaining);
 
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -68,8 +76,39 @@ export function SeatPicker(props: SeatPickerProps) {
 
   // 성능: 좌석 확보 후 주문 확인(A3-4)으로 router.push한다. 그 경로의 정적 셸·코드를 미리 받아 둔다(주문 데이터는 받지 않음).
   useEffect(() => {
-    router.prefetch("/booking/order");
-  }, [router]);
+    router.prefetch(needsIdentity ? "/booking/verify" : "/booking/order");
+  }, [router, needsIdentity]);
+
+  // 인증 후 돌아오면 같은 회차의 희망 좌석을 한 번만 복원한다. 최신 서버 상태(AVAILABLE)·가격으로 다시 확인하고,
+  // 바뀐 점은 알린다. 자동 확보는 하지 않는다(7분은 사용자가 "좌석 확보"를 누른 때부터).
+  useEffect(() => {
+    if (needsIdentity || readOnly || !live) return;
+    const wish = takeWishSeats(sessionId);
+    if (!wish || wish.length === 0) return;
+    // 첫 화면을 그린 다음 복원한다(effect 안 동기 setState 회피).
+    const t = window.setTimeout(() => {
+      const now = new Map(seats.map((s) => [s.sessionSeatId, s]));
+      const ok = wish.filter((w) => now.get(w.id)?.state === "AVAILABLE").slice(0, remaining);
+      const gone = wish.filter((w) => !ok.includes(w));
+      const repriced = ok.filter((w) => now.get(w.id)!.price !== w.price);
+      restore(ok.map((w) => w.id));
+      if (gone.length > 0) {
+        setNotice({
+          tone: "error",
+          title: "본인인증 전에 고른 좌석 중 지금은 선택할 수 없는 좌석이 있습니다.",
+          body: "다른 고객이 먼저 확보했거나 판매 상태가 바뀌었습니다. 나머지 좌석만 다시 선택해 두었습니다. 아직 확보되지 않았습니다.",
+          failedLabels: gone.map((w) => w.label),
+        });
+      } else if (repriced.length > 0) {
+        setNotice({ tone: "info", title: "선택한 좌석의 가격이 바뀌었습니다.", body: "현재 가격으로 다시 표시했습니다. 금액을 확인한 뒤 좌석 확보를 눌러 주세요." });
+      } else {
+        setNotice({ tone: "info", title: "본인인증 전에 고른 좌석을 다시 선택해 두었습니다.", body: "아직 확보되지 않았습니다. 좌석 확보를 누르면 그때부터 7분 동안 좌석이 유지됩니다." });
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
+    // 최초 표시 때 한 번만(좌석 갱신마다 다시 실행하지 않는다).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 갱신으로 선택한 좌석이 다른 고객에게 확보되는 등 더 이상 선택할 수 없게 되면 선택에서 빼고 알린다(나머지 선택은 유지).
   useEffect(() => {
@@ -116,6 +155,14 @@ export function SeatPicker(props: SeatPickerProps) {
 
   function submit() {
     if (readOnly || selected.length === 0 || pending) return;
+    if (needsIdentity) {
+      // 희망 좌석만 기억하고 본인인증으로 이동한다. 서버 확보·주문 생성 없음.
+      saveWishSeats(sessionId, selected.map((s) => ({ id: s.sessionSeatId, label: s.label, price: s.price })));
+      saveSelectedSessionId(sessionId);
+      router.push("/booking/verify");
+      return;
+    }
+    clearWishSeats();
     const ids = selected.map((s) => s.sessionSeatId);
     const labels = new Map(seats.map((s) => [s.sessionSeatId, s.label]));
     setNotice(null);
@@ -158,6 +205,12 @@ export function SeatPicker(props: SeatPickerProps) {
     ? { tone: "error", title: "좌석 정보가 바뀌어 좌석을 선택할 수 없습니다.", body: "좌석 배치 정보를 다시 확인해야 합니다. 페이지를 새로고침하거나 잠시 후 다시 시도해 주세요.", action: { href: `/booking/seats?session=${encodeURIComponent(sessionId)}`, label: "새로고침" } }
     : live && !liveSeats.sellable
     ? { tone: "error", title: `지금은 이 회차를 예매할 수 없습니다 (${STATE_LABEL[liveSeats.sessionStatus] ?? "판매 불가"}).`, body: "판매 상태가 바뀌었습니다. 회차를 다시 선택해 주세요.", action: { href: "/booking", label: "회차 다시 선택" } }
+    : needsIdentity
+    ? props.identityRequired === "lookup-only"
+      ? { tone: "info", title: "예매 확인용 본인인증으로는 좌석을 확보할 수 없습니다.", body: "좌석을 고른 뒤 예매용 본인인증을 진행해 주세요. 고른 좌석은 아직 확보되지 않았습니다." }
+      : props.identityRequired === "other-browser"
+        ? { tone: "info", title: "본인인증을 진행한 브라우저에서만 좌석을 확보할 수 있습니다.", body: "좌석을 고른 뒤 이 브라우저에서 다시 본인인증해 주세요." }
+        : null
     : quota?.activeOrderId
     ? {
         tone: "info",
@@ -188,13 +241,13 @@ export function SeatPicker(props: SeatPickerProps) {
       onClick={submit}
       disabled={selected.length === 0 || pending || liveBlocked}
       aria-busy={pending}
-      data-action="hold"
+      data-action={needsIdentity ? "verify-then-hold" : "hold"}
       className={
         "shrink-0 rounded-[0.25rem] bg-btn font-semibold text-white transition-colors hover:bg-btn-hover disabled:cursor-not-allowed disabled:bg-wash disabled:text-char-3 " +
         (size === "lg" ? "min-h-[3.25rem] w-full px-6 text-base" : "min-h-12 px-6 text-[0.9375rem]")
       }
     >
-      {pending ? "좌석 확보 중…" : "좌석 확보"}
+      {needsIdentity ? "본인인증 후 좌석 확보" : pending ? "좌석 확보 중…" : "좌석 확보"}
       {dev && !pending && <span className="ml-2 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">DEV</span>}
     </button>
     );
@@ -261,7 +314,7 @@ export function SeatPicker(props: SeatPickerProps) {
 
         {/* 선택 요약 — 데스크톱 */}
         <aside aria-label="선택한 좌석" className="hidden lg:block lg:pl-10">
-          <div className="flex flex-col gap-5 lg:sticky lg:top-6 lg:py-8">
+          <div className="flex flex-col gap-5 lg:sticky lg:top-22 lg:py-8">
             <div className="flex items-baseline justify-between">
               <h2 className="text-base font-bold text-char">선택 좌석</h2>
               <p className="text-[0.8125rem] tabular-nums text-char-3" data-selected-count>

@@ -8,7 +8,7 @@ import { TicketIcon } from "./icons";
 export function SiteHeader({ overlay = false, tone = "dark" }: { overlay?: boolean; tone?: "dark" | "light" }) {
   if (tone === "light") {
     return (
-      <header className="border-b border-rule bg-paper">
+      <header className="sticky top-0 z-30 border-b border-rule bg-paper">
         <div className="mx-auto flex h-14 max-w-[77.5rem] items-center justify-between px-5 sm:px-8 md:h-16">
           <Link href="/" className="text-base font-extrabold tracking-[0.3em] text-char md:text-lg" aria-label="NAZIR 홈">
             NAZIR

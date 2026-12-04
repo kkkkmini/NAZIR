@@ -179,7 +179,7 @@ function LiveComplete(
         <SessionInfo showTitle={showTitle} sessions={sessions} dev={devData} editable={false} heading="예매 정보" />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Link href={selectedId ? `/booking/seats?session=${encodeURIComponent(selectedId)}` : "/booking/seats"} className={primary} data-action="to-seats">
-            좌석 선택으로 이동
+            좌석 확보로 이동
           </Link>
         </div>
       </Result>
@@ -264,7 +264,7 @@ function IdentityComplete(props: Exclude<Props, { kind: "live" }> & { purpose: I
         <SessionInfo showTitle={showTitle} sessions={sessions} dev editable={false} heading="예매 정보" />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Link href={selectedId ? `/booking/seats?session=${encodeURIComponent(selectedId)}` : "/booking/seats"} className={primary} data-action="to-seats">
-            좌석 선택으로 이동
+            좌석 확보로 이동
             {devTag}
           </Link>
         </div>

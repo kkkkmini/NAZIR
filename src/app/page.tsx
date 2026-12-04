@@ -13,7 +13,7 @@ import { luminaArtHall } from "@/content/venue";
 
 /**
  * A1 〈나지르〉 공연 소개·예매 랜딩 (docs/design/01_IA.md §3.1, §4.1) — A안 화이트 미니멀.
- * - 본인인증을 시작하지 않는다(D-004: 인증은 회차 선택 후, 좌석 선택 전).
+ * - 본인인증을 시작하지 않는다(2026-12-04: 회차 → 희망 좌석 → 본인인증 → 좌석 확보).
  * - 공연 사실은 Track B 정본(src/content). 회차·판매 상태·가격은 서버(공개 카탈로그) 값만 표시한다(R-E).
  * - 확정되지 않은 콘텐츠는 항목마다 반복하지 않고 묶어서 "추후 공개"로 안내한다.
  * - 포스터는 제작 예정. 없으면 빈 자리(작품 표기만)를 보여주고 가짜 이미지를 쓰지 않는다.
@@ -32,9 +32,9 @@ const pendingFacts = facts.filter((f) => !f.value);
 /** 예매 진행 순서 — 확정 정책(D-002, D-004, D-006)과 User Flow 1.1을 따른다. */
 const bookingSteps = [
   { title: "회차 선택", body: "관람할 날짜와 시간을 고릅니다." },
-  { title: "본인인증", body: "좌석을 고르기 전에 휴대전화 본인인증을 합니다. 비회원으로 예매할 수 있습니다." },
-  { title: "좌석 선택", body: "배치도에서 좌석을 고릅니다. 한 번에 최대 10석까지 예매할 수 있습니다." },
-  { title: "결제", body: "확보한 좌석은 7분 동안 유지됩니다. 시간 안에 결제해 주세요." },
+  { title: "좌석 선택", body: "배치도에서 원하는 좌석을 고릅니다. 한 번에 최대 10석까지 예매할 수 있습니다." },
+  { title: "본인인증", body: "좌석을 확보하기 전에 휴대전화 본인인증을 합니다. 비회원으로 예매할 수 있습니다." },
+  { title: "좌석 확보·결제", body: "인증 후 좌석을 확보하면 7분 동안 유지됩니다. 시간 안에 결제해 주세요." },
   { title: "예매 확인서", body: "결제가 완료되면 모바일 예매 확인서를 볼 수 있습니다. 실물 티켓은 공연 당일 현장에서 받습니다." },
 ];
 
@@ -49,7 +49,7 @@ const bookingNotes = [
 
 /** 예매 영역에 붙는 요약 — 확정 정책만 */
 const bookingSummary = [
-  "좌석 선택 전 휴대전화 본인인증",
+  "좌석 확보 전 휴대전화 본인인증",
   "한 번에 최대 10석, 같은 회차 결제 전 주문 1건",
   "좌석 확보 후 7분 안에 결제",
   "예매 후 좌석 변경 불가",
@@ -69,7 +69,7 @@ const showName = `${nazir.genre} ${nazir.title}`;
 /** 본문 섹션 공통 틀 — 세 섹션이 같은 제목·여백·구분선을 쓴다. */
 function Section({ id, title, children, last = false }: { id: string; title: string; children: React.ReactNode; last?: boolean }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className={"scroll-mt-14 py-9 md:py-12 " + (last ? "" : "border-b border-rule")}>
+    <section id={id} aria-labelledby={`${id}-title`} className={"scroll-mt-28 py-9 md:scroll-mt-32 md:py-12 " + (last ? "" : "border-b border-rule")}>
       <h2 id={`${id}-title`} className="text-lg font-bold text-char md:text-xl">
         {title}
       </h2>
@@ -160,7 +160,7 @@ export default function Home() {
 
         {/* 2. 예매 영역 — 데스크톱은 오른쪽에서 따라 내려오고, 모바일은 관람 정보 바로 아래 */}
         <aside aria-label="예매" className="mt-7 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-14">
-          <div className="flex flex-col gap-8 lg:sticky lg:top-6">
+          <div className="flex flex-col gap-8 lg:sticky lg:top-22">
             <section id="hero-booking-bar" aria-labelledby="booking-title" className="flex flex-col gap-4 lg:border-t-2 lg:border-char lg:pt-5">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 id="booking-title" className="text-base font-bold text-char md:text-lg">

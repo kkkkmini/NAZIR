@@ -305,6 +305,56 @@ try {
     await ctx.close();
   }
 
+  if (run("wish")) {
+    // 2026-12-04 흐름: 회차 → 희망 좌석(점유 아님) → 본인인증 → 복원·재검증 → 좌석 확보(여기서부터 7분).
+    await resetLimits();
+    for (const w of [320, 1280]) {
+      const target = sessions[w === 320 ? 1 : 2];
+      const { ctx, p } = await newPage(browser, w);
+      await p.goto(`${BASE}/booking/seats?session=${target}`, { waitUntil: "networkidle" });
+      await p.waitForSelector("[data-venue-grid]");
+      const picks = avail(p);
+      const ids = [];
+      for (const i of [0, 1, 2]) {
+        const b = picks.nth(i * 3);
+        ids.push(await b.getAttribute("data-seat"));
+        await b.click();
+      }
+      const before = Number((await q("select count(*)::int n from orders where show_session_id = $1 and status = 'PENDING_PAYMENT'", [target]))[0].n);
+      await shot(p, `16-wish-pick-${w}`);
+      await p.locator('[data-action="verify-then-hold"]').filter({ visible: true }).first().click();
+      await p.waitForURL(/booking\/verify/);
+      const after = Number((await q("select count(*)::int n from orders where show_session_id = $1 and status = 'PENDING_PAYMENT'", [target]))[0].n);
+      check(`wish ${w}px: no hold/order before identity`, before === after, { before, after });
+      // 인증 사이에 다른 고객이 희망 좌석 1석을 확보(경합)
+      const other = await seatsAs(browser, "C", target, 1280);
+      await other.p.locator(`[data-venue-grid] button[data-seat="${ids[0]}"]`).click();
+      const otherOrder = await hold(other.p);
+      check(`wish ${w}px: another buyer holds one wished seat`, Boolean(otherOrder));
+      await verify(p, "A");
+      await p.locator('[data-action="to-seats"]').filter({ visible: true }).first().click();
+      await p.waitForURL(/booking\/seats/);
+      await p.waitForSelector("[data-venue-grid]");
+      await p.waitForSelector("[data-notice]", { timeout: 5000 }).catch(() => {});
+      const selectedNow = await p.locator('[data-venue-grid] button[aria-pressed="true"]').count();
+      check(`wish ${w}px: restored only still-available seats`, selectedNow === 2, selectedNow);
+      check(`wish ${w}px: lost seat explained`, (await p.locator("[data-notice=error]").count()) >= 1);
+      await shot(p, `17-wish-restored-${w}`);
+      const id = await hold(p);
+      check(`wish ${w}px: hold after identity creates order`, Boolean(id));
+      if (id) {
+        const [o] = await q("select extract(epoch from (hold_expires_at - created_at))::int s, extract(epoch from (now() - created_at))::int age from orders where id = $1", [id]);
+        check(`wish ${w}px: 7-minute hold starts at the hold (not at wish)`, o && o.s === 420 && o.age < 30, o);
+        await p.waitForSelector('[role="timer"]', { timeout: 10000 }).catch(() => {});
+        await shot(p, `18-wish-order-${w}`);
+        await cancel(p, id);
+      }
+      if (otherOrder) await cancel(other.p, otherOrder);
+      await other.ctx.close();
+      await ctx.close();
+    }
+  }
+
   if (run("lookup")) {
     await resetLimits();
     for (const w of [375, 1280]) {
@@ -353,7 +403,7 @@ try {
     // identity expired / missing
     await ctx.clearCookies();
     await p.goto(`${BASE}/booking/seats?session=${target}`, { waitUntil: "networkidle" });
-    check("identity missing/expired → verify again", (await p.locator('[data-action="go-verify"]').count()) === 1);
+    check("identity missing/expired → wish mode (verify before hold)", (await p.locator('[data-action="verify-then-hold"]').count()) >= 1);
     await shot(p, "15-identity-required-375");
     await ctx.close();
   }

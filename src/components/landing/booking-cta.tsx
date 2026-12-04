@@ -4,7 +4,7 @@
  * 비활성 예매 버튼. 판매 상태는 서버가 계산한 값(booking-entry.tsx)으로만 정하고 여기서 추정하지 않는다
  * (docs/design/01_IA.md R-E). 주 버튼은 차콜, 강조색은 쓰지 않는다.
  */
-export const BOOKING_NOTICE = "좌석 선택 전 휴대전화 본인인증이 필요합니다. 회원 가입 없이 예매할 수 있습니다.";
+export const BOOKING_NOTICE = "좌석 확보 전 휴대전화 본인인증이 필요합니다. 회원 가입 없이 예매할 수 있습니다.";
 
 export const bookingButtonClass = (size: "lg" | "sm") =>
   "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[0.25rem] font-semibold transition-colors " +

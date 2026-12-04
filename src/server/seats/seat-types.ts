@@ -55,6 +55,8 @@ export type SeatMapResult =
       seats: SeatView[];
       layout: import("@/components/seats/venue/venue-layout").LayoutBinding;
       quota: QuotaView;
+      /** 예매용 본인인증 세션이 유효하면 "verified". 아니면 희망 좌석 선택만 가능하고 확보 전에 인증으로 보낸다. */
+      identity: "verified" | { required: "missing" | "lookup-only" | "other-browser" };
       testData: boolean;
     }
   /** 실제 좌석 선택에는 이 브라우저의 유효한 예매용(BOOKING) 본인인증 세션이 필요하다(D-004). */

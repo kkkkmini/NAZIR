@@ -47,7 +47,7 @@ export function SessionPicker({ sessions, dev, showTitle }: { sessions: BookingS
   const router = useRouter();
   // 성능: "다음"이 router.push라 Link처럼 자동 prefetch되지 않는다. 다음 단계(A3-2)의 정적 셸·코드를 미리 받아 둔다(개인 정보 없음).
   useEffect(() => {
-    router.prefetch("/booking/verify");
+    router.prefetch("/booking/seats");
   }, [router]);
 
   const daySessions = dayKey ? (byDay.get(dayKey) ?? []) : [];
@@ -68,7 +68,8 @@ export function SessionPicker({ sessions, dev, showTitle }: { sessions: BookingS
   function next() {
     if (!selected) return;
     saveSelectedSessionId(selected.id);
-    router.push("/booking/verify");
+    // 본인인증 순서 개선(2026-12-04): 회차 → 희망 좌석 → 본인인증 → 좌석 확보.
+    router.push(`/booking/seats?session=${encodeURIComponent(selected.id)}`);
   }
 
   const selDate = selected ? new Date(selected.startsAt) : null;

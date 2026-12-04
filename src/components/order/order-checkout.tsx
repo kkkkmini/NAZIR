@@ -203,7 +203,7 @@ export function OrderCheckout({
   return (
     <>
       {/* 모바일: 헤더 아래 남은 시간 고정 */}
-      <div className="sticky top-0 z-20 -mx-5 -mt-1 flex items-center justify-between border-b border-rule bg-paper/95 px-5 py-2 backdrop-blur sm:-mx-8 sm:px-8 lg:hidden" data-mobile-timer>
+      <div className="sticky top-14 z-20 -mx-5 -mt-1 flex items-center justify-between border-b border-rule bg-paper/95 px-5 py-2 backdrop-blur sm:-mx-8 sm:px-8 lg:hidden" data-mobile-timer>
         <span className="text-[0.8125rem] text-char-2">좌석 확보 남은 시간</span>
         <span className="text-lg text-char">{timer}</span>
       </div>
@@ -366,7 +366,7 @@ export function OrderCheckout({
 
           {/* 결제 요약 — 데스크톱 */}
           <aside aria-label="결제 요약" className="hidden lg:block lg:pl-10">
-            <div className="flex flex-col gap-5 lg:sticky lg:top-6 lg:py-8">
+            <div className="flex flex-col gap-5 lg:sticky lg:top-22 lg:py-8">
               <div className="flex flex-col gap-1 border-b border-rule pb-5">
                 <p className="text-[0.8125rem] text-char-2">좌석 확보 남은 시간</p>
                 <p className="text-[2rem] leading-tight text-char">{timer}</p>

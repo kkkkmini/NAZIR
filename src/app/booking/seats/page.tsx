@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "좌석 선택 | 뮤지컬 〈나지�
 export default function SeatsPage(props: PageProps<"/booking/seats">) {
   return (
     <div className="theme-a flex flex-1 flex-col">
-      <BookingStepHeader current={3} showTitle={nazir.title} tone="light" />
+      <BookingStepHeader current={2} showTitle={nazir.title} tone="light" />
       <main className="flex-1">
         <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
           <div className="flex flex-col gap-1.5">
@@ -43,7 +43,7 @@ export default function SeatsPage(props: PageProps<"/booking/seats">) {
 /** 부제: 실제 공개 좌석(조회 전용)이면 조회 안내, 개발용 확보 시뮬레이션이면 기존 문구. 출처 규칙은 catalog-source.ts. */
 async function SeatsSubtitle() {
   await connection();
-  return <p className="text-sm text-char-2">원하는 좌석을 선택한 뒤 좌석 확보를 눌러 주세요.</p>;
+  return <p className="text-sm text-char-2">원하는 좌석을 고른 뒤 본인인증을 마치면 좌석을 확보할 수 있습니다.</p>;
 }
 
 async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking/seats">["searchParams"] }) {
@@ -128,6 +128,7 @@ async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking
           showTitle={`뮤지컬 ${nazir.title}`}
           seats={map.seats}
           quota={map.quota}
+          identityRequired={map.identity === "verified" ? null : map.identity.required}
           live={{ version: map.layout.version, cells: map.layout.cells }}
           dev={false}
         />

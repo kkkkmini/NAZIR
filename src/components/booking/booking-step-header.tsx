@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const STEPS = ["회차 선택", "본인인증", "좌석 선택", "결제"] as const;
+const STEPS = ["회차 선택", "좌석 선택", "본인인증", "결제"] as const;
 
 /**
  * 예매 단계 헤더 (IA 4.3): 현재 단계, 작품명, 예매 나가기. 사이트 메뉴는 두지 않는다.
@@ -12,7 +12,7 @@ export function BookingStepHeader({ current, showTitle }: { current: number; sho
 
 function LightStepHeader({ current, showTitle }: { current: number; showTitle: string }) {
   return (
-    <header className="border-b border-rule bg-paper">
+    <header className="sticky top-0 z-30 border-b border-rule bg-paper">
       <div className="mx-auto flex h-14 max-w-[77.5rem] items-center justify-between gap-6 px-5 sm:px-8 md:h-16">
         <div className="flex min-w-0 items-center gap-3.5">
           <Link href="/" className="text-base font-extrabold tracking-[0.3em] text-char md:text-lg" aria-label="NAZIR 홈">
