@@ -12,8 +12,10 @@ const iters = Number(a.iters ?? 5), profile = a.profile ?? "mobile", label = a.l
   if (!["localhost", "127.0.0.1"].includes(u.hostname) || !/^\/nazir_(dev|test|local)/.test(u.pathname)) { console.error("refusing: local nazir_dev/test DB only"); process.exit(2); } }
 const db = new pg.Pool({ connectionString: process.env.DIRECT_DATABASE_URL, max: 1 });
 const stats = async (p) => (await fetch(`${PROXY}/${p}`)).json();
-const out = [];
+const out = []; const THINK_MS = Number(a.think ?? 1000);
 async function step(page, name, act, ready, reqs) {
+  // user "think time": a person reads the screen before acting (the page has hydrated and idle prefetches ran). Not counted.
+  if (!name.endsWith("home") || name.includes("revisit")) await page.waitForTimeout(THINK_MS);
   await stats("reset"); reqs.length = 0;
   const t0 = Date.now(); let tUrl = null; const u0 = page.url();
   const urlWatch = page.waitForURL((u) => u.toString() !== u0, { timeout: 60000 }).then(() => (tUrl = Date.now() - t0)).catch(() => {});
