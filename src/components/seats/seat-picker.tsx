@@ -66,6 +66,11 @@ export function SeatPicker(props: SeatPickerProps) {
   const [sim, setSim] = useState<HoldSimulation>("auto");
   const [pending, startTransition] = useTransition();
 
+  // 성능: 좌석 확보 후 주문 확인(A3-4)으로 router.push한다. 그 경로의 정적 셸·코드를 미리 받아 둔다(주문 데이터는 받지 않음).
+  useEffect(() => {
+    router.prefetch("/booking/order");
+  }, [router]);
+
   // 갱신으로 선택한 좌석이 다른 고객에게 확보되는 등 더 이상 선택할 수 없게 되면 선택에서 빼고 알린다(나머지 선택은 유지).
   useEffect(() => {
     seatsUpdateRef.current = (cells) => {

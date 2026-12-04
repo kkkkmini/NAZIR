@@ -4,7 +4,7 @@ import { devPreviewEnabled } from "@/server/dev/dev-preview";
 import type { OrderViewResult } from "@/server/orders/order-types";
 import { appCatalogDeps } from "@/server/catalog/app-deps";
 import { catalogSource } from "@/server/catalog/catalog-source";
-import { loadCurrentShow } from "@/server/catalog/current-show";
+import { loadCurrentShowRef } from "@/server/catalog/current-show";
 import { getPublicSeatMap } from "@/server/catalog/public-catalog";
 import { toSeatView } from "./seat-adapter";
 import type { QuotaView, SeatMapResult } from "./seat-types";
@@ -29,16 +29,21 @@ export async function getSeatMap(sessionId: string | undefined): Promise<SeatMap
   const source = catalogSource();
   if (source.kind === "db") {
     if (!sessionId || !UUID.test(sessionId)) return { kind: "invalid-session" };
-    const current = await loadCurrentShow();
+    // 성능: 구매 한도 조회 ∥ [현재 공연 판정(공연 ID·slug + DB 시각, 병렬) → 좌석 조회].
+    // 한도 조회는 읽기 전용(쓰기·세션 연장 없음)이라 회차 검증 전에 시작해도 안전하다. 회차가 유효할 때만 결과를 쓴다.
+    const quotaP = readQuota(sessionId).then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
+    const current = await loadCurrentShowRef();
     if (current.kind !== "show") return { kind: "not-ready" };
-    const { db, clock } = appCatalogDeps();
-    const map = await getPublicSeatMap(db, sessionId, await clock.now(), current.show.slug);
+    const { db } = appCatalogDeps();
+    const map = await getPublicSeatMap(db, sessionId, current.now, current.slug);
     if (!map) return { kind: "invalid-session" };
     if (!map.session.sellable) {
       const st = map.session.status;
       return st === "NOT_PUBLIC" ? { kind: "invalid-session" } : { kind: "not-sellable", status: st };
     }
-    const quota = await readQuota(map.session.id);
+    const qr = await quotaP;
+    if (!qr.ok) throw qr.e;
+    const quota = qr.v;
     if (quota.kind === "identity-required") return { kind: "identity-required", sessionId: map.session.id, reason: quota.reason };
     const seats = map.seats.map(toSeatView);
     return {

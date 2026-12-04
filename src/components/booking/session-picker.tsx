@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { dayKeyFmt, fullFmt, timeFmt, weekdayFmt } from "./format";
 import { STATE_LABEL } from "./session-labels";
 import { saveSelectedSessionId } from "./selected-session";
@@ -45,6 +45,10 @@ export function SessionPicker({ sessions, dev, showTitle }: { sessions: BookingS
   const [month, setMonth] = useState<string | null>(firstKey?.slice(0, 7) ?? null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const router = useRouter();
+  // 성능: "다음"이 router.push라 Link처럼 자동 prefetch되지 않는다. 다음 단계(A3-2)의 정적 셸·코드를 미리 받아 둔다(개인 정보 없음).
+  useEffect(() => {
+    router.prefetch("/booking/verify");
+  }, [router]);
 
   const daySessions = dayKey ? (byDay.get(dayKey) ?? []) : [];
   const selected = sessions.find((s) => s.id === selectedId) ?? null;
