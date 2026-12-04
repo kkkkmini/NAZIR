@@ -3,6 +3,7 @@ import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { OrderItemsTable } from "@/components/order/order-items-table";
 import { nazir } from "@/content/nazir";
 import { luminaArtHall } from "@/content/venue";
+import { CopyAddress } from "./copy-address";
 import type { OrderDetailView } from "@/server/orders/order-list-types";
 
 /**
@@ -32,24 +33,36 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
   return (
     <section aria-labelledby="conf-title" className="flex flex-col gap-5 border-t-2 border-char pt-6 md:pt-8" data-confirmation>
       <div className="flex flex-col gap-1">
-        <h2 id="conf-title" className="text-lg font-bold tracking-[-0.02em] text-char md:text-xl">
+        <p className="flex items-center gap-2">
+          <span className="inline-flex items-center rounded-[0.25rem] border border-char px-2 py-0.5 text-xs font-semibold text-char" data-conf-status="PAID">
+            결제 완료
+          </span>
+          <span className="text-xs text-char-3">예매가 확정되었습니다</span>
+        </p>
+        <h2 id="conf-title" className="pt-1 text-lg font-bold tracking-[-0.02em] text-char md:text-xl">
           예매 확인서{devTag}
         </h2>
-        <p className="text-sm text-char-3">결제가 완료된 예매 내역입니다. 입장권이 아니며, 실물 티켓은 공연 당일 현장에서 받습니다.</p>
+        <p className="text-sm text-char-3">입장권이 아닙니다. 실물 티켓은 공연 당일 현장에서 받습니다.</p>
       </div>
 
-      <div className="flex flex-col gap-1 border-y border-rule py-4">
-        <span className="text-xs text-char-3">예매 번호</span>
-        <span className="text-xl font-bold tracking-[0.02em] tabular-nums text-char md:text-2xl" data-order-number>
-          {order.orderNumber}
-        </span>
+      {/* 핵심 요약: 모바일에서 첫 화면에 공연·일시·좌석·예매 번호가 모두 보이도록 */}
+      <div className="flex flex-col gap-3 border-y border-rule py-4" data-conf-summary>
+        <p className="text-base font-bold text-char md:text-lg">뮤지컬 〈{order.show.title}〉</p>
+        <p className="text-[1.0625rem] font-semibold text-char md:text-xl">
+          {dateFmt.format(d)} ({weekdayFmt.format(d)}) <span className="tabular-nums">{timeFmt.format(d)}</span>
+        </p>
+        <p className="text-sm text-char-2">
+          좌석 {items.length}석{items.length > 0 && <> · {items.map((i) => i.label).join(", ")}</>}
+        </p>
+        <div className="flex items-baseline justify-between gap-3 pt-1">
+          <span className="text-xs text-char-3">예매 번호</span>
+          <span className="text-lg font-bold tracking-[0.02em] tabular-nums text-char md:text-xl" data-order-number>
+            {order.orderNumber}
+          </span>
+        </div>
       </div>
 
       <dl className="text-[0.9375rem]">
-        <Row label="공연">뮤지컬 〈{order.show.title}〉</Row>
-        <Row label="관람일시">
-          {dateFmt.format(d)} ({weekdayFmt.format(d)}) <span className="tabular-nums">{timeFmt.format(d)}</span>
-        </Row>
         {(admission || end) && (
           <Row label="입장·종료">
             <span className="tabular-nums" data-admission>
@@ -57,11 +70,18 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
               {admission && end && " · "}
               {end && <>종료 예정 {timeFmt.format(end)}</>}
             </span>
+            {nazir.runtimeMinutes != null && <span className="block text-sm font-normal text-char-2">공연 시간 약 {nazir.runtimeMinutes}분 (진행에 따라 달라질 수 있음)</span>}
           </Row>
         )}
+        {nazir.ageRating && <Row label="관람 연령">{nazir.ageRating}</Row>}
         <Row label="공연장">
           {order.venueName ?? luminaArtHall.name}
-          {luminaArtHall.address && <span className="block text-sm font-normal text-char-2">{luminaArtHall.address}</span>}
+          {luminaArtHall.address && (
+            <span className="flex flex-wrap items-center gap-x-3 text-sm font-normal text-char-2">
+              <span data-venue-address>{luminaArtHall.address}</span>
+              <CopyAddress text={luminaArtHall.address} />
+            </span>
+          )}
         </Row>
         <Row label="예매자">
           {order.customer ? order.customer.nameMasked : unknown}
