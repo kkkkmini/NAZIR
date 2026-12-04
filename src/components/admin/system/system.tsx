@@ -1,6 +1,7 @@
 "use client";
 
-import { useAdminApi } from "../api/context";
+import { useAdminApi, useOps } from "../api/context";
+import { OpsServiceStatus, OpsSheetsView, SettingsTabs } from "../settings/ops-settings";
 import Link from "../ui/link";
 import { useState } from "react";
 import { AdminApiError } from "../api/client";
@@ -21,20 +22,25 @@ const DELIVERY: Record<string, string> = { PENDING: "발송 대기(채널 미연
 
 /** 시스템 상태 (GET /admin/monitoring — MFA 인증 세션 필요). 알림은 '의도 기록'일 뿐 실제 발송 확인이 아니다. */
 export function SystemView() {
+  return useOps() ? <OpsServiceStatus /> : <LiveSystemView />;
+}
+
+function LiveSystemView() {
   const api = useAdminApi();
   const m = useAsync(() => api.monitoring(PAGE_SIZE_DEFAULT), []);
   const mfaNeeded = m.error instanceof AdminApiError && m.error.code === "MFA_SESSION_REQUIRED";
   return (
     <>
       <PageHeader
-        title="시스템 상태"
-        description="예약 작업의 최근 실행, 운영 알림 기록, PG 대사 보고서 실행 내역입니다."
+        title="서비스 상태"
+        description="예약 작업의 최근 실행, 운영 알림 기록, PG 대사 보고서 실행 내역입니다. 서버가 종합 상태(정상·확인 필요·장애)를 주지 않아(BE-30) 화면이 '정상'으로 판정하지 않습니다."
         actions={
           <button type="button" className="adm-btn" onClick={m.reload} disabled={m.status === "loading"}>
             새로고침
           </button>
         }
       />
+      <SettingsTabs />
       {m.status === "error" ? (
         mfaNeeded ? (
           <Callout tone="amber" title="MFA 인증 세션이 필요합니다.">
@@ -154,6 +160,10 @@ export function SystemView() {
 
 /** Sheets 연동 실패 이벤트 (GET /admin/outbox?status=DEAD, POST /admin/outbox/{id}/retry). DB가 정본, Sheets는 읽기 전용 미러. */
 export function SheetsView() {
+  return useOps() ? <OpsSheetsView /> : <LiveSheetsView />;
+}
+
+function LiveSheetsView() {
   const api = useAdminApi();
   const list = useAsync(() => api.deadOutbox(100), []);
   const toast = useToast();
@@ -161,7 +171,7 @@ export function SheetsView() {
   return (
     <>
       <PageHeader
-        title="Sheets 연동"
+        title="Google Sheets 연동"
         description="Google Sheets는 DB의 읽기 전용 미러입니다. 전송 시도 한도를 모두 소진한(DEAD) 이벤트만 표시합니다."
         actions={
           <button type="button" className="adm-btn" onClick={list.reload}>
@@ -169,6 +179,7 @@ export function SheetsView() {
           </button>
         }
       />
+      <SettingsTabs />
       <Callout tone="blue">재전송은 원본 이벤트·순서·버전을 바꾸지 않고 전송 주기를 새로 시작합니다. 이벤트 형식 오류는 재전송할 수 없으며 개발 확인이 필요합니다. 예매·결제·환불에는 영향을 주지 않습니다.</Callout>
       {list.status === "error" ? (
         <ErrorState error={list.error} onRetry={list.reload} />

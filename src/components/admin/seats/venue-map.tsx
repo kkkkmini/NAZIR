@@ -43,11 +43,29 @@ export function VenueMap({
   const [r0, r1] = layout.rows;
   const gridRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  // 좁은 화면: 배치도 가로 스크롤을 가운데(통로 부근)에서 시작한다.
+  const innerRef = useRef<HTMLDivElement>(null);
+  // 화면 맞춤(R15): 배치도 원래 크기를 재서 영역 폭에 맞게 줄인다. 확대하면 영역 안에서 스크롤로 이동(팬)한다.
+  const [size, setSize] = useState<{ box: number; w: number; h: number } | null>(null);
+  const [zoom, setZoom] = useState<number | null>(null);
   useEffect(() => {
-    const el = boxRef.current;
-    if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, [layout.version]);
+    const box = boxRef.current;
+    const inner = innerRef.current;
+    if (!box || !inner || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setSize({ box: box.clientWidth, w: inner.offsetWidth, h: inner.offsetHeight }));
+    ro.observe(box);
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, []);
+  const fit = size && size.w > 0 ? Math.min(1, (size.box - 4) / size.w) : 1;
+  const scale = zoom ?? fit;
+  const setScale = (next: number | null) => {
+    setZoom(next === null ? null : Math.min(2.5, Math.max(fit, next)));
+    // 확대 기준을 가운데로 유지
+    requestAnimationFrame(() => {
+      const el = boxRef.current;
+      if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+    });
+  };
   const live = cells.filter((c): c is BoundCell & { seat: AdminSeat } => c.seat !== null);
   const [active, setActive] = useState<string | null>(null);
   const activeId = active && live.some((c) => c.seat.id === active) ? active : (live[0]?.seat.id ?? null);
@@ -81,11 +99,28 @@ export function VenueMap({
   }
 
   return (
-    <div className="adm-venue" data-layout-version={layout.version} ref={boxRef}>
-      <p className="adm-venue-swipe" aria-hidden="true">← 좌우로 밀어서 전체 배치도 보기 →</p>
-      <div className="adm-venue-inner">
-        <div className="adm-stage" aria-hidden="true">
-          <div>STAGE · 무대</div>
+    <div className="adm-venue-frame">
+      <div className="adm-zoom" role="group" aria-label="배치도 확대·축소">
+        <button type="button" className="adm-btn adm-btn-sm" onClick={() => setScale(scale / 1.25)} disabled={scale <= fit + 0.001} aria-label="축소">
+          −
+        </button>
+        <span className="adm-zoom-val" aria-live="polite">
+          {Math.round(scale * 100)}%
+        </span>
+        <button type="button" className="adm-btn adm-btn-sm" onClick={() => setScale(scale * 1.25)} disabled={scale >= 2.5} aria-label="확대">
+          +
+        </button>
+        <button type="button" className="adm-btn adm-btn-sm" onClick={() => setScale(null)} disabled={zoom === null}>
+          화면 맞춤
+        </button>
+      </div>
+    <div className="adm-venue" data-layout-version={layout.version} data-zoomed={zoom !== null && zoom > fit ? "true" : undefined} ref={boxRef}>
+      <div className="adm-venue-scaled" style={size ? { width: size.w * scale, height: size.h * scale } : undefined}>
+      <div className="adm-venue-inner" ref={innerRef} style={{ transform: `scale(${scale})` }} data-scale={scale.toFixed(3)}>
+        <div className="adm-stage-grid" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${c1 - c0 + 1}, var(--seat))` }}>
+          <div className="adm-stage" data-stage style={{ gridColumn: `${layout.stage.from - c0 + 1} / ${layout.stage.to - c0 + 2}` }}>
+            STAGE · 무대
+          </div>
         </div>
         <div
           ref={gridRef}
@@ -141,8 +176,10 @@ export function VenueMap({
             );
           })}
         </div>
-        <p className="adm-venue-note">배치도는 좌석 위치 안내용이며 실제 거리·비율과 다를 수 있습니다(출입구·콘솔은 대략 위치).</p>
       </div>
+      </div>
+    </div>
+      <p className="adm-venue-note">배치도는 좌석 위치 안내용이며 실제 거리·비율과 다를 수 있습니다(무대·출입구·콘솔은 원본 배치도 기준 대략 위치).</p>
     </div>
   );
 }

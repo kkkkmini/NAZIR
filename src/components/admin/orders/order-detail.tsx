@@ -2,7 +2,8 @@
 
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useAdminApi } from "../api/context";
+import { useAdminApi, useOps } from "../api/context";
+import { BookingDetailView } from "./booking-detail";
 import type { OrderDetail as Order } from "../api/types";
 import { formatDateTime, formatWon } from "../model/format";
 import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_ROLE, PAYMENT_STATUS, REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, textOf } from "../model/labels";
@@ -40,6 +41,10 @@ export function orderGuide(o: Order): string | null {
 }
 
 export function OrderDetailView() {
+  return useOps() ? <BookingDetailView /> : <LiveOrderDetail />;
+}
+
+function LiveOrderDetail() {
   const api = useAdminApi();
   const { id } = useParams<{ id: string }>();
   const focusRefund = useSearchParams().get("refund");
@@ -53,7 +58,7 @@ export function OrderDetailView() {
     if (detail.status === "ready" && focusRefund) document.getElementById(`refund-${focusRefund}`)?.scrollIntoView({ block: "center" });
   }, [detail.status, focusRefund]);
 
-  if (detail.status === "error" && !detail.data) return <ErrorState error={detail.error} onRetry={detail.reload} title="주문을 불러오지 못했습니다" />;
+  if (detail.status === "error" && !detail.data) return <ErrorState error={detail.error} onRetry={detail.reload} title="예매를 불러오지 못했습니다" />;
   if (!detail.data) return <LoadingBlock />;
   const o: Order = detail.data;
   const canRequest = can("REFUND_REQUEST") && (primaryPayments(o).length > 0 || excessPayments(o).length > 0);
@@ -66,7 +71,7 @@ export function OrderDetailView() {
   return (
     <>
       <PageHeader
-        crumbs={[{ href: "/admin/orders", label: "주문 관리" }]}
+        crumbs={[{ href: "/admin/orders", label: "예매 관리" }]}
         title={
           <span style={{ display: "inline-flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <span className="mono" style={{ fontSize: 19 }}>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useAdminApi, useAdminEnv } from "../api/context";
+import { useAdminApi, useAdminEnv, useOps } from "../api/context";
+import { MoveSeatDialog } from "../orders/booking-actions";
 import type { AdminSeat } from "../api/types";
 import { describeError } from "../model/errors";
 import { formatDateTime, formatSessionTime, formatWon, UUID_RE } from "../model/format";
@@ -10,7 +11,7 @@ import { canChangeSeat, runSeatBatch, SEAT_BATCH_MAX, seatCounts, seatName, seat
 import { useAdminSession } from "../shell/session";
 import { useAsync, useMutation } from "../ui/hooks";
 import Link from "../ui/link";
-import { Callout, ConfirmDialog, EmptyState, ErrorState, freshLabel, LoadingBlock, PageHeader, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
+import { Callout, ConfirmDialog, EmptyState, ErrorState, freshLabel, LoadingBlock, PageHeader, ReasonField, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
 import { useQueryState } from "../ui/query-state";
 import { useSessionDirectory } from "../ui/sessions";
 import { BIND_FAILURE_TEXT, bindLayout } from "../venue/layout";
@@ -35,7 +36,7 @@ export function SeatManager() {
 
   return (
     <>
-      <PageHeader title="좌석 관리" description="회차를 고르고 배치도에서 좌석을 선택해 판매를 막거나(차단) 다시 엽니다(판매 개방). 판매·결제 중 좌석은 바꿀 수 없습니다." />
+      <PageHeader title="좌석 관리" description="회차를 고르고 배치도에서 좌석을 선택해 판매를 막거나(차단) 다시 엽니다(판매 개방). 판매된 좌석을 누르면 예매자와 좌석 변경을 볼 수 있습니다." />
       {dir.status === "error" && !dir.data ? (
         <ErrorState error={dir.error} onRetry={dir.reload} title="회차 목록을 불러오지 못했습니다" />
       ) : (
@@ -84,8 +85,11 @@ export function SeatManager() {
 function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: () => void }) {
   const api = useAdminApi();
   const env = useAdminEnv();
+  const ops = useOps();
   const { can } = useAdminSession();
   const toast = useToast();
+  const [reason, setReason] = useState("");
+  const [moving, setMoving] = useState<{ orderItemId: string; fromLabel: string; price: string; target?: string; pick?: boolean } | null>(null);
   const data = useAsync(async () => {
     const [seats, version] = await Promise.all([api.sessionSeats(sessionId), api.seatMapVersion(sessionId).catch(() => null)]);
     return { ...seats, version };
@@ -106,7 +110,10 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
   const focused = focus ? (byId.get(focus) ?? null) : null;
   const stale = data.stale || data.status === "loading";
 
-  const batch = useMutation((kind: SeatOp, targets: AdminSeat[]) => runSeatBatch(targets, (id) => (kind === "BLOCK" ? api.blockSeat(id) : api.unblockSeat(id)), describeError));
+  // 데모(목표): 사유와 함께 처리하고 작업 기록에 남긴다. 실서버: 서버가 사유를 받지 않으므로(BE-27) 사유 필드를 보내지 않는다.
+  const batch = useMutation((kind: SeatOp, targets: AdminSeat[], why: string) =>
+    runSeatBatch(targets, (id) => (ops ? ops.changeSeat(id, kind, why) : kind === "BLOCK" ? api.blockSeat(id) : api.unblockSeat(id)), describeError),
+  );
 
   if (data.status === "error" && !data.data) return <ErrorState error={data.error} onRetry={data.reload} title="좌석을 불러오지 못했습니다" />;
   if (!data.data) return <LoadingBlock label="좌석을 불러오는 중…" />;
@@ -117,6 +124,11 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
   const reserveTargets = targets.filter((s) => s.reserve === true).length;
 
   function toggle(seat: AdminSeat) {
+    if (moving?.pick) {
+      if (seatView(seat) === "AVAILABLE" && seat.price === moving.price) setMoving({ ...moving, target: seat.id, pick: false });
+      else toast("판매 가능한 같은 가격 좌석을 선택하세요.", "red");
+      return;
+    }
     setFocus(seat.id);
     setSelected((prev) => {
       const next = new Set(prev);
@@ -243,7 +255,12 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
               )}
             </div>
           </section>
-          {focused && <SeatInfo seat={focused} sessionId={sessionId} />}
+          {moving?.pick && (
+            <Callout tone="blue" title="바꿀 좌석을 배치도에서 고르세요" action={<button type="button" className="adm-btn adm-btn-sm" onClick={() => setMoving(null)}>취소</button>}>
+              {moving.fromLabel}에서 옮길 판매 가능(흰색) 좌석을 누르세요.
+            </Callout>
+          )}
+          {focused && <SeatInfo seat={focused} sessionId={sessionId} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
         </aside>
       </div>
 
@@ -282,11 +299,16 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
           tone={op === "BLOCK" ? "danger" : "primary"}
           confirmPhrase={op === "UNBLOCK" ? "판매 개방" : undefined}
           busy={batch.busy}
-          onClose={() => setOp(null)}
+          confirmDisabled={!!ops && reason.trim().length < 2}
+          onClose={() => {
+            setOp(null);
+            setReason("");
+          }}
           onConfirm={async () => {
-            const r = await batch.run(op, targets);
+            const r = await batch.run(op, targets, reason.trim());
             if (!r.ok) return;
             setOp(null);
+            setReason("");
             setResults({ op, list: r.value, at: clock() });
             setSelected(new Set());
             const s = summarizeResults(r.value);
@@ -305,7 +327,28 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
             </Callout>
           )}
           {chosen.length > targets.length && <p className="muted" style={{ fontSize: 12.5 }}>변경할 수 없는 {chosen.length - targets.length}석은 제외됩니다.</p>}
+          {ops ? (
+            <ReasonField value={reason} onChange={setReason} label={`${op === "BLOCK" ? "차단" : "개방"} 사유(필수)`} hint="작업 기록에 회차·좌석·변경 전후와 함께 남습니다. 예: 카메라 설치로 시야 방해" />
+          ) : (
+            <p className="muted" style={{ fontSize: 12.5 }}>현재 서버는 좌석 변경 사유를 받지 않습니다(BE-27). 작업 기록에는 작업자·시각·좌석만 남습니다.</p>
+          )}
         </ConfirmDialog>
+      )}
+      {moving && !moving.pick && moving.target !== undefined && (
+        <MoveSeatDialog
+          sessionId={sessionId}
+          orderItemId={moving.orderItemId}
+          fromLabel={moving.fromLabel}
+          price={moving.price}
+          initialTarget={moving.target}
+          onClose={() => setMoving(null)}
+          onDone={(msg) => {
+            setMoving(null);
+            toast(msg);
+            data.reload();
+            onChanged();
+          }}
+        />
       )}
     </>
   );
@@ -342,7 +385,40 @@ function SelectedList({ chosen, onRemove, onFocus }: { chosen: AdminSeat[]; onRe
   );
 }
 
-function SeatInfo({ seat, sessionId }: { seat: AdminSeat; sessionId: string }) {
+function SeatOwner({ seat, onMove }: { seat: AdminSeat; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
+  const ops = useOps()!;
+  const r = useAsync(() => ops.seatOwner(seat.id), [seat.id]);
+  if (r.status === "error" && !r.data) return <p className="muted" style={{ fontSize: 12.5 }}>예매 정보를 불러오지 못했습니다.</p>;
+  if (r.data === null && r.status === "loading") return <p className="muted" style={{ fontSize: 12.5 }}>예매 정보를 불러오는 중…</p>;
+  if (r.data === null)
+    return (
+      <p className="adm-owner muted" style={{ fontSize: 12.5 }}>
+        결제 완료 예매가 연결돼 있지 않습니다(결제 확인 필요 예매일 수 있음). <Link className="adm-link" href={`/admin/orders?state=PAYMENT_CHECK`}>결제 확인 필요 예매 보기</Link>
+      </p>
+    );
+  const o = r.data;
+  return (
+    <div className="adm-owner">
+      <div>
+        <b>{o.name}</b> · <span className="mono">{o.orderNumber}</span>
+      </div>
+      <div className="adm-row" style={{ gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+        <Link className="adm-btn adm-btn-sm" href={`/admin/orders/${o.orderId}`}>
+          예매 상세
+        </Link>
+        {onMove && (
+          <button type="button" className="adm-btn adm-btn-sm adm-btn-primary" disabled={!o.movable} onClick={() => onMove({ orderItemId: o.orderItemId, fromLabel: o.seatLabel, price: seat.price })}>
+            좌석 변경
+          </button>
+        )}
+      </div>
+      {!o.movable && o.reason && <p className="adm-hint">{o.reason}</p>}
+    </div>
+  );
+}
+
+function SeatInfo({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: string; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
+  const ops = useOps();
   const v = seatView(seat);
   const check = canChangeSeat(seat, seat.status === "BLOCKED" ? "UNBLOCK" : "BLOCK");
   const guide = check.ok ? `${seat.status === "BLOCKED" ? "판매 개방" : "차단"} 가능${check.note ? ` — ${check.note}` : ""}` : check.reason;
@@ -365,10 +441,11 @@ function SeatInfo({ seat, sessionId }: { seat: AdminSeat; sessionId: string }) {
           <dt>작업</dt>
           <dd>{guide}</dd>
         </dl>
-        {(seat.status === "SOLD" || v === "HELD") && (
+        {ops && seat.status === "SOLD" && <SeatOwner key={seat.id} seat={seat} onMove={onMove} />}
+        {!ops && (seat.status === "SOLD" || v === "HELD") && (
           <p style={{ margin: "10px 0 0", fontSize: 12.5 }}>
             <Link className="adm-link" href={`/admin/orders?sessionId=${sessionId}`}>
-              이 회차의 주문 보기
+              이 회차의 예매 보기
             </Link>
           </p>
         )}

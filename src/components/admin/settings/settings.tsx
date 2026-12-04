@@ -13,6 +13,7 @@ import { MFA_SESSION_FEATURES, ROLE_LABEL } from "../model/permissions";
 import { loginHref, useAdminSession } from "../shell/session";
 import { useMutation } from "../ui/hooks";
 import { Badge, Callout, ConfirmDialog, PageHeader } from "../ui/primitives";
+import { AdminAccounts, SettingsTabs } from "./ops-settings";
 
 /**
  * 관리자 설정: 내 계정, MFA 등록·교체, (최고 관리자) 계정 제어.
@@ -22,7 +23,8 @@ export function SettingsView() {
   const { me, can } = useAdminSession();
   return (
     <>
-      <PageHeader title="관리자 설정" description="내 계정과 보안 설정입니다." />
+      <PageHeader title="설정" description="관리자 계정, 보안, 작업 기록, Google Sheets 연동, 서비스 상태를 관리합니다." />
+      <SettingsTabs />
       <section className="adm-panel">
         <div className="adm-panel-head">
           <h2>내 계정</h2>
@@ -40,11 +42,19 @@ export function SettingsView() {
           </dl>
         </div>
       </section>
-      <MfaSection />
+      <AdminAccounts />
       {can("ADMIN_MANAGE") ? <AccountControlSection selfId={me.id} /> : null}
-      <Callout tone="blue">
-        관리자 계정 목록·생성, 역할 변경은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다(개발팀 관리). 이 화면에서 MFA 등록 여부는 표시하지 않습니다 — 서버 응답에 해당 정보가 없습니다.
-      </Callout>
+    </>
+  );
+}
+
+/** 보안 설정: MFA 등록·교체(기존 서버 흐름 그대로). */
+export function SecurityView() {
+  return (
+    <>
+      <PageHeader title="보안 설정" description="2단계 인증(MFA)을 등록하거나 교체합니다." />
+      <SettingsTabs />
+      <MfaSection />
     </>
   );
 }

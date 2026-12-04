@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { SystemView } from "@/components/admin/system/system";
 import { LoadingBlock } from "@/components/admin/ui/primitives";
 
-export const metadata: Metadata = { title: "[데모] 시스템 상태" };
+export const metadata: Metadata = { title: "[데모] 서비스 상태" };
 
 export default function Page() {
   return (

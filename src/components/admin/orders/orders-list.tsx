@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useAdminApi } from "../api/context";
+import { useAdminApi, useOps } from "../api/context";
+import { BookingSearch } from "./booking-search";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { ORDER_STATUSES } from "../api/types";
 import { formatDateTime, formatWon, ORDER_NUMBER_RE, UUID_RE } from "../model/format";
@@ -14,6 +15,11 @@ import { useSessionDirectory } from "../ui/sessions";
 
 /** 주문 목록. 고객 문의 대응 순서(주문번호 → 상태 → 예매자 → 회차·금액)로 열을 둔다. 고객 정보는 서버 마스킹 값만. */
 export function OrdersList() {
+  return useOps() ? <BookingSearch /> : <LiveOrdersList />;
+}
+
+/** 실서버: 서버가 지원하는 주문번호·상태·회차 조회만. 이름·전화번호 검색은 서버 검색 API(BE-20) 전까지 제공하지 않는다. */
+function LiveOrdersList() {
   const api = useAdminApi();
   const router = useAdminRouter();
   const q = useQueryState();
@@ -45,8 +51,8 @@ export function OrdersList() {
   return (
     <>
       <PageHeader
-        title="주문 관리"
-        description="주문번호로 찾거나 상태·회차로 좁혀 봅니다. 고객 이름·연락처는 가려서 표시합니다."
+        title="예매 관리"
+        description="예매번호로 찾거나 상태·회차로 좁혀 봅니다. 이름·전화번호 검색은 서버 검색 기능(BE-20)이 연결되면 제공합니다. 고객 정보는 서버가 가린 값으로 표시합니다."
         actions={
           <>
             <span className="adm-fresh" style={{ alignSelf: "center" }}>

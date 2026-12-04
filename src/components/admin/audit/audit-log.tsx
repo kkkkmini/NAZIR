@@ -1,6 +1,7 @@
 "use client";
 
-import { useAdminApi } from "../api/context";
+import { useAdminApi, useOps } from "../api/context";
+import { ActivityView, SettingsTabs } from "../settings/ops-settings";
 import Link from "../ui/link";
 import { useState, type FormEvent } from "react";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
@@ -32,6 +33,10 @@ function targetHref(type: string, id: string): string | undefined {
  * 서버는 메타데이터만 돌려준다(사유·변경 전후 값은 응답에 없음).
  */
 export function AuditLogView() {
+  return useOps() ? <ActivityView /> : <LiveAuditLogView />;
+}
+
+function LiveAuditLogView() {
   const api = useAdminApi();
   const { can } = useAdminSession();
   const qs = useQueryState();
@@ -64,7 +69,8 @@ export function AuditLogView() {
   if (!allowed) {
     return (
       <>
-        <PageHeader title="감사 로그" />
+        <PageHeader title="작업 기록" />
+        <SettingsTabs />
         <Callout tone="amber" title="최고 관리자만 볼 수 있습니다.">
           감사 로그 조회 권한(AUDIT_READ)은 최고 관리자에게만 있습니다. 필요한 경우 최고 관리자에게 요청하세요.
         </Callout>
@@ -74,7 +80,8 @@ export function AuditLogView() {
 
   return (
     <>
-      <PageHeader title="감사 로그" description="관리자 작업 기록입니다. 최신순이며, 사유·변경 내용 원문은 이 화면에서 제공하지 않습니다." />
+      <PageHeader title="작업 기록" description="관리자 작업 기록입니다(최신순). 서버가 관리자 이름·사유·변경 전후를 주지 않아(BE-29) 이름은 ‘이름 확인 불가’와 관리자 ID로 표시합니다." />
+      <SettingsTabs />
       <form className="adm-filters" onSubmit={submit}>
         <select className="adm-select" value={action ?? ""} onChange={(e) => qs.set({ action: e.target.value || null })} aria-label="작업 유형">
           <option value="">모든 작업</option>
@@ -131,6 +138,7 @@ export function AuditLogView() {
                     <td className="time">{formatDateTime(r.createdAt, true)}</td>
                     <td>{textOf(AUDIT_ACTION, r.action)}</td>
                     <td>
+                      <span className="muted">이름 확인 불가</span>{" "}
                       <Link className="adm-link mono" href={`/admin/audit?adminId=${r.adminId}`} title={r.adminId}>
                         {r.adminId.slice(0, 8)}
                       </Link>

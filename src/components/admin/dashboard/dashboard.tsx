@@ -1,6 +1,7 @@
 "use client";
 
-import { useAdminApi, useAdminEnv } from "../api/context";
+import { useAdminApi, useAdminEnv, useOps } from "../api/context";
+import { OpsDashboard } from "./ops-dashboard";
 import { PAGE_SIZE_MAX } from "../api/endpoints";
 import type { Page } from "../api/types";
 import { boundedCount, formatDateTime, formatWon, formatWonCompact, percent } from "../model/format";
@@ -46,11 +47,15 @@ function QueueRow({ q }: { q: Queue }) {
  * - 매출·환불 금액: 실제 집계 API가 없어(BE-08) 실서버 화면에서는 '미연결'로 두고 값을 만들지 않는다. 데모만 합성 데이터로 계산.
  */
 export function Dashboard() {
+  const ops = useOps();
+  return ops ? <OpsDashboard /> : <LiveDashboard />;
+}
+
+function LiveDashboard() {
   const { me, can } = useAdminSession();
   const env = useAdminEnv();
   const api = useAdminApi();
   const dir = useSessionDirectory();
-  const insights = useAsync(() => (env.insights ? env.insights() : Promise.resolve(null)), [env.mode]);
   const critical = useAsync(() => api.reviewCases({ status: "OPEN", severity: "CRITICAL", limit: 10 }), []);
 
   const queues: Queue[] = [
@@ -78,10 +83,8 @@ export function Dashboard() {
   const sellable = total.total - total.blocked;
   const rate = percent(total.sold, sellable);
   const hot = sessions.filter(sessionHot);
-  const ins = insights.data;
   const reload = () => {
     dir.reload();
-    insights.reload();
     critical.reload();
   };
 
@@ -113,47 +116,26 @@ export function Dashboard() {
             {rate === null ? "—" : rate.toLocaleString("ko-KR")}
             <small>%</small>
           </div>
-          <div className="adm-kpi-sub">판매 완료 ÷ 판매 대상(차단·사석 제외) · {sessions.length}회차 합계</div>
+          <div className="adm-kpi-sub">판매 완료 ÷ 판매 개방 좌석(미개방 예비 사석·차단 제외) · {sessions.length}회차 합계</div>
         </div>
-        {ins ? (
-          <>
-            <div className="adm-kpi">
-              <div className="adm-kpi-label">결제 승인 금액</div>
-              <div className="adm-kpi-value" title={formatWon(ins.grossAmount)}>
-                {formatWonCompact(ins.grossAmount)}
-              </div>
-              <div className="adm-kpi-sub">결제 완료 {ins.paidOrders.toLocaleString("ko-KR")}건 · 순매출 {formatWonCompact(ins.netAmount)}</div>
-            </div>
-            <div className="adm-kpi">
-              <div className="adm-kpi-label">환불 완료 금액</div>
-              <div className="adm-kpi-value" title={formatWon(ins.refundedAmount)}>
-                {formatWonCompact(ins.refundedAmount)}
-              </div>
-              <div className="adm-kpi-sub">진행 중 환불은 제외 · 데모 집계</div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="adm-kpi" data-off="true">
-              <div className="adm-kpi-label">매출</div>
-              <div className="adm-kpi-value">집계 미연결</div>
-              <div className="adm-kpi-sub">매출 집계 API 준비 전(BE-08) — 목록 일부로 계산하지 않습니다</div>
-            </div>
-            <div className="adm-kpi" data-off="true">
-              <div className="adm-kpi-label">환불 금액</div>
-              <div className="adm-kpi-value">집계 미연결</div>
-              <div className="adm-kpi-sub">건별 금액은 환불 관리에서 확인</div>
-            </div>
-          </>
-        )}
+        <div className="adm-kpi" data-off="true">
+          <div className="adm-kpi-label">티켓 판매액</div>
+          <div className="adm-kpi-value">집계 미연결</div>
+          <div className="adm-kpi-sub">매출 집계 API 준비 전(BE-08) — 목록 일부로 계산하지 않습니다</div>
+        </div>
+        <div className="adm-kpi" data-off="true">
+          <div className="adm-kpi-label">환불 완료 금액</div>
+          <div className="adm-kpi-value">집계 미연결</div>
+          <div className="adm-kpi-sub">건별 금액은 예매 상세에서 확인</div>
+        </div>
       </div>
 
       <div className="adm-section-title">
         <h2>회차별 판매 현황</h2>
         <small>{hot.length > 0 ? `매진 임박 ${hot.length}회차` : "매진 임박 회차 없음"}</small>
         <span className="adm-spacer" />
-        <Link className="adm-link" href="/admin/shows" style={{ fontSize: 12.5 }}>
-          공연·회차 전체 보기
+        <Link className="adm-link" href="/admin/seats" style={{ fontSize: 12.5 }}>
+          좌석 관리로
         </Link>
       </div>
       {dir.status === "error" && !dir.data ? (
@@ -203,7 +185,7 @@ export function Dashboard() {
                         좌석
                       </Link>{" "}
                       <Link className="adm-btn adm-btn-sm adm-btn-ghost" href={`/admin/orders?sessionId=${s.id}`}>
-                        주문
+                        예매
                       </Link>
                     </td>
                   </tr>
