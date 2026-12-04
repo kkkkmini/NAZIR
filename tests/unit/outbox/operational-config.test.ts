@@ -26,3 +26,20 @@ describe("operational jobs activation",()=>{
     expect(operationalEnvironment({})).toBe("production");
   });
 });
+
+it("isolates the candidate and preserves strict admin MFA and private Sheets delivery", async () => {
+  const { resolveAdminAccess } = await import("@/server/admin/auth-access");
+  const rehearsal = {
+    ...env,
+    VERCEL_GIT_COMMIT_REF: "track-f/protected-rehearsal-candidate",
+    NAZIR_PROTECTED_REHEARSAL_ENABLED: "true",
+    NAZIR_ADMIN_STRICT_MFA: "true",
+    DATABASE_URL: "postgresql://nazir_ops_runtime:fixture@ep-ancient-queen-bizybgt6.c-5.ap-southeast-1.aws.neon.tech/nazir_ops_preview_test",
+  };
+  expect(resolveAdminAccess(rehearsal, true)).toBe("MFA_REQUIRED");
+  expect(resolveAdminAccess({...rehearsal, NAZIR_ADMIN_STRICT_MFA:"false"}, true)).toBe(false);
+  expect(resolveAdminAccess({...rehearsal, NAZIR_PROTECTED_REHEARSAL_ENABLED:"false"}, true)).toBe(false);
+  expect(resolveAdminAccess({...rehearsal, DATABASE_URL:env.DATABASE_URL}, true)).toBe(false);
+  expect(resolveAdminAccess({...rehearsal, DATABASE_URL:rehearsal.DATABASE_URL.replace("nazir_ops_runtime", "nazir_ops_staging_owner")}, true)).toBe(false);
+  expect(operationalDeliveryConfig(rehearsal)).toBeNull();
+});

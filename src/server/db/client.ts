@@ -1,7 +1,8 @@
 import "server-only";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../generated/prisma/client";
-import { assertDatabaseMatchesEnv } from "../config/database-config";
+import { isRehearsalPreview, isRehearsalRuntimeDatabase } from "../config/rehearsal-preview";
+import { assertDatabaseMatchesEnv, DatabaseConfigError } from "../config/database-config";
 import { loadDbPoolConfig, type DbPoolConfig } from "../config/db-pool-config";
 import { getRuntimeConfig } from "../config/server-config";
 import { buildPgPoolConfig } from "./pg-adapter";
@@ -39,7 +40,11 @@ export function getPrisma(): PrismaClient {
   if (!globalForPrisma.__nazirPrisma) {
     const connectionString = process.env.DATABASE_URL;
     const runtimeEnv = getRuntimeConfig().runtimeEnv;
-    assertDatabaseMatchesEnv(runtimeEnv, connectionString);
+    const database = assertDatabaseMatchesEnv(runtimeEnv, connectionString);
+    if (isRehearsalPreview(process.env) &&
+        (runtimeEnv !== "test" || !isRehearsalRuntimeDatabase(database))) {
+      throw new DatabaseConfigError("Protected rehearsal requires the isolated runtime database");
+    }
     const pool = getDbPoolConfig();
     globalForPrisma.__nazirPrisma = new PrismaClient({
       adapter: new PrismaPg(buildPgPoolConfig(connectionString, "DATABASE_URL", pool)),

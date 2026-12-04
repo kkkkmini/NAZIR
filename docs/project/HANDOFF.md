@@ -120,3 +120,7 @@ Track F가 Step 6~9 계약과 Preview guard를 조율하고, D가 외부 환경/
 - 미실행 테스트·실환경 검증
 
 이 문서는 상세 정책을 복사하는 곳이 아니다. 세부 근거는 기존 정본 문서에 남긴다.
+
+### 2026-12-04 KST — STEP 2
+
+지정 격리 Neon DB에서 역할별 접속과 DB 권한을 검증했다. 후보 branch 전용 Preview 값과 DB 가드를 준비했으며, Git 자동 배포를 끈 상태에서 CI로 검증한다. 실제 마이그레이션, Sheets 및 보호 Preview의 실행 증거와 비밀 주입 상태는 [F 정본](tracks/F_PROTECTED_REHEARSAL.md)의 STEP 2 절을 따른다.

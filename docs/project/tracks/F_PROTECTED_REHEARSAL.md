@@ -48,3 +48,11 @@ A 작성본의 Node 검증을 다시 실행했다. 작성 모드는 200석·6회
 - Neon의 기존 `nazir-ops-staging`, `nazir-step9-test`, `nazir-preview` 및 해당 브랜치를 읽기 확인했다. 새 후보에 할당된 빈 격리 Neon 대상과 승인된 비밀 주입 경로는 확인되지 않았다. DB 변경 또는 Neon 마이그레이션·권한·복원 실행 증거는 없다.
 - Drive에서 기존 주문 연동 TEST 스프레드시트와 `Orders` 탭을 확인했다. `Orders!A1:Z1`에서 사설 runner의 V1 헤더 12개가 순서까지 일치했다. V2 Preview worker용 `OrdersV2` 탭은 확인되지 않았다. 승인된 대상과 서비스 계정이 연결되면 실제 합성 주문 기록, 슬롯/이벤트 marker readback, 재시도와 중복을 실행한다.
 - Vercel의 같은 프로젝트에서 F/A-1/A-2 커밋 배포가 확인됐다. 새 브랜치 push의 공유 Preview 격리 및 권한은 확인되지 않아 후보를 로컬에 보관했다. 보호 Preview, 계정/MFA 발급, scheduler/alert 및 전체 브라우저 E2E는 미완료다.
+
+## 2026-12-04 KST — STEP 2 격리 인프라
+
+- Neon `royal-sound-69855694` / `br-orange-glitter-bijq9bhv`의 `nazir_ops_preview_test` (ID 119115)에 PostgreSQL 16.16으로 실제 접속했다. Public 테이블 0개, Prisma 원장 없음. 이 DB에만 runtime·backup CONNECT를 명시하고 PUBLIC CONNECT·TEMP 권한을 제거했다. 두 제한 역할로 다시 로그인하여 CONNECT 가능, TEMP·public CREATE 불가, 역할 상속 없음까지 확인했다. 기존 owner와 Neon 관리 권한은 보존했다. 테이블 권한은 정상 migrate deploy 후 확인한다.
+- TEST 시트의 `Orders!A1:L2`를 확인했다. V1 헤더 12개, 첫 데이터 행 공란이다. Vercel Preview 공통 및 Step 9 분기에서 Sheets 서비스 계정 변수 이름은 확인했다. 지정 파일에 대한 계정 권한과 Worker 실행 자격증명은 아직 확인되지 않았다. V1은 일회성 사설 Worker를 사용하며 Preview 쓰기 플래그는 꺼져 있다.
+- Vercel 프로젝트 `nazir`에서 후보 branch Preview 설정 13개를 등록하고 메타데이터를 다시 읽었다. Mock 결제·본인확인, DB 카탈로그, CARD, 관리자 엄격 MFA를 지정했다. 후보의 DB 연결은 지정 Neon endpoint·DB·runtime 역할로 제한했다. 기존 통합 브랜치의 V2 Sheets 실행 조건을 그대로 유지했다.
+- 후보 branch에만 Git 자동 배포를 끄고 GitHub CI를 실행했다. 첫 후보 `f6a9b8b5e0474cc7e4631f360e87e16adb748644` [CI 47326247683](https://github.com/kkkkmini/NAZIR/actions/runs/47326247683)의 check·db가 성공했다. 배포 이력에서 해당 branch의 Preview는 0건이었다.
+- 전용 DB 역할별 연결값은 기존 승인 경로로 주입해야 한다. 후보 Preview에는 runtime 연결, 보호 URL과 애플리케이션의 CSRF·암호화·MFA 키를 branch 범위로 연결한다. 소유자/direct 연결은 사설 마이그레이션 과정에만 주입한다. 마이그레이션과 합성 데이터 등록 후 MFA 관리자, 백업·복원, 실제 Sheets Worker, Scheduler 및 브라우저를 검증한다. Toss Sandbox는 승인된 테스트 MID·키를 별도로 주입한 뒤 검증한다.

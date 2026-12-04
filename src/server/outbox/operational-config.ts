@@ -3,10 +3,13 @@
  * and a different spreadsheet from the legacy pilot.
  */
 import {assertDatabaseMatchesEnv} from "../config/database-config";
+import {rehearsalOperationsAllowed} from "../config/rehearsal-preview";
+const INTEGRATION_BRANCH = "claude/nazir-integration";
 type Env=Record<string,string|undefined>;
 export function operationalEnvironment(env:Env):"local"|"test"|"preview"|"production"{
   if(env.VERCEL_ENV==="production")return "production";
-  if(env.VERCEL_ENV==="preview")return env.NAZIR_RUNTIME_ENV==="test"&&env.VERCEL_GIT_COMMIT_REF==="claude/nazir-integration"?"preview":"production";
+  if(env.VERCEL_ENV==="preview")return env.NAZIR_RUNTIME_ENV==="test" &&
+    (env.VERCEL_GIT_COMMIT_REF===INTEGRATION_BRANCH || rehearsalOperationsAllowed(env))?"preview":"production";
   if(env.VERCEL_ENV)return "production";
   return env.NAZIR_RUNTIME_ENV==="local"||env.NAZIR_RUNTIME_ENV==="test"?env.NAZIR_RUNTIME_ENV:"production";
 }
@@ -14,7 +17,7 @@ export function consistencyEnabled(env:Env):boolean{
   return operationalEnvironment(env)!=="production"&&env.NAZIR_INTERNAL_CONSISTENCY_ENABLED==="true";
 }
 export function operationalDeliveryConfig(env:Env){
-  if(operationalEnvironment(env)!=="preview"||env.NAZIR_SHEETS_OP_ENABLED!=="true"||env.NAZIR_SHEETS_PILOT_WRITE_ENABLED==="true")return null;
+  if(operationalEnvironment(env)!=="preview"||env.VERCEL_GIT_COMMIT_REF!==INTEGRATION_BRANCH||env.NAZIR_SHEETS_OP_ENABLED!=="true"||env.NAZIR_SHEETS_PILOT_WRITE_ENABLED==="true")return null;
   const db=assertDatabaseMatchesEnv("test",env.DATABASE_URL);
   const orderId=env.NAZIR_SHEETS_OP_ORDER_ID??"";
   const spreadsheetId=env.NAZIR_SHEETS_OP_SPREADSHEET_ID??"";
