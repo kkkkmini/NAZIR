@@ -20,8 +20,12 @@ async function step(page, name, act, ready, reqs) {
   const t0 = Date.now(); let tUrl = null; const u0 = page.url();
   const urlWatch = page.waitForURL((u) => u.toString() !== u0, { timeout: 60000 }).then(() => (tUrl = Date.now() - t0)).catch(() => {});
   await act();
-  await page.locator(ready).filter({ visible: true }).first().waitFor({ state: "visible", timeout: 60000 }).catch(async (e) => { await page.screenshot({ path: `${process.env.SHOTDIR ?? "/tmp"}/fail-${name.replace(/[^a-z]/gi, "_")}.png` }); console.error("FAILTEXT", (await page.locator("[data-notice], [role=alert], main").first().innerText().catch(() => "")).slice(0, 400)); throw e; });
-  const ms = Date.now() - t0; const s = await stats("stats");
+  // Ready time is taken IN the page (Date.now, every animation frame) — Playwright's locator polling backs off to
+  // hundreds of ms and would inflate short transitions. Date.now (not performance.now) survives full page loads.
+  const readyAt = await page.waitForFunction((sel) => { const el = [...document.querySelectorAll(sel)].find((e) => e.checkVisibility?.() ?? e.offsetParent !== null); return el ? Date.now() : false; }, ready, { polling: "raf", timeout: 60000 })
+    .then((h) => h.jsonValue())
+    .catch(async (e) => { await page.screenshot({ path: `${process.env.SHOTDIR ?? "/tmp"}/fail-${name.replace(/[^a-z]/gi, "_")}.png` }); throw e; });
+  const ms = readyAt - t0; const s = await stats("stats");
   const r = { label, profile, name, ms, urlMs: tUrl, reqs: reqs.length, api: reqs.filter((x) => x.includes("/api/")).length, rsc: reqs.filter((x) => x.includes("_rsc=")).length, dbRoundTrips: s.roundTrips, dbConns: s.conns };
   out.push(r); console.log(JSON.stringify(r)); fs.appendFileSync(a.out ?? "results.jsonl", JSON.stringify(r) + "\n");
 }
@@ -41,7 +45,7 @@ for (let i = 0; i < iters; i++) {
   await step(page, tag + "home→booking", () => page.locator('[data-booking-state="on-sale"]').filter({ visible: true }).first().click(), 'button[data-state="ON_SALE"]', reqs);
   await page.locator('button[data-state="ON_SALE"]').first().click();
   await step(page, tag + "booking→verify", () => page.locator('button:has-text("다음")').filter({ visible: true }).first().click(), '[data-action="start-verify"]', reqs);
-  await step(page, tag + "verify→mockIdentity", () => page.locator('[data-action="start-verify"]').filter({ visible: true }).first().click(), `button:has-text("테스트사용자${users[i % 3]}")`, reqs);
+  await step(page, tag + "verify→mockIdentity", () => page.locator('[data-action="start-verify"]').filter({ visible: true }).first().click(), `button[value="success:${users[i % 3]}"]`, reqs);
   await step(page, tag + "identity→complete", () => page.locator(`button:has-text("테스트사용자${users[i % 3]}")`).click(), '[data-action="to-seats"]', reqs);
   await step(page, tag + "complete→seats", () => page.locator('[data-action="to-seats"]').filter({ visible: true }).first().click(), '[data-venue-grid] button[data-state="AVAILABLE"][aria-disabled="false"]', reqs);
   const seats = page.locator('[data-venue-grid] button[data-state="AVAILABLE"][aria-disabled="false"]');
