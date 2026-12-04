@@ -23,7 +23,7 @@ function makeDemoEnv(initial: AdminMe): AdminEnv & { setViewer: (me: AdminMe) =>
     mode: "demo",
     base: "/admin/demo",
     api,
-    insights: api.insights,
+    ops: api.ops,
     setViewer: (me) => {
       viewer = me;
     },

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 import { adminApi, type AdminApi } from "./endpoints";
-import type { SalesInsights } from "./insights";
+import type { OpsApi } from "./ops";
 
 /**
  * 화면이 쓰는 데이터 원천(어댑터).
@@ -19,10 +19,10 @@ export interface AdminEnv {
   base: string;
   api: AdminApi;
   /**
-   * 판매·매출 집계. 실제 집계 API가 없으므로(BE-08) live에서는 null — 화면은 '미연결'로 표시하고 값을 만들지 않는다.
-   * demo에서는 완전한 합성 데이터에서 계산한 값.
+   * 운영 목표 경험(집계·통합 검색·직접 환불·좌석 이동·작업 기록 이름 등, api/ops.ts).
+   * 실서버 API가 없으므로 live에서는 null — 화면은 기능을 숨기거나 '서버 미지원'으로 안내하고 값을 만들지 않는다.
    */
-  insights: (() => Promise<SalesInsights>) | null;
+  ops: OpsApi | null;
 }
 
 let liveApi: AdminApi | null = null;
@@ -37,7 +37,7 @@ const LIVE_ENV: AdminEnv = {
   get api() {
     return live();
   },
-  insights: null,
+  ops: null,
 };
 
 const Ctx = createContext<AdminEnv>(LIVE_ENV);
@@ -74,4 +74,8 @@ export function toCanonicalPath(base: string, pathname: string): string {
   if (pathname === base) return "/admin";
   if (pathname.startsWith(`${base}/`)) return `/admin${pathname.slice(base.length)}`;
   return pathname;
+}
+
+export function useOps(): OpsApi | null {
+  return useContext(Ctx).ops;
 }

@@ -37,6 +37,8 @@ export interface DemoSeat {
   number: string;
   status: "AVAILABLE" | "SOLD" | "BLOCKED";
   reserve: boolean;
+  /** 예비 사석이었다가 개방된 좌석(데모 집계용) */
+  wasReserve?: boolean;
   hold: { status: "ACTIVE" | "CONFIRMING"; expiresAt: number; orderId: string } | null;
 }
 
@@ -50,6 +52,8 @@ export interface DemoSession {
 }
 
 export interface DemoOrder extends OrderRow {
+  /** 관리자 좌석 이동 이력(데모 목표 기능) */
+  moves: { id: string; orderItemId: string; fromLabel: string; toLabel: string; reason: string; adminId: string; at: string }[];
   items: OrderItem[];
   logs: StatusLog[];
   rawName: string;
@@ -62,6 +66,9 @@ export interface DemoPayment extends PaymentRow {
 }
 
 export interface DemoRefund extends RefundRow {
+  /** 처리 실패 사유(환불 실패 시나리오) */
+  failure?: string;
+  reason?: string;
   itemIds: string[];
   intake: boolean;
   approved: boolean;
@@ -76,6 +83,20 @@ export interface DemoAdmin {
   id: string;
   name: string;
   role: "STAFF" | "SUPER_ADMIN";
+  email: string;
+  active: boolean;
+  mfaEnrolled: boolean;
+}
+
+/** 작업 기록(감사 로그) — 데모는 서버 감사 행에 업무 정보(회차·좌석·예매번호·전후 상태·사유)를 더해 둔다(BE-29 요청 형태). */
+export interface DemoAudit extends AuditRow {
+  sessionId?: string | null;
+  orderId?: string | null;
+  seatLabels?: string[];
+  before?: string | null;
+  after?: string | null;
+  reason?: string | null;
+  result?: "SUCCESS" | "FAILED";
 }
 
 export interface DemoStore {
@@ -86,7 +107,7 @@ export interface DemoStore {
   refunds: DemoRefund[];
   cases: ReviewCaseRow[];
   outbox: (DeadOutboxRow & { status: "DEAD" | "PENDING" })[];
-  audit: AuditRow[];
+  audit: DemoAudit[];
   monitoring: MonitoringData;
   admins: DemoAdmin[];
   seq: { order: number; id: number };
@@ -128,9 +149,9 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 export const DEMO_ADMINS: DemoAdmin[] = [
-  { id: demoUuid(1, 0xad), name: "데모 최고관리자", role: "SUPER_ADMIN" },
-  { id: demoUuid(2, 0xad), name: "데모 운영담당", role: "STAFF" },
-  { id: demoUuid(3, 0xad), name: "데모 현장담당", role: "STAFF" },
+  { id: demoUuid(1, 0xad), name: "김총괄(데모)", role: "SUPER_ADMIN", email: "lead@demo.invalid", active: true, mfaEnrolled: true },
+  { id: demoUuid(2, 0xad), name: "이운영(데모)", role: "STAFF", email: "ops@demo.invalid", active: true, mfaEnrolled: true },
+  { id: demoUuid(3, 0xad), name: "박현장(데모)", role: "STAFF", email: "floor@demo.invalid", active: true, mfaEnrolled: false },
 ];
 
 /** 회차별 시나리오: 판매 완료 목표(일반석 기준), 개방한 예비 사석, 기타 차단 좌석, 점유. */
@@ -151,9 +172,9 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
   const reserve = new Set(DEMO_RESERVE_KEYS);
   const admins = DEMO_ADMINS;
   const [superAdmin, staff, staff2] = admins;
-  const audit: AuditRow[] = [];
-  const addAudit = (adminId: string, action: string, targetType: string, targetId: string, at: number) =>
-    audit.push({ id: nextId(0xa0), adminId, action, targetType, targetId, createdAt: new Date(at).toISOString() });
+  const audit: DemoAudit[] = [];
+  const addAudit = (adminId: string, action: string, targetType: string, targetId: string, at: number, extra: Partial<DemoAudit> = {}) =>
+    audit.push({ id: nextId(0xa0), adminId, action, targetType, targetId, createdAt: new Date(at).toISOString(), result: "SUCCESS", ...extra });
 
   const sessions: DemoSession[] = DEMO_SESSION_STARTS.map((startsAt, i) => {
     const start = new Date(startsAt).getTime();
@@ -234,6 +255,7 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
       rawPhone: p.phone,
       items,
       logs,
+      moves: [],
     };
     orders.push(order);
     const payStatus = opts.payment === undefined ? (paid ? "SUCCEEDED" : status === "CANCELED" ? "FAILED" : status === "PAYMENT_UNKNOWN" ? "UNKNOWN" : null) : opts.payment;
@@ -272,12 +294,13 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
       const seat = s.seats.find((x) => x.key === key)!;
       seat.status = "AVAILABLE";
       seat.reserve = false;
-      addAudit(superAdmin.id, "SEAT_UNBLOCK", "SESSION_SEAT", seat.id, now - 2 * DAY + i * HOUR);
+      seat.wasReserve = true;
+      addAudit(superAdmin.id, "RESERVE_RELEASE", "SESSION_SEAT", seat.id, now - 2 * DAY + i * HOUR, { sessionId: s.id, seatLabels: [`${seat.row}열 ${seat.number}번`], before: "예비 사석", after: "판매 가능", reason: "예비 사석 개방 — 매진 임박 회차 추가 판매" });
     }
     for (const key of PLAN[i].extraBlock) {
       const seat = s.seats.find((x) => x.key === key)!;
       seat.status = "BLOCKED";
-      addAudit(staff.id, "SEAT_BLOCK", "SESSION_SEAT", seat.id, now - 3 * DAY + i * HOUR);
+      addAudit(staff.id, "SEAT_BLOCK", "SESSION_SEAT", seat.id, now - 3 * DAY + i * HOUR, { sessionId: s.id, seatLabels: [`${seat.row}열 ${seat.number}번`], before: "판매 가능", after: "운영 차단", reason: "제작진 초청 좌석 확보" });
     }
   });
 
@@ -381,11 +404,12 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
       ...state,
     };
     refunds.push(r);
-    addAudit(by, "REFUND_REQUEST", "REFUND", r.id, at);
-    if (r.intake) addAudit(by, "SEAT_REFUND_INTAKE", "REFUND", r.id, at + 20 * MIN);
-    if (r.approved) addAudit(superAdmin.id, "REFUND_APPROVE", "REFUND", r.id, at + 2 * HOUR);
-    if (r.pgExecuted) addAudit(superAdmin.id, "REFUND_PG_EXECUTED", "REFUND", r.id, at + 3 * HOUR);
-    if (r.status === "WITHDRAWN") addAudit(by, "REFUND_WITHDRAW", "REFUND", r.id, at + HOUR);
+    const ra = { orderId: o.id, sessionId: o.sessionId, seatLabels: items.map((i) => i.seatLabel ?? ""), reason: state.reason ?? "고객 요청(카카오톡 채널)" };
+    addAudit(by, "REFUND_REQUEST", "REFUND", r.id, at, ra);
+    if (r.intake) addAudit(by, "SEAT_REFUND_INTAKE", "REFUND", r.id, at + 20 * MIN, ra);
+    if (r.approved) addAudit(superAdmin.id, "REFUND_APPROVE", "REFUND", r.id, at + 2 * HOUR, ra);
+    if (r.pgExecuted) addAudit(superAdmin.id, "REFUND_PG_EXECUTED", "REFUND", r.id, at + 3 * HOUR, ra);
+    if (r.status === "WITHDRAWN") addAudit(by, "REFUND_WITHDRAW", "REFUND", r.id, at + HOUR, { ...ra, reason: "고객이 환불 요청 취소" });
     return r;
   }
   refund(pick(1, 2), "all", { status: "REQUESTED" }, now - 50 * MIN); // 접수 기록 필요
@@ -395,6 +419,44 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
   rd.candidates = ["demo_cancel_7f3a91", "demo_cancel_7f3a92"];
   refund(pick(5, 2), "all", { status: "VERIFYING", intake: true, approved: true, pgExecuted: true, providerRefundId: "demo_cancel_51c0e2" }, now - 2 * DAY); // 검증 — 정산 대기
   refund(pick(3, 1, 3), "all", { status: "WITHDRAWN", intake: true }, now - 3 * DAY, staff2.id);
+
+  /* 완료된 좌석 환불(부분 취소·전체 취소) — 티켓 무효, 좌석은 판매 가능으로 반환 */
+  function settleSeats(r: DemoRefund, at: number) {
+    const o = orders.find((x) => x.id === r.orderId)!;
+    const sess = sessions.find((x) => x.id === o.sessionId)!;
+    for (const it of o.items)
+      if (r.itemIds.includes(it.id)) {
+        it.ticketStatus = "VOID";
+        const seat = sess.seats.find((x) => x.id === it.sessionSeatId)!;
+        seat.status = "AVAILABLE";
+      }
+    r.status = "COMPLETED";
+    r.verifiedAt = r.completedAt = new Date(at).toISOString();
+    const p = payOf(o);
+    p.refundedAmount = String(BigInt(p.refundedAmount) + BigInt(r.totalAmount));
+    addAudit(staff.id, "REFUND_COMPLETE", "REFUND", r.id, at, { orderId: o.id, sessionId: o.sessionId, seatLabels: o.items.filter((i) => r.itemIds.includes(i.id)).map((i) => i.seatLabel ?? ""), reason: r.reason ?? null, before: "환불 처리 중", after: "환불 완료" });
+  }
+  settleSeats(refund(pick(4, 3, 2), 1, { status: "REQUESTED", reason: "일행 1명 불참" }, now - 5 * DAY), now - 5 * DAY + 2 * HOUR); // 부분 취소
+  settleSeats(refund(pick(5, 2, 2), "all", { status: "REQUESTED", reason: "개인 일정 변경" }, now - 4 * DAY), now - 4 * DAY + 3 * HOUR); // 전체 취소
+  const failed = refund(pick(4, 2, 4), "all", { status: "FAILED", reason: "고객 요청(이메일)" }, now - 28 * HOUR);
+  failed.failure = "PG 취소 응답 시간 초과 — 결제사 결과 확인 후 다시 처리해야 합니다(데모 시나리오).";
+  addAudit(staff.id, "REFUND_COMPLETE", "REFUND", failed.id, now - 27 * HOUR, { orderId: failed.orderId, reason: "고객 요청(이메일)", before: "환불 처리 중", after: "환불 실패", result: "FAILED" });
+
+  /* 관리자 좌석 이동 이력(같은 회차·같은 가격) */
+  {
+    const o = pick(2, 2, 1);
+    const sess = sessions[2];
+    const it = o.items[0];
+    const from = sess.seats.find((x) => x.id === it.sessionSeatId)!;
+    const to = sess.seats.find((x) => x.status === "AVAILABLE" && !x.reserve && !x.hold)!;
+    from.status = "AVAILABLE";
+    to.status = "SOLD";
+    const fromLabel = it.seatLabel!;
+    Object.assign(it, { sessionSeatId: to.id, svgSeatId: to.key, seatLabel: `${to.row}열 ${to.number}번`, ticketNumber: `${it.ticketNumber}-R1` });
+    const at = now - 2 * DAY - 3 * HOUR;
+    o.moves.push({ id: nextId(0x3e), orderItemId: it.id, fromLabel, toLabel: it.seatLabel!, reason: "휠체어 동반 고객 — 통로 쪽 좌석 요청", adminId: staff.id, at: new Date(at).toISOString() });
+    addAudit(staff.id, "SEAT_MOVE", "ORDER_ITEM", it.id, at, { orderId: o.id, sessionId: sess.id, seatLabels: [fromLabel, it.seatLabel!], before: fromLabel, after: it.seatLabel!, reason: "휠체어 동반 고객 — 통로 쪽 좌석 요청" });
+  }
 
   // 초과 결제 반환 완료
   const excessRefund: DemoRefund = {
@@ -457,7 +519,7 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
   addAudit(superAdmin.id, "ADMIN_LOGIN", "ADMIN", superAdmin.id, now - 40 * MIN);
   addAudit(staff.id, "ADMIN_LOGIN", "ADMIN", staff.id, now - 3 * HOUR);
   addAudit(staff2.id, "ADMIN_LOGIN", "ADMIN", staff2.id, now - 26 * HOUR);
-  addAudit(superAdmin.id, "PII_REVEAL", "ORDER", pick(1, 2).id, now - 45 * MIN);
+  addAudit(superAdmin.id, "OUTBOX_RETRY", "OUTBOX_EVENT", nextId(0x0b), now - 2 * DAY, { reason: "Sheets 일시 오류 복구 후 재전송" });
   addAudit(staff.id, "ACKNOWLEDGE", "REVIEW_CASE", cases[6].id, now - 5 * DAY);
   audit.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 

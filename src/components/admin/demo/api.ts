@@ -3,11 +3,13 @@
  * 읽고 바꾼다. fetch를 호출하지 않으므로 실제 서버·DB·PG·이메일·Sheets에 아무 요청도 가지 않는다(단위 테스트로 확인).
  *
  * 변경 규칙은 실서버의 판단 조건(좌석 차단/해제, 환불 상태 전이, 권한)을 따라 흉내 낸다 — 화면이 거부 안내까지 검수되도록.
- * 실서버와 다른 점(데모 전용): 좌석 응답의 reserve 표시 필드, 판매·매출 집계(insights), MFA 등록·로그인 미지원.
+ * 실서버와 다른 점(데모 전용): 좌석 응답의 reserve 표시 필드, 운영 목표 기능(ops: 집계·검색·직접 환불·좌석 이동 등), MFA 등록·로그인 미지원.
  */
 import { AdminApiError, type AdminMe } from "../api/client";
 import type { AccountControlReason, AdminApi, AuditQuery, ByOrderQuery, CaseListQuery, OrderListQuery, PaymentListQuery, PiiReason, RefundIntakeBody, RefundRequestBody } from "../api/endpoints";
-import type { SalesInsights } from "../api/insights";
+import type { OpsApi } from "../api/ops";
+import { buildOps } from "./ops";
+import type { DemoAudit } from "./data";
 import type { AdminSeat, CatalogSession, OrderDetail, OrderRow, Page, PaymentRow, RefundRow, RefundVerifyResult, ReviewCaseRow } from "../api/types";
 import { can, type Capability } from "../model/permissions";
 import { DEMO_LAYOUT_VERSION, DEMO_PRICE, DEMO_SHOW, type DemoOrder, type DemoPayment, type DemoRefund, type DemoSeat, type DemoSession, type DemoStore } from "./data";
@@ -40,7 +42,7 @@ function stripRefund(r: DemoRefund): RefundRow {
   return { id: r.id, orderId: r.orderId, paymentId: r.paymentId, refundType: r.refundType, totalAmount: r.totalAmount, status: r.status, provider: r.provider, verifiedAt: r.verifiedAt, completedAt: r.completedAt, createdAt: r.createdAt };
 }
 
-export function createDemoApi(opts: DemoOptions): AdminApi & { insights: () => Promise<SalesInsights> } {
+export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
   const s = opts.store;
   const now = opts.now ?? (() => Date.now());
   const latency = opts.latency ?? 220;
@@ -64,8 +66,8 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { insights: () => P
     if (!can(me.role, cap)) throw err(403, "ADMIN_PERMISSION_DENIED", "권한이 없습니다.");
     return me;
   }
-  function audit(action: string, targetType: string, targetId: string) {
-    s.audit.unshift({ id: newId(), adminId: opts.me().id, action, targetType, targetId, createdAt: iso() });
+  function audit(action: string, targetType: string, targetId: string, extra: Partial<DemoAudit> = {}) {
+    s.audit.unshift({ ...extra, id: newId(), adminId: opts.me().id, action, targetType, targetId, createdAt: iso() });
   }
 
   /** 예약 작업 흉내: 만료된 점유를 정리하고 주문을 만료 처리한다(실서버 expire-orders). */
@@ -181,7 +183,7 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { insights: () => P
     p.refundedAmount = String(BigInt(p.refundedAmount) + BigInt(r.totalAmount));
   }
 
-  const api: AdminApi & { insights: () => Promise<SalesInsights> } = {
+  const api: AdminApi & { ops: OpsApi } = {
     me: () => wait(() => opts.me()),
     login: () => Promise.reject(unsupported()),
     logout: () => wait(() => null),
@@ -478,28 +480,7 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { insights: () => P
         return { items: s.sessions.map(catalogSession) };
       }),
 
-    insights: () =>
-      wait((): SalesInsights => {
-        need("READ");
-        const paid = s.orders.filter((o) => o.status === "PAID");
-        let gross = BigInt(0);
-        for (const p of s.payments) if (p.status === "SUCCEEDED" && p.approvedAmount) gross += BigInt(p.approvedAmount);
-        let refunded = BigInt(0);
-        for (const r of s.refunds) if (r.status === "COMPLETED") refunded += BigInt(r.totalAmount);
-        const sessions = s.sessions.map((sess) => {
-          const sold = sess.seats.filter((x) => x.status === "SOLD").length;
-          return { sessionId: sess.id, soldSeats: sold, grossAmount: String(sold * DEMO_PRICE) };
-        });
-        return {
-          asOf: iso(),
-          paidOrders: paid.length,
-          soldSeats: sessions.reduce((a, b) => a + b.soldSeats, 0),
-          grossAmount: gross.toString(),
-          refundedAmount: refunded.toString(),
-          netAmount: (gross - refunded).toString(),
-          sessions,
-        };
-      }),
+    ops: buildOps({ s, wait, need, now, iso, newId, adminSeat, orderDetail, audit }),
   };
   return api;
 }

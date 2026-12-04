@@ -27,6 +27,12 @@ export interface VenueLayout {
   rows: [number, number];
   /** 위치 안내용 표시(대략적 위치, 비율 아님). A-1과 같은 위치. */
   marks: { label: string; col: number; gridRow: number; span: number }[];
+  /**
+   * 무대 가로 범위(격자 열, 양끝 포함). 원본 배치도 사진(docs/design/reference/lumina-art-hall-seat-guide.jpg)에서
+   * 무대 폭(x≈370~1060)을 좌석 간격(A1 x≈470=13열, A16 x≈1015=29열 → 약 34px/열)으로 환산한 값: 약 10~30열.
+   * 무대는 좌석 블록 가운데가 아니라 통로(21열) 기준 약간 왼쪽에 치우쳐 있다. 원본 xlsx가 저장소에 없어 사진 기반 추정이다.
+   */
+  stage: { from: number; to: number };
 }
 
 /** 서버 venues.seat_map_version 값. A-1·Track F import와 같은 문자열이어야 한다. */
@@ -45,6 +51,7 @@ function build(): VenueLayout {
     seats,
     cols: [minC - 2, maxC + 1],
     rows: [Math.min(...rs), maxR + 1],
+    stage: { from: 10, to: 30 },
     marks: [
       { label: "출입구", col: minC - 2, gridRow: 8, span: 2 },
       { label: "출입구", col: maxC - 2, gridRow: maxR + 1, span: 3 },

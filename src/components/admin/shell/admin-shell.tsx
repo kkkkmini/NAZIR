@@ -3,7 +3,7 @@
 import Link from "../ui/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ROLE_LABEL, type Capability } from "../model/permissions";
+import { ROLE_LABEL } from "../model/permissions";
 import { toCanonicalPath, useAdminEnv } from "../api/context";
 import { describeError } from "../model/errors";
 import { ErrorState, LoadingBlock, ToastProvider, useToast } from "../ui/primitives";
@@ -37,53 +37,37 @@ interface NavItem {
   href: string;
   label: string;
   icon: Icon;
-  /** 이 권한이 없으면 메뉴를 숨긴다(서버도 403). */
-  requires?: Capability;
+  /** 이 메뉴에 속하는 내부 화면(메뉴에는 없지만 활성 표시는 이 메뉴로). */
+  owns?: string[];
 }
 
-/** Batch 3 이후 기능(판매 상태 변경·결제수단·관리자 계정 목록·종합 매출)은 실제 API가 없어 메뉴에 두지 않는다. */
-export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
-  {
-    label: "운영",
-    items: [
-      { href: "/admin", label: "운영 현황", icon: "home" },
-      { href: "/admin/review-cases", label: "확인 필요 사안", icon: "alert" },
-    ],
-  },
-  {
-    label: "판매",
-    items: [
-      { href: "/admin/shows", label: "공연·회차", icon: "ticket" },
-      { href: "/admin/seats", label: "좌석 관리", icon: "seat" },
-      { href: "/admin/orders", label: "주문 관리", icon: "order" },
-    ],
-  },
-  {
-    label: "결제·환불",
-    items: [
-      { href: "/admin/payments", label: "결제 관리", icon: "card" },
-      { href: "/admin/refunds", label: "환불 관리", icon: "refund" },
-    ],
-  },
-  {
-    label: "시스템",
-    items: [
-      { href: "/admin/system", label: "시스템 상태", icon: "pulse" },
-      { href: "/admin/sheets", label: "Sheets 연동", icon: "sheet", requires: "OUTBOX_RETRY" },
-      { href: "/admin/audit", label: "감사 로그", icon: "log", requires: "AUDIT_READ" },
-      { href: "/admin/settings", label: "관리자 설정", icon: "gear" },
-    ],
-  },
+/**
+ * 최상위 메뉴 4개(1차 검수 피드백 A2-R16). 예전 화면 경로는 지우지 않고 내부 화면으로 남긴다 — 직접 URL·기존 링크가 그대로 동작한다.
+ * - 운영 현황: 공연·회차(/shows → 이곳으로 이동), 확인 필요 사안(/review-cases)
+ * - 예매 관리: 주문(/orders), 결제(/payments), 환불(/refunds)
+ * - 설정: 관리자 계정·보안(/settings), 작업 기록(/audit), Google Sheets(/sheets), 서비스 상태(/system)
+ * 권한이 필요한 하위 화면은 각 화면과 서버가 막는다(메뉴는 숨기지 않고 안내).
+ */
+export const NAV_ITEMS: NavItem[] = [
+  { href: "/admin", label: "운영 현황", icon: "home", owns: ["/admin/shows", "/admin/review-cases"] },
+  { href: "/admin/seats", label: "좌석 관리", icon: "seat" },
+  { href: "/admin/orders", label: "예매 관리", icon: "ticket", owns: ["/admin/payments", "/admin/refunds"] },
+  { href: "/admin/settings", label: "설정", icon: "gear", owns: ["/admin/audit", "/admin/sheets", "/admin/system"] },
 ];
 
-export function isActive(pathname: string, href: string): boolean {
-  if (href === "/admin") return pathname === "/admin";
+function under(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function isActive(pathname: string, href: string): boolean {
+  const item = NAV_ITEMS.find((i) => i.href === href);
+  if (href === "/admin") return pathname === "/admin" || !!item?.owns?.some((o) => under(pathname, o));
+  return under(pathname, href) || !!item?.owns?.some((o) => under(pathname, o));
 }
 
 /** 콘솔 화면 틀(메뉴·상단바). 세션은 바깥 프로바이더(실서버: AdminSessionProvider, 데모: FixedSessionProvider)가 준다. */
 export function ConsoleShell({ children, banner, topbarExtra }: { children: ReactNode; banner?: ReactNode; topbarExtra?: ReactNode }) {
-  const { me, can, logout } = useAdminSession();
+  const { me, logout } = useAdminSession();
   const { base } = useAdminEnv();
   const toast = useToast();
   const rawPath = usePathname();
@@ -96,7 +80,7 @@ export function ConsoleShell({ children, banner, topbarExtra }: { children: Reac
     setNavPath(pathname);
     setOpen(false);
   }
-  const current = NAV_GROUPS.flatMap((g) => g.items).find((i) => isActive(pathname, i.href));
+  const current = NAV_ITEMS.find((i) => isActive(pathname, i.href));
 
   return (
     <div className="adm-shell" data-nav-open={open}>
@@ -110,20 +94,15 @@ export function ConsoleShell({ children, banner, topbarExtra }: { children: Reac
             NAZIR <small>운영 콘솔</small>
           </span>
         </div>
-        <nav className="adm-nav">
-          {NAV_GROUPS.map((g) => (
-            <div className="adm-nav-group" key={g.label}>
-              <div className="adm-nav-label">{g.label}</div>
-              {g.items
-                .filter((i) => !i.requires || can(i.requires))
-                .map((i) => (
-                  <Link key={i.href} href={i.href} aria-current={isActive(pathname, i.href) ? "page" : undefined}>
-                    <NavIcon name={i.icon} />
-                    {i.label}
-                  </Link>
-                ))}
-            </div>
-          ))}
+        <nav className="adm-nav" aria-label="주요 메뉴">
+          <div className="adm-nav-group">
+            {NAV_ITEMS.map((i) => (
+              <Link key={i.href} href={i.href} aria-current={isActive(pathname, i.href) ? "page" : undefined}>
+                <NavIcon name={i.icon} />
+                {i.label}
+              </Link>
+            ))}
+          </div>
         </nav>
         <div className="adm-sidebar-foot muted">세션은 30분 동안 사용하지 않거나 로그인 후 12시간이 지나면 만료됩니다.</div>
       </aside>

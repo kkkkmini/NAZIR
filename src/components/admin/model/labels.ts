@@ -157,6 +157,9 @@ export const AUDIT_ACTION: Record<string, string> = {
   ACKNOWLEDGE: "정보성 사안 확인 종료",
   PAYMENT_REQUERY: "결제 재조회 요청",
   OUTBOX_RETRY: "연동 재전송",
+  SEAT_MOVE: "좌석 이동",
+  REFUND_COMPLETE: "환불 완료",
+  RESERVE_RELEASE: "예비 사석 개방",
 };
 
 export const OUTBOX_FAILURE: Record<string, string> = {

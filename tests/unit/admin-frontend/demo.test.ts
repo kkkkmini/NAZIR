@@ -133,14 +133,16 @@ describe("데모 API — 외부 호출 없음·서버 규칙 재현", () => {
     await expect(api.mfaBegin("x")).rejects.toMatchObject({ code: "DEMO_UNSUPPORTED" });
   });
 
-  it("매출 집계는 데모 데이터에서만 계산된다", async () => {
+  it("운영 현황 집계: 예매율 분모는 판매 개방 좌석, 금액 구분", async () => {
     const { api } = setup();
-    const i = await api.insights();
-    expect(i.sessions).toHaveLength(6);
-    // 결제 승인 합계는 좌석 판매액 이상(초과 결제 포함)
-    expect(Number(i.grossAmount)).toBeGreaterThanOrEqual(i.sessions.reduce((a, s) => a + Number(s.grossAmount), 0));
-    expect(Number(i.netAmount)).toBe(Number(i.grossAmount) - Number(i.refundedAmount));
-    expect(i.soldSeats).toBe(i.sessions.reduce((a, s) => a + s.soldSeats, 0));
+    const s = await api.ops.summary();
+    expect(s.sessions).toHaveLength(6);
+    expect(s.soldTickets).toBe(s.sessions.reduce((a, x) => a + x.sold, 0));
+    expect(s.openSeats).toBe(s.sessions.reduce((a, x) => a + x.openSeats, 0));
+    for (const x of s.sessions) expect(x.sold + x.held + x.available + x.reserveClosed + x.blocked).toBe(x.total);
+    expect(Number(s.netPaid)).toBe(Number(s.approvedTotal) - Number(s.refundedTotal));
+    expect(Number(s.ticketSales)).toBe(s.soldTickets * 40000);
+    expect(s.services.every((v) => ["OK", "WARN", "DOWN", "UNKNOWN"].includes(v.state))).toBe(true);
   });
 });
 
