@@ -105,6 +105,22 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
     return () => ro.disconnect();
   }, [colCount]);
   const z = zoom === 0 && fitPx !== null ? { ...ZOOM[0], seat: `${fitPx}px`, gap: "2px" } : ZOOM[zoom];
+  // "전체"에서 좌석이 작으면(손가락으로 정확히 누르기 어려운 크기) 좌석을 누를 때 선택하지 않고 그 위치를 확대한다.
+  // 선택 상태는 상위(SeatPicker)가 들고 있어 확대·축소해도 유지된다. 번호는 "전체"에서 숨기고 aria-label은 그대로 둔다.
+  const overview = zoom === 0;
+  const tapToZoom = overview && (fitPx ?? 0) < 16;
+  const focusAfterZoom = useRef<string | null>(null);
+  useEffect(() => {
+    const k = focusAfterZoom.current;
+    if (!k) return;
+    focusAfterZoom.current = null;
+    scroller.current?.querySelector<HTMLButtonElement>(`[data-seat="${k}"]`)?.focus({ preventScroll: true });
+  }, [zoom]);
+  const zoomTo = (c: BoundCell) => {
+    center.current = (c.col - c0 + 0.5) / colCount;
+    focusAfterZoom.current = c.key;
+    setZoom(1);
+  };
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
@@ -129,6 +145,11 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
           배치도의 좌석 {missing}석에 대한 판매 정보가 없어 선택할 수 없습니다(점선 칸). 운영팀이 확인 중입니다.
         </p>
       )}
+    {tapToZoom && (
+      <p className="text-[0.75rem] font-medium text-char-2" data-overview-hint>
+        전체 보기입니다. 좌석을 누르면 그 위치가 확대되고, 확대된 화면에서 좌석을 선택할 수 있습니다.
+      </p>
+    )}
     <div ref={scroller} onScroll={measure} className="-mx-5 overflow-x-auto px-5 pb-2 sm:mx-0 sm:px-0" data-seat-scroll data-layout-version={version} data-zoom-level={zoom}>
       <div className="mx-auto flex w-max min-w-full flex-col items-center gap-6">
         {/* 무대: 좌석과 같은 격자 열에 맞춰 원본 안내도의 가로 범위(C3~C21 열)로 그린다. */}
@@ -185,8 +206,9 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
                 data-state={s.state}
                 aria-pressed={available ? selected : undefined}
                 aria-disabled={!selectable}
-                aria-label={`${s.label}, ${formatWon(s.price)}, ${selected ? "선택한 좌석" : SEAT_STATE_LABEL[s.state]}`}
-                onClick={() => selectable && onToggle(s)}
+                aria-label={`${s.label}, ${formatWon(s.price)}, ${selected ? "선택한 좌석" : SEAT_STATE_LABEL[s.state]}${tapToZoom ? ", 누르면 이 위치를 확대합니다" : ""}`}
+                data-tap-zoom={tapToZoom || undefined}
+                onClick={() => (tapToZoom ? zoomTo(c) : selectable && onToggle(s))}
                 style={pos}
                 className={
                   SEAT +
@@ -196,7 +218,7 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
                   (failedIds.has(s.sessionSeatId) ? " ring-2 ring-char ring-offset-2 ring-offset-paper" : "")
                 }
               >
-                {c.number}
+                {overview ? null : c.number}
               </button>
             );
           })}

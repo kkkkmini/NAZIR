@@ -85,6 +85,19 @@ export function maskName(name: string): string {
   return chars[0] + "*".repeat(chars.length - 2) + chars[chars.length - 1];
 }
 
+/**
+ * 본인 이름 전체(2026-12-05 총괄 승인): 같은 브라우저의 유효한 본인인증 세션 소유자에게만, no-store 응답으로 돌려준다.
+ * 기존 displayName(마스킹)은 호환을 위해 그대로 둔다. 로그·클라이언트 저장소에 남기지 않는다.
+ */
+function fullName(keys: Keyring, stored: string | null): string | null {
+  if (!stored) return null;
+  try {
+    return decryptPii(keys, "identity_verifications.verified_name", stored);
+  } catch {
+    return null;
+  }
+}
+
 function displayName(keys: Keyring, stored: string | null): string | null {
   if (!stored) return null; // erased (A-048)
   try {
@@ -210,7 +223,7 @@ export async function handleClaim(request: Request, params: { id: string }, deps
     }
     const maxAge = Math.max(1, Math.floor((result.expiresAtMs - result.nowMs) / 1000));
     return json(
-      { purpose: result.purpose, expiresAt: new Date(result.expiresAtMs).toISOString(), displayName: displayName(piiKeys, result.name) },
+      { purpose: result.purpose, expiresAt: new Date(result.expiresAtMs).toISOString(), displayName: displayName(piiKeys, result.name), fullName: fullName(piiKeys, result.name) },
       200,
       serializeHostCookie(IDENTITY_SESSION_COOKIE, token, maxAge),
     );
@@ -260,7 +273,7 @@ export async function handleGetSession(request: Request, deps: SessionDeps): Pro
       throw sessionRequired();
     }
     const r = rows[0];
-    return json({ purpose: r.purpose, expiresAt: new Date(Number(r.expiresAtMs)).toISOString(), displayName: displayName(piiKeys, r.verified_name) }, 200);
+    return json({ purpose: r.purpose, expiresAt: new Date(Number(r.expiresAtMs)).toISOString(), displayName: displayName(piiKeys, r.verified_name), fullName: fullName(piiKeys, r.verified_name) }, 200);
   } catch (e) {
     return fail(e, "identity-session");
   }

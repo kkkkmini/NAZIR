@@ -18,8 +18,9 @@ function LightStepHeader({ current, showTitle }: { current: number; showTitle: s
           <Link href="/" className="text-base font-extrabold tracking-[0.3em] text-char md:text-lg" aria-label="NAZIR 홈">
             NAZIR
           </Link>
-          <span className="h-3.5 w-px bg-rule" aria-hidden />
-          <span className="truncate text-sm font-medium text-char-2 md:text-[0.9375rem]">뮤지컬 {showTitle}</span>
+          {/* 좁은 화면(<400px)에서는 본문에 공연명이 다시 나오므로 헤더의 공연명을 생략한다(잘린 "뮤…" 방지). */}
+          <span className="hidden h-3.5 w-px bg-rule min-[400px]:block" aria-hidden />
+          <span className="hidden truncate text-sm font-medium text-char-2 min-[400px]:inline md:text-[0.9375rem]">뮤지컬 {showTitle}</span>
         </div>
         <div className="flex shrink-0 items-center gap-5 md:gap-10">
           {/* 모바일: 현재 단계만 */}

@@ -255,6 +255,24 @@ try {
       await p.locator('[data-zoom="0"]').click();
       const fits = await p.evaluate(() => { const el = document.querySelector("[data-seat-scroll]"); return el.scrollWidth <= el.clientWidth + 1; });
       check(`map ${w}px: "전체" shows whole hall without horizontal scroll`, fits, fits);
+      const numbersShown = await p.evaluate(() => [...document.querySelectorAll("[data-venue-grid] button[data-state]")].some((b) => b.textContent.trim() !== ""));
+      check(`map ${w}px: "전체" hides seat numbers`, !numbersShown);
+      await shot(p, `09-map-overview-${w}`);
+      if ((await p.locator("[data-tap-zoom]").count()) > 0) {
+        // 선택 1석 → 전체 → 다른 좌석 누름 = 확대(선택 아님), 기존 선택 유지
+        await p.locator('[data-zoom="1"]').click();
+        await avail(p).nth(5).click();
+        await p.locator('[data-zoom="0"]').click();
+        const target = p.locator('[data-venue-grid] button[data-state="AVAILABLE"][aria-pressed="false"]').nth(40);
+        const key = await target.getAttribute("data-seat");
+        await target.click();
+        await p.waitForTimeout(400);
+        const zoomed = await p.locator("[data-seat-scroll]").getAttribute("data-zoom-level");
+        const stillOne = await p.locator('[data-venue-grid] button[aria-pressed="true"]').count();
+        const focused = await p.evaluate(() => document.activeElement?.getAttribute("data-seat"));
+        check(`map ${w}px: overview tap zooms to the area (no mis-select), selection kept`, zoomed === "1" && stillOne === 1 && focused === key, { zoomed, stillOne, focused, key });
+        await p.locator('[data-venue-grid] button[aria-pressed="true"]').first().click();
+      }
       await p.locator('[data-zoom="1"]').click();
       check(`map ${w}px: overview minimap present`, (await p.locator("[data-overview]").count()) === 1);
       await shot(p, `09-map-${w}`);

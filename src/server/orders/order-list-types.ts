@@ -50,7 +50,7 @@ export type OrderDetailView = OrderListItem & {
   message: string | null;
   /** 가장 최근 결제 시도(재조회용, DQ-6). 내부 상태 코드는 화면에 표시하지 않는다. */
   latestPayment: { paymentId: string; status: PaymentStatus } | null;
-  customer: { nameMasked: string; phoneLast4: string } | null;
+  customer: { nameMasked: string; phoneLast4: string; name?: string } | null;
   payment: { methodLabel: string; paidAt: string } | null;
   serverNow: string;
   viewer: { purpose: "BOOKING" | "LOOKUP" | "ORDER_ACCESS"; displayName: string | null };

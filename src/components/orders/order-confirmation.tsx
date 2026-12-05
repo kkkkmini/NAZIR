@@ -84,7 +84,7 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
           )}
         </Row>
         <Row label="예매자">
-          {order.customer ? order.customer.nameMasked : unknown}
+          {order.customer ? (order.customer.name ?? order.customer.nameMasked) : unknown}
           {devTag}
         </Row>
         <Row label="휴대전화" last>

@@ -35,7 +35,7 @@ export interface OrderView {
 }
 type LatestPayment = { paymentId: string; status: string } | null;
 type PaidSummary = { methodLabel: string; paidAt: string } | null;
-type MaskedCustomer = { nameMasked: string; phoneLast4: string } | null;
+type MaskedCustomer = { nameMasked: string; phoneLast4: string; name?: string } | null;
 interface Row {
   body: OrderView;
   can_cancel: boolean;
@@ -156,7 +156,14 @@ async function readOne(tx: SqlExecutor, c: ReadCredentials, id: string, keys?: P
   const purpose = await requireOrderReadAccess(tx, c, id);
   const [row] = await tx<Row>(projection(true) + " WHERE o.id = $1::uuid", [id]);
   if (!row) throw new AppError("NOT_FOUND", "주문을 찾을 수 없습니다.");
-  return { ...enrich(row, purpose), customer: maskedCustomer(keys, row.encrypted_name, row.encrypted_phone) };
+  const customer = maskedCustomer(keys, row.encrypted_name, row.encrypted_phone);
+  // 본인 이름 전체: 유효한 본인인증 세션(BOOKING·LOOKUP)으로 자기 주문을 볼 때만. 제한된 주문 접근(ORDER_ACCESS)은 마스킹 유지.
+  if (customer && keys && row.encrypted_name && (purpose === "BOOKING" || purpose === "LOOKUP")) {
+    try {
+      customer.name = decryptPii(keys(), "orders.customer_name", row.encrypted_name);
+    } catch {}
+  }
+  return { ...enrich(row, purpose), customer };
 }
 export function getOrder(deps: BookingTxDeps, c: ReadCredentials, id: string, keys?: PiiKeys) {
   return runBookingTx(deps, { name: "order.read.detail", fn: tx => readOne(tx, c, id, keys) });

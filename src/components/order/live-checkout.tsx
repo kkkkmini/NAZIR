@@ -12,6 +12,7 @@ import type { LiveCheckoutWindow } from "@/server/payments/live-checkout";
 import type { StartPaymentBody } from "@/server/payments/start-payment";
 import { OrderItemsTable } from "./order-items-table";
 import { ORDER_STATUS_UI } from "./order-status";
+import { phase1Enabled } from "./payment-policy";
 import { mapTossPaymentMethod } from "./toss-method";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
 
@@ -36,7 +37,7 @@ const START_ERROR: Record<string, string> = {
   IDENTITY_SESSION_REQUIRED: "본인인증이 만료되었습니다. 다시 인증한 뒤 진행해 주세요.",
 };
 const MAPPING_ERROR = {
-  UNSUPPORTED: "NAZIR에서 사용할 수 없는 결제수단입니다. 신용·체크카드, 토스페이, 네이버페이 중에서 선택해 주세요.",
+  UNSUPPORTED: "NAZIR에서 사용할 수 없는 결제수단입니다. 결제창에서 위 '이용 가능한 결제수단' 중 하나를 선택해 주세요. 결제는 진행되지 않았습니다.",
   NOT_ALLOWED: "지금 사용할 수 없는 결제수단입니다. 다른 결제수단을 선택해 주세요.",
   CARD_COMPANY_NOT_ALLOWED: "선택한 카드사는 지금 사용할 수 없습니다. 다른 카드사나 결제수단을 선택해 주세요.",
 } as const;
@@ -64,6 +65,8 @@ export function LiveCheckout({
   testPayment?: boolean;
 }) {
   const router = useRouter();
+  // Phase 1 정책(payment-policy.ts) ∩ 서버 허용 수단. 네이버페이 등 제외 수단은 서버가 허용해도 보여 주지 않고 받지 않는다.
+  const allowed = phase1Enabled(methods.methods);
   const remaining = useServerCountdown(order.holdExpiresAt, order.serverNow);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +112,7 @@ export function LiveCheckout({
     if (requested.current) return; // the window's own button pressed twice
     requested.current = true;
     setPhase("starting");
-    const mapped = mapTossPaymentMethod(paymentMethod, { ids: methods.methods.map((m) => m.id), cardCompanies: methods.methods.find((m) => m.id === "CARD")?.cardCompanies ?? [] });
+    const mapped = mapTossPaymentMethod(paymentMethod, { ids: allowed.map((m) => m.id), cardCompanies: methods.methods.find((m) => m.id === "CARD")?.cardCompanies ?? [] });
     if (!mapped.ok) {
       await closeWindow();
       return reset(MAPPING_ERROR[mapped.reason], true);
@@ -257,8 +260,16 @@ export function LiveCheckout({
           <h2 id="pay-method" className="text-[0.9375rem] font-bold text-char md:text-base">
             결제수단
           </h2>
-          <p className="text-sm text-char-2">결제하기를 누르면 열리는 토스페이먼츠 결제창에서 결제수단을 선택합니다.</p>
-          <p className="text-sm text-char-2">이용 가능: {methods.methods.map((m) => m.label).join(" · ")}</p>
+          <ul className="flex flex-wrap gap-2" data-pay-methods>
+            {allowed.map((m) => (
+              <li key={m.id} className="rounded-[0.25rem] border border-rule px-3 py-1.5 text-sm font-medium text-char" data-pay-method={m.id}>
+                {m.label}
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-char-2">
+            결제하기를 누르면 토스페이먼츠 결제창이 열립니다. 결제창에서 위 결제수단 중 하나를 선택해 주세요. 그 밖의 수단은 결제되지 않습니다.
+          </p>
         </section>
       </div>
       <aside className="flex flex-col gap-4 lg:py-8 lg:pl-8">

@@ -43,7 +43,7 @@ export default function SeatsPage(props: PageProps<"/booking/seats">) {
 /** 부제: 실제 공개 좌석(조회 전용)이면 조회 안내, 개발용 확보 시뮬레이션이면 기존 문구. 출처 규칙은 catalog-source.ts. */
 async function SeatsSubtitle() {
   await connection();
-  return <p className="text-sm text-char-2">원하는 좌석을 고른 뒤 본인인증을 마치면 좌석을 확보할 수 있습니다.</p>;
+  return <p className="text-sm text-char-2">원하는 좌석을 고른 뒤 본인인증을 마치면 좌석이 바로 확보됩니다.</p>;
 }
 
 async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking/seats">["searchParams"] }) {
@@ -91,7 +91,7 @@ async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking
         ? "예매 확인용 본인인증으로는 좌석을 선택할 수 없습니다. 예매용 본인인증을 진행해 주세요."
         : map.reason === "other-browser"
           ? "본인인증을 진행한 브라우저에서만 좌석을 선택할 수 있습니다. 이 브라우저에서 다시 인증해 주세요."
-          : "좌석을 고르기 전에 휴대전화 본인인증이 필요합니다. 인증 시간이 끝났다면 다시 인증해 주세요.";
+          : "좌석을 확보하려면 휴대전화 본인인증이 필요합니다. 인증 시간이 끝났다면 다시 인증해 주세요.";
     return (
       <Panel title="본인인증이 필요합니다" body={body}>
         <Link href="/booking/verify" className="inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-7 text-[0.9375rem] font-semibold text-white hover:bg-btn-hover" data-action="go-verify">

@@ -117,7 +117,7 @@ function LiveComplete(
           if (!alive) return;
           if (existing && existing.purpose === prior.purpose) {
             onClaimed(existing.purpose);
-            return setState({ s: "success", purpose: existing.purpose, expiresAt: existing.expiresAt, displayName: existing.displayName });
+            return setState({ s: "success", purpose: existing.purpose, expiresAt: existing.expiresAt, displayName: existing.fullName ?? existing.displayName });
           }
           // 세션이 없거나(만료·폐기) 목적이 다르면 claim을 시도한다. 이미 쓴 claim이면 서버가 실패로 답한다.
         }
@@ -128,7 +128,7 @@ function LiveComplete(
         if (!session || session.purpose !== claim.purpose) return setState({ s: "retryable", message: "인증 세션을 확인하지 못했습니다. 잠시 후 다시 확인해 주세요." });
         rememberClaimed(vid, session.purpose);
         onClaimed(session.purpose);
-        setState({ s: "success", purpose: session.purpose, expiresAt: session.expiresAt, displayName: session.displayName });
+        setState({ s: "success", purpose: session.purpose, expiresAt: session.expiresAt, displayName: session.fullName ?? session.displayName });
       } catch (e) {
         if (alive) setState(toLiveFailure(e));
       }

@@ -247,7 +247,7 @@ export function SeatPicker(props: SeatPickerProps) {
         (size === "lg" ? "min-h-[3.25rem] w-full px-6 text-base" : "min-h-12 px-6 text-[0.9375rem]")
       }
     >
-      {needsIdentity ? "본인인증 후 좌석 확보" : pending ? "좌석 확보 중…" : "좌석 확보"}
+      {needsIdentity ? "본인인증하고 좌석 확보" : pending ? "좌석 확보 중…" : "좌석 확보"}
       {dev && !pending && <span className="ml-2 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">DEV</span>}
     </button>
     );

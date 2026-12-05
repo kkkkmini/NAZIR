@@ -53,8 +53,9 @@ async function displayName(cookie: string | null): Promise<string | null> {
   try {
     const res = await handleGetSession(new Request("http://localhost/api/v1/identity-session", { headers: { cookie } }), sessionAppDeps);
     if (!res.ok) return null;
-    const body = (await res.json()) as { displayName?: unknown };
-    return typeof body.displayName === "string" ? body.displayName : null;
+    const body = (await res.json()) as { displayName?: unknown; fullName?: unknown };
+    // 본인 세션으로 보는 목록·상세: 이름 전체(없으면 마스킹 값).
+    return typeof body.fullName === "string" ? body.fullName : typeof body.displayName === "string" ? body.displayName : null;
   } catch {
     return null;
   }
