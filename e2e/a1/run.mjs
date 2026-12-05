@@ -405,6 +405,74 @@ try {
     }
   }
 
+  if (run("resilience")) {
+    // 자동 확보 안정화(최종 검수 전): 가격 확인 실패, 응답 유실 후 재시도, 확보 중 새로고침, 중복 인증 복귀.
+    await resetLimits();
+    const recent = async (sid) => (await q("select count(*)::int n from orders where show_session_id = $1 and status = 'PENDING' and created_at > now() - interval '3 minutes'", [sid]))[0].n;
+    const toVerify = async (p, sid) => {
+      await p.goto(`${BASE}/booking/seats?session=${sid}`, { waitUntil: "networkidle" });
+      await p.waitForSelector("[data-venue-grid]");
+      for (const i of [1, 2]) await avail(p).nth(i * 5).click();
+      await p.locator('[data-action="verify-then-hold"]').filter({ visible: true }).first().click();
+      await p.waitForURL(/booking\/verify/);
+    };
+    const orderId = async (p) => { await p.waitForURL(/booking\/order\?orderId=/, { timeout: 20000 }).catch(() => {}); return new URL(p.url()).searchParams.get("orderId"); };
+
+    // 1) 가격 확인 API 실패 → 주문 없음, 오류 안내 → 다시 시도 → 2) 주문 생성 응답 유실 → 다시 시도 → 같은 주문
+    {
+      const sid = sessions[3];
+      const { ctx, p } = await newPage(browser, 375);
+      await toVerify(p, sid);
+      let seatFail = true, dropOrder = true;
+      await p.route(`**/api/v1/sessions/${sid}/seats`, async (r) => { if (seatFail && r.request().method() === "GET" && /identity\/complete/.test(p.url())) { seatFail = false; return r.fulfill({ status: 503, body: "{}" }); } return r.continue(); });
+      await verify(p, "C");
+      await p.waitForSelector('[data-action="retry-hold"]', { timeout: 15000 }).catch(() => {});
+      check("resilience: price-check failure → no order, retry offered", (await recent(sid)) === 0 && (await p.locator('[data-action="retry-hold"]').count()) === 1);
+      await shot(p, "21-resilience-pricecheck-375");
+      await p.route("**/api/v1/orders", async (r) => { if (dropOrder && r.request().method() === "POST") { dropOrder = false; await r.fetch(); return r.abort("connectionreset"); } return r.continue(); });
+      await p.locator('[data-action="retry-hold"]').click();
+      await p.waitForSelector('[data-action="retry-hold"]', { timeout: 15000 }).catch(() => {});
+      check("resilience: order response lost → order exists server-side, retry offered (not 'seat taken')", (await recent(sid)) === 1 && !/recheck=/.test(p.url()), p.url().replace(/vid=.*/, "vid=…"));
+      await p.locator('[data-action="retry-hold"]').click();
+      const id = await orderId(p);
+      check("resilience: retry after lost response → same order, still 1", Boolean(id) && (await recent(sid)) === 1);
+      if (id) await cancel(p, id);
+      await ctx.close();
+    }
+
+    // 3) 확보 중 새로고침 → 주문 1건
+    {
+      const sid = sessions[4];
+      const { ctx, p } = await newPage(browser, 390);
+      await toVerify(p, sid);
+      await p.route("**/api/v1/orders", async (r) => { if (r.request().method() === "POST") { const res = await r.fetch(); await new Promise((z) => setTimeout(z, 1500)); return r.fulfill({ response: res }).catch(() => {}); } return r.continue(); });
+      await verify(p, "C");
+      await p.waitForSelector('[data-auto-hold="holding"], [data-auto-hold]', { timeout: 10000 }).catch(() => {});
+      await p.waitForTimeout(500);
+      await p.reload({ waitUntil: "domcontentloaded" });
+      const id = await orderId(p);
+      check("resilience: refresh during auto-hold → order page, 1 order", Boolean(id) && (await recent(sid)) === 1, await recent(sid));
+      if (id) await cancel(p, id);
+      await ctx.close();
+    }
+
+    // 4) 중복 인증 복귀(같은 결과 URL을 두 탭에서 동시에) → 주문 1건
+    {
+      const sid = sessions[3];
+      const { ctx, p } = await newPage(browser, 1280);
+      await toVerify(p, sid);
+      await verify(p, "C");
+      const url = p.url();
+      // window.open은 sessionStorage(희망 좌석·키)를 복사한다 → 같은 희망 좌석으로 두 번 복귀하는 상황.
+      const [p2] = await Promise.all([ctx.waitForEvent("page"), p.evaluate((u) => window.open(u, "_blank"), url)]);
+      const [a, b] = await Promise.all([orderId(p), orderId(p2)]);
+      const n = await recent(sid);
+      check("resilience: duplicate identity return (2 tabs) → 1 order", n === 1 && (!a || !b || a === b), { n, same: a === b });
+      if (a || b) await cancel(p, a || b);
+      await ctx.close();
+    }
+  }
+
   if (run("gone")) {
     // P0: Mock 인증 버튼 연속 클릭(같은 버튼·다른 버튼) → 410 흰 화면 없이 인증 결과 화면.
     await resetLimits();

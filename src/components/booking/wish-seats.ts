@@ -33,7 +33,13 @@ export function readWish(sessionId: string): { seats: WishSeat[]; key: string } 
     const v = JSON.parse(raw) as Partial<Stored>;
     if (v.sessionId !== sessionId || typeof v.savedAt !== "number" || Date.now() - v.savedAt > MAX_AGE_MS || !Array.isArray(v.seats)) return null;
     const seats = v.seats.filter((s): s is WishSeat => typeof s?.id === "string" && typeof s?.label === "string" && typeof s?.price === "number").slice(0, 10);
-    return { seats, key: typeof v.key === "string" && /^[0-9a-f-]{36}$/.test(v.key) ? v.key : crypto.randomUUID() };
+    let key = typeof v.key === "string" && /^[0-9a-f-]{36}$/.test(v.key) ? v.key : null;
+    if (!key) {
+      // 예전 형식(키 없음): 한 번 만든 키를 저장해 둔다. 읽을 때마다 새 키를 쓰면 재시도가 새 주문 요청이 된다.
+      key = crypto.randomUUID();
+      sessionStorage.setItem(KEY, JSON.stringify({ ...v, key }));
+    }
+    return { seats, key };
   } catch {
     return null;
   }
