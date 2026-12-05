@@ -56,3 +56,21 @@ A 작성본의 Node 검증을 다시 실행했다. 작성 모드는 200석·6회
 - Vercel 프로젝트 `nazir`에서 후보 branch Preview 설정 13개를 등록하고 메타데이터를 다시 읽었다. Mock 결제·본인확인, DB 카탈로그, CARD, 관리자 엄격 MFA를 지정했다. 후보의 DB 연결은 지정 Neon endpoint·DB·runtime 역할로 제한했다. 기존 통합 브랜치의 V2 Sheets 실행 조건을 그대로 유지했다.
 - 후보 branch에만 Git 자동 배포를 끄고 GitHub CI를 실행했다. 첫 후보 `f6a9b8b5e0474cc7e4631f360e87e16adb748644` [CI 47326247683](https://github.com/kkkkmini/NAZIR/actions/runs/47326247683)의 check·db가 성공했다. 배포 이력에서 해당 branch의 Preview는 0건이었다.
 - 전용 DB 역할별 연결값은 기존 승인 경로로 주입해야 한다. 후보 Preview에는 runtime 연결, 보호 URL과 애플리케이션의 CSRF·암호화·MFA 키를 branch 범위로 연결한다. 소유자/direct 연결은 사설 마이그레이션 과정에만 주입한다. 마이그레이션과 합성 데이터 등록 후 MFA 관리자, 백업·복원, 실제 Sheets Worker, Scheduler 및 브라우저를 검증한다. Toss Sandbox는 승인된 테스트 MID·키를 별도로 주입한 뒤 검증한다.
+
+## 2026-12-05 KST — Batch A 실행 및 비밀 주입
+
+- 기존 후보 `691ed309f4ca4e227d60d6cedaa891389ee05603`에서 시작했다. 격리 Neon을 다시 조회한 결과 Prisma 이력 없음, public 테이블 0개였다. 후보 브랜치의 Vercel 변수는 비밀이 없는 기존 설정 13개였다. Git 자동 배포 차단을 유지한다.
+- 각각 독립적인 난수로 앱의 보안 키 다섯 세트, 관리자 MFA 암호화 키와 Cron 비밀을 생성했다. 키 버전을 포함한 값 12개는 기존 Work Windows 계정에 귀속된 DPAPI 암호문 `.env.rehearsal.dpapi`에 저장했다. Git 무시와 복호화 후 테스트 프로세스 주입을 확인했다. 운영용 키 변경이나 Vercel 업로드는 없었다. 관리자 계정이나 TOTP 등록은 아직 실행하지 않았다.
+- 기존 로컬 webpack 빌드를 loopback으로 실행했다. 프로세스 실행부터 TCP 응답 준비 5,553ms. 첫 health 1,195.63ms, 이미 시작한 서버에서 첫 bootstrap 22.20ms. 이후 각 20회에서 health p50/p95 4.78/12.39ms, bootstrap 4.44/9.51ms. 응답의 쿠키와 토큰은 기록하지 않았다. 실제 Preview Cold Start와 주문·결제·관리자 전환은 검증하지 못했다.
+- 지정 Neon 런타임 역할로 `EXPLAIN (ANALYZE, FORMAT JSON) SELECT 1`을 5회 실행했다. PostgreSQL 계획 0.016–0.037ms, 서버 실행 0.018–0.065ms였다. 도구 호출 전체는 첫 19,917ms, 이후 4,390–5,872ms이며 인증·연결·도구 전송을 합친 값이다. 앱 연결 시간, 좌석 쿼리 또는 네트워크 병목으로 해석하지 않는다. 변경 근거가 되는 실제 Preview 프로필이 확보되면 주요 단계의 1초 목표를 다시 판정한다.
+
+### 정확한 비밀 입력 대상
+
+| 입력 위치 | 값과 범위 |
+|---|---|
+| Neon Console → `nazir-ops-staging` → Connect → `ops-staging` → `nazir_ops_preview_test` | 직접 owner 연결을 승인된 사설 프로세스의 `DATABASE_URL_UNPOOLED`에 주입한다. Runtime·backup 연결도 역할별로 분리한다. Owner 연결은 Preview에 등록하지 않는다. |
+| Vercel → 프로젝트 `nazir` → Settings → Environment Variables → Preview → Specific Git Branch → `track-f/protected-rehearsal-candidate` | `DATABASE_URL`에 `nazir_ops_runtime` 연결을 넣는다. `NAZIR_APP_ORIGIN`은 보호 Preview의 HTTPS origin이다. 로컬 보안 번들은 Vercel CLI 인증 후 동일 후보 브랜치에만 주입한다. `NAZIR_ADMIN_MFA_KEY`는 사설 초기 관리자 구성에도 동일한 값을 사용한다. |
+| Toss 개발자센터 → 개발 연동 체험 상점 → API 키 → 테스트 → 주문서형·결제창형 | 같은 체험 MID의 `TOSS_CLIENT_KEY`(`test_gck_`), `TOSS_SECRET_KEY`(`test_gsk_`), `TOSS_EXPECTED_MIDS`를 동일 후보 Preview 범위에 등록한다. 실제 Sandbox 검증 배포에서만 `PAYMENT_PROVIDER=toss`, `NAZIR_PAYMENT_METHODS=CARD,TOSSPAY`를 지정한다. Mock 배포 설정은 그 전까지 유지한다. 모바일 토스 앱 검증은 실제 지원 기기에서 결제창 이동과 복귀를 관찰한다. |
+| Google Cloud Console → IAM 및 관리자 → 서비스 계정 → 기존 승인 계정, 그리고 TEST Sheets → 공유 | 기존 승인 계정이 해당 TEST 문서에서 편집자인지 확인한다. 사설 Worker에 `GOOGLE_SHEETS_CLIENT_EMAIL`·`GOOGLE_SHEETS_PRIVATE_KEY`를 주입한다. `Orders` 탭(567459303)에서 승인 합성 주문을 Worker로 처리하고 쓰기·표식 재조회·재시도를 검증한다. |
+
+직접 접속용 비밀 주입과 후보 배포가 확보되기 전에는 실제 Neon 마이그레이션·seed·백업 복원, 관리자 발급·MFA, Worker, 원격 스케줄러/알림, Toss 승인·조회·취소와 모바일 토스 앱 검증을 완료로 기록하지 않는다. Mock NICE를 유지한다. 계약 전 실제 본인확인은 별도 검토 범위다.

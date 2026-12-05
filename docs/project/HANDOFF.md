@@ -124,3 +124,7 @@ Track F가 Step 6~9 계약과 Preview guard를 조율하고, D가 외부 환경/
 ### 2026-12-04 KST — STEP 2
 
 지정 격리 Neon DB에서 역할별 접속과 DB 권한을 검증했다. 후보 branch 전용 Preview 값과 DB 가드를 준비했으며, Git 자동 배포를 끈 상태에서 CI로 검증한다. 실제 마이그레이션, Sheets 및 보호 Preview의 실행 증거와 비밀 주입 상태는 [F 정본](tracks/F_PROTECTED_REHEARSAL.md)의 STEP 2 절을 따른다.
+
+### 2026-12-05 KST — Batch A
+
+로컬 앱 보안 키를 계정 암호화로 생성하고 mock 런타임의 시작·health·bootstrap 및 지정 Neon의 기초 쿼리 시간을 측정했다. 실제 배포, 마이그레이션 및 외부 연동에 필요한 입력 위치는 [F 정본](tracks/F_PROTECTED_REHEARSAL.md)의 Batch A 절에 기록했다.
