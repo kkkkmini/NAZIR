@@ -1,0 +1,55 @@
+{"label":"r2-mobile","profile":"mobile","name":"cold:home","ms":1069,"urlMs":956,"reqs":20,"api":0,"rsc":0,"dbRoundTrips":6,"dbConns":1}
+{"label":"r2-mobile","profile":"mobile","name":"cold:home→booking","ms":470,"urlMs":220,"reqs":2,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"cold:booking→seats","ms":593,"urlMs":79,"reqs":3,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"cold:seats→verify","ms":402,"urlMs":84,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"cold:verify→mockIdentity","ms":593,"urlMs":375,"reqs":42,"api":2,"rsc":14,"dbRoundTrips":16,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"cold:identity→autoHold→order","ms":1174,"urlMs":407,"reqs":36,"api":7,"rsc":3,"dbRoundTrips":81,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"cold:order→orders","ms":425,"urlMs":264,"reqs":31,"api":0,"rsc":8,"dbRoundTrips":10,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"cold:orders→detail","ms":280,"urlMs":183,"reqs":2,"api":0,"rsc":2,"dbRoundTrips":11,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"cold:back→orders","ms":93,"urlMs":8,"reqs":0,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"cold:revisit home","ms":367,"urlMs":218,"reqs":26,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"cold:home→booking(2nd)","ms":216,"urlMs":140,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home","ms":779,"urlMs":683,"reqs":20,"api":0,"rsc":0,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home→booking","ms":459,"urlMs":232,"reqs":2,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"booking→seats","ms":515,"urlMs":82,"reqs":3,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"seats→verify","ms":157,"urlMs":93,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"verify→mockIdentity","ms":588,"urlMs":458,"reqs":42,"api":2,"rsc":14,"dbRoundTrips":16,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"identity→autoHold→order","ms":1109,"urlMs":458,"reqs":36,"api":7,"rsc":3,"dbRoundTrips":81,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"order→orders","ms":396,"urlMs":219,"reqs":37,"api":0,"rsc":12,"dbRoundTrips":10,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"orders→detail","ms":575,"urlMs":514,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":11,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"back→orders","ms":93,"urlMs":6,"reqs":0,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"revisit home","ms":397,"urlMs":280,"reqs":26,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home→booking(2nd)","ms":463,"urlMs":139,"reqs":2,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home","ms":835,"urlMs":748,"reqs":20,"api":0,"rsc":0,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home→booking","ms":402,"urlMs":188,"reqs":2,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"booking→seats","ms":522,"urlMs":93,"reqs":3,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"seats→verify","ms":384,"urlMs":70,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"verify→mockIdentity","ms":575,"urlMs":434,"reqs":42,"api":2,"rsc":14,"dbRoundTrips":16,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"identity→autoHold→order","ms":1325,"urlMs":382,"reqs":36,"api":7,"rsc":3,"dbRoundTrips":81,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"order→orders","ms":409,"urlMs":237,"reqs":37,"api":0,"rsc":12,"dbRoundTrips":10,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"orders→detail","ms":461,"urlMs":148,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":11,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"back→orders","ms":81,"urlMs":6,"reqs":0,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"revisit home","ms":431,"urlMs":365,"reqs":24,"api":0,"rsc":0,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home→booking(2nd)","ms":507,"urlMs":156,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home","ms":1006,"urlMs":907,"reqs":20,"api":0,"rsc":0,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home→booking","ms":592,"urlMs":282,"reqs":3,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"booking→seats","ms":639,"urlMs":125,"reqs":3,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"seats→verify","ms":393,"urlMs":78,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"verify→mockIdentity","ms":568,"urlMs":403,"reqs":42,"api":2,"rsc":14,"dbRoundTrips":16,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"identity→autoHold→order","ms":1426,"urlMs":386,"reqs":36,"api":7,"rsc":3,"dbRoundTrips":81,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"order→orders","ms":419,"urlMs":148,"reqs":37,"api":0,"rsc":12,"dbRoundTrips":10,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"orders→detail","ms":234,"urlMs":148,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":11,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"back→orders","ms":109,"urlMs":7,"reqs":0,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"revisit home","ms":483,"urlMs":314,"reqs":27,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home→booking(2nd)","ms":449,"urlMs":136,"reqs":2,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home","ms":1164,"urlMs":1066,"reqs":20,"api":0,"rsc":0,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home→booking","ms":465,"urlMs":282,"reqs":2,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"booking→seats","ms":485,"urlMs":145,"reqs":3,"api":0,"rsc":2,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"seats→verify","ms":211,"urlMs":130,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"verify→mockIdentity","ms":403,"urlMs":402,"reqs":26,"api":2,"rsc":0,"dbRoundTrips":16,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"identity→autoHold→order","ms":1079,"urlMs":430,"reqs":36,"api":7,"rsc":3,"dbRoundTrips":81,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"order→orders","ms":421,"urlMs":218,"reqs":37,"api":0,"rsc":12,"dbRoundTrips":10,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"orders→detail","ms":475,"urlMs":153,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":11,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"back→orders","ms":99,"urlMs":15,"reqs":0,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"revisit home","ms":465,"urlMs":387,"reqs":25,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}
+{"label":"r2-mobile","profile":"mobile","name":"home→booking(2nd)","ms":232,"urlMs":140,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":6,"dbConns":0}

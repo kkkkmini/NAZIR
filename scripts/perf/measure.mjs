@@ -44,13 +44,14 @@ for (let i = 0; i < iters; i++) {
   await step(page, tag + "home", () => page.goto(BASE + "/"), '[data-booking-state="on-sale"]', reqs);
   await step(page, tag + "home→booking", () => page.locator('[data-booking-state="on-sale"]').filter({ visible: true }).first().click(), 'button[data-state="ON_SALE"]', reqs);
   await page.locator('button[data-state="ON_SALE"]').first().click();
-  await step(page, tag + "booking→verify", () => page.locator('button:has-text("다음")').filter({ visible: true }).first().click(), '[data-action="start-verify"]', reqs);
-  await step(page, tag + "verify→mockIdentity", () => page.locator('[data-action="start-verify"]').filter({ visible: true }).first().click(), `button[value="success:${users[i % 3]}"]`, reqs);
-  await step(page, tag + "identity→complete", () => page.locator(`button:has-text("테스트사용자${users[i % 3]}")`).click(), '[data-action="to-seats"]', reqs);
-  await step(page, tag + "complete→seats", () => page.locator('[data-action="to-seats"]').filter({ visible: true }).first().click(), '[data-venue-grid] button[data-state="AVAILABLE"][aria-disabled="false"]', reqs);
+  // 2026-12-05 B안: 회차 → 희망 좌석 → 본인인증 → 자동 확보 → 주문 확인·결제
+  await step(page, tag + "booking→seats", () => page.locator('button:has-text("다음")').filter({ visible: true }).first().click(), '[data-venue-grid] button[data-state="AVAILABLE"][aria-disabled="false"]', reqs);
   const seats = page.locator('[data-venue-grid] button[data-state="AVAILABLE"][aria-disabled="false"]');
   await seats.nth((i * 7) % 40).click();
-  await step(page, tag + "seats→order", () => page.locator('[data-action="hold"]').filter({ visible: true }).first().click(), 'section[aria-labelledby="order-info"], section[data-status]', reqs);
+  await step(page, tag + "seats→verify", () => page.locator('[data-action="verify-then-hold"]').filter({ visible: true }).first().click(), '[data-action="start-verify"]', reqs);
+  await step(page, tag + "verify→mockIdentity", () => page.locator('[data-action="start-verify"]').filter({ visible: true }).first().click(), `button[value="success:${users[i % 3]}"]`, reqs);
+  // 인증 버튼 → 결과 화면 → 자동 확보(POST /orders) → 주문 확인 화면까지 한 구간
+  await step(page, tag + "identity→autoHold→order", () => page.locator(`button[value="success:${users[i % 3]}"]`).click(), 'section[aria-labelledby="order-info"], section[data-status]', reqs);
   await step(page, tag + "order→orders", () => page.goto(BASE + "/orders"), "[data-order-row]", reqs);
   await step(page, tag + "orders→detail", () => page.locator('[data-order-row] a, a[data-order-row]').first().click(), "section[data-status]", reqs);
   await step(page, tag + "back→orders", () => page.goBack(), "[data-order-row]", reqs);
