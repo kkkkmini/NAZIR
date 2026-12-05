@@ -11,6 +11,7 @@ import type { PaymentMethodsView } from "@/server/payments/method-policy";
 import type { LiveCheckoutWindow } from "@/server/payments/live-checkout";
 import type { StartPaymentBody } from "@/server/payments/start-payment";
 import { OrderItemsTable } from "./order-items-table";
+import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import { ORDER_STATUS_UI } from "./order-status";
 import { phase1Enabled } from "./payment-policy";
 import { mapTossPaymentMethod } from "./toss-method";
@@ -248,6 +249,7 @@ export function LiveCheckout({
           <h2 id="order-seats" className="text-[0.9375rem] font-bold text-char md:text-base">
             좌석 {order.items.length}석
           </h2>
+          <OrderSeatMap items={order.items} />
           <OrderItemsTable items={order.items} />
           <p className="flex items-baseline justify-between tabular-nums">
             <span className="text-sm text-char-2">합계</span>

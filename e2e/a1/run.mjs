@@ -71,9 +71,9 @@ async function seatsAs(browser, user, sessionId, width = 375) {
 }
 const avail = (p) => p.locator('[data-venue-grid] button[data-state="AVAILABLE"][aria-disabled="false"]');
 /** First session (from `prefer`) where this test user has no active order — earlier local runs may leave protected ones. */
-async function seatsFree(browser, user, sessions, prefer = 0) {
+async function seatsFree(browser, user, sessions, prefer = 0, width = 375) {
   const order = [...sessions.slice(prefer), ...sessions.slice(0, prefer)];
-  const { ctx, p } = await seatsAs(browser, user, order[0]);
+  const { ctx, p } = await seatsAs(browser, user, order[0], width);
   for (const s of order) {
     if (s !== order[0]) await p.goto(`${BASE}/booking/seats?session=${s}`, { waitUntil: "networkidle" });
     if ((await avail(p).count()) > 0) return { ctx, p, sessionId: s };
@@ -307,6 +307,37 @@ try {
         await shot(p, "11-confirmation-375", true);
       }
       if (expect === "PENDING") await cancel(p, id);
+      await ctx.close();
+    }
+  }
+
+  if (run("ordermap")) {
+    // 주문 확인·결제(Step 04)와 확인서의 읽기 전용 좌석 배치도. 결제 완료는 기존 Mock 결제 도구(로컬 전용)로 만든다.
+    await resetLimits();
+    for (const [w, user, idx] of [[320, "B", 2], [1280, "B", 6]]) {
+      const { ctx, p } = await seatsFree(browser, user, sessions, idx, w);
+      for (const i of [3, 4, 5]) await avail(p).nth(i).click();
+      const id = await hold(p);
+      if (!id) throw new Error("ordermap: no order");
+      await p.waitForSelector("[data-order-seat-map]", { timeout: 10000 }).catch(() => {});
+      const m = await p.evaluate(() => {
+        const f = document.querySelector("[data-order-seat-map]");
+        const r = f?.getBoundingClientRect();
+        return { on: document.querySelectorAll("[data-order-seat-map] [data-on]").length, all: document.querySelectorAll("[data-order-seat-map] [data-seat-key]").length, fits: r ? r.right <= innerWidth + 0.5 : false, pageOverflow: document.documentElement.scrollWidth > innerWidth, text: f?.querySelector('[aria-hidden]')?.textContent?.replace("STAGE", "").trim() ?? "x" };
+      });
+      check(`ordermap ${w}px: checkout map highlights exactly the 3 held seats of 200`, m.on === 3 && m.all === 200, m);
+      check(`ordermap ${w}px: map fits, no seat numbers, no page overflow`, m.fits && m.text === "" && !m.pageOverflow, m);
+      await p.locator("[data-order-seat-map]").scrollIntoViewIfNeeded();
+      await shot(p, `22-ordermap-checkout-${w}`);
+      const r = pay(id, "approve");
+      check(`ordermap ${w}px: existing mock harness → PAID`, r?.orderStatus === "PAID", r?.orderStatus);
+      await p.goto(`${BASE}/orders`, { waitUntil: "networkidle" });
+      await shot(p, `23-paid-list-${w}`, true);
+      await p.goto(`${BASE}/orders/${id}`, { waitUntil: "networkidle" });
+      await p.waitForSelector("[data-confirmation]", { timeout: 10000 }).catch(() => {});
+      const c = await p.evaluate(() => ({ on: document.querySelectorAll("[data-confirmation] [data-order-seat-map] [data-on]").length, overflow: document.documentElement.scrollWidth > innerWidth }));
+      check(`ordermap ${w}px: confirmation map highlights 3 seats, no overflow`, c.on === 3 && !c.overflow, c);
+      await shot(p, `24-paid-confirmation-${w}`, true);
       await ctx.close();
     }
   }

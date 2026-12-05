@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { OrderItemsTable } from "@/components/order/order-items-table";
+import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import { nazir } from "@/content/nazir";
 import { luminaArtHall } from "@/content/venue";
 import { CopyAddress } from "./copy-address";
@@ -96,7 +97,10 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-bold text-char">좌석 {items.length}석</h3>
         {items.length > 0 ? (
-          <OrderItemsTable items={items.map((i) => ({ sessionSeatId: i.seatId, label: i.label, price: i.price }))} />
+          <>
+            <OrderSeatMap items={items} className="print:max-w-[20rem]" />
+            <OrderItemsTable items={items.map((i) => ({ sessionSeatId: i.seatId, label: i.label, price: i.price }))} />
+          </>
         ) : (
           <p className="border-y border-rule py-3 text-sm text-char-2" data-no-valid-tickets>
             유효한 티켓이 없습니다.

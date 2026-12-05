@@ -65,8 +65,8 @@ export async function loadLiveCheckout(
         [orderId, s.identity_subject_id],
       );
       if (!o) return { kind: "not-found" };
-      const items = await tx<{ session_seat_id: string; price: string; seat_label: string | null; section_name: string | null; row_label: string | null; seat_number: string }>(
-        `SELECT oi."session_seat_id", oi."price"::text AS "price", st."seat_label", st."section_name", st."row_label", st."seat_number"
+      const items = await tx<{ session_seat_id: string; price: string; seat_label: string | null; section_name: string | null; row_label: string | null; seat_number: string; svg_seat_id: string }>(
+        `SELECT oi."session_seat_id", oi."price"::text AS "price", st."seat_label", st."section_name", st."row_label", st."seat_number", st."svg_seat_id"
            FROM "order_items" oi JOIN "session_seats" sst ON sst."id" = oi."session_seat_id" JOIN "seats" st ON st."id" = sst."seat_id"
           WHERE oi."order_id" = $1::uuid ORDER BY oi."session_seat_id"`,
         [o.id],
@@ -86,6 +86,7 @@ export async function loadLiveCheckout(
           sessionSeatId: i.session_seat_id,
           label: i.seat_label ?? [i.section_name, i.row_label ? `${i.row_label}열` : null, `${i.seat_number}번`].filter(Boolean).join(" "),
           price: Number(i.price),
+          seatKey: i.svg_seat_id,
         })),
         totalAmount: amount,
         holdExpiresAt: o.hold_expires_at.toISOString(),

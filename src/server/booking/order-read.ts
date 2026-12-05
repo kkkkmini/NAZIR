@@ -11,6 +11,8 @@ import { runBookingTx, type BookingTxDeps } from "./tx";
 export interface OrderItemView {
   sessionSeatId: string;
   seatLabel: string;
+  /** 배치도 좌석 키(seats.svg_seat_id). 좌석 위치일 뿐 개인정보가 아니다. */
+  seatKey: string;
   price: number;
   ticketNumber: string | null;
   ticketStatus: string | null;
@@ -84,6 +86,7 @@ const projection = (detail: boolean) => `SELECT jsonb_build_object(
   'items', COALESCE((SELECT jsonb_agg(jsonb_build_object(
     'sessionSeatId', oi.session_seat_id,
     'seatLabel', concat_ws(' ', s.section_name, CASE WHEN s.row_label IS NOT NULL THEN s.row_label || '열' END, s.seat_number || '번'),
+    'seatKey', s.svg_seat_id,
     'price', oi.price, 'ticketNumber', t.ticket_number, 'ticketStatus', t.status) ORDER BY oi.session_seat_id)
     FROM order_items oi JOIN session_seats seat ON seat.id = oi.session_seat_id
     JOIN seats s ON s.id = seat.seat_id LEFT JOIN tickets t ON t.order_item_id = oi.id

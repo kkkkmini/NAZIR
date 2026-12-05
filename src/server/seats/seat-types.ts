@@ -82,4 +82,5 @@ export type HoldSeatsResult =
   | { ok: false; code: "INVALID_REQUEST" }
   | { ok: false; code: "NOT_AVAILABLE" };
 
-export type HoldItemView = { sessionSeatId: string; label: string; price: number };
+/** seatKey: 배치도 좌석 키(seats.svg_seat_id) — 읽기 전용 배치도 강조용. 없으면 배치도를 그리지 않는다. */
+export type HoldItemView = { sessionSeatId: string; label: string; price: number; seatKey?: string };

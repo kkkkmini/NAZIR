@@ -21,8 +21,9 @@
 | 신용·체크카드 | 활성 | 테스트 키 |
 | 토스페이 | **활성(이번 변경)** | `NAZIR_PAYMENT_METHODS=CARD,TOSSPAY`, A-1 브랜치·preview 한정 |
 | 카카오페이 | 비활성 | 계약 후 상점용 테스트 키 필요 |
-| 실시간 계좌이체 | 비활성 | 서버 계약 없음(F) |
+| 퀵계좌이체(= 실시간 계좌이체) | 비활성 | 토스 결제창 method `TRANSFER`. 서버 계약 없음(F) |
 - 운영 환경 변수·운영 결제·실제 출금은 변경·활성화하지 않았다. Preview 보호 유지.
+- 공개 테스트 결제창(`tgen_docs` 문서용 키)은 네이버페이·PAYCO 등 미지원 수단도 보여 준다(기록). 고르면 결제 시작 전에 거절·안내.
 - 결제창 수단 제한: 토스 관리자 "결제 UI"에서 Phase 1 수단만 노출하는 variant를 만들고 `TOSS_VARIANT_KEY`로 지정(D·F). 그 전까지 다른 수단은 결제 시작 전에 거절·안내.
 
 ## 3. F 인계
@@ -32,7 +33,7 @@
    - 기존 `displayName`·`nameMasked` 유지(호환). 휴대전화는 뒤 4자리만.
    - 요청: API_SPEC 반영, 로그 마스킹 규칙에 `fullName`·`customer.name` 추가 확인.
 2. `POST /orders` `expectedTotal`(위 1의 남은 틈).
-3. 실시간 계좌이체(TRANSFER): 결제수단 계약·시작·승인 매핑·`methodAllowed`.
+3. 퀵계좌이체(= 실시간 계좌이체, 토스 `method: "TRANSFER"`): 결제수단 계약(`PaymentMethodId`·`/payment-methods`)·시작(method-policy)·승인 매핑(toss-mapping)·`methodAllowed`. A-1 화면은 정책 목록에 이미 있어(`payment-policy.ts`) 서버가 허용하면 바로 표시된다.
 4. `DEFAULT_PAYMENT_METHODS`에서 NAVERPAY 제거, Phase 1 목록으로 갱신.
 5. variant 키 설정(결제창 수단 제한).
 
@@ -48,3 +49,35 @@
 ## 5. 미검증(실제 Preview)
 - 실제 승인 → confirm → PAID → 확인서(카드·토스페이).
 - Preview 화면 E2E와 성능 실측(보호 우회 키 없음). 로컬 prod 빌드 기준 결과만 있음.
+
+## 6. 최종 사용자 검수 추가 피드백(2026-12-05)
+### 6.1 주문 확인·결제(Step 04)·확인서 좌석 배치도
+- `src/components/seats/order-seat-map.tsx`: 읽기 전용. 좌석 선택 화면과 같은 배치 좌표·무대 범위(`venue-layout`). 확보 좌석만 진하게, 나머지 연한 회색.
+- 칸에 번호를 쓰지 않고 1fr 격자로 폭에 맞춘다 → 320px에서도 넘침 없음. 좌석명은 아래 표와 `aria-label`로 제공.
+- **추가 API 호출 없음**: 기존 주문 조회 SQL(이미 `seats`를 조인)에 `seats.svg_seat_id`를 `seatKey`로 추가했다(F 파일, 추가 필드).
+  - `live-checkout.ts`(Step 04), `order-read.ts`(상세·확인서), `HoldItemView.seatKey?`, 목록 타입 `seatKey?`.
+  - 좌석 위치일 뿐 개인정보가 아니다. ORDER_ACCESS 응답에도 포함되지만 좌석명과 같은 수준의 정보다.
+  - 한 좌석이라도 배치도에서 찾지 못하면 배치도를 그리지 않는다.
+- 예매 확인서에도 적용(인쇄 시 폭 제한). 예매 상세(비 PAID)에는 넣지 않았다.
+- E2E `ordermap` 8개(320·1280): 확보 3석만 강조/200석, 번호 없음, 넘침 없음, 확인서 동일.
+
+### 6.2 결제 완료 이후 화면 검수
+- 기존 Mock 결제 도구(`scripts/a1-local-mock-pay.ts`)로 로컬 테스트 DB에서 실제 서버 결제 흐름으로 PAID 주문을 만들어 목록·상세·확인서를 확인했다(E2E·캡처).
+- **보호된 Preview에서 PC로 직접 체험하는 환경은 만들지 않았다.**
+  - Mock 결제 도구는 로컬 DB 전용 안전장치가 있고(`assertDevSeedAllowed`), Preview 결제 공급자는 Toss Sandbox다.
+  - Preview에서 PAID를 만들려면 Mock 공급자로 바꾸거나(Sandbox 설정 변경), DB 상태를 바꾸거나, 새 엔드포인트가 필요하다 → 모두 금지 조건.
+- 따라서 Preview에서의 결제 완료 이후 화면 검수는 **실제 휴대전화(또는 PC의 Toss 테스트 결제 인증)가 가능한 시점으로 이관**한다. 절차는 4절.
+
+### 6.3 결제수단 정책 정정
+- 퀵계좌이체 = 실시간 계좌이체(토스 `TRANSFER`)로 정정. Phase 1: 토스페이·카카오페이·신용·체크카드·퀵계좌이체. 제외: 네이버페이·PAYCO·가상계좌 등.
+- `payment-policy.ts` 라벨·주석만 정정. 동작은 같다(서버 계약 전이라 TRANSFER 거절).
+
+### 6.4 성능(로컬 prod, DB 지연 프록시 1ms, 3회 중앙값, `a1-perf/r3-*.jsonl`)
+| 구간 | 데스크톱 r2 → r3 | 모바일 r2 → r3 |
+|---|---|---|
+| 인증 → 자동 확보 → 주문 화면 | 1087 → 585ms | 1217 → 1027ms |
+| 주문 → 예매 목록 | 328 → 352ms | 414 → 448ms |
+| 목록 → 상세 | 374 → 376ms | 468 → 342ms |
+| 홈 | 377 → 363ms | 920 → 1129ms |
+- 이번 변경은 홈과 무관하다. 모바일 홈은 측정 편차가 크며 500ms 목표를 계속 넘는다(기존 과제).
+- 배치도 좌표(200석)가 Step 04 클라이언트 번들에 들어간다(좌석 화면과 같은 데이터).

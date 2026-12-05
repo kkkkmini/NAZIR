@@ -13,7 +13,7 @@ describe("Phase 1 payment method policy (2026-12-05)", () => {
     const allowed = { ids, cardCompanies: ["SHINHAN"] };
     expect(mapTossPaymentMethod({ method: "CARD", card: { easyPay: "NAVERPAY" } }, allowed)).toEqual({ ok: false, reason: "NOT_ALLOWED" });
     expect(mapTossPaymentMethod({ method: "CARD", card: { easyPay: "PAYCO" } }, allowed).ok).toBe(false);
-    expect(mapTossPaymentMethod({ method: "TRANSFER" }, allowed).ok).toBe(false); // 퀵계좌이체·계좌이체: 서버 계약 전
+    expect(mapTossPaymentMethod({ method: "TRANSFER" }, allowed).ok).toBe(false); // 퀵계좌이체(TRANSFER): Phase 1 목표지만 서버 계약(F) 전이라 아직 거절
     expect(mapTossPaymentMethod({ method: "VIRTUAL_ACCOUNT" }, allowed).ok).toBe(false);
     expect(mapTossPaymentMethod({ method: "CARD", card: { easyPay: "TOSSPAY" } }, allowed)).toEqual({ ok: true, body: { methodType: "EASY_PAY", easyPayProvider: "TOSSPAY" } });
     expect(mapTossPaymentMethod({ method: "CARD", card: { cardCompany: "SHINHAN" } }, allowed)).toEqual({ ok: true, body: { methodType: "CARD" } });

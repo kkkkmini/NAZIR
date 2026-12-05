@@ -10,7 +10,7 @@ export type OrderListItem = {
   status: OrderStatus;
   show: { title: string };
   session: { id: string; startsAt: string };
-  items: { seatId: string; label: string; price: number; ticketNumber?: string | null; ticketStatus?: string | null }[];
+  items: { seatId: string; label: string; price: number; seatKey?: string; ticketNumber?: string | null; ticketStatus?: string | null }[];
   /** 실제 주문(Step 7): 예매 번호·공연장 */
   orderNumber?: string;
   venueName?: string;

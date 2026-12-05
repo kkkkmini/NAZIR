@@ -38,7 +38,7 @@ function toItem(o: StepSevenOrder): OrderListItem {
     show: { title: o.showTitle },
     session: { id: o.sessionId, startsAt: o.startsAt },
     venueName: o.venueName,
-    items: o.items.map((i) => ({ seatId: i.sessionSeatId, label: i.seatLabel, price: i.price, ticketNumber: i.ticketNumber, ticketStatus: i.ticketStatus })),
+    items: o.items.map((i) => ({ seatId: i.sessionSeatId, label: i.seatLabel, seatKey: i.seatKey, price: i.price, ticketNumber: i.ticketNumber, ticketStatus: i.ticketStatus })),
     totalAmount: o.totalAmount,
     holdExpiresAt: o.status === "PENDING" ? o.holdExpiresAt : null,
     createdAt: o.createdAt,
@@ -90,7 +90,7 @@ export async function getLiveOrderDetail(orderId: string): Promise<OrderDetailRe
       const conf = await getConfirmation(deps, c, orderId, piiKeys);
       if (conf.confirmation) {
         confirmation = {
-          items: conf.confirmation.items.map((i) => ({ seatId: i.sessionSeatId, label: i.seatLabel, price: i.price, ticketNumber: i.ticketNumber, ticketStatus: i.ticketStatus })),
+          items: conf.confirmation.items.map((i) => ({ seatId: i.sessionSeatId, label: i.seatLabel, seatKey: i.seatKey, price: i.price, ticketNumber: i.ticketNumber, ticketStatus: i.ticketStatus })),
           validTicketAmount: conf.confirmation.validTicketAmount,
         };
       }

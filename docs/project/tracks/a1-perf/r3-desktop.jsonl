@@ -1,0 +1,33 @@
+{"label":"r3-desktop","profile":"desktop","name":"home","ms":544,"urlMs":319,"reqs":23,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"home→booking","ms":409,"urlMs":96,"reqs":4,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"booking→seats","ms":379,"urlMs":42,"reqs":2,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"seats→verify","ms":361,"urlMs":53,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"verify→mockIdentity","ms":406,"urlMs":116,"reqs":42,"api":2,"rsc":14,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"identity→autoHold→order","ms":591,"urlMs":144,"reqs":36,"api":7,"rsc":3,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"order→orders","ms":344,"urlMs":91,"reqs":37,"api":0,"rsc":12,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"orders→detail","ms":375,"urlMs":67,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"back→orders","ms":25,"urlMs":7,"reqs":0,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"revisit home","ms":357,"urlMs":85,"reqs":27,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"home→booking(2nd)","ms":377,"urlMs":65,"reqs":2,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"home","ms":363,"urlMs":252,"reqs":20,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"home→booking","ms":402,"urlMs":88,"reqs":4,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"booking→seats","ms":389,"urlMs":47,"reqs":2,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"seats→verify","ms":353,"urlMs":41,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"verify→mockIdentity","ms":406,"urlMs":132,"reqs":42,"api":2,"rsc":14,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"identity→autoHold→order","ms":585,"urlMs":151,"reqs":36,"api":7,"rsc":3,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"order→orders","ms":352,"urlMs":62,"reqs":37,"api":0,"rsc":12,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"orders→detail","ms":376,"urlMs":65,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"back→orders","ms":23,"urlMs":4,"reqs":0,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"revisit home","ms":340,"urlMs":79,"reqs":27,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"home→booking(2nd)","ms":378,"urlMs":67,"reqs":3,"api":0,"rsc":3,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"home","ms":268,"urlMs":232,"reqs":20,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"home→booking","ms":380,"urlMs":66,"reqs":4,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"booking→seats","ms":383,"urlMs":42,"reqs":2,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"seats→verify","ms":355,"urlMs":47,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"verify→mockIdentity","ms":200,"urlMs":126,"reqs":42,"api":2,"rsc":14,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"identity→autoHold→order","ms":556,"urlMs":128,"reqs":36,"api":7,"rsc":3,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"order→orders","ms":364,"urlMs":68,"reqs":37,"api":0,"rsc":12,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"orders→detail","ms":377,"urlMs":65,"reqs":1,"api":0,"rsc":1,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"back→orders","ms":29,"urlMs":5,"reqs":0,"api":0,"rsc":0,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"revisit home","ms":337,"urlMs":82,"reqs":27,"api":0,"rsc":2,"dbRoundTrips":0,"dbConns":0}
+{"label":"r3-desktop","profile":"desktop","name":"home→booking(2nd)","ms":377,"urlMs":65,"reqs":3,"api":0,"rsc":3,"dbRoundTrips":0,"dbConns":0}

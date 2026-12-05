@@ -10,8 +10,8 @@ const order: OrderView = {
   holdExpiresAt: "", serverNow: "", createdAt: "", paidAt: "", showId: "s", showTitle: "Show",
   sessionId: "ss", startsAt: "", venueName: "Venue",
   items: [
-    { sessionSeatId: "a", seatLabel: "A", price: 50, ticketNumber: "T1", ticketStatus: "ISSUED" },
-    { sessionSeatId: "b", seatLabel: "B", price: 50, ticketNumber: "T2", ticketStatus: "VOID" },
+    { sessionSeatId: "a", seatLabel: "A", seatKey: "seat-a-01", price: 50, ticketNumber: "T1", ticketStatus: "ISSUED" },
+    { sessionSeatId: "b", seatLabel: "B", seatKey: "seat-a-02", price: 50, ticketNumber: "T2", ticketStatus: "VOID" },
   ],
 };
 describe("order read pagination", () => {
