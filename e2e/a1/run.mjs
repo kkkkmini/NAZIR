@@ -332,8 +332,8 @@ try {
       const otherOrder = await hold(other.p);
       check(`wish ${w}px: another buyer holds one wished seat`, Boolean(otherOrder));
       await verify(p, "A");
-      await p.locator('[data-action="to-seats"]').filter({ visible: true }).first().click();
-      await p.waitForURL(/booking\/seats/);
+      // B안: 경합이 있으면 자동 확보 대신 좌석 화면으로 돌아온다(희망 좌석 유지).
+      await p.waitForURL(/booking\/seats\?session=.*recheck=seat/, { timeout: 20000 });
       await p.waitForSelector("[data-venue-grid]");
       await p.waitForSelector("[data-notice]", { timeout: 5000 }).catch(() => {});
       const selectedNow = await p.locator('[data-venue-grid] button[aria-pressed="true"]').count();
@@ -351,6 +351,66 @@ try {
       }
       if (otherOrder) await cancel(other.p, otherOrder);
       await other.ctx.close();
+      await ctx.close();
+    }
+  }
+
+  if (run("autohold")) {
+    // B안: 인증 직후 자동 확보 → 바로 주문 확인·결제. 새로고침·중복 복귀에도 주문 1건.
+    await resetLimits();
+    for (const w of [375, 390]) {
+      const target = sessions[w === 375 ? 3 : 4];
+      const { ctx, p } = await newPage(browser, w);
+      await p.goto(`${BASE}/booking/seats?session=${target}`, { waitUntil: "networkidle" });
+      await p.waitForSelector("[data-venue-grid]");
+      for (const i of [1, 2]) await avail(p).nth(i * 4).click();
+      await p.locator('[data-action="verify-then-hold"]').filter({ visible: true }).first().click();
+      await p.waitForURL(/booking\/verify/);
+      await verify(p, "C");
+      const t0 = Date.now();
+      await p.waitForURL(/booking\/order\?orderId=/, { timeout: 20000 }).catch(() => {});
+      const id = new URL(p.url()).searchParams.get("orderId");
+      check(`autohold ${w}px: identity → order directly (no seat click)`, Boolean(id), `${Date.now() - t0}ms`);
+      if (id) {
+        const [o] = await q("select extract(epoch from (hold_expires_at - created_at))::int s, (select count(*)::int from order_items where order_id = $1) n from orders where id = $1", [id]);
+        check(`autohold ${w}px: 2 seats, 7-minute hold from creation`, o?.n === 2 && o?.s === 420, o);
+        await p.waitForSelector('[role="timer"]', { timeout: 10000 }).catch(() => {});
+        await shot(p, `19-autohold-order-${w}`);
+        // 인증 결과 화면으로 뒤로 가기·새로고침해도 주문이 하나 더 생기지 않는다.
+        await p.goBack({ waitUntil: "networkidle" }).catch(() => {});
+        await p.waitForTimeout(2500);
+        const [c] = await q("select count(*)::int n from orders where show_session_id = $1 and status = 'PENDING' and created_at > now() - interval '2 minutes'", [target]);
+        check(`autohold ${w}px: back/refresh creates no second order`, c.n === 1, c);
+        await cancel(p, id);
+      }
+      await ctx.close();
+    }
+  }
+
+  if (run("gone")) {
+    // P0: Mock 인증 버튼 연속 클릭(같은 버튼·다른 버튼) → 410 흰 화면 없이 인증 결과 화면.
+    await resetLimits();
+    for (const mode of ["same", "other"]) {
+      const { ctx, p } = await newPage(browser, 375);
+      await p.addInitScript(([k, id]) => { try { sessionStorage.setItem(k, id); } catch {} }, [SEL_KEY, sessions[0]]);
+      await p.goto(`${BASE}/booking/verify`, { waitUntil: "networkidle" });
+      await p.locator('[data-action="start-verify"]').filter({ visible: true }).first().click();
+      await p.waitForURL(/identity\/mock/);
+      await p.waitForLoadState("networkidle");
+      const txn = new URL(p.url()).searchParams.get("txn");
+      await p.route("**/api/v1/mock/identity/complete", async (r) => { const res = await r.fetch({ maxRedirects: 0 }); await new Promise((z) => setTimeout(z, 1200)); await r.fulfill({ response: res }); });
+      await p.evaluate((mode) => { const b = [...document.querySelectorAll('button[name="outcome"]')]; b[0].click(); setTimeout(() => (mode === "same" ? b[0] : b[1]).click(), 200); setTimeout(() => (mode === "same" ? b[0] : b[2]).click(), 400); }, mode);
+      await p.waitForURL(/identity\/complete/, { timeout: 20000 }).catch(() => {});
+      await p.waitForLoadState("networkidle");
+      const body = await p.locator("body").innerText();
+      check(`gone ${mode}: no plain 410, result screen`, /identity\/complete/.test(p.url()) && !/^\s*Gone\s*$/.test(body), p.url().replace(/vid=.*/, "vid=…"));
+      await shot(p, `20-gone-${mode}-375`);
+      // 같은 거래로 다시 보내도(서버 복구 경로) 텍스트 오류가 아니라 결과 화면으로 간다.
+      const r = await p.evaluate(async (txn) => { const f = new URLSearchParams({ txn, outcome: "success:B" }); const x = await fetch("/api/v1/mock/identity/complete", { method: "POST", body: f, redirect: "manual" }); return x.type === "opaqueredirect" || x.status === 303 ? "redirect" : String(x.status); }, txn);
+      check(`gone ${mode}: late duplicate → redirect (not 410)`, r === "redirect", r);
+      // 뒤로 가기로 Mock 화면에 돌아오면 복구 안내
+      await p.goto(`${BASE}/identity/mock?txn=${txn}`, { waitUntil: "networkidle" });
+      check(`gone ${mode}: revisit used mock page → recovery panel`, (await p.locator('[data-mock-identity="used"]').count()) === 1);
       await ctx.close();
     }
   }

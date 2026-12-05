@@ -65,8 +65,14 @@ export class MockIdentityProvider implements IdentityProvider {
     if (ctx.mock !== "1" || !ctx.resultTokenHash || !isMockOutcome(ctx.outcome) || !token || !/^[A-Za-z0-9_-]{43}$/.test(token))
       throw new ProviderRejectedError("mock_result_missing");
     const given = createHash("sha256").update(token).digest();
-    const expected = Buffer.from(ctx.resultTokenHash, "hex");
-    if (expected.length !== given.length || !timingSafeEqual(given, expected)) throw new ProviderRejectedError("mock_result_integrity");
+    // 중복 제출 복구(mock-control.ts)로 토큰이 다시 발급되면 이전 토큰(최대 3개)도 같은 결과로 인정한다.
+    // 결과는 거래당 한 번만 반영된다(콜백 Tx B의 PENDING 조건).
+    const hashes = [ctx.resultTokenHash, ...String(ctx.resultTokenHashPrev ?? "").split(",").filter(Boolean)];
+    const ok = hashes.some((h) => {
+      const expected = Buffer.from(h, "hex");
+      return expected.length === given.length && timingSafeEqual(given, expected);
+    });
+    if (!ok) throw new ProviderRejectedError("mock_result_integrity");
     if (ctx.outcome === "cancel") return { kind: "CANCELED" };
     if (ctx.outcome === "fail") return { kind: "FAILED" };
     const persona = MOCK_PERSONAS[ctx.outcome.slice("success:".length) as keyof typeof MOCK_PERSONAS];
