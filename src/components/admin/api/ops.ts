@@ -143,7 +143,13 @@ export interface OpsSummary {
   sessions: SessionSummary[];
   tasks: TaskItem[];
   urgent: { title: string; detail: string; href: string }[];
-  trend: { date: string; tickets: number }[];
+  /**
+   * 최근 14일(KST, 오늘 포함). tickets = 그날 결제 완료된 티켓 수(이후 환불돼도 그날 판매로 셈).
+   * salesDelta = 그날 판매 티켓 금액 − 그날 완료된 좌석 환불 금액. cumulative = 그날 끝의 티켓 판매액(오늘 값 = ticketSales).
+   */
+  trend: { date: string; tickets: number; salesDelta: string; cumulative: string }[];
+  /** 오늘(KST) 판매액 변화 = trend 마지막 날 salesDelta */
+  todaySales: string;
   recent: { id: string; orderNumber: string; name: string; seats: number; amount: string; at: string; sessionId: string }[];
   services: ServiceItem[];
 }

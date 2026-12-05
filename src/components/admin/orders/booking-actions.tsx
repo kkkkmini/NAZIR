@@ -4,6 +4,7 @@
  * 데모(목표 경험) 예매 작업 대화상자: 좌석 취소·환불, 중복 결제 반환, 환불 처리, 좌석 이동.
  * 모두 OpsApi를 통해 저장소 상태를 바꾸고, 완료 뒤 호출자가 다시 조회해 결과를 보여 준다.
  */
+import { Select } from "../ui/select";
 import { useMemo, useState } from "react";
 import { useAdminApi, useOps } from "../api/context";
 import { newIdempotencyKey } from "../api/client";
@@ -201,14 +202,14 @@ export function MoveSeatDialog({ sessionId, orderItemId, fromLabel, price, initi
     >
       <div className="adm-field">
         <label htmlFor="move-target">바꿀 좌석</label>
-        <select id="move-target" className="adm-select" value={target} onChange={(e) => setTarget(e.target.value)} disabled={!seats.data}>
+        <Select id="move-target" className="adm-select" value={target} onChange={(e) => setTarget(e.target.value)} disabled={!seats.data}>
           <option value="">{seats.data ? `선택(판매 가능 ${options.length}석)` : "좌석 불러오는 중…"}</option>
           {options.map((s) => (
             <option key={s.id} value={s.id}>
               {s.seatLabel}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       <div className="adm-compare" aria-live="polite">
         <div>

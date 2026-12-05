@@ -40,19 +40,7 @@ export function SeatManager() {
       {dir.status === "error" && !dir.data ? (
         <ErrorState error={dir.error} onRetry={dir.reload} title="회차 목록을 불러오지 못했습니다" />
       ) : (
-        <div className="adm-tabs" role="tablist" aria-label="회차 선택">
-          {!dir.data && <span className="muted">회차를 불러오는 중…</span>}
-          {dir.sessions.map((s) => (
-            <button key={s.id} type="button" role="tab" className="adm-tab" aria-selected={s.id === sessionId} onClick={() => q.set({ session: s.id })}>
-              <b>
-                {s.index}회 · {s.short}
-              </b>
-              <span>
-                잔여 {s.seats.available}석 · 판매 {s.seats.sold}석
-              </span>
-            </button>
-          ))}
-        </div>
+        <SessionPicker sessions={dir.sessions} loading={!dir.data} value={sessionId} onChange={(id) => q.set({ session: id })} />
       )}
       {env.mode === "live" && (
         <details className="adm-details" style={{ margin: "-6px 0 14px" }}>
@@ -109,6 +97,7 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
   const unblockable = chosen.filter((s) => canChangeSeat(s, "UNBLOCK").ok);
   const focused = focus ? (byId.get(focus) ?? null) : null;
   const stale = data.stale || data.status === "loading";
+  const panelOpen = selected.size > 0 || focused !== null || !!moving?.pick;
 
   // 데모(목표): 사유와 함께 처리하고 작업 기록에 남긴다. 실서버: 서버가 사유를 받지 않으므로(BE-27) 사유 필드를 보내지 않는다.
   const batch = useMutation((kind: SeatOp, targets: AdminSeat[], why: string) =>
@@ -172,29 +161,21 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
         <Callout tone="amber">이 회차의 운영 판매 상태는 ‘{labelOf(SALES_STATUS, session.salesStatus).label}’입니다. 판매 상태 변경은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다.</Callout>
       )}
 
-      <div className="adm-seat-stats" role="group" aria-label="상태별 좌석 수 — 누르면 배치도에서 강조">
+      <div className="adm-seat-counts" role="group" aria-label="상태별 좌석 수 — 누르면 배치도에서 강조">
         {views.map((v) => (
-          <button key={v} type="button" className="adm-seat-stat" aria-pressed={filter === v} onClick={() => setFilter((f) => (f === v ? "ALL" : v))}>
-            <span className="adm-swatch adm-vseat" data-view={v} style={{ width: 18, height: 18 }} aria-hidden="true" />
-            <span>
-              <b>{counts[v]}</b>
-              <span>{v === "BLOCKED" && !views.includes("RESERVE") ? "판매 차단(사석 포함)" : VIEW_LABEL[v]}</span>
-            </span>
+          <button key={v} type="button" className="adm-seat-count" aria-pressed={filter === v} onClick={() => setFilter((f) => (f === v ? "ALL" : v))}>
+            <span>{v === "BLOCKED" && !views.includes("RESERVE") ? "차단(사석 포함)" : SHORT_LABEL[v]}</span>
+            <b>{counts[v]}</b>
           </button>
         ))}
       </div>
 
       {results && <ResultSummary results={results} byId={byId} reloading={data.status === "loading"} reloadedAt={data.updatedAt} onClose={() => setResults(null)} />}
 
-      <div className="adm-grid-2">
-        <section className="adm-panel">
-          <div className="adm-panel-head" style={{ flexWrap: "wrap" }}>
-            <h2>좌석 배치도</h2>
-            <span className="muted" style={{ fontSize: 12.5 }}>
-              전체 {counts.total}석
-            </span>
-            <span className="adm-spacer" />
-            {filter !== "ALL" && (
+      <div className="adm-seat-layout" data-panel={panelOpen || undefined}>
+        <section className="adm-seat-stagearea" aria-label="좌석 배치도">
+          {filter !== "ALL" && (
+            <div className="adm-row" style={{ marginBottom: 8 }}>
               <>
                 <button type="button" className="adm-btn adm-btn-sm" onClick={() => selectMany(matching(filter))}>
                   {VIEW_LABEL[filter]} 모두 선택
@@ -203,12 +184,9 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
                   강조 해제
                 </button>
               </>
-            )}
-          </div>
-          <div className="adm-panel-body">
-            <div style={{ marginBottom: 12 }}>
-              <SeatLegend views={views} />
             </div>
+          )}
+          <div>
             {binding?.ok ? (
               <VenueMap
                 layout={binding.layout}
@@ -231,10 +209,15 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
               </>
             )}
             {binding?.ok && binding.missing > 0 && <p className="muted" style={{ fontSize: 12 }}>배치도 위치 {binding.missing}곳은 서버 좌석 데이터가 없어 빈칸(점선)으로 표시했습니다.</p>}
+            <SeatLegend views={views} />
           </div>
         </section>
 
-        <aside>
+        {panelOpen && (
+        <aside className="adm-seat-panel" aria-label="선택한 좌석">
+          <button type="button" className="adm-sheet-close adm-btn adm-btn-sm adm-btn-ghost" aria-label="패널 닫기" onClick={() => { setSelected(new Set()); setFocus(null); setMoving(null); }}>
+            닫기
+          </button>
           <section className="adm-panel">
             <div className="adm-panel-head">
               <h2>선택한 좌석 {selected.size}석</h2>
@@ -247,9 +230,7 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
             </div>
             <div className="adm-panel-body">
               {selected.size === 0 ? (
-                <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-                  배치도에서 좌석을 누르거나 열 이름(A~J)을 눌러 한 열을 선택하세요. 상태 칸을 누르면 그 상태의 좌석만 강조됩니다.
-                </p>
+                <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>선택한 좌석이 없습니다.</p>
               ) : (
                 <SelectedList chosen={chosen} onRemove={(id) => setSelected((p) => new Set([...p].filter((x) => x !== id)))} onFocus={setFocus} />
               )}
@@ -262,6 +243,7 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
           )}
           {focused && <SeatInfo seat={focused} sessionId={sessionId} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
         </aside>
+        )}
       </div>
 
       {selected.size > 0 && (
@@ -490,5 +472,41 @@ function ResultSummary({ results, byId, reloading, reloadedAt, onClose }: { resu
         </ul>
       )}
     </Callout>
+  );
+}
+
+const SHORT_LABEL: Record<SeatView, string> = { AVAILABLE: "가능", HELD: "점유", SOLD: "판매", RESERVE: "사석", BLOCKED: "차단" };
+
+const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+const kst = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3_600_000);
+
+/** 회차 선택: 날짜별로 두 회차씩 묶은 간결한 선택(2차 검수). role=radiogroup — 방향키는 브라우저 기본 Tab 이동. */
+function SessionPicker({ sessions, loading, value, onChange }: { sessions: { id: string; startsAt: string; seats: { available: number } }[]; loading: boolean; value: string | null; onChange: (id: string) => void }) {
+  if (loading) return <p className="muted" style={{ fontSize: 13 }}>회차를 불러오는 중…</p>;
+  const days = new Map<string, typeof sessions>();
+  for (const s of sessions) {
+    const d = kst(s.startsAt);
+    const key = `${d.getUTCMonth() + 1}.${d.getUTCDate()} (${WEEK[d.getUTCDay()]})`;
+    days.set(key, [...(days.get(key) ?? []), s]);
+  }
+  return (
+    <div className="adm-sesspick" role="radiogroup" aria-label="회차 선택">
+      {[...days].map(([day, list]) => (
+        <div key={day} className="adm-sesspick-day">
+          <span className="adm-sesspick-date">{day}</span>
+          <div className="adm-sesspick-times">
+            {list.map((s) => {
+              const d = kst(s.startsAt);
+              const time = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+              return (
+                <button key={s.id} type="button" role="radio" aria-checked={s.id === value} onClick={() => onChange(s.id)} title={`잔여 ${s.seats.available}석`}>
+                  {time}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

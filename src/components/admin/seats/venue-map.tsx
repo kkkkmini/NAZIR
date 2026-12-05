@@ -194,7 +194,7 @@ export function SeatLegend({ views }: { views: readonly SeatView[] }) {
         </span>
       ))}
       <span>
-        <span className="adm-swatch" style={{ outline: "3px solid var(--adm-focus)", outlineOffset: 1, background: "#fff", border: "1px solid #a1a1aa" }} aria-hidden="true" />
+        <span className="adm-swatch" style={{ width: 14, height: 14, background: "#1d1d1f", border: "1px solid #1d1d1f", borderRadius: 3 }} aria-hidden="true" />
         선택한 좌석
       </span>
     </div>

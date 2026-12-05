@@ -49,18 +49,20 @@ interface NavItem {
  * 권한이 필요한 하위 화면은 각 화면과 서버가 막는다(메뉴는 숨기지 않고 안내).
  */
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/admin", label: "운영 현황", icon: "home", owns: ["/admin/shows", "/admin/review-cases"] },
+  { href: "/admin", label: "대시보드", icon: "home", owns: ["/admin/shows", "/admin/review-cases"] },
   { href: "/admin/seats", label: "좌석 관리", icon: "seat" },
   { href: "/admin/orders", label: "예매 관리", icon: "ticket", owns: ["/admin/payments", "/admin/refunds"] },
-  { href: "/admin/settings", label: "설정", icon: "gear", owns: ["/admin/audit", "/admin/sheets", "/admin/system"] },
 ];
+/** 설정은 업무 메뉴와 분리해 사이드바 맨 아래(프로필·로그아웃 옆)에 둔다(2차 검수). */
+export const SETTINGS_ITEM: NavItem = { href: "/admin/settings", label: "설정", icon: "gear", owns: ["/admin/audit", "/admin/sheets", "/admin/system"] };
+const ALL_ITEMS = [...NAV_ITEMS, SETTINGS_ITEM];
 
 function under(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export function isActive(pathname: string, href: string): boolean {
-  const item = NAV_ITEMS.find((i) => i.href === href);
+  const item = ALL_ITEMS.find((i) => i.href === href);
   if (href === "/admin") return pathname === "/admin" || !!item?.owns?.some((o) => under(pathname, o));
   return under(pathname, href) || !!item?.owns?.some((o) => under(pathname, o));
 }
@@ -80,7 +82,17 @@ export function ConsoleShell({ children, banner, topbarExtra }: { children: Reac
     setNavPath(pathname);
     setOpen(false);
   }
-  const current = NAV_ITEMS.find((i) => isActive(pathname, i.href));
+  const current = ALL_ITEMS.find((i) => isActive(pathname, i.href));
+  const doLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+    } catch (e) {
+      // 서버가 로그아웃을 확인하지 못했다 — 세션이 남아 있을 수 있으므로 화면을 옮기지 않는다.
+      toast(`로그아웃하지 못했습니다. ${describeError(e)} 세션이 아직 유효할 수 있으니 다시 시도하세요.`, "red");
+      setLoggingOut(false);
+    }
+  };
 
   return (
     <div className="adm-shell" data-nav-open={open}>
@@ -104,7 +116,26 @@ export function ConsoleShell({ children, banner, topbarExtra }: { children: Reac
             ))}
           </div>
         </nav>
-        <div className="adm-sidebar-foot muted">세션은 30분 동안 사용하지 않거나 로그인 후 12시간이 지나면 만료됩니다.</div>
+        <div className="adm-side-bottom">
+          <nav className="adm-nav" aria-label="설정">
+            <Link href={SETTINGS_ITEM.href} aria-current={isActive(pathname, SETTINGS_ITEM.href) ? "page" : undefined}>
+              <NavIcon name={SETTINGS_ITEM.icon} />
+              {SETTINGS_ITEM.label}
+            </Link>
+          </nav>
+          <div className="adm-profile" title="세션은 30분 동안 사용하지 않거나 로그인 후 12시간이 지나면 만료됩니다.">
+            <span className="adm-avatar" aria-hidden="true">
+              {me.name.slice(0, 1)}
+            </span>
+            <span className="adm-profile-text">
+              <b>{me.name}</b>
+              <small>{ROLE_LABEL[me.role]}</small>
+            </span>
+            <button type="button" className="adm-btn adm-btn-sm adm-btn-ghost" disabled={loggingOut} onClick={doLogout}>
+              {loggingOut ? "로그아웃 중…" : "로그아웃"}
+            </button>
+          </div>
+        </div>
       </aside>
       <div className="adm-scrim" onClick={() => setOpen(false)} aria-hidden="true" />
       <div className="adm-main">
@@ -118,29 +149,6 @@ export function ConsoleShell({ children, banner, topbarExtra }: { children: Reac
           <span className="adm-topbar-title">{current?.label ?? "운영 콘솔"}</span>
           <span className="adm-topbar-spacer" />
           {topbarExtra}
-          <div className="adm-who">
-            <span className="adm-who-name">{me.name}</span>
-            <span className="adm-badge" data-tone={me.role === "SUPER_ADMIN" ? "purple" : "gray"}>
-              {ROLE_LABEL[me.role]}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="adm-btn adm-btn-sm"
-            disabled={loggingOut}
-            onClick={async () => {
-              setLoggingOut(true);
-              try {
-                await logout();
-              } catch (e) {
-                // 서버가 로그아웃을 확인하지 못했다 — 세션이 남아 있을 수 있으므로 화면을 옮기지 않는다.
-                toast(`로그아웃하지 못했습니다. ${describeError(e)} 세션이 아직 유효할 수 있으니 다시 시도하세요.`, "red");
-                setLoggingOut(false);
-              }
-            }}
-          >
-            {loggingOut ? "로그아웃 중…" : "로그아웃"}
-          </button>
         </header>
         <main className="adm-content" id="adm-main" tabIndex={-1}>
           {children}

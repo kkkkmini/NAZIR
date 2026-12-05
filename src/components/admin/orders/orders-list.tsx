@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useState, type FormEvent } from "react";
 import { useAdminApi, useOps } from "../api/context";
 import { BookingSearch } from "./booking-search";
@@ -71,18 +72,18 @@ function LiveOrdersList() {
         </label>
         <label className="adm-filter">
           <span>상태</span>
-          <select className="adm-select" value={status ?? ""} onChange={(e) => q.set({ status: e.target.value || null })}>
+          <Select className="adm-select" value={status ?? ""} onChange={(e) => q.set({ status: e.target.value || null })}>
             <option value="">전체</option>
             {ORDER_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {labelOf(ORDER_STATUS, s).label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="adm-filter">
           <span>회차</span>
-          <select className="adm-select" value={sessionId ?? ""} onChange={(e) => q.set({ sessionId: e.target.value || null })}>
+          <Select className="adm-select" value={sessionId ?? ""} onChange={(e) => q.set({ sessionId: e.target.value || null })}>
             <option value="">전체 회차</option>
             {sessionId && !dir.byId.has(sessionId) && <option value={sessionId}>목록에 없는 회차</option>}
             {dir.sessions.map((s) => (
@@ -90,7 +91,7 @@ function LiveOrdersList() {
                 {s.index}회 · {s.short}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <button className="adm-btn adm-btn-primary" type="submit">
           검색

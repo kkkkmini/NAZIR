@@ -24,7 +24,18 @@ export function StatusBadge({ map, value }: { map: Record<string, LabelDef>; val
 }
 
 /* ───────── 페이지 헤더 ───────── */
+/**
+ * 페이지 머리. 최상위 화면(경로 없음)은 상단바가 이미 메뉴 이름을 보여 주므로 제목을 화면 낭독기용으로만 두고
+ * 반복 설명도 그리지 않는다(2차 검수). 상세 화면(crumbs 있음)은 대상 이름·설명을 그대로 보인다.
+ */
 export function PageHeader({ title, description, crumbs, actions }: { title: ReactNode; description?: ReactNode; crumbs?: { href: string; label: string }[]; actions?: ReactNode }) {
+  if (!crumbs || crumbs.length === 0)
+    return (
+      <div className="adm-page-head" data-compact="true">
+        <h1 className="adm-sr-only">{title}</h1>
+        {actions && <div className="adm-actions">{actions}</div>}
+      </div>
+    );
   return (
     <div className="adm-page-head">
       <div>

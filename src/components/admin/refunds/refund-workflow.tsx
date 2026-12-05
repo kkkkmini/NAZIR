@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useAdminApi } from "../api/context";
 import { useState } from "react";
 import { INTAKE_CHANNELS, INTAKE_PHYSICAL, type RefundIntakeBody } from "../api/endpoints";
@@ -170,23 +171,23 @@ function IntakeDialog({ refund, onClose, onDone }: { refund: RefundRow; onClose:
       </div>
       <div className="adm-field">
         <label htmlFor="in-ch">접수 채널</label>
-        <select id="in-ch" className="adm-select" value={channel} onChange={(e) => setChannel(e.target.value as RefundIntakeBody["channel"])}>
+        <Select id="in-ch" className="adm-select" value={channel} onChange={(e) => setChannel(e.target.value as RefundIntakeBody["channel"])}>
           {INTAKE_CHANNELS.map((c) => (
             <option key={c} value={c}>
               {INTAKE_CHANNEL[c]}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       <div className="adm-field">
         <label htmlFor="in-ph">실물 티켓 확인</label>
-        <select id="in-ph" className="adm-select" value={physical} onChange={(e) => setPhysical(e.target.value as RefundIntakeBody["physicalStatus"])}>
+        <Select id="in-ph" className="adm-select" value={physical} onChange={(e) => setPhysical(e.target.value as RefundIntakeBody["physicalStatus"])}>
           {INTAKE_PHYSICAL.map((p) => (
             <option key={p} value={p}>
               {INTAKE_PHYSICAL_LABEL[p]}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       <label className="adm-check">
         <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />

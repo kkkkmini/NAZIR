@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useState, type FormEvent } from "react";
 import { useOps } from "../api/context";
 import type { BookingFlag, BookingStateKey } from "../api/ops";
@@ -75,25 +76,25 @@ export function BookingSearch() {
       <div className="adm-filters">
         <label className="adm-filter">
           <span>상태</span>
-          <select className="adm-select" value={state ?? ""} onChange={(e) => q.set({ state: e.target.value || null })}>
+          <Select className="adm-select" value={state ?? ""} onChange={(e) => q.set({ state: e.target.value || null })}>
             <option value="">전체</option>
             {STATES.map((s) => (
               <option key={s} value={s}>
                 {BOOKING_STATE_LABEL[s]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="adm-filter">
           <span>회차</span>
-          <select className="adm-select" value={sessionId ?? ""} onChange={(e) => q.set({ sessionId: e.target.value || null })}>
+          <Select className="adm-select" value={sessionId ?? ""} onChange={(e) => q.set({ sessionId: e.target.value || null })}>
             <option value="">전체 회차</option>
             {dir.sessions.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.index}회 · {s.short}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="adm-filter">
           <span>예매일 시작</span>
@@ -105,14 +106,14 @@ export function BookingSearch() {
         </label>
         <label className="adm-filter">
           <span>예외</span>
-          <select className="adm-select" value={flag ?? ""} onChange={(e) => q.set({ flag: e.target.value || null })}>
+          <Select className="adm-select" value={flag ?? ""} onChange={(e) => q.set({ flag: e.target.value || null })}>
             <option value="">전체</option>
             {FLAGS.map((f) => (
               <option key={f} value={f}>
                 {FLAG_LABEL[f]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {filtered && (
           <button

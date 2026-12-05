@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useAdminApi } from "../api/context";
 import Link, { useAdminRouter } from "../ui/link";
 import { useParams } from "next/navigation";
@@ -44,14 +45,14 @@ export function ReviewCasesList() {
         </div>
         <label className="adm-filter">
           <span>중요도</span>
-          <select className="adm-select" value={severity ?? ""} onChange={(e) => q.set({ severity: e.target.value || null })}>
+          <Select className="adm-select" value={severity ?? ""} onChange={(e) => q.set({ severity: e.target.value || null })}>
             <option value="">전체</option>
             {CASE_SEVERITIES.map((s) => (
               <option key={s} value={s}>
                 {labelOf(CASE_SEVERITY, s).label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {orderId && (
           <button type="button" className="adm-btn adm-btn-ghost" onClick={() => q.set({ orderId: null })}>

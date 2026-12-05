@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AdminEnvProvider, type AdminEnv } from "../api/context";
@@ -81,10 +82,10 @@ function DemoBanner({ role, onRole, onReset }: { role: AdminMe["role"]; onRole: 
       <span className="adm-spacer" />
       <label className="adm-demo-role">
         <span>보기 권한</span>
-        <select className="adm-select adm-select-sm" value={role} onChange={(e) => onRole(e.target.value as AdminMe["role"])}>
+        <Select className="adm-select adm-select-sm" value={role} onChange={(e) => onRole(e.target.value as AdminMe["role"])}>
           <option value="SUPER_ADMIN">최고 관리자</option>
           <option value="STAFF">운영 담당자</option>
-        </select>
+        </Select>
       </label>
       <button
         type="button"

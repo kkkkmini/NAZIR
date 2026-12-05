@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useAdminApi } from "../api/context";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -237,20 +238,20 @@ function AccountControlSection({ selfId }: { selfId: string }) {
         </div>
         <div className="adm-field">
           <label htmlFor="ac-action">작업</label>
-          <select id="ac-action" className="adm-select" value={action} onChange={(e) => setAction(e.target.value as typeof action)}>
+          <Select id="ac-action" className="adm-select" value={action} onChange={(e) => setAction(e.target.value as typeof action)}>
             <option value="REVOKE_SESSIONS">모든 세션 종료 (계정 유지)</option>
             <option value="DEACTIVATE">계정 비활성화 (세션 종료 + 로그인 차단)</option>
-          </select>
+          </Select>
         </div>
         <div className="adm-field">
           <label htmlFor="ac-reason">사유</label>
-          <select id="ac-reason" className="adm-select" value={reason} onChange={(e) => setReason(e.target.value as AccountControlReason)}>
+          <Select id="ac-reason" className="adm-select" value={reason} onChange={(e) => setReason(e.target.value as AccountControlReason)}>
             {ACCOUNT_CONTROL_REASONS.map((r) => (
               <option key={r} value={r}>
                 {textOf(ACCOUNT_REASON, r)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         {result && <Callout tone="green">{result}</Callout>}
         <div>

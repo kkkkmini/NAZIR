@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useAdminApi } from "../api/context";
 import { useState } from "react";
 
@@ -103,13 +104,13 @@ export function RefundRequestDialog({ order, onClose, onCreated }: { order: Orde
       {paymentChoices.length > 1 && (
         <div className="adm-field">
           <label htmlFor="rf-payment">결제</label>
-          <select id="rf-payment" className="adm-select" value={paymentId} onChange={(e) => setPaymentId(e.target.value)}>
+          <Select id="rf-payment" className="adm-select" value={paymentId} onChange={(e) => setPaymentId(e.target.value)}>
             {paymentChoices.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.id.slice(0, 8)} · 승인 {formatWon(p.approvedAmount)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       )}
       {payment && (

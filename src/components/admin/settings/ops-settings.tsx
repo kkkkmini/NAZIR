@@ -1,6 +1,7 @@
 "use client";
 
 /** 설정 하위 화면(관리자 계정·작업 기록·Google Sheets·서비스 상태)의 탭과 데모(목표) 화면. */
+import { Select } from "../ui/select";
 import { useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
 import { useOps } from "../api/context";
@@ -119,14 +120,14 @@ export function ActivityView() {
       <SettingsTabs />
       <form className="adm-searchbar" onSubmit={submit} role="search">
         <input className="adm-input adm-search-input" type="search" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="관리자 이름, 예매번호, 좌석, 사유" aria-label="작업 기록 검색" maxLength={60} />
-        <select className="adm-select" style={{ height: 40 }} value={action ?? ""} onChange={(e) => q.set({ action: e.target.value || null })} aria-label="작업 종류">
+        <Select className="adm-select" style={{ height: 40 }} value={action ?? ""} onChange={(e) => q.set({ action: e.target.value || null })} aria-label="작업 종류">
           <option value="">모든 작업</option>
           {ACTIONS.map((a) => (
             <option key={a} value={a}>
               {AUDIT_ACTION[a] ?? a}
             </option>
           ))}
-        </select>
+        </Select>
         <button className="adm-btn adm-btn-primary" type="submit">
           검색
         </button>

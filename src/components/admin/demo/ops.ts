@@ -202,17 +202,33 @@ export function buildOps(c: OpsContext): OpsApi {
         return { title: "결제는 승인됐지만 좌석을 발권하지 못한 예매", detail: o ? `${o.orderNumber} · ${o.rawName} · ${sessionLabel(o.sessionId)}` : "연결 예매 없음", href: o ? `/admin/orders/${o.id}` : `/admin/review-cases/${x.id}` };
       });
 
-    const days: OpsSummary["trend"] = [];
     const today = kstDate(c.iso());
-    for (let i = 9; i >= 0; i--) {
-      const d = kstDate(new Date(new Date(`${today}T12:00:00+09:00`).getTime() - i * DAY).toISOString());
-      days.push({ date: d, tickets: 0 });
-    }
+    const keys: string[] = [];
+    for (let i = 13; i >= 0; i--) keys.push(kstDate(new Date(new Date(`${today}T12:00:00+09:00`).getTime() - i * DAY).toISOString()));
+    const tickets = new Map(keys.map((k) => [k, 0]));
+    const delta = new Map(keys.map((k) => [k, 0]));
     for (const o of s.orders)
-      if (o.paidAt && (o.status === "PAID" || o.status === "REVIEW_REQUIRED")) {
-        const d = days.find((x) => x.date === kstDate(o.paidAt!));
-        if (d) d.tickets += o.items.length;
+      if (o.paidAt && o.status === "PAID") {
+        const k = kstDate(o.paidAt);
+        if (tickets.has(k)) {
+          tickets.set(k, tickets.get(k)! + o.items.length);
+          delta.set(k, delta.get(k)! + o.items.reduce((a, it) => a + Number(it.price), 0));
+        }
       }
+    for (const r of s.refunds)
+      if (r.status === "COMPLETED" && r.refundType === "SEAT" && r.completedAt) {
+        const k = kstDate(r.completedAt);
+        const o = s.orders.find((x) => x.id === r.orderId);
+        const value = o ? o.items.filter((it) => r.itemIds.includes(it.id)).reduce((a, it) => a + Number(it.price), 0) : 0;
+        if (delta.has(k)) delta.set(k, delta.get(k)! - value);
+      }
+    // 누적 판매액은 현재 값에서 거꾸로 계산한다 → 오늘 끝 값이 ticketSales와 항상 같다.
+    const days: OpsSummary["trend"] = [];
+    let end = soldTickets * DEMO_PRICE;
+    for (let i = keys.length - 1; i >= 0; i--) {
+      days.unshift({ date: keys[i], tickets: tickets.get(keys[i])!, salesDelta: String(delta.get(keys[i])!), cumulative: String(end) });
+      end -= delta.get(keys[i])!;
+    }
     const recent = s.orders
       .filter((o) => o.status === "PAID")
       .slice()
@@ -234,6 +250,7 @@ export function buildOps(c: OpsContext): OpsApi {
       tasks,
       urgent,
       trend: days,
+      todaySales: days[days.length - 1].salesDelta,
       recent,
       services: services(),
     };

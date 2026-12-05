@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useAdminApi } from "../api/context";
 import Link, { useAdminRouter } from "../ui/link";
 import { useParams } from "next/navigation";
@@ -40,14 +41,14 @@ export function PaymentsList() {
         </div>
         <label className="adm-filter">
           <span>결제 역할</span>
-          <select className="adm-select" value={role ?? ""} onChange={(e) => q.set({ role: e.target.value || null })}>
+          <Select className="adm-select" value={role ?? ""} onChange={(e) => q.set({ role: e.target.value || null })}>
             <option value="">전체</option>
             {PAYMENT_ROLES.map((r) => (
               <option key={r} value={r}>
                 {labelOf(PAYMENT_ROLE, r).label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {orderId && (
           <button type="button" className="adm-btn adm-btn-ghost" onClick={() => q.set({ orderId: null })}>

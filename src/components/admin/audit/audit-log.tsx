@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useAdminApi, useOps } from "../api/context";
 import { ActivityView, SettingsTabs } from "../settings/ops-settings";
 import Link from "../ui/link";
@@ -83,14 +84,14 @@ function LiveAuditLogView() {
       <PageHeader title="작업 기록" description="관리자 작업 기록입니다(최신순). 서버가 관리자 이름·사유·변경 전후를 주지 않아(BE-29) 이름은 ‘이름 확인 불가’와 관리자 ID로 표시합니다." />
       <SettingsTabs />
       <form className="adm-filters" onSubmit={submit}>
-        <select className="adm-select" value={action ?? ""} onChange={(e) => qs.set({ action: e.target.value || null })} aria-label="작업 유형">
+        <Select className="adm-select" value={action ?? ""} onChange={(e) => qs.set({ action: e.target.value || null })} aria-label="작업 유형">
           <option value="">모든 작업</option>
           {Object.entries(AUDIT_ACTION).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>
           ))}
-        </select>
+        </Select>
         <input className="adm-input mono" placeholder="관리자 ID (UUID)" value={adminInput} onChange={(e) => setAdminInput(e.target.value)} aria-label="관리자 ID" style={{ width: 300 }} />
         <input className="adm-input mono" placeholder="대상 ID (UUID)" value={targetInput} onChange={(e) => setTargetInput(e.target.value)} aria-label="대상 ID" style={{ width: 300 }} />
         <button type="submit" className="adm-btn">

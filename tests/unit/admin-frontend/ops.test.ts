@@ -4,7 +4,7 @@ import type { AdminMe } from "@/components/admin/api/client";
 import { createDemoApi } from "@/components/admin/demo/api";
 import { createDemoStore, DEMO_ADMINS } from "@/components/admin/demo/data";
 import { bookingState } from "@/components/admin/model/booking";
-import { NAV_ITEMS } from "@/components/admin/shell/admin-shell";
+import { NAV_ITEMS, SETTINGS_ITEM } from "@/components/admin/shell/admin-shell";
 import { layoutFor, LUMINA_LAYOUT_VERSION } from "@/components/admin/venue/layout";
 
 // 공연(2027-02) 20일 이상 전 → 가상 수수료 0%
@@ -24,7 +24,8 @@ const issuedPaid = (store: ReturnType<typeof createDemoStore>) =>
 
 describe("메뉴(R16)", () => {
   it("상위 메뉴는 4개", () => {
-    expect(NAV_ITEMS.map((n) => n.label)).toEqual(["운영 현황", "좌석 관리", "예매 관리", "설정"]);
+    expect(NAV_ITEMS.map((n) => n.label)).toEqual(["대시보드", "좌석 관리", "예매 관리"]);
+    expect(SETTINGS_ITEM.href).toBe("/admin/settings");
   });
 });
 

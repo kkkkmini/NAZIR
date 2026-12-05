@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "../ui/select";
 import { useAdminApi } from "../api/context";
 import { useEffect, useState } from "react";
 import { PII_REASONS, type PiiReason } from "../api/endpoints";
@@ -67,13 +68,13 @@ export function PiiValue({ orderId, field, masked }: { orderId: string; field: "
         >
           <div className="adm-field">
             <label htmlFor="pii-reason">열람 사유</label>
-            <select id="pii-reason" className="adm-select" value={reason} onChange={(e) => setReason(e.target.value as PiiReason)}>
+            <Select id="pii-reason" className="adm-select" value={reason} onChange={(e) => setReason(e.target.value as PiiReason)}>
               {PII_REASONS.map((r) => (
                 <option key={r} value={r}>
                   {PII_REASON[r]}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="adm-hint">원문은 1분 뒤 자동으로 다시 가려집니다. MFA로 로그인한 세션에서만 열람할 수 있습니다.</span>
           </div>
         </ConfirmDialog>
