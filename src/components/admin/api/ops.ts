@@ -8,8 +8,24 @@
 import type { AdminSeat, OrderDetail, OrderRow, RefundRow } from "./types";
 
 /* ───────── 예매 검색(BE-20) ───────── */
-export type BookingStateKey = "CONFIRMED" | "PAYMENT_PENDING" | "PAYMENT_CHECK" | "REFUND_REQUESTED" | "REFUND_PROCESSING" | "PARTIAL_CANCELED" | "CANCELED" | "PAYMENT_FAILED" | "EXPIRED" | "NEEDS_REVIEW" | "UNKNOWN";
-export type BookingFlag = "EXCESS_PAYMENT" | "REFUND_FAILED" | "SEAT_CHANGED";
+export type BookingStateKey =
+  | "CONFIRMED"
+  | "PAYMENT_PENDING"
+  | "PAYMENT_FAILED"
+  | "PAYMENT_CONFIRMING"
+  | "PAYMENT_UNKNOWN"
+  | "NEEDS_REVIEW"
+  | "APPROVED_NOT_ISSUED"
+  | "UNFULFILLED"
+  | "EXPIRED"
+  | "ORDER_CANCELED"
+  | "REFUND_REQUESTED"
+  | "REFUND_PROCESSING"
+  | "REFUND_FAILED"
+  | "PARTIAL_CANCELED"
+  | "CANCELED"
+  | "UNKNOWN";
+export type BookingFlag = "EXCESS_PAYMENT" | "REFUND_FAILED" | "SEAT_CHANGED" | "PAYMENT_UNKNOWN_PROLONGED";
 
 export interface BookingQuery {
   /** 예매번호·이름·전화번호(하이픈 무시) 중 하나 */
@@ -55,6 +71,8 @@ export interface BookingDetail extends OrderDetail {
   refundItems: Record<string, string[]>;
   /** 환불 실패 사유(데모) */
   refundFailures: Record<string, string>;
+  /** 이 예매에 연결된 미해결 검토 사안 종류(예외 안내의 원인 설명용) */
+  openCases: string[];
 }
 
 /* ───────── 환불(BE-23·24) ───────── */
@@ -110,11 +128,11 @@ export interface SessionSummary {
 }
 
 export interface TaskItem {
-  key: "REFUND_REQUESTED" | "REFUND_PROCESSING" | "PAYMENT_CHECK" | "EXCESS_PAYMENT" | "OTHER_CASES" | "SHEETS_FAILED";
+  key: "REFUND_REQUESTED" | "REFUND_FAILED" | "APPROVED_NOT_ISSUED" | "NEEDS_REVIEW" | "PAYMENT_UNKNOWN_PROLONGED" | "EXCESS_PAYMENT" | "OTHER_CASES" | "SHEETS_FAILED";
   label: string;
   hint: string;
   count: number;
-  tone: "red" | "amber" | "blue";
+  tone: "red" | "amber" | "blue" | "gray";
   href: string;
 }
 

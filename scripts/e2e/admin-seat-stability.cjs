@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- 독립 실행 Node 스크립트(CommonJS) */
+// 실행: 데모 빌드를 띄운 뒤 BASE=http://localhost:3108 SHOTS=/tmp node scripts/e2e/admin-seat-stability.cjs (CI 미포함 수동 검증, 실패 시 종료 코드 1)
 // 좌석 관리 레이아웃 안정성·선택 상태 일관성 E2E(R25~R31). 실제 반복 조작 후 배치도 bounding box·확대 비율을 비교한다.
-// 실행: 데모 빌드를 띄운 뒤 BASE=http://localhost:3108 node scripts/e2e/admin-seat-stability.cjs (CI 미포함 수동 검증)
 const { chromium, devices } = require('playwright');
-const BASE = process.env.BASE || 'http://localhost:3110';
+const BASE = process.env.BASE || 'http://localhost:3108';
 const results = []; const shots = [];
 const ok = (n, pass, d = '') => { results.push({ n, pass, d }); console.log((pass ? 'PASS ' : 'FAIL ') + n + (pass ? '' : ' — ' + d)); };
 const shot = async (p, name, caption) => { const f = (process.env.SHOTS || '/tmp') + '/' + name + '.png'; await p.screenshot({ path: f }); shots.push({ file: f, caption }); };
@@ -102,9 +102,16 @@ const seat = (p, view, n) => p.locator(`.adm-vseat[data-seat-id][data-view="${vi
     const z0 = await geo(p);
     await watch(p);
     const vis = p.locator('.adm-vseat[data-seat-id][data-view="AVAILABLE"]');
-    await vis.first().click({ force: false }).catch(() => {}); await p.waitForTimeout(100);
+    // 확대 상태: 영역 안에 보이는 좌석을 골라 클릭(오류를 삼키지 않는다)
+    const inView = async () => p.evaluate(() => { const v = document.querySelector('.adm-venue').getBoundingClientRect(); const s = [...document.querySelectorAll('.adm-vseat[data-seat-id][data-view="AVAILABLE"]')].find((e) => { const r = e.getBoundingClientRect(); return r.left >= v.left && r.right <= v.right && r.top >= v.top && r.bottom <= v.bottom; }); return s ? s.dataset.seatId : null; });
+    const zid = await inView();
+    ok(`[${t}] 확대 상태에서 보이는 판매 가능 좌석 존재`, !!zid);
+    const zseat = p.locator(`[data-seat-id="${zid}"]`);
+    await zseat.click(); await p.waitForTimeout(100);
+    ok(`[${t}] 확대 상태 좌석 선택`, (await zseat.getAttribute('aria-pressed')) === 'true');
     await p.locator('.adm-seat-count').nth(3).click(); await p.locator('.adm-seat-count').nth(0).click();
-    await vis.first().click().catch(() => {}); await p.waitForTimeout(150);
+    await zseat.click(); await p.waitForTimeout(150);
+    ok(`[${t}] 확대 상태 좌석 해제`, (await zseat.getAttribute('aria-pressed')) === 'false');
     const z1 = await geo(p); const zc = await stopWatch(p);
     ok(`[${t}] 확대 상태 선택·해제·필터 후 비율·팬 위치 유지`, z0.scale === z1.scale && z0.sl === z1.sl && z0.st === z1.st && zc === 0, JSON.stringify([z0, z1, zc]));
     await p.click('button:has-text("화면 맞춤")');
@@ -134,5 +141,7 @@ const seat = (p, view, n) => p.locator(`.adm-vseat[data-seat-id][data-view="${vi
   }
   await b.close();
   require('fs').writeFileSync((process.env.SHOTS || '/tmp') + '/seat-stability.json', JSON.stringify({ results, shots }, null, 1));
-  console.log(`\n${results.filter((r) => r.pass).length}/${results.length} passed`);
+  const failed = results.filter((r) => !r.pass).length;
+  console.log(`\n${results.length - failed}/${results.length} passed`);
+  if (failed) process.exitCode = 1;
 })().catch((e) => { console.error(e); process.exit(1); });

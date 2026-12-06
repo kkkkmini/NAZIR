@@ -16,7 +16,9 @@ export const HEALTH_LABEL: Record<HealthState, { label: string; tone: "green" | 
 };
 
 const n = (v: number) => v.toLocaleString("ko-KR");
-const PERIODS = [3, 7, 14] as const;
+const PERIODS = [7, 14] as const;
+/** 티켓 판매액 추이는 판매량 기간 선택과 무관하게 최근 14일 고정(R37). */
+const SALES_DAYS = 14;
 
 /* ───────── 그래프(장식 없는 SVG) ───────── */
 function Bars({ data }: { data: OpsSummary["trend"] }) {
@@ -73,12 +75,13 @@ function Line({ data }: { data: OpsSummary["trend"] }) {
 export function OpsDashboard() {
   const ops = useOps()!;
   const r = useAsync(() => ops.summary(), []);
-  const [period, setPeriod] = useState<(typeof PERIODS)[number]>(3);
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]>(7);
   const d = r.data;
 
   if (r.status === "error" && !d) return <ErrorState error={r.error} onRetry={r.reload} title="대시보드를 불러오지 못했습니다" />;
   if (!d) return <LoadingRows rows={6} cols={4} />;
   const trend = d.trend.slice(-period);
+  const salesTrend = d.trend.slice(-SALES_DAYS);
   const today = Number(d.todaySales);
   const rate = d.openSeats > 0 ? Math.round((d.soldTickets / d.openSeats) * 1000) / 10 : null;
   const tasks: TaskRow[] = [
@@ -143,8 +146,8 @@ export function OpsDashboard() {
             오늘 {today >= 0 ? "+" : "−"}
             {wonFull(String(Math.abs(today)))}
           </p>
-          <Line data={trend} />
-          <p className="adm-metric-foot">유효 티켓 기준 · 결제 승인 합계·정산액과 다릅니다</p>
+          <Line data={salesTrend} />
+          <p className="adm-metric-foot">최근 14일 누적 추이 · 유효 티켓 기준(결제 승인 합계·정산액과 다름)</p>
         </section>
       </div>
 

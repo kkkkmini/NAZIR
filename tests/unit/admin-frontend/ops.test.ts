@@ -48,7 +48,7 @@ describe("예매 상태 매핑", () => {
     expect(bookingState("PAID", [{ id: "a", ticketStatus: "VOID" }, { id: "b", ticketStatus: "ISSUED" }], [])).toBe("PARTIAL_CANCELED");
     expect(bookingState("PAID", [{ id: "a", ticketStatus: "VOID" }], [])).toBe("CANCELED");
     expect(bookingState("PAID", [{ id: "a", ticketStatus: "ISSUED" }], [{ status: "REQUESTED" }])).toBe("REFUND_REQUESTED");
-    expect(bookingState("PAYMENT_UNKNOWN", [], [])).toBe("PAYMENT_CHECK");
+    expect(bookingState("PAYMENT_UNKNOWN", [], [])).toBe("PAYMENT_UNKNOWN");
   });
 });
 

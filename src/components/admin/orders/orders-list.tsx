@@ -1,5 +1,6 @@
 "use client";
 
+import { withFrom } from "../model/back";
 import { Select } from "../ui/select";
 import { useState, type FormEvent } from "react";
 import { useAdminApi, useOps } from "../api/context";
@@ -138,9 +139,9 @@ function LiveOrdersList() {
               </thead>
               <tbody>
                 {list.data.items.map((o) => (
-                  <tr key={o.id} className="adm-row-link" onClick={() => router.push(`/admin/orders/${o.id}`)}>
+                  <tr key={o.id} className="adm-row-link" onClick={() => router.push(withFrom(`/admin/orders/${o.id}`, `/admin/orders${window.location.search}`))}>
                     <td className="adm-card-title">
-                      <Link className="adm-link mono" href={`/admin/orders/${o.id}`} onClick={(e) => e.stopPropagation()}>
+                      <Link className="adm-link mono" href={`/admin/orders/${o.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(withFrom(`/admin/orders/${o.id}`, `/admin/orders${window.location.search}`)); }}>
                         {o.orderNumber}
                       </Link>
                       <span className="adm-only-mobile">

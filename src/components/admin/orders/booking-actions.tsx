@@ -19,8 +19,10 @@ const reasonOk = (r: string) => r.trim().length >= 2;
 /* ───────── 좌석 취소·환불(단계형) ───────── */
 export function RefundWizard({ booking, onClose, onDone }: { booking: BookingDetail; onClose: () => void; onDone: (r: RefundOutcome) => void }) {
   const ops = useOps()!;
+  // 진행 중(요청·결과 확인 중)이거나 실패한 환불 건에 묶인 좌석은 새 환불 대상에서 뺀다 — 실패 건은 그 건을 다시 처리한다(이중 환불 방지).
   const refunding = useMemo(() => new Set(booking.refunds.filter((r) => r.status === "REQUESTED" || r.status === "VERIFYING").flatMap((r) => booking.refundItems[r.id] ?? [])), [booking]);
-  const eligible = booking.items.filter((i) => i.ticketStatus === "ISSUED" && !refunding.has(i.id));
+  const failed = useMemo(() => new Set(booking.refunds.filter((r) => r.status === "FAILED").flatMap((r) => booking.refundItems[r.id] ?? [])), [booking]);
+  const eligible = booking.items.filter((i) => i.ticketStatus === "ISSUED" && !refunding.has(i.id) && !failed.has(i.id));
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [picked, setPicked] = useState<string[]>(eligible.length === 1 ? [eligible[0].id] : []);
   const [reason, setReason] = useState("");
@@ -79,7 +81,7 @@ export function RefundWizard({ booking, onClose, onDone }: { booking: BookingDet
     <Modal title="좌석 취소·환불" description={`단계 ${step}/3 · ${["좌석 선택", "금액·사유", "최종 확인"][step - 1]}`} onClose={onClose} busy={busy} footer={footer}>
       {step === 1 &&
         (eligible.length === 0 ? (
-          <Callout tone="amber">취소할 수 있는 좌석이 없습니다. 이미 환불됐거나 환불이 진행 중입니다.</Callout>
+          <Callout tone="amber">취소할 수 있는 좌석이 없습니다. 이미 환불됐거나, 환불이 진행 중이거나, 실패한 환불 건이 남아 있습니다.</Callout>
         ) : (
           <fieldset className="adm-checklist">
             <legend>취소할 좌석</legend>
@@ -95,7 +97,7 @@ export function RefundWizard({ booking, onClose, onDone }: { booking: BookingDet
                   />
                   <b>{i.seatLabel}</b>
                   <span className="muted">{formatWon(i.price)}</span>
-                  {!ok && <span className="muted">{i.ticketStatus === "VOID" ? "환불 완료" : refunding.has(i.id) ? "환불 진행 중" : "취소 불가"}</span>}
+                  {!ok && <span className="muted">{i.ticketStatus === "VOID" ? "환불 완료" : refunding.has(i.id) ? "환불 진행 중" : failed.has(i.id) ? "실패한 환불 건 — 그 건을 다시 처리" : "취소 불가"}</span>}
                 </label>
               );
             })}

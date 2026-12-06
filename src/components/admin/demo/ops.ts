@@ -12,6 +12,7 @@ import type { ActivityQuery, ActivityRow, BookingDetail, BookingFlag, BookingQue
 import type { AdminSeat, OrderDetail } from "../api/types";
 import type { Capability } from "../model/permissions";
 import { bookingState } from "../model/booking";
+import { CASE_TYPE } from "../model/labels";
 import { DEMO_PRICE, DEMO_SHOW, type DemoAudit, type DemoOrder, type DemoPayment, type DemoRefund, type DemoSeat, type DemoSession, type DemoStore } from "./data";
 
 export interface OpsContext {
@@ -52,6 +53,7 @@ export function buildOps(c: OpsContext): OpsApi {
   };
   const paymentsOf = (o: DemoOrder) => s.payments.filter((p) => p.orderId === o.id);
   const refundsOf = (o: DemoOrder) => s.refunds.filter((r) => r.orderId === o.id);
+  const openCasesOf = (o: DemoOrder) => s.cases.filter((x) => x.orderId === o.id && x.status !== "RESOLVED").map((x) => x.caseType);
   const primaryOf = (o: DemoOrder) => paymentsOf(o).find((p) => p.role === "PRIMARY" && p.status === "SUCCEEDED") ?? null;
   const inflight = (r: DemoRefund) => r.status === "REQUESTED" || r.status === "VERIFYING";
   const seatFor = (o: DemoOrder, itemId: string) => {
@@ -71,11 +73,12 @@ export function buildOps(c: OpsContext): OpsApi {
     if (paymentsOf(o).some((p) => excessBalance(p) > BigInt(0))) f.push("EXCESS_PAYMENT");
     if (refundsOf(o).some((r) => r.status === "FAILED")) f.push("REFUND_FAILED");
     if (o.moves.length) f.push("SEAT_CHANGED");
+    if (o.status === "PAYMENT_UNKNOWN" && openCasesOf(o).includes("PAYMENT_UNKNOWN_PROLONGED")) f.push("PAYMENT_UNKNOWN_PROLONGED");
     return f;
   }
 
   function stateOf(o: DemoOrder): BookingStateKey {
-    return bookingState(o.status, o.items, refundsOf(o));
+    return bookingState(o.status, o.items, refundsOf(o), { payments: paymentsOf(o), openCases: openCasesOf(o) });
   }
 
   function row(o: DemoOrder): BookingRow {
@@ -179,28 +182,28 @@ export function buildOps(c: OpsContext): OpsApi {
     }
     for (const r of s.refunds) if (r.status === "COMPLETED") refunded += BigInt(r.totalAmount);
 
-    const reqRefunds = s.refunds.filter((r) => r.status === "REQUESTED").length;
-    const procRefunds = s.refunds.filter((r) => r.status === "VERIFYING" || r.status === "FAILED").length;
-    const payCheck = s.orders.filter((o) => ["PAYMENT_CONFIRMING", "PAYMENT_UNKNOWN", "REVIEW_REQUIRED", "UNFULFILLED"].includes(o.status)).length;
-    const excess = s.payments.filter((p) => excessBalance(p) > BigInt(0) && !s.refunds.some((r) => r.paymentId === p.id && inflight(r))).length;
-    // 위 항목으로 이미 셈한 사안은 '기타'에서 뺀다(중복 집계 방지).
-    const covered = new Set(["PAYMENT_UNKNOWN_PROLONGED", "EXCESS_PAYMENT", "REFUND_VERIFICATION_PENDING", "UNFULFILLABLE_APPROVAL", "OUTBOX_DEAD"]);
+    // 처리 필요 업무 건수는 목록 필터와 같은 판정(예매 행의 state·flag)으로 센다 — 눌러 이동한 목록의 건수와 항상 같다.
+    const rows = s.orders.map(row);
+    const byState = (k: BookingStateKey) => rows.filter((r) => r.state === k).length;
+    const byFlag = (f: BookingFlag) => rows.filter((r) => r.flags.includes(f)).length;
+    // 예매에 연결된 사안은 위 항목으로 보인다. '기타'는 예매와 무관한 사안 + 환불 결과 확인 지연.
+    const covered = new Set(["PAYMENT_UNKNOWN_PROLONGED", "EXCESS_PAYMENT", "UNFULFILLABLE_APPROVAL", "OUTBOX_DEAD", "AMOUNT_MISMATCH", "DISALLOWED_METHOD", "MERCHANT_ID_MISMATCH", "APPROVAL_EVIDENCE_INCOMPLETE"]);
     const other = s.cases.filter((x) => x.status !== "RESOLVED" && !covered.has(x.caseType)).length;
     const dead = s.outbox.filter((e) => e.status === "DEAD").length;
     const tasks: TaskItem[] = [
-      { key: "REFUND_REQUESTED", label: "환불 요청", hint: "고객 요청을 확인하고 처리하세요", count: reqRefunds, tone: "amber", href: "/admin/orders?state=REFUND_REQUESTED" },
-      { key: "REFUND_PROCESSING", label: "환불 처리 중·실패", hint: "결과 확인 또는 다시 처리가 필요합니다", count: procRefunds, tone: "blue", href: "/admin/orders?state=REFUND_PROCESSING" },
-      { key: "PAYMENT_CHECK", label: "결제 확인 필요", hint: "결제 결과가 확정되지 않았거나 발권하지 못한 예매", count: payCheck, tone: "red", href: "/admin/orders?state=PAYMENT_CHECK" },
-      { key: "EXCESS_PAYMENT", label: "중복·초과 결제 반환", hint: "한 예매에 결제가 두 번 승인됐습니다", count: excess, tone: "red", href: "/admin/orders?flag=EXCESS_PAYMENT" },
+      { key: "REFUND_REQUESTED", label: "환불 요청", hint: "요청 내용을 확인하고 처리하세요", count: byState("REFUND_REQUESTED"), tone: "amber", href: "/admin/orders?state=REFUND_REQUESTED" },
+      { key: "REFUND_FAILED", label: "환불 실패", hint: "PG가 거절한 환불 — 같은 건을 다시 처리", count: byState("REFUND_FAILED"), tone: "red", href: "/admin/orders?state=REFUND_FAILED" },
+      { key: "APPROVED_NOT_ISSUED", label: "승인 후 발권 실패", hint: "결제됐지만 티켓이 없는 예매", count: byState("APPROVED_NOT_ISSUED"), tone: "red", href: "/admin/orders?state=APPROVED_NOT_ISSUED" },
+      { key: "NEEDS_REVIEW", label: "별도 검토 필요", hint: "금액 불일치 등 자동 확정이 멈춘 예매", count: byState("NEEDS_REVIEW"), tone: "red", href: "/admin/orders?state=NEEDS_REVIEW" },
+      { key: "PAYMENT_UNKNOWN_PROLONGED", label: "결제 결과 미확정 지연", hint: "자동 재조회가 30분 넘게 결론을 못 낸 결제", count: byFlag("PAYMENT_UNKNOWN_PROLONGED"), tone: "amber", href: "/admin/orders?flag=PAYMENT_UNKNOWN_PROLONGED" },
+      { key: "EXCESS_PAYMENT", label: "중복·초과 결제 반환", hint: "반환하지 않은 승인 금액이 남은 예매", count: byFlag("EXCESS_PAYMENT"), tone: "red", href: "/admin/orders?flag=EXCESS_PAYMENT" },
       { key: "SHEETS_FAILED", label: "Google Sheets 전송 실패", hint: "명단에 반영되지 않은 예매가 있습니다", count: dead, tone: "amber", href: "/admin/sheets" },
-      { key: "OTHER_CASES", label: "기타 확인 필요", hint: "예매에 연결되지 않은 결제 알림 등", count: other, tone: "blue", href: "/admin/review-cases" },
+      { key: "OTHER_CASES", label: "기타 확인 필요", hint: "예매에 연결되지 않은 알림·환불 결과 확인 지연", count: other, tone: "gray", href: "/admin/review-cases" },
     ];
     const urgent = s.cases
-      .filter((x) => x.status !== "RESOLVED" && x.severity === "CRITICAL")
-      .map((x) => {
-        const o = x.orderId ? s.orders.find((y) => y.id === x.orderId) : null;
-        return { title: "결제는 승인됐지만 좌석을 발권하지 못한 예매", detail: o ? `${o.orderNumber} · ${o.rawName} · ${sessionLabel(o.sessionId)}` : "연결 예매 없음", href: o ? `/admin/orders/${o.id}` : `/admin/review-cases/${x.id}` };
-      });
+      // 예매에 연결된 사안은 위 업무(상태별 건수)로 이미 보이므로, 긴급 항목은 예매와 무관한 중대 사안만(중복 표시 방지).
+      .filter((x) => x.status !== "RESOLVED" && x.severity === "CRITICAL" && !x.orderId)
+      .map((x) => ({ title: CASE_TYPE[x.caseType] ?? x.caseType, detail: "연결 예매 없음", href: `/admin/review-cases/${x.id}` }));
 
     const today = kstDate(c.iso());
     const keys: string[] = [];
@@ -329,7 +332,7 @@ export function buildOps(c: OpsContext): OpsApi {
             return true;
           })
           .map(row)
-          .filter((r) => (!q.state || r.state === q.state || (q.state === "REFUND_PROCESSING" && r.flags.includes("REFUND_FAILED"))) && (!q.flag || r.flags.includes(q.flag)))
+          .filter((r) => (!q.state || r.state === q.state) && (!q.flag || r.flags.includes(q.flag)))
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         const offset = q.offset ?? 0;
         const limit = q.limit ?? 50;
@@ -357,6 +360,7 @@ export function buildOps(c: OpsContext): OpsApi {
           moves: o.moves.map((m) => ({ id: m.id, orderItemId: m.orderItemId, fromLabel: m.fromLabel, toLabel: m.toLabel, reason: m.reason, adminName: adminName(m.adminId), at: m.at })),
           refundItems,
           refundFailures,
+          openCases: openCasesOf(o),
         };
       }),
 
@@ -378,6 +382,8 @@ export function buildOps(c: OpsContext): OpsApi {
             if (!it) throw invalid("이 예매에 없는 좌석입니다.");
             if (it.ticketStatus !== "ISSUED") throw conflict("SEAT_NOT_ELIGIBLE", `${it.seatLabel}은(는) 취소할 수 없는 티켓입니다.`);
             if (refundsOf(o).some((r) => inflight(r) && r.itemIds.includes(itemId))) throw conflict("ITEM_ALREADY_REFUNDING", `${it.seatLabel}은(는) 이미 환불 진행 중입니다.`);
+            // 실패한 환불 건이 있는 좌석은 새 환불을 만들지 않고 그 건을 다시 처리한다(이중 환불 방지).
+            if (refundsOf(o).some((r) => r.status === "FAILED" && r.itemIds.includes(itemId))) throw conflict("ITEM_REFUND_FAILED", `${it.seatLabel}은(는) 실패한 환불 건이 있습니다. 그 건을 다시 처리하세요.`);
           }
           const qt = quote(o, body.itemIds);
           if (!qt.refundable) throw conflict("NOT_REFUNDABLE", qt.blockedReason ?? "환불할 수 없습니다.");

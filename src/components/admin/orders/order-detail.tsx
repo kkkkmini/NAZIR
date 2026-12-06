@@ -16,27 +16,34 @@ import Link from "../ui/link";
 import { ErrorState, freshLabel, LoadingBlock, PageHeader, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
 import { useSessionDirectory } from "../ui/sessions";
 import { PiiValue } from "./pii-reveal";
+import { safeBack } from "../model/back";
+import { useQueryState } from "../ui/query-state";
 
 /** 주문 상태별 '지금 할 일' 안내(서버 상태만 근거로 한다). */
 export function orderGuide(o: Order): string | null {
   const inFlight = o.refunds.filter((r) => r.status === "REQUESTED" || r.status === "VERIFYING");
+  if (o.refunds.some((r) => r.status === "FAILED")) return "PG가 거절한 환불이 있습니다(실패 확정). 아래 ‘환불’에서 실패 사유를 확인하세요. 같은 좌석에 새 환불을 만들지 마세요.";
   if (inFlight.length > 0) return `환불 ${inFlight.length}건이 진행 중입니다. 아래 ‘환불’에서 다음 단계를 진행하세요. 검증이 끝나기 전에는 고객에게 환불 완료를 안내하지 마세요.`;
   switch (o.status) {
     case "PENDING":
       return `고객이 결제를 진행 중입니다. 좌석은 ${formatDateTime(o.holdExpiresAt, true)}까지 임시 점유되며, 결제가 없으면 자동으로 풀립니다.`;
     case "PAYMENT_CONFIRMING":
+      return null; // 정상 진행(3분 보호 중) — 안내 불필요
     case "PAYMENT_UNKNOWN":
-      return "결제 결과를 PG에 확인하는 중입니다. 자동 재조회가 계속되며, 오래가면 ‘확인 필요 사안’이 열립니다. 고객에게 결제 완료를 단정해 안내하지 마세요.";
+      return "결제 결과가 아직 확정되지 않았습니다. 자동 재조회 중이며, 오래가면 ‘확인 필요 사안’이 열립니다. 결과 확인 전에는 재결제나 환불을 안내하지 마세요.";
     case "REVIEW_REQUIRED":
+      return "자동 확정이 멈춘 주문입니다(승인 금액 불일치, 점유 만료 뒤 승인 등). 티켓은 발권되지 않았습니다. 연결된 확인 필요 사안에서 원인을 확인하고 처리하세요.";
     case "UNFULFILLED":
-      return "결제는 승인됐지만 좌석을 발권하지 못한 주문입니다. 연결된 확인 필요 사안을 먼저 처리하세요.";
+      return "발권 불가로 종료된 주문입니다. 좌석은 해제됐고 티켓은 없습니다. 승인된 금액의 반환은 아래 환불 내역과 확인 필요 사안에서 추적하세요.";
     case "PAID":
       return null;
     case "CANCELED":
     case "EXPIRED":
       return "결제되지 않은 주문입니다. 좌석은 다시 판매 가능 상태로 돌아갔습니다.";
-    default:
+    case "REFUNDED":
       return null;
+    default:
+      return "콘솔이 모르는 주문 상태입니다. 결제 내역과 서비스 상태를 확인하고 개발 담당자에게 주문번호를 전달하세요.";
   }
 }
 
@@ -49,6 +56,7 @@ function LiveOrderDetail() {
   const { id } = useParams<{ id: string }>();
   const focusRefund = useSearchParams().get("refund");
   const detail = useAsync(() => api.order(id), [id]);
+  const back = safeBack(useQueryState().get("from"));
   const dir = useSessionDirectory();
   const { can } = useAdminSession();
   const toast = useToast();
@@ -71,7 +79,7 @@ function LiveOrderDetail() {
   return (
     <>
       <PageHeader
-        crumbs={[{ href: "/admin/orders", label: "예매 관리" }]}
+        crumbs={[{ href: back.href, label: `← ${back.label}` }]}
         title={
           <span style={{ display: "inline-flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <span className="mono" style={{ fontSize: 19 }}>

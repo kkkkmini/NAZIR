@@ -1,7 +1,8 @@
 "use client";
 
 import { Select } from "../ui/select";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { listKey, withFrom } from "../model/back";
 import { useOps } from "../api/context";
 import type { BookingFlag, BookingStateKey } from "../api/ops";
 import { BOOKING_STATE_LABEL, BOOKING_STATE_TONE } from "../model/booking";
@@ -13,8 +14,8 @@ import { oneOf, parseOffset, useQueryState } from "../ui/query-state";
 import { useSessionDirectory } from "../ui/sessions";
 
 const STATES = Object.keys(BOOKING_STATE_LABEL) as BookingStateKey[];
-const FLAGS: BookingFlag[] = ["EXCESS_PAYMENT", "REFUND_FAILED", "SEAT_CHANGED"];
-export const FLAG_LABEL: Record<BookingFlag, string> = { EXCESS_PAYMENT: "중복 결제", REFUND_FAILED: "환불 실패", SEAT_CHANGED: "좌석 변경됨" };
+const FLAGS: BookingFlag[] = ["EXCESS_PAYMENT", "REFUND_FAILED", "SEAT_CHANGED", "PAYMENT_UNKNOWN_PROLONGED"];
+export const FLAG_LABEL: Record<BookingFlag, string> = { EXCESS_PAYMENT: "중복 결제", REFUND_FAILED: "환불 실패", SEAT_CHANGED: "좌석 변경됨", PAYMENT_UNKNOWN_PROLONGED: "결과 미확정 30분 이상" };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LIMIT = 30;
 
@@ -50,6 +51,28 @@ export function BookingSearch() {
     return s ? `${s.index}회 · ${s.short}` : "—";
   };
   const filtered = !!(text || state || flag || sessionId || from || to);
+
+  // R32: 상세에서 돌아오면 같은 조건의 목록 스크롤 위치를 한 번 복원한다(저장값은 숫자뿐, 키는 쿼리 해시).
+  const loaded = !!list.data;
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      const k = listKey(window.location.search);
+      const y = Number(sessionStorage.getItem(k));
+      sessionStorage.removeItem(k);
+      if (y > 0) window.scrollTo(0, y);
+    } catch {
+      /* 저장소 사용 불가 — 복원 생략 */
+    }
+  }, [loaded]);
+  function open(id: string) {
+    try {
+      sessionStorage.setItem(listKey(window.location.search), String(Math.round(window.scrollY)));
+    } catch {
+      /* 무시 */
+    }
+    return withFrom(`/admin/orders/${id}`, `/admin/orders${window.location.search}`);
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -158,9 +181,9 @@ export function BookingSearch() {
               </thead>
               <tbody>
                 {list.data.items.map((o) => (
-                  <tr key={o.id} onClick={() => router.push(`/admin/orders/${o.id}`)}>
+                  <tr key={o.id} onClick={() => router.push(open(o.id))}>
                     <td className="adm-card-title">
-                      <Link href={`/admin/orders/${o.id}`} className="adm-row-link" onClick={(e) => e.stopPropagation()}>
+                      <Link href={`/admin/orders/${o.id}`} className="adm-row-link" onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(open(o.id)); }}>
                         <b>{o.fullName}</b>
                       </Link>
                       <div className="muted mono" style={{ fontSize: 12 }}>

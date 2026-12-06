@@ -334,10 +334,10 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
 
   /* 임시 점유 · 결제 결과 미확인 */
   const free = (s: DemoSession, n: number) => s.seats.filter((x) => x.status === "AVAILABLE" && !x.hold).slice(-n);
-  function hold(s: DemoSession, n: number, status: "PENDING" | "PAYMENT_UNKNOWN", ageMin: number) {
+  function hold(s: DemoSession, n: number, status: "PENDING" | "PAYMENT_UNKNOWN" | "PAYMENT_CONFIRMING", ageMin: number, payment?: PaymentRow["status"]) {
     const seats = free(s, n);
     const at = now - ageMin * MIN;
-    const o = makeOrder(s, seats, status, at);
+    const o = makeOrder(s, seats, status, at, payment ? { payment } : {});
     for (const seat of seats) seat.hold = { status: status === "PENDING" ? "ACTIVE" : "CONFIRMING", expiresAt: status === "PENDING" ? at + 7 * MIN : at + 7 * MIN, orderId: o.id };
     return o;
   }
@@ -345,6 +345,13 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
   hold(sessions[1], 3, "PENDING", 4);
   const unknownOrder = hold(sessions[1], 2, "PAYMENT_UNKNOWN", 38);
   hold(sessions[4], 4, "PENDING", 1);
+  // 결제 실패 후 재시도 대기(주문은 PENDING 유지, 점유 남음) · 결제 확인 중(정상 진행)
+  hold(sessions[5], 2, "PENDING", 3, "FAILED");
+  hold(sessions[3], 1, "PAYMENT_CONFIRMING", 1, "CONFIRMING");
+  // 승인 금액 불일치 — 자동 확정 불가(REVIEW_REQUIRED, 좌석 보호 중)
+  const mismatchOrder = hold(sessions[5], 2, "PAYMENT_UNKNOWN", 70);
+  mismatchOrder.status = "REVIEW_REQUIRED";
+  mismatchOrder.logs.push({ id: nextId(0x10), fromStatus: "PAYMENT_UNKNOWN", toStatus: "REVIEW_REQUIRED", source: "PG_REQUERY", createdAt: new Date(now - 68 * MIN).toISOString() });
 
   /* 결제 실패·만료 주문(좌석은 다시 판매 가능) */
   for (let i = 0; i < 14; i++) {
@@ -487,6 +494,8 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
   /* 확인 필요 사안 */
   const unknownPay = payments.find((p) => p.orderId === unknownOrder.id)!;
   const latePay = payments.find((p) => p.orderId === lateOrder.id)!;
+  const mismatchPay = payments.find((p) => p.orderId === mismatchOrder.id)!;
+  Object.assign(mismatchPay, { status: "SUCCEEDED", role: null, approvedAmount: String(Number(mismatchPay.requestedAmount) - 10_000), approvedAt: new Date(now - 68 * MIN).toISOString() });
   const cs = (o: Partial<ReviewCaseRow> & Pick<ReviewCaseRow, "caseType" | "severity" | "status">, at: number): ReviewCaseRow => ({
     id: nextId(0xca),
     orderId: null,
@@ -500,6 +509,7 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
   });
   const cases: ReviewCaseRow[] = [
     cs({ caseType: "UNFULFILLABLE_APPROVAL", severity: "CRITICAL", status: "OPEN", orderId: lateOrder.id, paymentId: latePay.id }, now - 5 * HOUR + 6 * MIN),
+    cs({ caseType: "AMOUNT_MISMATCH", severity: "CRITICAL", status: "OPEN", orderId: mismatchOrder.id, paymentId: mismatchPay.id }, now - 68 * MIN),
     cs({ caseType: "PAYMENT_UNKNOWN_PROLONGED", severity: "WARN", status: "OPEN", orderId: unknownOrder.id, paymentId: unknownPay.id }, now - 30 * MIN),
     cs({ caseType: "EXCESS_PAYMENT", severity: "WARN", status: "IN_PROGRESS", orderId: excessOrder.id, paymentId: excessPay.id, assignedAdminId: staff.id }, now - 20 * HOUR + 2 * MIN),
     cs({ caseType: "REFUND_VERIFICATION_PENDING", severity: "WARN", status: "OPEN", orderId: rd.orderId, paymentId: rd.paymentId, refundId: rd.id }, now - 6 * HOUR),

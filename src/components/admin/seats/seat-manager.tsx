@@ -372,7 +372,7 @@ function SelectedList({ chosen, onRemove, onFocus }: { chosen: AdminSeat[]; onRe
   );
 }
 
-function SeatOwner({ seat, onMove }: { seat: AdminSeat; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
+function SeatOwner({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: string; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
   const ops = useOps()!;
   const r = useAsync(() => ops.seatOwner(seat.id), [seat.id]);
   if (r.status === "error" && !r.data) return <p className="muted" style={{ fontSize: 12.5 }}>예매 정보를 불러오지 못했습니다.</p>;
@@ -380,7 +380,7 @@ function SeatOwner({ seat, onMove }: { seat: AdminSeat; onMove?: (m: { orderItem
   if (r.data === null)
     return (
       <p className="adm-owner muted" style={{ fontSize: 12.5 }}>
-        결제 완료 예매가 연결돼 있지 않습니다(결제 확인 필요 예매일 수 있음). <Link className="adm-link" href={`/admin/orders?state=PAYMENT_CHECK`}>결제 확인 필요 예매 보기</Link>
+        결제 완료 예매가 연결돼 있지 않습니다(별도 검토 중인 예매일 수 있음). <Link className="adm-link" href={`/admin/orders?state=NEEDS_REVIEW`}>별도 검토 필요 예매 보기</Link>
       </p>
     );
   const o = r.data;
@@ -390,7 +390,7 @@ function SeatOwner({ seat, onMove }: { seat: AdminSeat; onMove?: (m: { orderItem
         <b>{o.name}</b> · <span className="mono">{o.orderNumber}</span>
       </div>
       <div className="adm-row" style={{ gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-        <Link className="adm-btn adm-btn-sm" href={`/admin/orders/${o.orderId}`}>
+        <Link className="adm-btn adm-btn-sm" href={`/admin/orders/${o.orderId}?from=${encodeURIComponent(`/admin/seats?session=${sessionId}`)}`}>
           예매 상세
         </Link>
         {onMove && (
@@ -428,7 +428,7 @@ function SeatInfo({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: str
           <dt>작업</dt>
           <dd>{guide}</dd>
         </dl>
-        {ops && seat.status === "SOLD" && <SeatOwner key={seat.id} seat={seat} onMove={onMove} />}
+        {ops && seat.status === "SOLD" && <SeatOwner key={seat.id} seat={seat} sessionId={sessionId} onMove={onMove} />}
         {!ops && (seat.status === "SOLD" || v === "HELD") && (
           <p style={{ margin: "10px 0 0", fontSize: 12.5 }}>
             <Link className="adm-link" href={`/admin/orders?sessionId=${sessionId}`}>
