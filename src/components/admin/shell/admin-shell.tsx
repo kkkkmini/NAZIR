@@ -43,18 +43,19 @@ interface NavItem {
 
 /**
  * 최상위 메뉴 4개(1차 검수 피드백 A2-R16). 예전 화면 경로는 지우지 않고 내부 화면으로 남긴다 — 직접 URL·기존 링크가 그대로 동작한다.
- * - 운영 현황: 공연·회차(/shows → 이곳으로 이동), 확인 필요 사안(/review-cases)
- * - 예매 관리: 주문(/orders), 결제(/payments), 환불(/refunds)
+ * - 대시보드: 공연·회차(/shows, 호환 경로)
+ * - 예매 관리: 예매(/orders) — 결제·환불·확인 필요 사안은 예매 상세 안에서 처리
+ * - 설정 › 서비스 상태·기술 진단: 전체 결제·환불·사안 원장(/payments, /refunds, /review-cases — 기술 진단·호환 경로)
  * - 설정: 관리자 계정·보안(/settings), 작업 기록(/audit), Google Sheets(/sheets), 서비스 상태(/system)
  * 권한이 필요한 하위 화면은 각 화면과 서버가 막는다(메뉴는 숨기지 않고 안내).
  */
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/admin", label: "대시보드", icon: "home", owns: ["/admin/shows", "/admin/review-cases"] },
+  { href: "/admin", label: "대시보드", icon: "home", owns: ["/admin/shows"] },
   { href: "/admin/seats", label: "좌석 관리", icon: "seat" },
-  { href: "/admin/orders", label: "예매 관리", icon: "ticket", owns: ["/admin/payments", "/admin/refunds"] },
+  { href: "/admin/orders", label: "예매 관리", icon: "ticket" },
 ];
 /** 설정은 업무 메뉴와 분리해 사이드바 맨 아래(프로필·로그아웃 옆)에 둔다(2차 검수). */
-export const SETTINGS_ITEM: NavItem = { href: "/admin/settings", label: "설정", icon: "gear", owns: ["/admin/audit", "/admin/sheets", "/admin/system"] };
+export const SETTINGS_ITEM: NavItem = { href: "/admin/settings", label: "설정", icon: "gear", owns: ["/admin/audit", "/admin/sheets", "/admin/system", "/admin/payments", "/admin/refunds", "/admin/review-cases"] };
 const ALL_ITEMS = [...NAV_ITEMS, SETTINGS_ITEM];
 
 function under(pathname: string, href: string): boolean {

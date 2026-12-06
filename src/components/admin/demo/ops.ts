@@ -421,6 +421,8 @@ export function buildOps(c: OpsContext): OpsApi {
           const why = needReason(reason);
           const p = s.payments.find((x) => x.id === paymentId);
           if (!p) throw err(404, "NOT_FOUND", "결제를 찾을 수 없습니다.");
+          // 실패한 반환 건이 있으면 새 반환을 만들지 않는다(PG에서 실제 취소됐을 수 있음 — 같은 건을 다시 처리).
+          if (s.refunds.some((r) => r.paymentId === p.id && r.status === "FAILED")) throw conflict("EXCESS_REFUND_FAILED", "실패한 반환 건이 있습니다. 새 반환 대신 그 건을 다시 처리하세요.");
           const bal = excessBalance(p);
           if (bal <= BigInt(0)) throw conflict("NOTHING_TO_RETURN", "반환할 금액이 없습니다.");
           const o = findOrder(p.orderId);

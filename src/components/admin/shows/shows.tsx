@@ -18,6 +18,7 @@ export function ShowsView() {
   return (
     <>
       <PageHeader
+        crumbs={[{ href: "/admin", label: "대시보드" }]}
         title="공연·회차"
         description={`회차별 판매 현황을 비교합니다. 좌석 수는 서버가 조회 시점에 계산한 값입니다.${dir.updatedAt ? ` (${freshLabel(dir.updatedAt)})` : ""}`}
         actions={

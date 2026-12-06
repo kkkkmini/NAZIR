@@ -57,7 +57,7 @@ function LiveDashboard() {
     { key: "cases-critical", label: "긴급 확인 필요 사안", note: "", href: "/admin/review-cases?status=OPEN&severity=CRITICAL", load: () => api.reviewCases({ status: "OPEN", severity: "CRITICAL", limit: PAGE_SIZE_MAX }), tone: "red" },
     { key: "refund-requested", label: "환불 요청", note: "", href: "/admin/refunds?status=REQUESTED", load: () => api.refunds({ status: "REQUESTED", limit: PAGE_SIZE_MAX }), tone: "amber" },
     { key: "refund-verifying", label: "환불 확인 중", note: "", href: "/admin/refunds?status=VERIFYING", load: () => api.refunds({ status: "VERIFYING", limit: PAGE_SIZE_MAX }), tone: "amber" },
-    { key: "pay-unknown", label: "결제 확인 필요", note: "", href: "/admin/payments?status=UNKNOWN", load: () => api.payments({ status: "UNKNOWN", limit: PAGE_SIZE_MAX }), tone: "red" },
+    { key: "pay-unknown", label: "결제 결과 미확인 예매", note: "", href: "/admin/orders?status=PAYMENT_UNKNOWN", load: () => api.orders({ status: "PAYMENT_UNKNOWN", limit: PAGE_SIZE_MAX }), tone: "red" },
     { key: "orders-review", label: "확인 필요 예매", note: "", href: "/admin/orders?status=REVIEW_REQUIRED", load: () => api.orders({ status: "REVIEW_REQUIRED", limit: PAGE_SIZE_MAX }), tone: "red" },
     { key: "cases-open", label: "기타 확인 필요 사안", note: "", href: "/admin/review-cases?status=OPEN", load: () => api.reviewCases({ status: "OPEN", limit: PAGE_SIZE_MAX }), tone: "blue" },
     {

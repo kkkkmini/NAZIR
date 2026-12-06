@@ -1,5 +1,6 @@
 "use client";
 
+import { TECH_CRUMB } from "../settings/ops-settings";
 import { useAdminApi } from "../api/context";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { REFUND_STATUSES } from "../api/types";
@@ -24,7 +25,8 @@ export function RefundsList() {
   return (
     <>
       <PageHeader
-        title="환불 관리"
+        crumbs={[TECH_CRUMB]}
+        title="환불 원장(기술 진단)"
         description="수동 환불 6단계: 요청 기록 → 접수·미사용 확인 → 최고 관리자 승인 → PG 상점관리자에서 실제 취소 → 실행 기록 → 서버 검증. 처리는 주문 상세의 ‘환불’에서 합니다."
         actions={
           <>

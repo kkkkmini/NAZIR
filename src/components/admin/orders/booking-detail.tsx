@@ -7,7 +7,7 @@ import type { BookingDetail, RefundOutcome } from "../api/ops";
 import { safeBack } from "../model/back";
 import { bookingGuide, type GuideAction } from "../model/booking";
 import { formatDateTime, formatWon } from "../model/format";
-import { labelOf, PAYMENT_METHOD, PAYMENT_STATUS, REFUND_STATUS, TICKET_STATUS, textOf } from "../model/labels";
+import { labelOf, REFUND_STATUS, TICKET_STATUS } from "../model/labels";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
 import Link from "../ui/link";
@@ -16,13 +16,15 @@ import { useQueryState } from "../ui/query-state";
 import { useSessionDirectory } from "../ui/sessions";
 import { BookingStateBadge, FLAG_LABEL } from "./booking-search";
 import { MoveSeatDialog, ReasonAction, RefundWizard } from "./booking-actions";
+import { OrderCases, PaymentLedger } from "./order-inline";
 
 type Dialog = { kind: "refund" } | { kind: "move"; itemId: string } | { kind: "excess"; paymentId: string; amount: string } | { kind: "process"; refundId: string; amount: string; mode: "process" | "verify" | "retry" } | null;
 
+/** 실패한 반환도 남은 금액에서 뺀다 — 새 반환 버튼 대신 실패 건 재처리로 안내(이중 반환 방지). */
 function excessLeft(b: BookingDetail, paymentId: string): bigint {
   const p = b.payments.find((x) => x.id === paymentId)!;
   let used = BigInt(0);
-  for (const r of b.refunds) if (r.paymentId === p.id && r.status !== "FAILED" && r.status !== "WITHDRAWN") used += BigInt(r.totalAmount);
+  for (const r of b.refunds) if (r.paymentId === p.id && r.status !== "WITHDRAWN") used += BigInt(r.totalAmount);
   return BigInt(p.approvedAmount ?? "0") - used;
 }
 
@@ -65,9 +67,9 @@ export function BookingDetailView() {
   const validTickets = b.items.filter((i) => i.ticketStatus === "ISSUED" || i.ticketStatus === "USED").length;
   const unissued = b.items.filter((i) => !i.ticketStatus).length;
   const guideLink: Record<Exclude<GuideAction, "REFUND_PROCESS" | "REFUND_VERIFY" | "REFUND_RETRY" | "EXCESS_RETURN">, { href: string; label: string }> = {
-    OPEN_CASES: { href: "/admin/review-cases", label: "확인 필요 사안 보기" },
-    OPEN_PAYMENTS: { href: "/admin/payments", label: "결제 내역 보기" },
-    OPEN_SYSTEM: { href: "/admin/system", label: "서비스 상태 보기" },
+    OPEN_CASES: { href: "#cases", label: "아래 확인 필요 사안" },
+    OPEN_PAYMENTS: { href: "#payments", label: "아래 결제 내역" },
+    OPEN_SYSTEM: { href: "/admin/system", label: "설정 › 서비스 상태" },
   };
 
   return (
@@ -116,9 +118,15 @@ export function BookingDetailView() {
           {guide.actions.some((a) => a in guideLink) && (
             <div className="adm-row">
               {guide.actions.filter((a): a is keyof typeof guideLink => a in guideLink).map((a) => (
-                <Link key={a} className="adm-btn adm-btn-sm" href={guideLink[a].href}>
-                  {guideLink[a].label}
-                </Link>
+                guideLink[a].href.startsWith("#") ? (
+                  <a key={a} className="adm-btn adm-btn-sm" href={guideLink[a].href}>
+                    {guideLink[a].label}
+                  </a>
+                ) : (
+                  <Link key={a} className="adm-btn adm-btn-sm" href={guideLink[a].href}>
+                    {guideLink[a].label}
+                  </Link>
+                )
               ))}
             </div>
           )}
@@ -187,6 +195,8 @@ export function BookingDetailView() {
         </div>
       </dl>
 
+      <OrderCases orderId={b.id} payments={b.payments} ticketSummary={`유효 ${validTickets}매${unissued ? ` · 미발권 ${unissued}매` : ""}`} onChanged={r.reload} />
+
       <div className="adm-grid-2">
         <div>
           <section className="adm-panel">
@@ -229,9 +239,16 @@ export function BookingDetailView() {
             </div>
           </section>
 
-          <section className="adm-panel">
+          <section className="adm-panel" id="payments">
             <div className="adm-panel-head">
-              <h2>결제·환불</h2>
+              <h2>결제</h2>
+            </div>
+            <PaymentLedger payments={b.payments} />
+          </section>
+
+          <section className="adm-panel" id="refunds">
+            <div className="adm-panel-head">
+              <h2>환불</h2>
             </div>
             <div className="adm-table-wrap">
               <table className="adm-table">
@@ -245,21 +262,10 @@ export function BookingDetailView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {b.payments.map((p) => (
-                    <tr key={p.id}>
-                      <td>{p.role === "EXCESS" ? <span className="adm-badge" data-tone="red">중복 결제</span> : "결제"}</td>
-                      <td>
-                        <StatusBadge map={PAYMENT_STATUS} value={p.status} />
-                      </td>
-                      <td className="num">{p.approvedAmount ? formatWon(p.approvedAmount) : <span className="muted">요청 {formatWon(p.requestedAmount)}</span>}</td>
-                      <td>{[textOf(PAYMENT_METHOD, p.methodType), p.cardCompany, p.easyPayProvider].filter((x) => x && x !== "—").join(" · ") || "—"}</td>
-                      <td className="time">{formatDateTime(p.approvedAt ?? p.createdAt)}</td>
-                    </tr>
-                  ))}
-                  {b.payments.length + b.refunds.length === 0 && (
+                  {b.refunds.length === 0 && (
                     <tr>
                       <td colSpan={5} className="muted" style={{ textAlign: "center", padding: "20px 0" }}>
-                        결제 시도와 환불 내역이 없습니다.
+                        환불 내역이 없습니다.
                       </td>
                     </tr>
                   )}

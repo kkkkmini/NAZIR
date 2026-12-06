@@ -1,7 +1,7 @@
 "use client";
 
 import { useAdminApi, useOps } from "../api/context";
-import { OpsServiceStatus, OpsSheetsView, SettingsTabs } from "../settings/ops-settings";
+import { OpsServiceStatus, OpsSheetsView, SettingsTabs, TechDiagnostics } from "../settings/ops-settings";
 import Link from "../ui/link";
 import { useState } from "react";
 import { AdminApiError } from "../api/client";
@@ -41,6 +41,7 @@ function LiveSystemView() {
         }
       />
       <SettingsTabs />
+      <TechDiagnostics />
       {m.status === "error" ? (
         mfaNeeded ? (
           <Callout tone="amber" title="MFA 인증 세션이 필요합니다.">

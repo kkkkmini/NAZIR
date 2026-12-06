@@ -99,8 +99,8 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
       ok(`${label}: 결제 승인 ‘없음’·미발권 표시(주문 금액을 결제 금액처럼 보이지 않음)`, /결제 승인\s*없음/.test(s) && /유효 티켓\s*0 \//.test(s), s.replace(/\n/g, ' '));
     }
     if (q === 'state=ORDER_CANCELED' || q === 'state=EXPIRED') {
-      const t = await p.locator('.adm-panel', { hasText: '결제·환불' }).innerText();
-      ok(`${label}: 결제·환불 내역 빈 상태 또는 실패 시도 표시`, /결제 시도와 환불 내역이 없습니다|실패/.test(t), t.slice(0, 120));
+      const t = await p.locator('.adm-panel', { hasText: '결제' }).filter({ has: p.locator('h2', { hasText: /^결제$/ }) }).innerText();
+      ok(`${label}: 결제·환불 내역 빈 상태 또는 실패 시도 표시`, /결제 시도가 없습니다|실패/.test(t), t.slice(0, 120));
     }
     if (q === 'state=REFUND_FAILED') {
       if (await p.locator('.adm-page-head button:has-text("취소·환불")').count()) {
@@ -128,7 +128,7 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
   await p.click('[role=dialog] footer .adm-btn-primary'); await p.waitForSelector('[role=dialog]', { state: 'detached' }); await p.waitForTimeout(700);
   const badge = await p.locator('.adm-page-head h1:not(.adm-sr-only) .adm-badge').first().innerText();
   ok('B: 처리 후 상태가 부분 취소/취소 완료로 갱신', /부분 취소|취소 완료/.test(badge), badge);
-  ok('B: 결제·환불 내역에 환불 완료', (await p.locator('.adm-panel', { hasText: '결제·환불' }).locator('.adm-badge', { hasText: /완료/ }).count()) > 0);
+  ok('B: 결제·환불 내역에 환불 완료', (await p.locator('.adm-panel', { has: p.locator('h2', { hasText: /^환불$/ }) }).locator('.adm-badge', { hasText: /완료/ }).count()) > 0);
   await shot(p, 'q-09-refund-done', 'R35-B 환불 처리 결과 — 티켓 무효·환불 완료·처리 이력', true);
   // 데모 저장소는 탭 메모리에만 있으므로 새로고침(goto) 대신 앱 안에서 이동해 결과를 확인한다.
   const navTo = async (label) => { await p.click(`aside nav a:has-text("${label}")`); await ready(p); };
@@ -174,7 +174,7 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
   ok('콘솔 오류 없음', errors.length === 0, errors.slice(0, 2).join(' | '));
   ok('데모는 외부·API 요청 없음', external.length === 0, external.slice(0, 3).join(' | '));
   await b.close();
-  require('fs').writeFileSync((process.env.SHOTS || '/tmp') + '/ops-scenarios.json', JSON.stringify({ results, shots }, null, 1));
+  require('fs').writeFileSync(__dirname + '/scenario.json', JSON.stringify({ results, shots }, null, 1));
   const failed = results.filter((r) => !r.pass).length;
   console.log(`\n${results.length - failed}/${results.length} passed`);
   if (failed) process.exitCode = 1;

@@ -136,3 +136,12 @@ describe("데모 운영 데이터 정합(R33·R34·R35)", () => {
     expect((await ops.summary()).soldTickets).toBe(after.soldTickets);
   });
 });
+
+describe("초과 결제 반환 실패 후 이중 반환 방지(GPT 지적)", () => {
+  it("같은 결제에 FAILED 반환 건이 있으면 새 반환은 409, 남은 금액이 있어도 마찬가지", async () => {
+    const { ops, store } = setup();
+    const p = store.payments.find((x) => x.role === "EXCESS" && x.status === "SUCCEEDED")!;
+    store.refunds.unshift({ ...store.refunds[0], id: "failed-excess", orderId: p.orderId, paymentId: p.id, refundType: "PAYMENT_EXCESS", status: "FAILED", totalAmount: "1000", itemIds: [] });
+    await expect(ops.refundExcess(p.id, "다시 반환", "k-dup")).rejects.toMatchObject({ status: 409 });
+  });
+});

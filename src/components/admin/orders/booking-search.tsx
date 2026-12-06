@@ -31,12 +31,19 @@ export function BookingStateBadge({ state }: { state: BookingStateKey }) {
  * 예매 관리(목표 화면 — 데모). 하나의 검색창에서 예매번호·이름·전화번호를 찾는다.
  * 검색은 서버(데모 저장소) 전체를 대상으로 하며, 화면에 불러온 일부만 거르는 방식이 아니다.
  */
+/**
+ * 검색어(이름·전화번호가 될 수 있음)는 URL·브라우저 기록·저장소에 남기지 않는다(A-2 감사 · GPT 지적).
+ * 탭 메모리에만 두어 상세 → 목록 복귀 시 같은 결과를 다시 보여 준다. 새로고침하면 사라진다.
+ */
+let searchMemory = "";
+
 export function BookingSearch() {
   const ops = useOps()!;
   const router = useAdminRouter();
   const q = useQueryState();
   const dir = useSessionDirectory();
-  const text = q.get("q").slice(0, 60);
+  const legacyQ = q.get("q");
+  const [text, setText] = useState(() => (legacyQ ? legacyQ.slice(0, 60) : searchMemory));
   const state = oneOf(q.get("state"), STATES);
   const flag = oneOf(q.get("flag"), FLAGS);
   const sessionId = UUID_RE.test(q.get("sessionId")) ? q.get("sessionId") : null;
@@ -44,6 +51,12 @@ export function BookingSearch() {
   const to = DATE_RE.test(q.get("to")) ? q.get("to") : null;
   const offset = parseOffset(q.get("offset"));
   const [draft, setDraft] = useState(text);
+  // 예전 링크·북마크의 ?q= 는 한 번 읽어 메모리로 옮기고 주소에서 지운다.
+  useEffect(() => {
+    if (!legacyQ) return;
+    searchMemory = legacyQ.slice(0, 60);
+    q.set({ q: null });
+  }, [legacyQ, q]);
 
   const list = useAsync(() => ops.searchBookings({ q: text, state, flag, sessionId, from, to, offset, limit: LIMIT }), [text, state, flag, sessionId, from, to, offset]);
   const sessionLabel = (id: string) => {
@@ -76,7 +89,10 @@ export function BookingSearch() {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    q.set({ q: draft.trim() || null });
+    const v = draft.trim().slice(0, 60);
+    searchMemory = v;
+    setText(v);
+    if (offset) q.set({ offset: null });
   }
 
   return (
@@ -144,6 +160,8 @@ export function BookingSearch() {
             type="button"
             onClick={() => {
               setDraft("");
+              setText("");
+              searchMemory = "";
               q.set({ q: null, state: null, flag: null, sessionId: null, from: null, to: null });
             }}
           >

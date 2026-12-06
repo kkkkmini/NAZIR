@@ -1,5 +1,6 @@
 "use client";
 
+import { TECH_CRUMB } from "../settings/ops-settings";
 import { Select } from "../ui/select";
 import { useAdminApi } from "../api/context";
 import Link, { useAdminRouter } from "../ui/link";
@@ -24,7 +25,7 @@ export function PaymentsList() {
 
   return (
     <>
-      <PageHeader title="결제 관리" description="PG 결제 키·원문 응답은 표시하지 않습니다. 결과 미확인 결제는 확인 필요 사안에서 재조회합니다." />
+      <PageHeader crumbs={[TECH_CRUMB]} title="결제 원장(기술 진단)" description="PG 결제 키·원문 응답은 표시하지 않습니다. 결과 미확인 결제는 확인 필요 사안에서 재조회합니다." />
       <div className="adm-filters">
         <div className="adm-filter">
           <span>상태</span>
@@ -129,7 +130,7 @@ export function PaymentDetailView() {
   return (
     <>
       <PageHeader
-        crumbs={[{ href: "/admin/payments", label: "결제 관리" }]}
+        crumbs={[TECH_CRUMB, { href: "/admin/payments", label: "결제 원장" }]}
         title={
           <span style={{ display: "inline-flex", gap: 10, alignItems: "center" }}>
             {formatWon(p.approvedAmount ?? p.requestedAmount)}
@@ -144,7 +145,7 @@ export function PaymentDetailView() {
               새로고침
             </button>
             <Link className="adm-btn" href={`/admin/orders/${p.orderId}`}>
-              주문 보기
+              예매 상세에서 처리
             </Link>
           </>
         }

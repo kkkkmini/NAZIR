@@ -20,7 +20,7 @@ export const SETTINGS_TABS = [
   { href: "/admin/settings/security", label: "보안 설정" },
   { href: "/admin/audit", label: "작업 기록" },
   { href: "/admin/sheets", label: "Google Sheets 연동" },
-  { href: "/admin/system", label: "서비스 상태" },
+  { href: "/admin/system", label: "서비스 상태·기술 진단" },
 ] as const;
 
 export function SettingsTabs() {
@@ -33,6 +33,35 @@ export function SettingsTabs() {
         </Link>
       ))}
     </nav>
+  );
+}
+
+/** 기술 진단: 예매 하나에 묶이지 않는 전체 원장. 일반 업무는 예매 상세에서 처리한다. */
+export const TECH_CRUMB = { href: "/admin/system", label: "설정 › 서비스 상태·기술 진단" };
+
+export function TechDiagnostics() {
+  return (
+    <section className="adm-panel" aria-label="기술 진단">
+      <div className="adm-panel-head">
+        <h2>기술 진단 · 전체 원장</h2>
+      </div>
+      <div className="adm-panel-body">
+        <p className="muted" style={{ margin: "0 0 8px", fontSize: 12.5 }}>
+          예매 한 건의 결제·환불·확인 필요 사안은 예매 상세에서 확인하고 처리합니다. 아래는 여러 예매를 가로질러 점검할 때만 쓰는 기술 진단 화면입니다.
+        </p>
+        <div className="adm-row">
+          <Link className="adm-btn adm-btn-sm" href="/admin/review-cases">
+            확인 필요 사안 전체
+          </Link>
+          <Link className="adm-btn adm-btn-sm" href="/admin/payments">
+            결제 원장
+          </Link>
+          <Link className="adm-btn adm-btn-sm" href="/admin/refunds">
+            환불 원장
+          </Link>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -300,6 +329,7 @@ export function OpsServiceStatus() {
         }
       />
       <SettingsTabs />
+      <TechDiagnostics />
       {r.status === "error" && !r.data ? (
         <ErrorState error={r.error} onRetry={r.reload} />
       ) : !r.data ? (

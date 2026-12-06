@@ -1,5 +1,6 @@
 "use client";
 
+import { TECH_CRUMB } from "../settings/ops-settings";
 import { Select } from "../ui/select";
 import { useAdminApi } from "../api/context";
 import Link, { useAdminRouter } from "../ui/link";
@@ -28,7 +29,7 @@ export function ReviewCasesList() {
 
   return (
     <>
-      <PageHeader title="확인 필요 사안" description="자동 처리되지 않은 결제·환불·연동 사안입니다. 서버가 허용한 처리만 실행할 수 있습니다." />
+      <PageHeader crumbs={[TECH_CRUMB]} title="확인 필요 사안 전체(기술 진단)" description="예매에 연결된 사안은 예매 상세에서 확인·처리합니다. 이 화면은 예매에 묶이지 않은 사안과 전체 점검용입니다." />
       <div className="adm-filters">
         <div className="adm-filter">
           <span>상태</span>
@@ -166,7 +167,7 @@ export function ReviewCaseDetail() {
   return (
     <>
       <PageHeader
-        crumbs={[{ href: "/admin/review-cases", label: "확인 필요 사안" }]}
+        crumbs={[TECH_CRUMB, { href: "/admin/review-cases", label: "확인 필요 사안 전체" }]}
         title={
           <span style={{ display: "inline-flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             {CASE_TYPE[c.caseType] ?? c.caseType}
@@ -254,7 +255,7 @@ export function ReviewCaseDetail() {
   );
 }
 
-function CaseActionDialog({ caseId, action, onClose, onDone }: { caseId: string; action: "ACKNOWLEDGE" | "REQUERY"; onClose: () => void; onDone: (r: Record<string, unknown>) => void }) {
+export function CaseActionDialog({ caseId, action, onClose, onDone }: { caseId: string; action: "ACKNOWLEDGE" | "REQUERY"; onClose: () => void; onDone: (r: Record<string, unknown>) => void }) {
   const api = useAdminApi();
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState(false);

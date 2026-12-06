@@ -6,7 +6,7 @@ import { useAdminApi, useOps } from "../api/context";
 import { BookingDetailView } from "./booking-detail";
 import type { OrderDetail as Order } from "../api/types";
 import { formatDateTime, formatWon } from "../model/format";
-import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_ROLE, PAYMENT_STATUS, REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, textOf } from "../model/labels";
+import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, textOf } from "../model/labels";
 import { excessPayments, primaryPayments } from "../model/refund";
 import { RefundRequestDialog } from "../refunds/refund-request-dialog";
 import { RefundWorkflow } from "../refunds/refund-workflow";
@@ -16,6 +16,7 @@ import Link from "../ui/link";
 import { ErrorState, freshLabel, LoadingBlock, PageHeader, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
 import { useSessionDirectory } from "../ui/sessions";
 import { PiiValue } from "./pii-reveal";
+import { OrderCases, PaymentLedger } from "./order-inline";
 import { safeBack } from "../model/back";
 import { useQueryState } from "../ui/query-state";
 
@@ -136,6 +137,13 @@ function LiveOrderDetail() {
         </div>
       </dl>
 
+      <OrderCases
+        orderId={o.id}
+        payments={o.payments}
+        ticketSummary={`발권 ${o.items.filter((i) => i.ticketStatus === "ISSUED" || i.ticketStatus === "USED").length}/${o.items.length}매`}
+        onChanged={detail.reload}
+      />
+
       <div className="adm-grid-2">
         <div>
           <section className="adm-panel">
@@ -193,49 +201,12 @@ function LiveOrderDetail() {
             )}
           </section>
 
-          <section className="adm-panel">
+          <section className="adm-panel" id="payments">
             <div className="adm-panel-head">
               <h2>결제</h2>
               <span className="muted">{o.payments.length}건</span>
             </div>
-            {o.payments.length === 0 ? (
-              <div className="adm-panel-body muted">결제 시도가 없습니다.</div>
-            ) : (
-              <div className="adm-table-wrap">
-                <table className="adm-table">
-                  <thead>
-                    <tr>
-                      <th>상태</th>
-                      <th>구분</th>
-                      <th>수단</th>
-                      <th className="num">승인 금액</th>
-                      <th className="num">환불 누적</th>
-                      <th>승인 시각</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {o.payments.map((p) => (
-                      <tr key={p.id}>
-                        <td>
-                          <StatusBadge map={PAYMENT_STATUS} value={p.status} />
-                        </td>
-                        <td>{p.role ? <StatusBadge map={PAYMENT_ROLE} value={p.role} /> : <span className="muted">—</span>}</td>
-                        <td>{[textOf(PAYMENT_METHOD, p.methodType), p.cardCompany, p.easyPayProvider].filter((x) => x && x !== "—").join(" · ") || "—"}</td>
-                        <td className="num">{formatWon(p.approvedAmount ?? p.requestedAmount)}</td>
-                        <td className="num">{p.refundedAmount === "0" ? <span className="muted">0원</span> : formatWon(p.refundedAmount)}</td>
-                        <td className="time">{formatDateTime(p.approvedAt)}</td>
-                        <td>
-                          <Link className="adm-link" href={`/admin/payments/${p.id}`}>
-                            결제 상세
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <PaymentLedger payments={o.payments} />
           </section>
 
           <section className="adm-panel">
@@ -320,20 +291,11 @@ function LiveOrderDetail() {
           </section>
           <section className="adm-panel">
             <div className="adm-panel-head">
-              <h2>관련 화면</h2>
+              <h2>같은 회차</h2>
             </div>
             <div className="adm-panel-body" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <Link className="adm-link" href={`/admin/review-cases?orderId=${o.id}`}>
-                이 주문의 확인 필요 사안 →
-              </Link>
-              <Link className="adm-link" href={`/admin/payments?orderId=${o.id}`}>
-                이 주문의 결제 목록 →
-              </Link>
-              <Link className="adm-link" href={`/admin/refunds?orderId=${o.id}`}>
-                이 주문의 환불 목록 →
-              </Link>
               <Link className="adm-link" href={`/admin/orders?sessionId=${o.sessionId}`}>
-                같은 회차 주문 →
+                같은 회차 예매 →
               </Link>
             </div>
           </section>
