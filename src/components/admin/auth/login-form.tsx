@@ -27,7 +27,7 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [emailMode,setEmailMode]=useState(false);
+  const [emailMode,setEmailMode]=useState(emailOtpEnabled);
   const [sent,setSent]=useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,8 +36,9 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busyRef.current) return;
+    if(emailMode&&!sent){await sendCode();return;}
     const mfa = code.trim();
-    if (mfa && !/^\d{6}$/.test(mfa)) {
+    if ((emailMode||mfa) && !/^\d{6}$/.test(mfa)) {
       setError("인증 코드는 숫자 6자리입니다.");
       return;
     }
@@ -45,14 +46,14 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
     setBusy(true);
     setError(null);
     try {
-      await adminApi().login({ email: email.trim(), password, ...(emailMode ? {emailCode:mfa} : mfa ? { mfaCode: mfa } : {}) });
+      await adminApi().login(emailMode?{email:email.trim(),emailCode:mfa}:{email:email.trim(),password,...(mfa?{mfaCode:mfa}:{})});
       setPassword("");
       setCode("");
       router.replace(next);
     } catch (err) {
       setPassword("");
       setCode("");
-      if (err instanceof AdminApiError && err.status === 401) setError("이메일, 비밀번호 또는 인증 코드가 올바르지 않습니다.");
+      if (err instanceof AdminApiError && err.status === 401) setError(emailMode?"인증번호가 올바르지 않거나 만료되었습니다.":"이메일, 비밀번호 또는 인증 코드가 올바르지 않습니다.");
       else if (err instanceof AdminApiError && err.code === "ADMIN_AUTH_UNAVAILABLE") setError("이 환경에서는 관리자 로그인이 비활성화되어 있습니다.");
       else setError(describeError(err));
     } finally {
@@ -62,9 +63,9 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
   }
 
   async function sendCode(){
-    if(busyRef.current||!email||!password)return;
+    if(busyRef.current||!email.trim())return;
     busyRef.current=true;setBusy(true);setError(null);setSent(false);setCode("");
-    try{await adminApi().sendEmailCode({email:email.trim(),password});setSent(true);}
+    try{await adminApi().sendEmailCode({email:email.trim()});setSent(true);}
     catch(err){setError(err instanceof AdminApiError&&err.status===401?"계정 정보를 확인하거나 1분 뒤 다시 시도하세요.":describeError(err));}
     finally{busyRef.current=false;setBusy(false);}
   }
@@ -84,13 +85,13 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
         )}
         <div className="adm-field">
           <label htmlFor="adm-email">이메일</label>
-          <input id="adm-email" className="adm-input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input id="adm-email" className="adm-input" type="email" autoComplete="username" required value={email} readOnly={emailMode&&sent} disabled={busy} onChange={(e) => {setEmail(e.target.value);setSent(false);setCode("");}} />
         </div>
-        <div className="adm-field">
+        {!emailMode&&<div className="adm-field">
           <label htmlFor="adm-password">비밀번호</label>
           <input id="adm-password" className="adm-input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        </div>
-        <div className="adm-field">
+        </div>}
+        {(!emailMode||sent)&&<div className="adm-field">
           <label htmlFor="adm-otp">{emailMode?"이메일 인증번호":"인증 코드 (MFA)"}</label>
           <input
             id="adm-otp"
@@ -104,13 +105,16 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
           />
           <span className="adm-hint">{emailMode?"등록된 수신 이메일에서 6자리 코드를 확인하세요 (5분 유효).":"인증 앱의 6자리 코드. MFA를 아직 등록하지 않은 로컬 개발 계정만 비워 둡니다."}</span>
-          {emailMode&&<button className="adm-btn" type="button" disabled={busy||!email||!password} onClick={sendCode}>인증번호 발송</button>}
-          {sent&&emailMode&&<Callout tone="green">인증번호를 발송했습니다. 메일함을 확인하세요.</Callout>}
-          {emailOtpEnabled&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setCode("");setSent(false);setError(null);}}>{emailMode?"인증 앱으로 로그인":"이메일 인증번호로 로그인 (테스트)"}</button>}
-        </div>
-        <button className="adm-btn adm-btn-primary" type="submit" disabled={busy || !email || !password || (emailMode&&(!sent||code.length!==6))}>
-          {busy ? "확인 중…" : "로그인"}
+          {sent&&emailMode&&<Callout tone="green">등록된 이메일이라면 인증번호가 발송됩니다. 메일함을 확인하세요.</Callout>}
+        </div>}
+        <button className="adm-btn adm-btn-primary" type="submit" disabled={busy||!email.trim()||(emailMode?sent&&code.length!==6:!password)}>
+          {busy?"확인 중…":emailMode&&!sent?"인증번호 발송":"로그인"}
         </button>
+        {emailMode&&sent&&<div className="adm-field">
+          <button className="adm-btn" type="button" disabled={busy} onClick={sendCode}>인증번호 재발송 (1분 후)</button>
+          <button className="adm-btn" type="button" disabled={busy} onClick={()=>{setSent(false);setCode("");setError(null);}}>이메일 변경</button>
+        </div>}
+        {emailOtpEnabled&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"기존 인증 앱으로 로그인":"이메일로 로그인 (테스트)"}</button>
       </form>
     </div>
   );

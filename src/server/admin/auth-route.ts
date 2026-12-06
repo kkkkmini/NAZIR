@@ -34,15 +34,20 @@ export async function limitedText(request: Request): Promise<string> {
   try { for (;;) { const {done,value}=await reader.read(); if (done) break; size+=value.byteLength; if(size>4096){await reader.cancel();throw invalid();} result+=decoder.decode(value,{stream:true}); } return result+decoder.decode(); }
   catch { throw invalid(); } finally { reader.releaseLock(); }
 }
-async function loginBody(request: Request): Promise<{email:string;password:string;mfaCode?:string;emailCode?:string}> {
+async function loginBody(request: Request,sendOnly=false): Promise<{email:string;password:string|null;mfaCode?:string;emailCode?:string}> {
   if ((request.headers.get('content-type')??'').split(';')[0].trim().toLowerCase()!=='application/json') throw invalid();
   let data: unknown; try{data=JSON.parse(await limitedText(request));}catch{throw invalid();}
   if (!data || typeof data!=='object' || Array.isArray(data) || Object.keys(data).some(key=>!['email','password','mfaCode','emailCode'].includes(key))) throw invalid();
   const {email,password,mfaCode,emailCode}=data as {email?:unknown;password?:unknown;mfaCode?:unknown;emailCode?:unknown};
-  if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||typeof password!=='string'||!password.length||Buffer.byteLength(password,'utf8')>1024) throw invalid();
+  if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email)) throw invalid();
+  if(sendOnly){if(password!==undefined||mfaCode!==undefined||emailCode!==undefined)throw invalid();return {email,password:null};}
+  if(emailCode!==undefined){
+    if(password!==undefined||mfaCode!==undefined||typeof emailCode!=='string'||!/^\d{6}$/.test(emailCode))throw invalid();
+    return {email,password:null,emailCode};
+  }
+  if(typeof password!=='string'||!password.length||Buffer.byteLength(password,'utf8')>1024)throw invalid();
   if(mfaCode!==undefined&&(typeof mfaCode!=='string'||!/^\d{6}$/.test(mfaCode))) throw invalid();
-  if(emailCode!==undefined&&(mfaCode!==undefined||typeof emailCode!=='string'||!/^\d{6}$/.test(emailCode)))throw invalid();
-  return {email,password,mfaCode,emailCode};
+  return {email,password,mfaCode};
 }
 export async function handleAdminLogin(request: Request,deps: AdminRouteDeps): Promise<Response> {
   try {
@@ -82,11 +87,10 @@ export async function handlePreviewEmailCode(request:Request,deps:AdminRouteDeps
     const config=previewEmailOtpConfig(process.env);
     if(!config||deps.allowPasswordOnly!=='MFA_REQUIRED')return unavailable();
     csrf(request,deps);
-    const {email,password,mfaCode,emailCode}=await loginBody(request);
-    if(mfaCode!==undefined||emailCode!==undefined)throw invalid();
+    const {email}=await loginBody(request,true);
     const binding=readCookie(request.headers.get('cookie'),BINDING_COOKIE);
     if(!isValidToken(binding))return unauthorized();
-    const issued=await issuePreviewEmailOtp(deps,email,password,binding,config,(recipient,code)=>sendPreviewEmailOtp(config,recipient,code));
-    return issued?response({sent:true},200):unauthorized();
+    await issuePreviewEmailOtp(deps,email,binding,config,(recipient,code)=>sendPreviewEmailOtp(config,recipient,code));
+    return response({sent:true},200); // Same response for unapproved addresses and cooldown.
   }catch(error){return failure(error);}
 }

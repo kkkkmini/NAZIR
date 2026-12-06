@@ -110,3 +110,9 @@ it("admin configuration never permits password-only on any deployed runtime",()=
  expect(resolveAdminAccess({...preview,VERCEL_ENV:"production",NAZIR_ADMIN_STRICT_MFA:"true"},true)).toBe(false);
  expect(resolveAdminAccess({NAZIR_RUNTIME_ENV:"local"},false)).toBe(true);
 });
+
+it('passwordless email code cannot enter the password or TOTP route or bypass disabled preview gate',async()=>{
+ expect((await handleAdminLogin(request({email:body.email,emailCode:'123456'}),deps())).status).toBe(503);
+ expect((await handleAdminLogin(request({...body,emailCode:'123456'}),deps())).status).toBe(400);
+ expect((await handleAdminLogin(request({email:body.email}),deps())).status).toBe(400);
+});

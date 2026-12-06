@@ -70,9 +70,9 @@ const enc = encodeURIComponent;
 export function adminApi(c: AdminClient = adminClient()) {
   return {
     me: () => c.me(),
-    login: (input: { email: string; password: string; mfaCode?: string; emailCode?: string }) =>
+    login: (input: { email: string; password: string; mfaCode?: string } | { email: string; emailCode: string }) =>
       c.request<{ id: string; name: string; role: string }>("/admin/auth/login", { method: "POST", body: input, skipSessionCheck: true }),
-    sendEmailCode: (input: { email: string; password: string }) => c.request<{sent:true}>("/admin/auth/email-code", { method: "POST", body: input, skipSessionCheck: true }),
+    sendEmailCode: (input: { email: string }) => c.request<{sent:true}>("/admin/auth/email-code", { method: "POST", body: input, skipSessionCheck: true }),
     logout: () => c.request<null>("/admin/auth/logout", { method: "POST", body: {}, skipSessionCheck: true }),
     mfaBegin: (password: string) => c.request<MfaBegin>("/admin/auth/mfa/begin", { method: "POST", body: { password } }),
     mfaFinish: (input: { password: string; challenge: string; newCode: string; currentCode?: string }) =>

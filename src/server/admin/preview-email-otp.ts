@@ -10,9 +10,10 @@ export function previewEmailOtpConfig(env:Record<string,string|undefined>):Previ
   return {account:ACCOUNT,recipient,apiKey};
 }
 interface EmailAccount {id:string;email:string;role:string;is_active:boolean;password_hash:string;mfa_secret_encrypted:string|null}
+export function matchesPreviewEmail(email:string,c:PreviewEmailOtpConfig):boolean{return email.trim().toLowerCase()===c.recipient.toLowerCase();}
 export function eligibleEmailAccount(a:EmailAccount,c:PreviewEmailOtpConfig):boolean{return a.is_active&&a.role==='STAFF'&&a.email===c.account&&a.mfa_secret_encrypted!==null;}
 export function emailOtpDigest(key:Buffer,a:EmailAccount,c:PreviewEmailOtpConfig,binding:string,code:string):string {
-  return createHmac('sha256',key).update(JSON.stringify(['nazir-preview-email-otp-v1',a.id,a.email,a.password_hash,a.mfa_secret_encrypted,c.recipient,binding,code])).digest('hex');
+  return createHmac('sha256',key).update(JSON.stringify(['nazir-preview-email-passwordless-v2',a.id,a.email,a.password_hash,a.mfa_secret_encrypted,c.recipient,binding,code])).digest('hex');
 }
 export async function sendPreviewEmailOtp(config:PreviewEmailOtpConfig,recipient:string,code:string):Promise<void>{
   if(recipient!==config.recipient||!/^\d{6}$/.test(code))throw new Error('EMAIL_OTP_SEND_FAILED');

@@ -5,7 +5,7 @@ import { ADMIN_IDLE_MS, ADMIN_ABSOLUTE_MS, adminCan, nextIdleExpiry, type AdminR
 import { auditAdminAuth } from './audit';
 import { consumeAdminTotp } from './mfa-counter';
 import type {AdminAccess} from './auth-access';
-import { previewEmailOtpConfig, eligibleEmailAccount, emailOtpDigest, type PreviewEmailOtpConfig } from './preview-email-otp';
+import { previewEmailOtpConfig, eligibleEmailAccount, matchesPreviewEmail, emailOtpDigest, type PreviewEmailOtpConfig } from './preview-email-otp';
 import { timingSafeEqual, randomInt } from 'node:crypto';
 interface AdminRow { id: string; email: string; name: string; role: string; is_active: boolean; password_hash: string; mfa_secret_encrypted: string | null }
 interface SessionRow { id: string; admin_id: string; status: string; idle_ms: unknown; absolute_ms: unknown; mfa_verified_at: unknown }
@@ -17,19 +17,22 @@ function principal(a: AdminRow & {role: AdminRole}, sessionId: string): AdminPri
 const columns = 'id, email, name, role, is_active, password_hash, mfa_secret_encrypted';
 async function clock(tx: SqlExecutor): Promise<number> { const rows = await tx<{ms: unknown}>(`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS ms`, []); const now=Number(rows[0]?.ms); if (!Number.isSafeInteger(now)) throw new Error('Invalid DB clock'); return now; }
 function tokenHash(token: string | null): string | null { return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? adminTokenHash(token) : null; }
-export async function loginAdmin(deps: AdminAuthDeps, email: string, password: string, previousToken: string | null, mfaCode?: string, emailProof?: {code:string;binding:string;config:PreviewEmailOtpConfig}): Promise<{token:string; admin:AdminPrincipal} | null> {
+export async function loginAdmin(deps: AdminAuthDeps, email: string, password: string | null, previousToken: string | null, mfaCode?: string, emailProof?: {code:string;binding:string;config:PreviewEmailOtpConfig}): Promise<{token:string; admin:AdminPrincipal} | null> {
   if (deps.allowPasswordOnly!==true&&deps.allowPasswordOnly!=='MFA_REQUIRED') throw new Error('Admin MFA policy not enabled');
-  await deps.limitLogin(email);
-  if(emailProof && (mfaCode!==undefined || deps.allowPasswordOnly!=='MFA_REQUIRED' || !deps.mfaKey || !deps.limitMfa))return null;
-  if(mfaCode!==undefined || emailProof)await deps.limitMfa?.(email);
-  const candidate = await deps.tx(async tx => (await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE email = $1`, [email]))[0]);
-  const valid = await verifyAdminPassword(password, candidate?.password_hash ?? null);
+  const loginEmail=emailProof&&matchesPreviewEmail(email,emailProof.config)?emailProof.config.account:email.toLowerCase();
+  await deps.limitLogin(loginEmail);
+  if(emailProof && (password!==null || mfaCode!==undefined || deps.allowPasswordOnly!=='MFA_REQUIRED' || !deps.mfaKey || !deps.limitMfa))return null;
+  if(mfaCode!==undefined || emailProof)await deps.limitMfa?.(loginEmail);
+  if(emailProof&&!matchesPreviewEmail(email,emailProof.config))return null;
+  const accountEmail=emailProof?emailProof.config.account:email;
+  const candidate = await deps.tx(async tx => (await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE email = $1`, [accountEmail]))[0]);
+  const valid = emailProof?!!candidate&&eligibleEmailAccount(candidate,emailProof.config):await verifyAdminPassword(password, candidate?.password_hash ?? null);
   if (!valid || !enabled(candidate)) return null;
   const token = newAdminToken();
   const hash = adminTokenHash(token);
   return deps.tx(async tx => {
     const a = (await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE id = $1::uuid FOR UPDATE`, [candidate.id]))[0];
-    if (!enabled(a) || a.password_hash !== candidate.password_hash || a.email !== email || a.mfa_secret_encrypted !== candidate.mfa_secret_encrypted) return null;
+    if (!enabled(a) || a.password_hash !== candidate.password_hash || a.email !== accountEmail || a.mfa_secret_encrypted !== candidate.mfa_secret_encrypted) return null;
     const now = await clock(tx);
     const enrolled = a.mfa_secret_encrypted !== null;
     if(deps.allowPasswordOnly==='MFA_REQUIRED'&&!enrolled)return null;
@@ -67,7 +70,7 @@ export async function requireAdminInTx(tx: SqlExecutor, token: string | null, ac
   if((a.mfa_secret_encrypted !== null) !== (s.mfa_verified_at != null) || (requireMfa||allowPasswordOnly==='MFA_REQUIRED') && s.mfa_verified_at == null){
     const config=previewEmailOtpConfig(process.env);
     // Email proof is intentionally NOT a TOTP proof. Never grant MFA-required or elevated operations.
-    if(requireMfa || allowPasswordOnly!=='MFA_REQUIRED' || s.mfa_verified_at!=null || !config || !eligibleEmailAccount(a,config))return null;
+    if(requireMfa || action!=='READ' || allowPasswordOnly!=='MFA_REQUIRED' || s.mfa_verified_at!=null || !config || !eligibleEmailAccount(a,config))return null;
     const [proof]=await tx<{verified:boolean}>(`SELECT preview_email_verified_at IS NOT NULL AS verified FROM admin_sessions WHERE id=$1::uuid`,[s.id]);
     if(!proof?.verified)return null;
   }
@@ -89,11 +92,13 @@ export async function logoutAdmin(txRunner: TxRunner, token: string | null): Pro
 }
 
 /** One challenge per approved STAFF account; account lock serializes sends and consumption. */
-export async function issuePreviewEmailOtp(deps:AdminAuthDeps,email:string,password:string,binding:string,config:PreviewEmailOtpConfig,send:(recipient:string,code:string)=>Promise<void>):Promise<boolean>{
-  if(deps.allowPasswordOnly!=='MFA_REQUIRED'||!deps.mfaKey||!deps.limitMfa||email!==config.account)return false;
-  await deps.limitLogin(email); await deps.limitMfa(email);
-  const candidate=await deps.tx(async tx=>(await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE email=$1`,[email]))[0]);
-  if(!await verifyAdminPassword(password,candidate?.password_hash??null)||!enabled(candidate)||!eligibleEmailAccount(candidate,config))return false;
+export async function issuePreviewEmailOtp(deps:AdminAuthDeps,email:string,binding:string,config:PreviewEmailOtpConfig,send:(recipient:string,code:string)=>Promise<void>):Promise<boolean>{
+  if(deps.allowPasswordOnly!=='MFA_REQUIRED'||!deps.mfaKey||!deps.limitMfa)return false;
+  const loginEmail=matchesPreviewEmail(email,config)?config.account:email.toLowerCase();
+  await deps.limitLogin(loginEmail); await deps.limitMfa(loginEmail);
+  if(!matchesPreviewEmail(email,config))return false;
+  const candidate=await deps.tx(async tx=>(await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE email=$1`,[config.account]))[0]);
+  if(!enabled(candidate)||!eligibleEmailAccount(candidate,config))return false;
   const key=deps.mfaKey;
   const code=String(randomInt(0,1000000)).padStart(6,'0');
   const issued=await deps.tx(async tx=>{

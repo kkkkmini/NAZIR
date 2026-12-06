@@ -246,13 +246,16 @@ it('preview email proof is browser-bound, expiring, single-use and not a TOTP se
  const config={account:a.email,recipient:'director@example.com',apiKey:'test'};
  const d={...deps(),allowPasswordOnly:'MFA_REQUIRED' as const,mfaKey:key,limitMfa:async()=>{}};
  let code=''; const send=async (_recipient:string,value:string)=>{code=value;};
- expect(await issuePreviewEmailOtp(d,a.email,'wrong','browser',config,send)).toBe(false);
- expect(await issuePreviewEmailOtp(d,a.email,password,'browser',config,send)).toBe(true);
+ expect(await issuePreviewEmailOtp(d,'unapproved@example.com','browser',config,send)).toBe(false);
+ expect(await issuePreviewEmailOtp(d,config.recipient,'browser',config,send)).toBe(true);
  expect(code).toMatch(/^\d{6}$/);
- expect(await issuePreviewEmailOtp(d,a.email,password,'browser',config,send)).toBe(false);
+ expect(await issuePreviewEmailOtp(d,config.recipient,'browser',config,send)).toBe(false);
  const proof={code,binding:'browser',config};
- expect(await loginAdmin(d,a.email,password,null,undefined,{...proof,binding:'wrong'})).toBeNull();
- const results=await Promise.all([1,2].map(()=>loginAdmin(d,a.email,password,null,undefined,proof)));
+ expect(await loginAdmin(d,config.recipient,null,null,undefined,{...proof,binding:'wrong'})).toBeNull();
+ expect(await loginAdmin(d,a.email,null,null,undefined,proof)).toBeNull();
+ expect(await loginAdmin(d,config.recipient,password,null,undefined,proof)).toBeNull();
+ expect(await loginAdmin(d,a.email,null,null)).toBeNull();
+ const results=await Promise.all([1,2].map(()=>loginAdmin(d,config.recipient,null,null,undefined,proof)));
  expect(results.filter(Boolean)).toHaveLength(1);
  const s=results.find(Boolean)!;
  const [row]=(await db.query('SELECT mfa_verified_at,preview_email_verified_at FROM admin_sessions WHERE id=$1',[s.admin.sessionId])).rows;
@@ -260,9 +263,9 @@ it('preview email proof is browser-bound, expiring, single-use and not a TOTP se
  expect(await runner()(tx=>requireAdminInTx(tx,s.token,'READ','MFA_REQUIRED',true))).toBeNull();
  // Outside the exact explicitly enabled rehearsal environment it is not an authenticated session.
  expect(await runner()(tx=>requireAdminInTx(tx,s.token,'READ','MFA_REQUIRED'))).toBeNull();
- expect(await loginAdmin(d,a.email,password,null,undefined,proof)).toBeNull();
+ expect(await loginAdmin(d,config.recipient,null,null,undefined,proof)).toBeNull();
  await db.query("UPDATE admins SET preview_email_otp_sent_at=clock_timestamp()-interval '6 minutes' WHERE id=$1",[a.id]);
- expect(await issuePreviewEmailOtp(d,a.email,password,'browser',config,send)).toBe(true);
+ expect(await issuePreviewEmailOtp(d,config.recipient,'browser',config,send)).toBe(true);
  await db.query("UPDATE admins SET preview_email_otp_sent_at=clock_timestamp()-interval '6 minutes' WHERE id=$1",[a.id]);
- expect(await loginAdmin(d,a.email,password,null,undefined,{code,binding:'browser',config})).toBeNull();
+ expect(await loginAdmin(d,config.recipient,null,null,undefined,{code,binding:'browser',config})).toBeNull();
 });
