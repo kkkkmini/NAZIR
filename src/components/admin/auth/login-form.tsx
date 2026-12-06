@@ -114,7 +114,7 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
           <button className="adm-btn" type="button" disabled={busy} onClick={sendCode}>인증번호 재발송 (1분 후)</button>
           <button className="adm-btn" type="button" disabled={busy} onClick={()=>{setSent(false);setCode("");setError(null);}}>이메일 변경</button>
         </div>}
-        {emailOtpEnabled&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"기존 인증 앱으로 로그인":"이메일로 로그인 (테스트)"}</button>
+        {emailOtpEnabled&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"기존 인증 앱으로 로그인":"이메일로 로그인 (테스트)"}</button>}
       </form>
     </div>
   );
