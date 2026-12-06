@@ -5,7 +5,7 @@ import { ADMIN_IDLE_MS, ADMIN_ABSOLUTE_MS, adminCan, nextIdleExpiry, type AdminR
 import { auditAdminAuth } from './audit';
 import { consumeAdminTotp } from './mfa-counter';
 import type {AdminAccess} from './auth-access';
-import { previewEmailOtpConfig, eligibleEmailAccount, matchesPreviewEmail, emailOtpDigest, type PreviewEmailOtpConfig } from './preview-email-otp';
+import { previewEmailOtpConfig, eligibleEmailAccount, matchesPreviewEmail, previewEmailActionAllowed, emailOtpDigest, type PreviewEmailOtpConfig } from './preview-email-otp';
 import { timingSafeEqual, randomInt } from 'node:crypto';
 interface AdminRow { id: string; email: string; name: string; role: string; is_active: boolean; password_hash: string; mfa_secret_encrypted: string | null }
 interface SessionRow { id: string; admin_id: string; status: string; idle_ms: unknown; absolute_ms: unknown; mfa_verified_at: unknown }
@@ -69,8 +69,8 @@ export async function requireAdminInTx(tx: SqlExecutor, token: string | null, ac
   if(!s)return null;
   if((a.mfa_secret_encrypted !== null) !== (s.mfa_verified_at != null) || (requireMfa||allowPasswordOnly==='MFA_REQUIRED') && s.mfa_verified_at == null){
     const config=previewEmailOtpConfig(process.env);
-    // Email proof is intentionally NOT a TOTP proof. Never grant MFA-required or elevated operations.
-    if(requireMfa || action!=='READ' || allowPasswordOnly!=='MFA_REQUIRED' || s.mfa_verified_at!=null || !config || !eligibleEmailAccount(a,config))return null;
+    // Email proof is intentionally NOT a TOTP proof. An explicit rehearsal-only policy permits selected test actions.
+    if(allowPasswordOnly!=='MFA_REQUIRED' || s.mfa_verified_at!=null || !config || !eligibleEmailAccount(a,config) || !previewEmailActionAllowed(config,a.role,action,requireMfa))return null;
     const [proof]=await tx<{verified:boolean}>(`SELECT preview_email_verified_at IS NOT NULL AS verified FROM admin_sessions WHERE id=$1::uuid`,[s.id]);
     if(!proof?.verified)return null;
   }
