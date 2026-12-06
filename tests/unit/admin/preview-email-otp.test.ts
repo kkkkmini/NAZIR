@@ -1,0 +1,10 @@
+import {describe,it,expect} from 'vitest';
+import {emailOtpDigest,eligibleEmailAccount,previewEmailOtpConfig} from '../../../src/server/admin/preview-email-otp';
+const c={account:'director-preview@example.test',recipient:'director@example.com',apiKey:'test-key'};
+const a={id:'x',email:c.account,role:'STAFF',is_active:true,password_hash:'hash',mfa_secret_encrypted:'encrypted'};
+const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'track-f/protected-rehearsal-candidate',NAZIR_RUNTIME_ENV:'test',NAZIR_PROTECTED_REHEARSAL_ENABLED:'true',NAZIR_ADMIN_STRICT_MFA:'true',NAZIR_ADMIN_EMAIL_OTP_ENABLED:'true',NAZIR_ADMIN_EMAIL_OTP_RECIPIENT:c.recipient,RESEND_API_KEY:c.apiKey,DATABASE_URL:'postgresql://nazir_ops_runtime:dummy@ep-ancient-queen-bizybgt6.c-5.ap-southeast-1.aws.neon.tech:5432/nazir_ops_preview_test'};
+describe('isolated preview email authentication',()=>{
+ it('requires exact rehearsal gate, explicitly enabled and real recipient',()=>{expect(previewEmailOtpConfig(env)).toEqual(c);for(const override of [{VERCEL_ENV:'production'},{VERCEL_GIT_COMMIT_REF:'main'},{NAZIR_ADMIN_EMAIL_OTP_ENABLED:'false'},{NAZIR_ADMIN_EMAIL_OTP_RECIPIENT:'x@example.test'},{DATABASE_URL:'postgresql://wrong:dummy@localhost/wrong_test'}])expect(previewEmailOtpConfig({...env,...override})).toBeNull();});
+ it('never permits privileged or disabled accounts',()=>{expect(eligibleEmailAccount(a,c)).toBe(true);expect(eligibleEmailAccount({...a,role:'SUPER_ADMIN'},c)).toBe(false);expect(eligibleEmailAccount({...a,is_active:false},c)).toBe(false);expect(eligibleEmailAccount({...a,mfa_secret_encrypted:null},c)).toBe(false);});
+ it('binds proof to credentials, recipient and browser',()=>{const key=Buffer.alloc(32,7);const d=emailOtpDigest(key,a,c,'binding','012345');expect(d).toMatch(/^[a-f0-9]{64}$/);expect(emailOtpDigest(key,a,c,'other','012345')).not.toEqual(d);expect(emailOtpDigest(key,a,c,'binding','012346')).not.toEqual(d);expect(emailOtpDigest(key,{...a,password_hash:'new'},c,'binding','012345')).not.toEqual(d);expect(emailOtpDigest(key,a,{...c,recipient:'other@example.com'},'binding','012345')).not.toEqual(d);});
+});

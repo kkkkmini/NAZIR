@@ -221,6 +221,8 @@ export const CHECKS: CheckSpec[] = [
   { name: "outbox_attempt_logs_count_ck", table: "outbox_attempt_logs", columns: ["attempt_count"] },
   { name: "outbox_attempt_logs_phase_ck", table: "outbox_attempt_logs", columns: ["phase"] },
   { name: "outbox_attempt_logs_failure_ck", table: "outbox_attempt_logs", columns: ["failure_code"] },
+  { name:"admins_preview_email_otp_check",table:"admins",columns:["preview_email_otp_hash","preview_email_otp_sent_at"] },
+  { name:"admin_sessions_distinct_proof_check",table:"admin_sessions",columns:["preview_email_verified_at","mfa_verified_at"] },
   { name: "admins_mfa_counter_check", table: "admins", columns: ["mfa_last_counter", "mfa_secret_encrypted"], rule: "Nonnegative accepted TOTP counter requires an enrolled secret" },
   // vocabularies ("상태값")
   vocab("shows", "status", SHOW_STATUS),

@@ -598,6 +598,8 @@ model Admin {
   role               String    @db.VarChar(30) // CHECK: SUPER_ADMIN | STAFF
   mfaSecretEncrypted String?   @map("mfa_secret_encrypted")
   mfaLastCounter     BigInt?   @map("mfa_last_counter")
+  previewEmailOtpHash String? @map("preview_email_otp_hash") @db.VarChar(64)
+  previewEmailOtpSentAt DateTime? @map("preview_email_otp_sent_at") @db.Timestamptz(6)
   isActive           Boolean   @default(true) @map("is_active")
   lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(6)
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -625,6 +627,7 @@ model AdminSession {
   idleExpiresAt     DateTime  @map("idle_expires_at") @db.Timestamptz(6)
   absoluteExpiresAt DateTime  @map("absolute_expires_at") @db.Timestamptz(6)
   mfaVerifiedAt     DateTime? @map("mfa_verified_at") @db.Timestamptz(6)
+  previewEmailVerifiedAt DateTime? @map("preview_email_verified_at") @db.Timestamptz(6)
   ipAddress         String?   @map("ip_address") @db.Inet
   userAgent         String?   @map("user_agent")
   lastUsedAt        DateTime? @map("last_used_at") @db.Timestamptz(6)

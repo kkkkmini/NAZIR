@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from '../schema/helpers/pg';
 import type { SqlExecutor, TxRunner } from '../../../src/server/db/sql';
 import { adminTokenHash, hashAdminPassword } from '../../../src/server/admin/credentials';
-import { AdminPermissionDenied, loginAdmin, logoutAdmin, requireAdminInTx } from '../../../src/server/admin/session-store';
+import { AdminPermissionDenied, issuePreviewEmailOtp, loginAdmin, logoutAdmin, requireAdminInTx } from '../../../src/server/admin/session-store';
 
 let db: TestDb;
 let passwordHash: string;
@@ -237,4 +237,32 @@ it("strict MFA mode rejects bootstrap logins and previously issued password-only
  const strong=(await loginAdmin(strict,a.email,password,null,code))!;
  expect(await runner()(q=>requireAdminInTx(q,strong.token,"READ",strict.allowPasswordOnly))).not.toBeNull();
  expect(await loginAdmin(strict,a.email,password,null,code)).toBeNull();
+});
+
+// No external provider call: captures only the synthetic test code. Real provider E2E is separate.
+it('preview email proof is browser-bound, expiring, single-use and not a TOTP session',async()=>{
+ const a=await account(),key=randomBytes(32),secret=randomBytes(20);
+ await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(key,a.id,secret)]);
+ const config={account:a.email,recipient:'director@example.com',apiKey:'test'};
+ const d={...deps(),allowPasswordOnly:'MFA_REQUIRED' as const,mfaKey:key,limitMfa:async()=>{}};
+ let code=''; const send=async (_recipient:string,value:string)=>{code=value;};
+ expect(await issuePreviewEmailOtp(d,a.email,'wrong','browser',config,send)).toBe(false);
+ expect(await issuePreviewEmailOtp(d,a.email,password,'browser',config,send)).toBe(true);
+ expect(code).toMatch(/^\d{6}$/);
+ expect(await issuePreviewEmailOtp(d,a.email,password,'browser',config,send)).toBe(false);
+ const proof={code,binding:'browser',config};
+ expect(await loginAdmin(d,a.email,password,null,undefined,{...proof,binding:'wrong'})).toBeNull();
+ const results=await Promise.all([1,2].map(()=>loginAdmin(d,a.email,password,null,undefined,proof)));
+ expect(results.filter(Boolean)).toHaveLength(1);
+ const s=results.find(Boolean)!;
+ const [row]=(await db.query('SELECT mfa_verified_at,preview_email_verified_at FROM admin_sessions WHERE id=$1',[s.admin.sessionId])).rows;
+ expect(row.mfa_verified_at).toBeNull();expect(row.preview_email_verified_at).not.toBeNull();
+ expect(await runner()(tx=>requireAdminInTx(tx,s.token,'READ','MFA_REQUIRED',true))).toBeNull();
+ // Outside the exact explicitly enabled rehearsal environment it is not an authenticated session.
+ expect(await runner()(tx=>requireAdminInTx(tx,s.token,'READ','MFA_REQUIRED'))).toBeNull();
+ expect(await loginAdmin(d,a.email,password,null,undefined,proof)).toBeNull();
+ await db.query("UPDATE admins SET preview_email_otp_sent_at=clock_timestamp()-interval '6 minutes' WHERE id=$1",[a.id]);
+ expect(await issuePreviewEmailOtp(d,a.email,password,'browser',config,send)).toBe(true);
+ await db.query("UPDATE admins SET preview_email_otp_sent_at=clock_timestamp()-interval '6 minutes' WHERE id=$1",[a.id]);
+ expect(await loginAdmin(d,a.email,password,null,undefined,{code,binding:'browser',config})).toBeNull();
 });
