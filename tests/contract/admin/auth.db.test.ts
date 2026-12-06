@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from '../schema/helpers/pg';
 import type { SqlExecutor, TxRunner } from '../../../src/server/db/sql';
 import { adminTokenHash, hashAdminPassword } from '../../../src/server/admin/credentials';
@@ -268,4 +268,25 @@ it('preview email proof is browser-bound, expiring, single-use and not a TOTP se
  expect(await issuePreviewEmailOtp(d,config.recipient,'browser',config,send)).toBe(true);
  await db.query("UPDATE admins SET preview_email_otp_sent_at=clock_timestamp()-interval '6 minutes' WHERE id=$1",[a.id]);
  expect(await loginAdmin(d,config.recipient,null,null,undefined,{code,binding:'browser',config})).toBeNull();
+});
+
+it('allows only scoped business capabilities for director email session in protected rehearsal',async()=>{
+ const a=await account('SUPER_ADMIN'),key=randomBytes(32),secret=randomBytes(20),email='director-preview@example.test';
+ await db.query('UPDATE admins SET email=$2,mfa_secret_encrypted=$3 WHERE id=$1',[a.id,email,encryptMfaSecret(key,a.id,secret)]);
+ const config={account:email,recipient:'director@example.com',apiKey:'test',allowTestOperations:true};
+ const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'track-f/protected-rehearsal-candidate',NAZIR_RUNTIME_ENV:'test',NAZIR_PROTECTED_REHEARSAL_ENABLED:'true',NAZIR_ADMIN_STRICT_MFA:'true',NAZIR_ADMIN_EMAIL_OTP_ENABLED:'true',NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS:'true',NAZIR_ADMIN_EMAIL_OTP_RECIPIENT:config.recipient,RESEND_API_KEY:config.apiKey,DATABASE_URL:'postgresql://nazir_ops_runtime:dummy@ep-ancient-queen-bizybgt6.c-5.ap-southeast-1.aws.neon.tech:5432/nazir_ops_preview_test'};
+ const d={...deps(),allowPasswordOnly:'MFA_REQUIRED' as const,mfaKey:key,limitMfa:async()=>{}};
+ let code='';
+ try{
+  for(const [name,value] of Object.entries(env))vi.stubEnv(name,value);
+  expect(await issuePreviewEmailOtp(d,config.recipient,'binding',config,async(_recipient,value)=>{code=value;})).toBe(true);
+  const result=await loginAdmin(d,config.recipient,null,null,undefined,{code,binding:'binding',config});expect(result?.admin.role).toBe('SUPER_ADMIN');
+  const check=(action:string,strong=false)=>runner()(tx=>requireAdminInTx(tx,result!.token,action,'MFA_REQUIRED',strong));
+  for(const action of ['READ','SEAT_BLOCK','SEAT_UNBLOCK','REFUND_REQUEST','REFUND_APPROVE','REFUND_VERIFY','AUDIT_READ'])expect(await check(action)).not.toBeNull();
+  expect(await check('REFUND_VERIFY',true)).not.toBeNull();
+  for(const action of ['ADMIN_MANAGE','PII_REVEAL','REFUND_EXECUTE','OUTBOX_RETRY','UNKNOWN'])expect(await check(action)).toBeNull();
+  expect(await check('READ',true)).toBeNull();
+  vi.stubEnv('NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS','false');expect(await check('SEAT_BLOCK')).toBeNull();
+  vi.stubEnv('NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS','true');vi.stubEnv('VERCEL_ENV','production');expect(await check('READ')).toBeNull();
+ }finally{vi.unstubAllEnvs();}
 });
