@@ -278,10 +278,10 @@ export function buildOps(c: OpsContext): OpsApi {
     return {
       id: a.id,
       at: a.createdAt,
-      adminId: a.adminId,
-      adminName: adminName(a.adminId),
+      adminId: a.adminId ?? "",
+      adminName: a.adminId ? adminName(a.adminId) : "시스템",
       action: a.action,
-      target: parts.length ? parts.join(" · ") : a.targetType === "ADMIN" ? adminName(a.targetId) : "—",
+      target: parts.length ? parts.join(" · ") : a.targetType === "ADMIN" && a.targetId ? adminName(a.targetId) : "—",
       sessionId,
       orderId: o?.id ?? null,
       orderNumber: o?.orderNumber ?? null,
