@@ -2665,3 +2665,23 @@ a.adm-stat:hover {
 .adm .adm-subtab[aria-current=page]{color:#1d1d1f;font-weight:600;border-bottom-color:#1d1d1f;background:none;box-shadow:none}
 .adm .adm-subtab:focus-visible{outline:2px solid #1d1d1f;outline-offset:-2px;border-radius:4px}
 @media (min-width:901px){.adm .adm-seat-panel .adm-sheet-close{display:none}}
+
+/* ── 좌석 관리 레이아웃 안정화(R25~R31) ── */
+/* 스크롤바 등장·사라짐으로 콘텐츠 폭이 바뀌어 배치도가 다시 맞춰지는 것을 막는다. */
+html:has(.adm){scrollbar-gutter:stable}
+.adm .adm-seat-layout,.adm .adm-seat-layout[data-panel]{grid-template-columns:minmax(0,1fr) 320px}
+.adm .adm-seat-tools{margin:0 0 12px}
+.adm .adm-seat-panel .adm-panel-head .adm-sheet-close{float:none}
+.adm .adm-seat-counts{gap:0;border-bottom:1px solid #ececef;margin:0 0 16px;overflow-x:auto;scrollbar-width:none}
+.adm .adm-seat-count{padding:8px 12px;margin-bottom:-1px;border-bottom:2px solid transparent;border-radius:0;color:#71717a;white-space:nowrap}
+.adm .adm-seat-count b{color:inherit;font-weight:500}
+.adm .adm-seat-count:hover{color:#1d1d1f;background:#f7f7f8}
+.adm .adm-seat-count[aria-pressed=true]{color:#1d1d1f;border-bottom-color:#1d1d1f}
+.adm .adm-seat-count[aria-pressed=true] b{font-weight:700}
+.adm .adm-seat-count:focus-visible{outline:2px solid #1d1d1f;outline-offset:-2px;border-radius:4px}
+@media (max-width:900px){
+  .adm .adm-seat-layout,.adm .adm-seat-layout[data-panel]{grid-template-columns:minmax(0,1fr)}
+  .adm .adm-seat-panel:not([data-open]){display:none}
+}
+@media (min-width:901px){.adm .adm-seat-panel .adm-sheet-close{display:none}}
+.adm .adm-seat-counts{flex-wrap:nowrap}

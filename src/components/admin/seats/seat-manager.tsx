@@ -95,9 +95,11 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
   const chosen = [...selected].map((id) => byId.get(id)).filter((s): s is AdminSeat => !!s);
   const blockable = chosen.filter((s) => canChangeSeat(s, "BLOCK").ok);
   const unblockable = chosen.filter((s) => canChangeSeat(s, "UNBLOCK").ok);
-  const focused = focus ? (byId.get(focus) ?? null) : null;
+  // 상세 대상은 선택 목록에서만 파생한다(R26): 포커스 좌석이 선택돼 있으면 그 좌석, 아니면 마지막으로 선택한 좌석, 선택이 없으면 없음.
+  const detailId = focus && selected.has(focus) ? focus : ([...selected].at(-1) ?? null);
+  const focused = detailId ? (byId.get(detailId) ?? null) : null;
   const stale = data.stale || data.status === "loading";
-  const panelOpen = selected.size > 0 || focused !== null || !!moving?.pick;
+  const panelOpen = selected.size > 0 || !!moving?.pick;
 
   // 데모(목표): 사유와 함께 처리하고 작업 기록에 남긴다. 실서버: 서버가 사유를 받지 않으므로(BE-27) 사유 필드를 보내지 않는다.
   const batch = useMutation((kind: SeatOp, targets: AdminSeat[], why: string) =>
@@ -118,7 +120,8 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
       else toast("판매 가능한 같은 가격 좌석을 선택하세요.", "red");
       return;
     }
-    setFocus(seat.id);
+    const removing = selected.has(seat.id);
+    setFocus(removing ? null : seat.id);
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(seat.id)) next.delete(seat.id);
@@ -143,6 +146,11 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
       return next;
     });
   }
+  function clearAll() {
+    setSelected(new Set());
+    setFocus(null);
+    setMoving(null);
+  }
   const matching = (v: SeatView | "ALL") => (v === "ALL" ? seats : seats.filter((s) => seatView(s) === v));
 
   return (
@@ -161,9 +169,13 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
         <Callout tone="amber">이 회차의 운영 판매 상태는 ‘{labelOf(SALES_STATUS, session.salesStatus).label}’입니다. 판매 상태 변경은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다.</Callout>
       )}
 
-      <div className="adm-seat-counts" role="group" aria-label="상태별 좌석 수 — 누르면 배치도에서 강조">
+      <div className="adm-seat-counts" role="group" aria-label="상태별 강조 — 좌석 작업과 무관하게 배치도에서 해당 상태만 강조">
+        <button type="button" className="adm-seat-count" aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>
+          <span>전체</span>
+          <b>{counts.total}</b>
+        </button>
         {views.map((v) => (
-          <button key={v} type="button" className="adm-seat-count" aria-pressed={filter === v} onClick={() => setFilter((f) => (f === v ? "ALL" : v))}>
+          <button key={v} type="button" className="adm-seat-count" aria-pressed={filter === v} onClick={() => setFilter(v)}>
             <span>{v === "BLOCKED" && !views.includes("RESERVE") ? "차단(사석 포함)" : SHORT_LABEL[v]}</span>
             <b>{counts[v]}</b>
           </button>
@@ -172,20 +184,8 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
 
       {results && <ResultSummary results={results} byId={byId} reloading={data.status === "loading"} reloadedAt={data.updatedAt} onClose={() => setResults(null)} />}
 
-      <div className="adm-seat-layout" data-panel={panelOpen || undefined}>
+      <div className="adm-seat-layout">
         <section className="adm-seat-stagearea" aria-label="좌석 배치도">
-          {filter !== "ALL" && (
-            <div className="adm-row" style={{ marginBottom: 8 }}>
-              <>
-                <button type="button" className="adm-btn adm-btn-sm" onClick={() => selectMany(matching(filter))}>
-                  {VIEW_LABEL[filter]} 모두 선택
-                </button>
-                <button type="button" className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => setFilter("ALL")}>
-                  강조 해제
-                </button>
-              </>
-            </div>
-          )}
           <div>
             {binding?.ok ? (
               <VenueMap
@@ -193,7 +193,7 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
                 cells={binding.cells}
                 selected={selected}
                 filter={filter}
-                focusId={focus}
+                focusId={detailId}
                 onToggle={toggle}
                 onFocusSeat={(s) => setFocus(s.id)}
                 onRow={(row) => selectMany(matching(filter).filter((s) => s.rowLabel === row))}
@@ -213,37 +213,41 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
           </div>
         </section>
 
-        {panelOpen && (
-        <aside className="adm-seat-panel" aria-label="선택한 좌석">
-          <button type="button" className="adm-sheet-close adm-btn adm-btn-sm adm-btn-ghost" aria-label="패널 닫기" onClick={() => { setSelected(new Set()); setFocus(null); setMoving(null); }}>
-            닫기
-          </button>
+        {/* PC: 처음부터 자리를 차지하는 고정 패널(선택에 따라 배치도 폭이 바뀌지 않음). 모바일: 선택 시에만 하단 시트. */}
+        <aside className="adm-seat-panel" aria-label="선택한 좌석" data-open={panelOpen || (filter !== "ALL" && counts[filter] > 0) || undefined}>
+          {filter !== "ALL" && counts[filter] > 0 && (
+            <div className="adm-seat-tools">
+              <button type="button" className="adm-btn adm-btn-sm" onClick={() => selectMany(matching(filter))}>
+                {VIEW_LABEL[filter]} 모두 선택
+              </button>
+            </div>
+          )}
           <section className="adm-panel">
             <div className="adm-panel-head">
               <h2>선택한 좌석 {selected.size}석</h2>
               <span className="adm-spacer" />
               {selected.size > 0 && (
-                <button type="button" className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => setSelected(new Set())}>
+                <button type="button" className="adm-btn adm-btn-sm adm-btn-ghost" onClick={clearAll}>
                   선택 해제
                 </button>
               )}
+              <button type="button" className="adm-sheet-close adm-btn adm-btn-sm adm-btn-ghost" aria-label="패널 닫기" onClick={clearAll}>
+                닫기
+              </button>
             </div>
-            <div className="adm-panel-body">
-              {selected.size === 0 ? (
-                <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>선택한 좌석이 없습니다.</p>
-              ) : (
+            {selected.size > 0 && (
+              <div className="adm-panel-body">
                 <SelectedList chosen={chosen} onRemove={(id) => setSelected((p) => new Set([...p].filter((x) => x !== id)))} onFocus={setFocus} />
-              )}
-            </div>
+              </div>
+            )}
           </section>
           {moving?.pick && (
             <Callout tone="blue" title="바꿀 좌석을 배치도에서 고르세요" action={<button type="button" className="adm-btn adm-btn-sm" onClick={() => setMoving(null)}>취소</button>}>
               {moving.fromLabel}에서 옮길 판매 가능(흰색) 좌석을 누르세요.
             </Callout>
           )}
-          {focused && <SeatInfo seat={focused} sessionId={sessionId} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
+          {focused && <SeatInfo key={focused.id} seat={focused} sessionId={sessionId} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
         </aside>
-        )}
       </div>
 
       {selected.size > 0 && (
@@ -263,7 +267,7 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
               {blockable.length}석 차단
             </button>
           )}
-          <button type="button" className="adm-btn adm-btn-sm" onClick={() => setSelected(new Set())}>
+          <button type="button" className="adm-btn adm-btn-sm" onClick={clearAll}>
             취소
           </button>
         </div>
@@ -293,6 +297,7 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
             setReason("");
             setResults({ op, list: r.value, at: clock() });
             setSelected(new Set());
+            setFocus(null);
             const s = summarizeResults(r.value);
             toast(`변경 ${s.changed}석 · 이미 반영 ${s.unchanged}석 · 실패 ${s.failed}석${s.skipped ? ` · 미처리 ${s.skipped}석` : ""}`, s.failed || s.skipped ? "red" : undefined);
             data.reload();
