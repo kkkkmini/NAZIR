@@ -58,6 +58,7 @@ export interface CaseListQuery extends ByOrderQuery {
   severity?: string | null;
 }
 export interface AuditQuery {
+  q?: string | null;
   limit?: number;
   offset?: number;
   adminId?: string | null;

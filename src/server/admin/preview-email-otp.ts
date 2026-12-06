@@ -30,3 +30,9 @@ export function previewEmailActionAllowed(c:PreviewEmailOtpConfig,role:string,ac
   if(action==='READ')return !requireMfa;
   return c.allowTestOperations===true&&role==='SUPER_ADMIN'&&TEST_ACTIONS.has(action);
 }
+
+/** Only the approved director in the isolated mock rehearsal can receive unmasked synthetic order data. */
+export function previewMockOrderContactAllowed(env:Record<string,string|undefined>,admin:{email:string;role:string}):boolean {
+ const config=previewEmailOtpConfig(env);
+ return !!config&&config.allowTestOperations===true&&admin.role==='SUPER_ADMIN'&&admin.email===config.account;
+}

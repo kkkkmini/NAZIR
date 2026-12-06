@@ -39,7 +39,9 @@ export interface OrderRow {
   paidAt: string | null;
   /** 서버 마스킹 값(첫 글자 + *). 복호화 실패·삭제 시 null. */
   customerName: string | null;
-  /** 서버 마스킹 값(끝 4자리만). */
+  /** Explicit server authorization for synthetic rehearsal contact display only. */
+  contactUnmasked?: boolean;
+  /** 서버 마스킹 값(끝 4자리만), 허용된 테스트 주문은 원문. */
   customerPhone: string | null;
 }
 

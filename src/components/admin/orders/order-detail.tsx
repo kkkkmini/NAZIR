@@ -111,7 +111,7 @@ function LiveOrderDetail() {
 
       <BookingFacts
         booking={[
-          { label: "예매자", value: o.customerName ?? "—", note: o.customerPhone ? `연락처 끝자리 ${o.customerPhone.slice(-4)}` : "연락처 없음" },
+          { label: "예매자", value: o.customerName ?? "—", note: o.customerPhone ? (o.contactUnmasked?o.customerPhone:`연락처 끝자리 ${o.customerPhone.slice(-4)}`) : "연락처 없음" },
           { label: "공연 회차", value: session ? `${session.index}회 · ${session.short}` : "—", note: session ? session.show.title : "회차 정보 확인 중" },
           { label: "유효 티켓", value: `${o.items.filter((i) => i.ticketStatus === "ISSUED" || i.ticketStatus === "USED").length} / ${o.items.length}매`, note: o.items.map((i) => i.seatLabel ?? "—").join(", ") },
         ]}
@@ -222,16 +222,14 @@ function LiveOrderDetail() {
               <dl className="adm-dl">
                 <dt>이름</dt>
                 <dd>
-                  <PiiValue orderId={o.id} field="customerName" masked={o.customerName} />
+                  {o.contactUnmasked?(o.customerName??"—"):<PiiValue orderId={o.id} field="customerName" masked={o.customerName} />}
                 </dd>
                 <dt>연락처</dt>
                 <dd>
-                  <PiiValue orderId={o.id} field="customerPhone" masked={o.customerPhone} />
+                  {o.contactUnmasked?(o.customerPhone??"—"):<PiiValue orderId={o.id} field="customerPhone" masked={o.customerPhone} />}
                 </dd>
               </dl>
-              <p className="muted" style={{ margin: "12px 0 0", fontSize: 12 }}>
-                기본은 가려서 표시합니다. 원문은 최고 관리자가 사유를 남기고 한 항목씩 볼 수 있으며 1분 뒤 다시 가려집니다.
-              </p>
+              {!o.contactUnmasked&&<p className="muted" style={{ margin: "12px 0 0", fontSize: 12 }}>기본은 가려서 표시합니다. 원문은 최고 관리자가 사유를 남기고 한 항목씩 볼 수 있으며 1분 뒤 다시 가려집니다.</p>}
             </div>
           </section>
           <section className="adm-panel">

@@ -30,13 +30,11 @@ export function SeatManager() {
   const q = useQueryState();
   const raw = q.get("session");
   const dir = useSessionDirectory();
-  const env = useAdminEnv();
   const requested = UUID_RE.test(raw) ? raw.toLowerCase() : null;
   const sessionId = requested ?? dir.sessions[0]?.id ?? null;
   // R41: 예매 상세 → '배치도에서 보기'. 주문 ID(개인정보 아님)로 현재 유효 좌석을 조회해 선택만 한다(변경 작업 없음).
   const orderParam = q.get("order");
   const orderId = requested && UUID_RE.test(orderParam) ? orderParam.toLowerCase() : null;
-  const [direct, setDirect] = useState("");
 
   return (
     <>
@@ -45,23 +43,6 @@ export function SeatManager() {
         <ErrorState error={dir.error} onRetry={dir.reload} title="회차 목록을 불러오지 못했습니다" />
       ) : (
         <SessionPicker sessions={dir.sessions} loading={!dir.data} value={sessionId} onChange={(id) => q.set({ session: id, order: null })} />
-      )}
-      {env.mode === "live" && (
-        <details className="adm-details" style={{ margin: "-6px 0 14px" }}>
-          <summary>목록에 없는 회차(비공개 공연) 직접 조회</summary>
-          <form
-            className="adm-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (UUID_RE.test(direct.trim())) q.set({ session: direct.trim().toLowerCase() });
-            }}
-          >
-            <input className="adm-input mono" style={{ width: 320, maxWidth: "100%" }} value={direct} onChange={(e) => setDirect(e.target.value)} placeholder="회차 ID (UUID)" aria-label="회차 ID" />
-            <button className="adm-btn" type="submit" disabled={!UUID_RE.test(direct.trim())}>
-              조회
-            </button>
-          </form>
-        </details>
       )}
       {sessionId ? (
         <SessionSeats key={`${sessionId}:${orderId ?? ""}`} sessionId={sessionId} orderId={orderId} onChanged={dir.reload} />

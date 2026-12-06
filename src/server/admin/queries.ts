@@ -37,29 +37,34 @@ export function parseList(kind:ListKind,params:URLSearchParams):ListParams {
 export function maskAdminPhone(value:string):string|null { const digits=value.replace(/[\s+-]/g,''); if(!/^\d{8,15}$/.test(digits))return null;return '*'.repeat(digits.length-4)+digits.slice(-4); }
 export function maskAdminName(value:string):string|null {const chars=[...value.trim()];return chars.length?chars[0]+'*'.repeat(Math.max(1,chars.length-1)):null;}
 function masked(keys:Keyring,field:'orders.customer_name'|'orders.customer_phone',stored:unknown):string|null {if(stored==null)return null;try{const value=decryptPii(keys,field,stored);return field==='orders.customer_name'?maskAdminName(value):maskAdminPhone(value);}catch{return null;}}
-function publicOrder(row:Row,keys:Keyring):Row {
-  const {customer_name,customer_phone,...rest}=row;
+const mockContactProjection=`, EXISTS (SELECT 1 FROM identity_sessions i JOIN identity_verifications v ON v.id=i.identity_verification_id WHERE i.id=t.identity_session_id AND v.provider='MOCK') AS "mockContact"`;
+function contact(keys:Keyring,field:'orders.customer_name'|'orders.customer_phone',stored:unknown):string|null {
+ if(stored==null)return null;try{return decryptPii(keys,field,stored);}catch{return null;}
+}
+function publicOrder(row:Row,keys:Keyring,showMockContact=false):Row {
+  const {customer_name,customer_phone,mockContact,...rest}=row;
+  if(showMockContact&&mockContact===true)return {...rest,customerName:contact(keys,'orders.customer_name',customer_name),customerPhone:contact(keys,'orders.customer_phone',customer_phone),contactUnmasked:true};
   return {...rest,customerName:masked(keys,'orders.customer_name',customer_name),customerPhone:masked(keys,'orders.customer_phone',customer_phone)};
 }
-export async function listAdmin(tx:SqlExecutor,kind:ListKind,p:ListParams,keys:()=>Keyring) {
+export async function listAdmin(tx:SqlExecutor,kind:ListKind,p:ListParams,keys:()=>Keyring,showMockContact=false) {
   const values:unknown[]=[];const where:string[]=[];
   function add(col:string,value:string|null,cast=''){if(value!==null){values.push(value);where.push(`t.${col}=$${values.length}${cast}`);}}
   add('status',p.status);add('order_number',p.orderNumber);add('show_session_id',p.sessionId,'::uuid');add('role',p.role);add('order_id',p.orderId,'::uuid');add('severity',p.severity);
   values.push(p.limit+1,p.offset);
-  const rows=await tx<Row>(`SELECT ${projections[kind]} FROM ${tables[kind]} t ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY t.created_at DESC,t.id DESC LIMIT $${values.length-1}::int OFFSET $${values.length}::int`,values);
-  const page=rows.slice(0,p.limit);const items=kind==='orders'?page.map(r=>publicOrder(r,keys())):page;
+  const rows=await tx<Row>(`SELECT ${projections[kind]}${kind==='orders'&&showMockContact?mockContactProjection:''} FROM ${tables[kind]} t ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY t.created_at DESC,t.id DESC LIMIT $${values.length-1}::int OFFSET $${values.length}::int`,values);
+  const page=rows.slice(0,p.limit);const items=kind==='orders'?page.map(r=>publicOrder(r,keys(),showMockContact)):page;
   return {items,limit:p.limit,offset:p.offset,hasMore:rows.length>p.limit};
 }
-export async function adminDetail(tx:SqlExecutor,kind:Exclude<ListKind,'refunds'>,id:string,keys:()=>Keyring) {
+export async function adminDetail(tx:SqlExecutor,kind:Exclude<ListKind,'refunds'>,id:string,keys:()=>Keyring,showMockContact=false) {
   if(!UUID.test(id))throw invalid();
-  const [row]=await tx<Row>(`SELECT ${projections[kind]} FROM ${tables[kind]} t WHERE t.id=$1::uuid`,[id]);if(!row)throw missing();
+  const [row]=await tx<Row>(`SELECT ${projections[kind]}${kind==='orders'&&showMockContact?mockContactProjection:''} FROM ${tables[kind]} t WHERE t.id=$1::uuid`,[id]);if(!row)throw missing();
   if(kind==='review-cases')return row; // arbitrary detail/resolution notes are intentionally withheld pending redaction contract
   if(kind==='payments')return {...row,logs:await tx(`SELECT id,from_status AS "fromStatus",to_status AS "toStatus",source,created_at AS "createdAt" FROM payment_status_logs WHERE payment_id=$1::uuid ORDER BY created_at,id`,[id])};
   const items=await tx(`SELECT i.id,i.session_seat_id AS "sessionSeatId",i.price::text AS price,s.seat_label AS "seatLabel",s.svg_seat_id AS "svgSeatId",h.status AS "holdStatus",h.ended_at AS "holdEndedAt",k.id AS "ticketId",k.ticket_number AS "ticketNumber",k.status AS "ticketStatus" FROM order_items i JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats s ON s.id=ss.seat_id LEFT JOIN seat_holds h ON h.order_item_id=i.id LEFT JOIN tickets k ON k.order_item_id=i.id WHERE i.order_id=$1::uuid ORDER BY i.id`,[id]);
   const payments=await tx(`SELECT ${projections.payments} FROM payments t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
   const refunds=await tx(`SELECT ${projections.refunds} FROM refunds t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
   const logs=await tx(`SELECT id,from_status AS "fromStatus",to_status AS "toStatus",source,admin_id AS "adminId",created_at AS "createdAt" FROM order_status_logs WHERE order_id=$1::uuid ORDER BY created_at,id`,[id]);
-  return {...publicOrder(row,keys()),items,payments,refunds,logs};
+  return {...publicOrder(row,keys(),showMockContact),items,payments,refunds,logs};
 }
 export async function adminSessionSeats(tx:SqlExecutor,id:string) {
   if(!UUID.test(id))throw invalid();

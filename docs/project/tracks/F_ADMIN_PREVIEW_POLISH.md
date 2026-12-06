@@ -1,0 +1,3 @@
+# Rehearsal console follow-up
+User requested visible name/phone, remove hidden session direct lookup, one audit search.
+Approved director SUPER_ADMIN in exact rehearsal environment with existing test operations flag receives decrypted contact only for MOCK-verified orders. All other accounts, non-MOCK orders and production retain existing masking/PII reveal policy. No real PII in logs, no customer or provider changes. Audit search uses bound server-side literal text against administrator, IDs, whitelisted seat reason, direct order number and seat label; action filter remains. Remove UUID lookup form, retain order-to-seat deep links. No migration. CI and browser verification required.

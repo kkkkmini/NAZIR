@@ -58,7 +58,7 @@ function LiveOrdersList() {
     <>
       <PageHeader
         title="예매 관리"
-        description="예매번호로 찾거나 상태·회차로 좁혀 봅니다. 이름·연락처 검색은 서버 검색 기능(BE-20·BE-36) 연결 후 제공합니다. 고객 정보는 서버가 가린 값으로 표시합니다."
+        description="예매번호로 찾거나 상태·회차로 좁혀 봅니다. 이름·연락처 검색은 서버 검색 기능(BE-20·BE-36) 연결 후 제공합니다."
         actions={
           <>
             <span className="adm-fresh" style={{ alignSelf: "center" }}>
@@ -178,7 +178,7 @@ function LiveOrdersList() {
                     </td>
                     <td data-label="예매자">{o.customerName ?? <span className="muted">—</span>}</td>
                     <td data-label="연락처" className="mono">
-                      {o.customerPhone ? `끝자리 ${o.customerPhone.slice(-4)}` : <span className="muted">—</span>}
+                      {o.customerPhone ? (o.contactUnmasked?o.customerPhone:`끝자리 ${o.customerPhone.slice(-4)}`) : <span className="muted">—</span>}
                     </td>
                     <td data-label="회차">{sessionLabel(o.sessionId) ?? <span className="muted">확인 중</span>}</td>
                     <td data-label="금액" className="num">

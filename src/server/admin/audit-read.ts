@@ -6,7 +6,7 @@ import { type AdminRouteDeps,response,unauthorized,unavailable,failure,token } f
 import { UUID } from './queries';
 const invalid=()=>new AppError('VALIDATION_FAILED','조회 조건이 올바르지 않습니다.');
 export async function listAudit(tx:SqlExecutor,params:URLSearchParams){
-  const allowed=['limit','offset','adminId','targetId','action'];
+  const allowed=['limit','offset','adminId','targetId','action','q'];
   for(const k of params.keys())if(!allowed.includes(k)||params.getAll(k).length!==1)throw invalid();
   function integer(key:string,d:number,min:number,max:number){const s=params.get(key);if(s===null)return d;if(!/^\d{1,6}$/.test(s)||Number(s)<min||Number(s)>max)throw invalid();return Number(s);}
   const limit=integer('limit',50,1,100),offset=integer('offset',0,0,10000);
@@ -16,9 +16,11 @@ export async function listAudit(tx:SqlExecutor,params:URLSearchParams){
     if(key==='action'?!/^[A-Z_]{1,100}$/.test(v):!UUID.test(v))throw invalid();
     values.push(v);where.push(`l.${col}=$${values.length}${key==='action'?'':'::uuid'}`);
   }
+  const query=params.get('q')?.trim();
+  if(query){if(query.length>60||/[\x00-\x1f\x7f]/u.test(query))throw invalid();values.push(query);const bind='$'+values.length;where.push(`(strpos(lower(concat_ws(' ',a.name,l.admin_id::text,l.target_id::text,CASE WHEN l.admin_id IS NULL THEN '시스템' END,CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN left(l.after_data->>'reason',200) END,o.order_number,s.seat_label)),lower(${bind}::text))>0)`);}
   values.push(limit+1,offset);
   // Explicit allowlist: seat statuses/reasons only; no other raw JSON/evidence/PII fields.
-  const rows=await tx(`SELECT l.id,l.admin_id AS "adminId",a.name AS "adminName",l.action,l.target_type AS "targetType",l.target_id AS "targetId",l.created_at AS "createdAt",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN l.before_data->>'status' END AS "beforeStatus",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN l.after_data->>'status' END AS "afterStatus",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN left(l.after_data->>'reason',200) END AS reason FROM admin_audit_logs l LEFT JOIN admins a ON a.id=l.admin_id ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY l.created_at DESC,l.id DESC LIMIT $${values.length-1}::int OFFSET $${values.length}::int`,values);
+  const rows=await tx(`SELECT l.id,l.admin_id AS "adminId",a.name AS "adminName",l.action,l.target_type AS "targetType",l.target_id AS "targetId",l.created_at AS "createdAt",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN l.before_data->>'status' END AS "beforeStatus",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN l.after_data->>'status' END AS "afterStatus",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN left(l.after_data->>'reason',200) END AS reason FROM admin_audit_logs l LEFT JOIN admins a ON a.id=l.admin_id LEFT JOIN orders o ON l.target_type='ORDER' AND o.id=l.target_id LEFT JOIN session_seats ss ON l.target_type='SESSION_SEAT' AND ss.id=l.target_id LEFT JOIN seats s ON s.id=ss.seat_id ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY l.created_at DESC,l.id DESC LIMIT $${values.length-1}::int OFFSET $${values.length}::int`,values);
   return {items:rows.slice(0,limit),limit,offset,hasMore:rows.length>limit};
 }
 export async function handleAuditRead(request:Request,deps:AdminRouteDeps):Promise<Response>{

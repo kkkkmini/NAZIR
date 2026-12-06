@@ -11,3 +11,5 @@ describe('admin audit read',()=>{
     for(const q of ['limit=101','limit=1&limit=2','offset=10001','adminId=x','action=x','raw=true'])await expect(listAudit(exec,new URLSearchParams(q))).rejects.toMatchObject({code:'VALIDATION_FAILED'});
   });
 });
+
+it('searches server-side across authorized audit fields with literal parameters',async()=>{const tx:SqlExecutor=async<T>(sql:string,params:unknown[])=>{expect(sql).toContain('lower($1::text)');expect(sql).toContain('o.order_number');expect(sql).toContain('s.seat_label');expect(params).toEqual(["테스트 %",51,0]);return [] as T[];};expect((await listAudit(tx,new URLSearchParams({q:"테스트 %"}))).items).toEqual([]);});

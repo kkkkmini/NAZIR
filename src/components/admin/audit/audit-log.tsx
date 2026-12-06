@@ -6,7 +6,7 @@ import { ActivityView, SettingsTabs } from "../settings/ops-settings";
 import Link from "../ui/link";
 import { useState, type FormEvent } from "react";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
-import { formatDateTime, UUID_RE } from "../model/format";
+import { formatDateTime } from "../model/format";
 import { AUDIT_ACTION, textOf } from "../model/labels";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
@@ -46,27 +46,15 @@ function LiveAuditLogView() {
   const adminId = qs.get("adminId");
   const targetId = qs.get("targetId");
   const action = qs.get("action");
+  const query=qs.get("q");
   const allowed = can("AUDIT_READ");
   const list = useAsync(
-    () => (allowed ? api.auditLogs({ limit: PAGE_SIZE_DEFAULT, offset, adminId, targetId, action }) : Promise.resolve(null)),
-    [allowed, offset, adminId, targetId, action],
+    () => (allowed ? api.auditLogs({ limit: PAGE_SIZE_DEFAULT, offset, adminId, targetId, action,q:query }) : Promise.resolve(null)),
+    [allowed, offset, adminId, targetId, action,query],
   );
 
-  const [adminInput, setAdminInput] = useState(adminId ?? "");
-  const [targetInput, setTargetInput] = useState(targetId ?? "");
-  const [inputError, setInputError] = useState<string | null>(null);
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const a = adminInput.trim();
-    const t = targetInput.trim();
-    if ((a && !UUID_RE.test(a)) || (t && !UUID_RE.test(t))) {
-      setInputError("관리자 ID와 대상 ID는 전체 UUID로 입력하세요.");
-      return;
-    }
-    setInputError(null);
-    qs.set({ adminId: a || null, targetId: t || null });
-  }
+  const [draft,setDraft]=useState(query??adminId??targetId??"");
+  function submit(e:FormEvent){e.preventDefault();qs.set({q:draft.trim()||null,adminId:null,targetId:null,offset:null});}
 
   if (!allowed) {
     return (
@@ -84,7 +72,8 @@ function LiveAuditLogView() {
     <>
       <PageHeader title="작업 기록" description="관리자 작업 기록입니다(최신순). 좌석 작업의 사유와 상태 변경을 확인합니다." />
       <SettingsTabs />
-      <form className="adm-filters" onSubmit={submit}>
+      <form className="adm-searchbar" onSubmit={submit}>
+        <input type="search" className="adm-input adm-search-input" placeholder="관리자 이름, 작업 사유, 예매번호, 좌석" aria-label="작업 기록 검색" value={draft} maxLength={60} onChange={e=>setDraft(e.target.value)} />
         <Select className="adm-select" value={action ?? ""} onChange={(e) => qs.set({ action: e.target.value || null })} aria-label="작업 유형">
           <option value="">모든 작업</option>
           {Object.entries(AUDIT_ACTION).map(([k, v]) => (
@@ -93,26 +82,22 @@ function LiveAuditLogView() {
             </option>
           ))}
         </Select>
-        <input className="adm-input mono" placeholder="관리자 ID (UUID)" value={adminInput} onChange={(e) => setAdminInput(e.target.value)} aria-label="관리자 ID" style={{ width: 300 }} />
-        <input className="adm-input mono" placeholder="대상 ID (UUID)" value={targetInput} onChange={(e) => setTargetInput(e.target.value)} aria-label="대상 ID" style={{ width: 300 }} />
         <button type="submit" className="adm-btn">
           검색
         </button>
-        {(adminId || targetId || action) && (
+        {(adminId || targetId || action || query) && (
           <button
             type="button"
             className="adm-btn adm-btn-ghost"
             onClick={() => {
-              setAdminInput("");
-              setTargetInput("");
-              qs.set({ adminId: null, targetId: null, action: null });
+              setDraft("");
+              qs.set({ q:null,adminId: null, targetId: null, action: null,offset:null });
             }}
           >
             필터 초기화
           </button>
         )}
       </form>
-      {inputError && <Callout tone="red">{inputError}</Callout>}
       {list.status === "error" ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : !list.data ? (
