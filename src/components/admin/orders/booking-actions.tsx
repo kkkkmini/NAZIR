@@ -137,7 +137,7 @@ export function RefundWizard({ booking, onClose, onDone }: { booking: BookingDet
 }
 
 /* ───────── 사유 하나로 끝나는 작업(중복 결제 반환·환불 다시 처리) ───────── */
-export function ReasonAction({ title, description, confirmLabel, run, onClose, onDone, tone = "primary" }: { title: string; description: string; confirmLabel: string; run: (reason: string) => Promise<RefundOutcome | unknown>; onClose: () => void; onDone: () => void; tone?: "primary" | "danger" }) {
+export function ReasonAction({ title, description, confirmLabel, run, onClose, onDone, tone = "primary", noReason = false }: { title: string; description: string; confirmLabel: string; run: (reason: string) => Promise<RefundOutcome | unknown>; onClose: () => void; onDone: () => void; tone?: "primary" | "danger"; noReason?: boolean }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -149,7 +149,7 @@ export function ReasonAction({ title, description, confirmLabel, run, onClose, o
       tone={tone}
       busy={busy}
       error={error}
-      confirmDisabled={!reasonOk(reason)}
+      confirmDisabled={!noReason && !reasonOk(reason)}
       onClose={onClose}
       onConfirm={async () => {
         setBusy(true);
@@ -163,7 +163,7 @@ export function ReasonAction({ title, description, confirmLabel, run, onClose, o
         }
       }}
     >
-      <ReasonField value={reason} onChange={setReason} label="사유(필수)" />
+      {!noReason && <ReasonField value={reason} onChange={setReason} label="사유(필수)" />}
     </ConfirmDialog>
   );
 }

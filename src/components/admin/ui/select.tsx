@@ -165,7 +165,11 @@ export function Select({
               aria-disabled={o.disabled || undefined}
               data-active={i === active || undefined}
               onPointerEnter={() => setActive(i)}
-              onClick={() => pick(i)}
+              // 감싼 <label>의 기본 동작(버튼 다시 클릭 → 목록 재열림)을 막는다.
+              onClick={(e) => {
+                e.preventDefault();
+                pick(i);
+              }}
             >
               <span>{o.label}</span>
               {o.value === value && (

@@ -5,7 +5,7 @@ const { chromium, devices } = require('playwright');
 const BASE = process.env.BASE || 'http://localhost:3108';
 const results = []; const shots = [];
 const ok = (n, pass, d = '') => { results.push({ n, pass, d }); console.log((pass ? 'PASS ' : 'FAIL ') + n + (pass ? '' : ' — ' + d)); };
-const shot = async (p, name, caption) => { const f = (process.env.SHOTS || '/tmp') + '/' + name + '.png'; await p.screenshot({ path: f }); shots.push({ file: f, caption }); };
+const shot = async (p, name, caption) => { const f = __dirname + '/shots/' + name + '.png'; await p.screenshot({ path: f }); shots.push({ file: f, caption }); };
 const geo = (p) => p.evaluate(() => { const r = document.querySelector('.adm-venue-inner').getBoundingClientRect(); const v = document.querySelector('.adm-venue'); const a = document.querySelector('[data-seat="seat-a-01"]').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), a1: [Math.round(a.x), Math.round(a.y)], scale: document.querySelector('.adm-venue-inner').dataset.scale, sl: v.scrollLeft, st: v.scrollTop }; });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const state = (p) => p.evaluate(() => ({
@@ -140,7 +140,7 @@ const seat = (p, view, n) => p.locator(`.adm-vseat[data-seat-id][data-view="${vi
     await ctx.close();
   }
   await b.close();
-  require('fs').writeFileSync((process.env.SHOTS || '/tmp') + '/seat-stability.json', JSON.stringify({ results, shots }, null, 1));
+  require('fs').writeFileSync(__dirname + '/stab.json', JSON.stringify({ results, shots }, null, 1));
   const failed = results.filter((r) => !r.pass).length;
   console.log(`\n${results.length - failed}/${results.length} passed`);
   if (failed) process.exitCode = 1;

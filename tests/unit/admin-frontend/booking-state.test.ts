@@ -70,7 +70,7 @@ describe("예외 안내(R34)", () => {
     expect(g.next).toMatch(/다시 실행하지 마세요/);
   });
   it("같은 '검토 필요'라도 원인을 구체적으로 설명", () => {
-    expect(bookingGuide({ state: "NEEDS_REVIEW", flags: [], openCases: ["AMOUNT_MISMATCH"] })!.what).toMatch(/승인 금액이 주문 금액과 다릅니다/);
+    expect(bookingGuide({ state: "NEEDS_REVIEW", flags: [], openCases: ["AMOUNT_MISMATCH"] })!.what).toMatch(/실제 결제 금액이 주문 금액과 다릅니다/);
     expect(bookingGuide({ state: "NEEDS_REVIEW", flags: [], openCases: ["DISALLOWED_METHOD"] })!.what).toMatch(/허용하지 않은 결제 수단/);
     expect(bookingGuide({ state: "APPROVED_NOT_ISSUED", flags: [], openCases: ["UNFULFILLABLE_APPROVAL"] })!.what).toMatch(/점유 시간이 끝난 뒤/);
   });

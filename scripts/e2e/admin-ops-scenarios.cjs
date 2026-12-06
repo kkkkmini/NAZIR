@@ -6,7 +6,7 @@ const BASE = process.env.BASE || 'http://localhost:3108';
 const D = BASE + '/admin/demo';
 const results = []; const shots = [];
 const ok = (n, pass, d = '') => { results.push({ n, pass: !!pass, d }); console.log((pass ? 'PASS ' : 'FAIL ') + n + (pass ? '' : ' — ' + d)); };
-const shot = async (p, name, caption, full = false) => { const f = (process.env.SHOTS || '/tmp') + '/' + name + '.png'; await p.screenshot({ path: f, fullPage: full }); shots.push({ file: f, caption }); };
+const shot = async (p, name, caption, full = false) => { const f = __dirname + '/shots/' + name + '.png'; await p.screenshot({ path: f, fullPage: full }); shots.push({ file: f, caption }); };
 const ready = async (p) => { await p.waitForLoadState('networkidle'); await p.waitForTimeout(400); };
 const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
 
@@ -27,7 +27,7 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
   for (const t of orderTasks) {
     const want = Number((t.count.match(/(\d+)\s*$/) || t.count.match(/(\d+)/) || [0, NaN])[1]);
     await p.goto(BASE + t.href); await p.waitForSelector('.adm-table tbody tr, .adm-empty'); await ready(p);
-    const cnt = p.locator('p.muted', { hasText: '전체 예매 중' });
+    await p.waitForFunction(() => /건/.test(document.querySelector('.adm-result-count')?.textContent ?? '')); const cnt = p.locator('.adm-result-count');
     const total = (await cnt.count()) ? num(await cnt.innerText()) : 0;
     ok(`업무 건수 = 목록 건수: ${t.href.split('?')[1]}`, want === total, `${want} vs ${total}`);
   }
@@ -37,7 +37,7 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
   await p.evaluate(() => window.scrollTo(0, 600)); await p.waitForTimeout(200);
   const y0 = await p.evaluate(() => Math.round(window.scrollY));
   const row = p.locator('.adm-table tbody tr').nth(12); const rowName = (await row.locator('td.adm-card-title b').innerText()).trim();
-  await row.click(); await p.waitForSelector('.adm-summary'); await ready(p);
+  await row.click(); await p.waitForSelector('[data-testid=booking-facts]'); await ready(p);
   const crumb = p.locator('.adm-crumb a');
   ok('상세에 ‘← 예매 목록’ 버튼', (await crumb.innerText()).trim() === '← 예매 목록');
   await shot(p, 'q-01-detail-back', 'R32 예매 상세 — 왼쪽 위 ‘← 예매 목록’(목록의 상태 필터·페이지·스크롤 위치로 복귀)');
@@ -64,14 +64,14 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
   for (let i = 0; i < 10 && !linked; i++) { await sold.nth(i).click(); await p.waitForTimeout(300); linked = (await p.locator('.adm-owner a', { hasText: '예매' }).count()) > 0; if (!linked) await sold.nth(i).click(); }
   if (linked) {
     const seatUrl = new URL(p.url());
-    await p.locator('.adm-owner a', { hasText: '예매' }).first().click(); await p.waitForSelector('.adm-summary'); await ready(p);
+    await p.locator('.adm-owner a', { hasText: '예매' }).first().click(); await p.waitForSelector('[data-testid=booking-facts]'); await ready(p);
     ok('좌석 관리에서 진입 → ‘← 좌석 관리’', (await p.locator('.adm-crumb a').innerText()).trim() === '← 좌석 관리');
     await p.locator('.adm-crumb a').click(); await p.waitForSelector('[data-venue-grid]');
     ok('좌석 관리 같은 회차로 복귀', new URL(p.url()).searchParams.get('session') !== null && p.url().includes('/admin/demo/seats'), `${seatUrl} → ${p.url()}`);
   } else ok('좌석 관리 → 예매 상세 링크', false, '판매 좌석 소유 예매 링크 없음');
 
   /* ── R34: 예외 상태별 안내(정상에는 없음) ── */
-  const openFirst = async (q) => { await p.goto(D + '/orders?' + q); await p.waitForSelector('.adm-table tbody tr, .adm-empty'); await ready(p); if (!(await p.locator('.adm-table tbody tr').count())) return false; await p.locator('.adm-table tbody tr').first().click(); await p.waitForSelector('.adm-summary'); await ready(p); return true; };
+  const openFirst = async (q) => { await p.goto(D + '/orders?' + q); await p.waitForSelector('.adm-table tbody tr, .adm-empty'); await ready(p); if (!(await p.locator('.adm-table tbody tr').count())) return false; await p.locator('.adm-table tbody tr').first().click(); await p.waitForSelector('[data-testid=booking-facts]'); await ready(p); return true; };
   const guide = async () => ((await p.locator('.adm-guide').count()) ? await p.locator('.adm-guide').innerText() : null);
   const cases = [
     ['state=CONFIRMED', null, null, '정상 예매'],
@@ -93,10 +93,10 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
     if (re === null) ok(`${label}: 불필요한 안내 없음`, g === null, g ?? '');
     else ok(`${label}: 안내 표시`, g && re.test(g), g ?? 'none');
     if (q === 'state=PAYMENT_UNKNOWN') ok('결과 미확정: 취소·환불 버튼 없음', (await p.locator('.adm-page-head button', { hasText: '취소·환불' }).count()) === 0);
-    if (q === 'state=REFUND_PROCESSING') ok('결과 확인 중: ‘PG 결과 확인’ 있고 ‘다시 처리’ 없음', (await p.locator('button', { hasText: 'PG 결과 확인' }).count()) > 0 && (await p.locator('button', { hasText: '다시 처리' }).count()) === 0);
+    if (q === 'state=REFUND_PROCESSING') ok('환불 상태 확인 중: ‘환불 상태 확인’ 있고 재실행 버튼 없음', (await p.locator('button', { hasText: '환불 상태 확인' }).count()) > 0 && (await p.locator('button', { hasText: /다시 환불|환불 실행/ }).count()) === 0);
     if (q === 'state=PAYMENT_PENDING' || q === 'state=PAYMENT_FAILED') {
-      const s = await p.locator('.adm-summary').innerText();
-      ok(`${label}: 결제 승인 ‘없음’·미발권 표시(주문 금액을 결제 금액처럼 보이지 않음)`, /결제 승인\s*없음/.test(s) && /유효 티켓\s*0 \//.test(s), s.replace(/\n/g, ' '));
+      const s = await p.locator('[data-testid=booking-facts]').innerText();
+      ok(`${label}: 결제 금액 ‘결제 전/실패’·유효 티켓 0 표시(주문 금액을 결제 금액처럼 보이지 않음)`, /결제 금액\s*(결제 전|결제 실패)/.test(s) && /유효 티켓\s*0 \//.test(s), s.replace(/\n/g, ' '));
     }
     if (q === 'state=ORDER_CANCELED' || q === 'state=EXPIRED') {
       const t = await p.locator('.adm-panel', { hasText: '결제' }).filter({ has: p.locator('h2', { hasText: /^결제$/ }) }).innerText();
@@ -119,13 +119,13 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
   const reqTask = p.locator('.adm-task', { hasText: '환불 요청' });
   const reqBefore = Number((await reqTask.innerText()).match(/(\d+)\s*$/)[1]);
   await reqTask.click(); await p.waitForSelector('.adm-table tbody tr'); await ready(p);
-  await p.locator('.adm-table tbody tr').first().click(); await p.waitForSelector('.adm-summary'); await ready(p);
+  await p.locator('.adm-table tbody tr').first().click(); await p.waitForSelector('[data-testid=booking-facts]'); await ready(p);
   const orderNo = (await p.locator('.adm-page-head p .mono').innerText()).trim();
   ok('B: 상세에 요청 내용(좌석·금액)과 해야 할 일', /환불 요청이 접수/.test((await guide()) ?? '') && (await p.locator('.adm-callout', { hasText: '환불 요청' }).count()) > 0);
   await shot(p, 'q-08-refund-request', 'R35-B 등록된 환불 요청 — 요청 좌석·금액, 해야 할 일, ‘환불 처리’');
-  await p.locator('.adm-callout button', { hasText: '환불 처리' }).first().click();
+  await p.locator('.adm-callout button', { hasText: '환불 실행' }).first().click();
   await p.waitForSelector('[role=dialog]'); await p.fill('[role=dialog] input.adm-input', '고객 요청 확인 완료');
-  await p.click('[role=dialog] footer .adm-btn-primary'); await p.waitForSelector('[role=dialog]', { state: 'detached' }); await p.waitForTimeout(700);
+  await p.click('[role=dialog] footer .adm-btn:not([data-close])'); await p.waitForSelector('[role=dialog]', { state: 'detached' }); await p.waitForTimeout(700);
   const badge = await p.locator('.adm-page-head h1:not(.adm-sr-only) .adm-badge').first().innerText();
   ok('B: 처리 후 상태가 부분 취소/취소 완료로 갱신', /부분 취소|취소 완료/.test(badge), badge);
   ok('B: 결제·환불 내역에 환불 완료', (await p.locator('.adm-panel', { has: p.locator('h2', { hasText: /^환불$/ }) }).locator('.adm-badge', { hasText: /완료/ }).count()) > 0);
@@ -142,8 +142,8 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
   /* ── R35-A: 전화 요청 — 검색 → 상세 → 취소·환불 → 결과 ── */
   await p.goto(D + '/orders?state=CONFIRMED'); await p.waitForSelector('.adm-table tbody tr'); await ready(p);
   const name = (await p.locator('.adm-table tbody tr td.adm-card-title b').nth(3).innerText()).trim();
-  await p.fill('.adm-search-input', name); await p.click('.adm-searchbar button[type=submit]'); await p.waitForTimeout(800); await ready(p);
-  await p.locator('.adm-table tbody tr', { hasText: name }).first().click(); await p.waitForSelector('.adm-summary'); await ready(p);
+  await p.fill('.adm-sfield-input', name); await p.press('.adm-sfield-input', 'Enter'); await p.waitForTimeout(800); await ready(p);
+  await p.locator('.adm-table tbody tr', { hasText: name }).first().click(); await p.waitForSelector('[data-testid=booking-facts]'); await ready(p);
   ok('A: 정상 예매에는 안내 없음', (await guide()) === null);
   await p.click('.adm-page-head button:has-text("취소·환불")');
   await p.locator('.adm-checklist input:not(:disabled)').first().check();
@@ -154,8 +154,8 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
   await p.click('[role=dialog] footer .adm-btn-primary'); await p.click('[role=dialog] footer .adm-btn-danger');
   await p.waitForSelector('[role=dialog]', { state: 'detached' }); await p.waitForTimeout(700);
   ok('A: 결과 — 부분 취소/취소 완료, 티켓 무효', /부분 취소|취소 완료/.test(await p.locator('.adm-page-head h1:not(.adm-sr-only)').innerText()) && (await p.locator('td .adm-badge', { hasText: '무효' }).count()) > 0);
-  const sum = await p.locator('.adm-summary').innerText();
-  ok('A: 금액 구분 — 주문·결제 승인·환불 완료', /주문 금액/.test(sum) && /결제 승인/.test(sum) && /환불\s*완료/.test(sum), sum.replace(/\n/g, ' '));
+  const sum = await p.locator('[data-testid=booking-facts]').innerText();
+  ok('A: 금액 구분 — 주문 금액·결제 금액·환불 완료', /주문 금액/.test(sum) && /결제 금액/.test(sum) && /환불\s*완료/.test(sum), sum.replace(/\n/g, ' '));
   // 같은 좌석 다시 환불 불가
   if (await p.locator('.adm-page-head button:has-text("취소·환불")').count()) {
     await p.click('.adm-page-head button:has-text("취소·환불")');

@@ -11,7 +11,7 @@ import { AdminApiError, type AdminMe } from "../api/client";
 import type { ActivityQuery, ActivityRow, BookingDetail, BookingFlag, BookingQuery, BookingRow, BookingStateKey, OpsApi, OpsSummary, RefundOutcome, RefundQuote, ServiceItem, SessionSummary, SheetsStatus, TaskItem } from "../api/ops";
 import type { AdminSeat, OrderDetail } from "../api/types";
 import type { Capability } from "../model/permissions";
-import { bookingState } from "../model/booking";
+import { bookingState, quickTabOf } from "../model/booking";
 import { CASE_TYPE } from "../model/labels";
 import { DEMO_PRICE, DEMO_SHOW, type DemoAudit, type DemoOrder, type DemoPayment, type DemoRefund, type DemoSeat, type DemoSession, type DemoStore } from "./data";
 
@@ -192,11 +192,11 @@ export function buildOps(c: OpsContext): OpsApi {
     const dead = s.outbox.filter((e) => e.status === "DEAD").length;
     const tasks: TaskItem[] = [
       { key: "REFUND_REQUESTED", label: "환불 요청", hint: "요청 내용을 확인하고 처리하세요", count: byState("REFUND_REQUESTED"), tone: "amber", href: "/admin/orders?state=REFUND_REQUESTED" },
-      { key: "REFUND_FAILED", label: "환불 실패", hint: "PG가 거절한 환불 — 같은 건을 다시 처리", count: byState("REFUND_FAILED"), tone: "red", href: "/admin/orders?state=REFUND_FAILED" },
-      { key: "APPROVED_NOT_ISSUED", label: "승인 후 발권 실패", hint: "결제됐지만 티켓이 없는 예매", count: byState("APPROVED_NOT_ISSUED"), tone: "red", href: "/admin/orders?state=APPROVED_NOT_ISSUED" },
+      { key: "REFUND_FAILED", label: "환불 실패", hint: "결제사가 거절한 환불 — 같은 건을 다시 환불", count: byState("REFUND_FAILED"), tone: "red", href: "/admin/orders?state=REFUND_FAILED" },
+      { key: "APPROVED_NOT_ISSUED", label: "결제 완료 후 티켓 발급 실패", hint: "결제됐지만 티켓이 없는 예매", count: byState("APPROVED_NOT_ISSUED"), tone: "red", href: "/admin/orders?state=APPROVED_NOT_ISSUED" },
       { key: "NEEDS_REVIEW", label: "별도 검토 필요", hint: "금액 불일치 등 자동 확정이 멈춘 예매", count: byState("NEEDS_REVIEW"), tone: "red", href: "/admin/orders?state=NEEDS_REVIEW" },
-      { key: "PAYMENT_UNKNOWN_PROLONGED", label: "결제 결과 미확정 지연", hint: "자동 재조회가 30분 넘게 결론을 못 낸 결제", count: byFlag("PAYMENT_UNKNOWN_PROLONGED"), tone: "amber", href: "/admin/orders?flag=PAYMENT_UNKNOWN_PROLONGED" },
-      { key: "EXCESS_PAYMENT", label: "중복·초과 결제 반환", hint: "반환하지 않은 승인 금액이 남은 예매", count: byFlag("EXCESS_PAYMENT"), tone: "red", href: "/admin/orders?flag=EXCESS_PAYMENT" },
+      { key: "PAYMENT_UNKNOWN_PROLONGED", label: "결제 결과 미확정 지연", hint: "자동 확인이 30분 넘게 결론을 못 낸 결제", count: byFlag("PAYMENT_UNKNOWN_PROLONGED"), tone: "amber", href: "/admin/orders?flag=PAYMENT_UNKNOWN_PROLONGED" },
+      { key: "EXCESS_PAYMENT", label: "중복·초과 결제 환불", hint: "환불하지 않은 중복 결제 금액이 남은 예매", count: byFlag("EXCESS_PAYMENT"), tone: "red", href: "/admin/orders?flag=EXCESS_PAYMENT" },
       { key: "SHEETS_FAILED", label: "Google Sheets 전송 실패", hint: "명단에 반영되지 않은 예매가 있습니다", count: dead, tone: "amber", href: "/admin/sheets" },
       { key: "OTHER_CASES", label: "기타 확인 필요", hint: "예매에 연결되지 않은 알림·환불 결과 확인 지연", count: other, tone: "gray", href: "/admin/review-cases" },
     ];
@@ -265,7 +265,7 @@ export function buildOps(c: OpsContext): OpsApi {
     const report = s.monitoring.reports[0];
     return [
       { key: "BOOKING", label: "예매 시스템", state: "OK", detail: "좌석 점유 만료 처리가 1분 전에 정상 실행됐습니다." },
-      { key: "PAYMENT", label: "결제 시스템", state: unknown ? "WARN" : "OK", detail: unknown ? `결과를 확정하지 못한 결제 ${unknown}건 — 자동 재조회 중` : "최근 결제 승인·재조회 정상" },
+      { key: "PAYMENT", label: "결제 시스템", state: unknown ? "WARN" : "OK", detail: unknown ? `결과를 확정하지 못한 결제 ${unknown}건 — 자동 확인 중` : "최근 결제 승인·재조회 정상" },
       { key: "DATA", label: "데이터 정합성", state: report && report.matchedLedgerRows === report.reportEntries ? "OK" : "UNKNOWN", detail: report ? `최근 대사 ${report.reportEntries}건 중 ${report.matchedLedgerRows}건 일치` : "대사 결과 없음" },
       { key: "SHEETS", label: "Google Sheets 연동", state: dead ? "WARN" : "OK", detail: dead ? `전송 실패 ${dead}건 — 명단 일부가 최신이 아닙니다` : "최근 전송 정상" },
     ];
@@ -332,7 +332,7 @@ export function buildOps(c: OpsContext): OpsApi {
             return true;
           })
           .map(row)
-          .filter((r) => (!q.state || r.state === q.state) && (!q.flag || r.flags.includes(q.flag)))
+          .filter((r) => (!q.state || r.state === q.state) && (!q.flag || r.flags.includes(q.flag)) && (!q.tab || quickTabOf(r.state, r.flags) === q.tab))
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         const offset = q.offset ?? 0;
         const limit = q.limit ?? 50;
@@ -422,16 +422,16 @@ export function buildOps(c: OpsContext): OpsApi {
           const p = s.payments.find((x) => x.id === paymentId);
           if (!p) throw err(404, "NOT_FOUND", "결제를 찾을 수 없습니다.");
           // 실패한 반환 건이 있으면 새 반환을 만들지 않는다(PG에서 실제 취소됐을 수 있음 — 같은 건을 다시 처리).
-          if (s.refunds.some((r) => r.paymentId === p.id && r.status === "FAILED")) throw conflict("EXCESS_REFUND_FAILED", "실패한 반환 건이 있습니다. 새 반환 대신 그 건을 다시 처리하세요.");
+          if (s.refunds.some((r) => r.paymentId === p.id && r.status === "FAILED")) throw conflict("EXCESS_REFUND_FAILED", "실패한 환불 건이 있습니다. 새 환불 대신 그 건을 다시 환불하세요.");
           const bal = excessBalance(p);
-          if (bal <= BigInt(0)) throw conflict("NOTHING_TO_RETURN", "반환할 금액이 없습니다.");
+          if (bal <= BigInt(0)) throw conflict("NOTHING_TO_RETURN", "환불할 중복 결제 금액이 없습니다.");
           const o = findOrder(p.orderId);
           const r: DemoRefund = { id: c.newId(), orderId: o.id, paymentId: p.id, refundType: "PAYMENT_EXCESS", totalAmount: bal.toString(), status: "COMPLETED", provider: p.provider, verifiedAt: c.iso(), completedAt: c.iso(), createdAt: c.iso(), itemIds: [], intake: true, approved: true, pgExecuted: true, providerRefundId: `demo_cancel_${c.newId().slice(-6)}`, candidates: [], evidenceMatched: true, reason: why };
           s.refunds.unshift(r);
           p.refundedAmount = String(BigInt(p.refundedAmount) + bal);
           for (const cs of s.cases) if (cs.paymentId === p.id && cs.status !== "RESOLVED") Object.assign(cs, { status: "RESOLVED", resolvedAt: c.iso(), resolutionAction: "CREATE_EXCESS_REFUND_REQUEST" });
-          c.audit("REFUND_COMPLETE", "REFUND", r.id, { orderId: o.id, sessionId: o.sessionId, before: "중복 결제", after: "반환 완료", reason: why });
-          return { refundId: r.id, status: "COMPLETED", amount: r.totalAmount, message: "중복·초과 결제 금액을 반환했습니다(데모 — 실제 결제 취소 없음)." };
+          c.audit("REFUND_COMPLETE", "REFUND", r.id, { orderId: o.id, sessionId: o.sessionId, before: "중복 결제", after: "환불 완료", reason: why });
+          return { refundId: r.id, status: "COMPLETED", amount: r.totalAmount, message: "중복·초과 결제 금액을 환불했습니다(데모 — 실제 결제 취소 없음)." };
         }),
       ),
 
@@ -442,7 +442,9 @@ export function buildOps(c: OpsContext): OpsApi {
         const r = s.refunds.find((x) => x.id === refundId);
         if (!r) throw err(404, "NOT_FOUND", "환불을 찾을 수 없습니다.");
         if (r.status === "COMPLETED") return { refundId, status: "COMPLETED", amount: r.totalAmount, message: "이미 완료된 환불입니다." };
-        if (!(inflight(r) || r.status === "FAILED")) throw conflict(r.status);
+        // 상태 확인 중인 환불은 실행하지 않는다(이중 취소 방지) — verifyRefund로만 결과를 확인한다.
+        if (r.status === "VERIFYING") throw conflict("REFUND_VERIFYING", "환불 상태를 확인하는 중입니다. 다시 실행하지 말고 ‘환불 상태 확인’을 사용하세요.");
+        if (!(r.status === "REQUESTED" || r.status === "FAILED")) throw conflict(r.status);
         const o = findOrder(r.orderId);
         if (r.refundType === "PAYMENT_EXCESS") {
           r.status = "COMPLETED";
@@ -454,7 +456,26 @@ export function buildOps(c: OpsContext): OpsApi {
           r.failure = undefined;
           settleSeatRefund(o, r, why);
         }
-        return { refundId, status: "COMPLETED", amount: r.totalAmount, message: "환불 처리를 완료했습니다(데모 — 실제 결제 취소 없음)." };
+        return { refundId, status: "COMPLETED", amount: r.totalAmount, message: "환불을 실행했습니다(데모 — 실제 결제 취소 없음)." };
+      }),
+
+    verifyRefund: (refundId) =>
+      c.wait((): RefundOutcome => {
+        c.need("REFUND_REQUEST");
+        const r = s.refunds.find((x) => x.id === refundId);
+        if (!r) throw err(404, "NOT_FOUND", "환불을 찾을 수 없습니다.");
+        if (r.status === "COMPLETED") return { refundId, status: "COMPLETED", amount: r.totalAmount, message: "이미 환불이 완료되었습니다." };
+        if (r.status !== "VERIFYING") throw conflict(r.status, "상태 확인 대상이 아닙니다.");
+        // 데모 시나리오: 결제사 조회 결과 '취소 완료'. 결제 취소를 다시 실행하지 않고 기록만 완료로 맞춘다.
+        const o = findOrder(r.orderId);
+        if (r.refundType === "PAYMENT_EXCESS") {
+          r.status = "COMPLETED";
+          r.completedAt = r.verifiedAt = c.iso();
+          const p = s.payments.find((x) => x.id === r.paymentId)!;
+          p.refundedAmount = String(BigInt(p.refundedAmount) + BigInt(r.totalAmount));
+          c.audit("REFUND_COMPLETE", "REFUND", r.id, { orderId: o.id, sessionId: o.sessionId, before: "환불 상태 확인 중", after: "환불 완료", reason: "환불 상태 확인" });
+        } else settleSeatRefund(o, r, "환불 상태 확인");
+        return { refundId, status: "COMPLETED", amount: r.totalAmount, message: "결제사 확인 결과 환불이 완료되었습니다(데모)." };
       }),
 
     changeSeat: (seatId, op, reason) =>

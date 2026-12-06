@@ -27,7 +27,7 @@ export function RefundsList() {
       <PageHeader
         crumbs={[TECH_CRUMB]}
         title="환불 원장(기술 진단)"
-        description="수동 환불 6단계: 요청 기록 → 접수·미사용 확인 → 최고 관리자 승인 → PG 상점관리자에서 실제 취소 → 실행 기록 → 서버 검증. 처리는 주문 상세의 ‘환불’에서 합니다."
+        description="수동 환불 6단계: 요청 기록 → 접수·미사용 확인 → 최고 관리자 승인 → 결제사 상점관리자에서 실제 취소 → 실행 기록 → 서버 검증. 처리는 주문 상세의 ‘환불’에서 합니다."
         actions={
           <>
             <span className="adm-fresh" style={{ alignSelf: "center" }}>
@@ -40,7 +40,7 @@ export function RefundsList() {
         }
       />
       <Callout tone="blue">
-        이 콘솔은 PG 취소를 자동으로 실행하지 않습니다. 실제 환불은 외부 PG 관리자 화면에서 이루어지고, 콘솔은 그 실행을 기록한 뒤 서버의 PG 조회로 결과를 검증합니다. 차등 수수료는 적용되지 않습니다(좌석 가격 전액).
+        이 콘솔은 결제 취소를 자동으로 실행하지 않습니다. 실제 환불은 결제사 관리자 화면에서 이루어지고, 콘솔은 그 실행을 기록한 뒤 서버의 PG 조회로 결과를 검증합니다. 차등 수수료는 적용되지 않습니다(좌석 가격 전액).
       </Callout>
       <div className="adm-filters">
         <div className="adm-filter">

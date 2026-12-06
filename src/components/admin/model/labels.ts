@@ -36,13 +36,13 @@ export const PAYMENT_METHOD: Record<string, string> = { CARD: "카드", EASY_PAY
 
 export const REFUND_STATUS: Record<string, LabelDef> = {
   REQUESTED: { label: "요청됨", tone: "blue" },
-  VERIFYING: { label: "PG 결과 검증 중", tone: "amber" },
+  VERIFYING: { label: "환불 상태 확인 중", tone: "amber" },
   COMPLETED: { label: "환불 완료", tone: "green" },
   FAILED: { label: "환불 실패", tone: "red" },
   WITHDRAWN: { label: "철회", tone: "gray" },
 };
 
-export const REFUND_TYPE: Record<string, string> = { SEAT: "좌석 환불", PAYMENT_EXCESS: "초과 결제 반환" };
+export const REFUND_TYPE: Record<string, string> = { SEAT: "좌석 환불", PAYMENT_EXCESS: "중복·초과 결제 환불" };
 
 export const CASE_STATUS: Record<string, LabelDef> = {
   OPEN: { label: "미처리", tone: "red" },
@@ -111,9 +111,9 @@ export const HOLD_STATUS: Record<string, string> = {
 
 export const LOG_SOURCE: Record<string, string> = {
   API: "고객 요청",
-  RETURN: "PG 복귀",
+  RETURN: "결제창 복귀",
   WEBHOOK: "웹훅",
-  PG_REQUERY: "PG 재조회",
+  PG_REQUERY: "결제 상태 다시 확인",
   EXPIRY_JOB: "만료 작업",
   ADMIN: "관리자",
   SYSTEM: "시스템",
@@ -150,12 +150,12 @@ export const AUDIT_ACTION: Record<string, string> = {
   REFUND_REQUEST: "환불 요청 기록",
   SEAT_REFUND_INTAKE: "환불 접수·미사용 확인",
   REFUND_APPROVE: "환불 승인",
-  REFUND_PG_EXECUTED: "PG 취소 실행 기록",
-  REFUND_SELECT_CANCEL: "PG 취소 거래 선택",
+  REFUND_PG_EXECUTED: "결제 취소 기록",
+  REFUND_SELECT_CANCEL: "취소 거래 선택",
   REFUND_WITHDRAW: "환불 요청 철회",
   PII_REVEAL: "개인정보 원문 열람",
   ACKNOWLEDGE: "정보성 사안 확인 종료",
-  PAYMENT_REQUERY: "결제 재조회 요청",
+  PAYMENT_REQUERY: "결제 상태 다시 확인",
   OUTBOX_RETRY: "연동 재전송",
   SEAT_MOVE: "좌석 이동",
   REFUND_COMPLETE: "환불 완료",
@@ -193,15 +193,15 @@ export const REASON_TEXT: Record<string, string> = {
   DUPLICATE_INTAKE: "접수 기록이 중복되어 있습니다. 개발 확인이 필요합니다.",
   INTAKE_REQUIRED: "좌석 환불은 접수·미사용 확인을 먼저 기록해야 합니다.",
   // 검증
-  PROVIDER_UNAVAILABLE: "PG 취소 조회가 연결되지 않아 검증할 수 없습니다. 환불은 검증 중 상태로 유지됩니다.",
-  PAYMENT_IDENTITY_MISMATCH: "PG 조회 결과의 결제 정보가 일치하지 않습니다.",
-  INVALID_EVIDENCE: "PG 조회 결과를 신뢰할 수 없습니다.",
+  PROVIDER_UNAVAILABLE: "결제사 조회가 연결되지 않아 환불 상태를 확인할 수 없습니다. 환불은 ‘환불 상태 확인 중’으로 유지됩니다.",
+  PAYMENT_IDENTITY_MISMATCH: "결제사 조회 결과의 결제 정보가 일치하지 않습니다.",
+  INVALID_EVIDENCE: "결제사 조회 결과를 신뢰할 수 없습니다.",
   SELECTED_CANCEL_NOT_VERIFIED: "선택한 취소 거래가 검증되지 않았습니다.",
   NO_VERIFIED_CANDIDATE: "금액이 일치하는 검증된 취소 거래가 없습니다.",
-  REFUND_NOT_VERIFYING: "서버 검증 조건이 충족되지 않았습니다(검증 중 상태, PG 실행 기록, 승인 결제의 PG 결제 키가 모두 필요). 결제 상세를 확인하세요.",
+  REFUND_NOT_VERIFYING: "서버 검증 조건이 충족되지 않았습니다(검증 중 상태, 결제 취소 기록, 결제사 결제 키가 모두 필요). 결제 상세를 확인하세요.",
   SELECTION_ALREADY_RECORDED: "이미 다른 취소 거래가 선택되어 있습니다.",
   SEAT_REFUND_NOT_READY: "좌석 환불의 최종 정산 연결이 아직 비활성화되어 있습니다. 환불은 검증 중 상태로 유지됩니다.",
-  EXCESS_REFUND_NOT_READY: "초과 결제 환불의 최종 정산 조건(PG 실행 기록·취소 거래 번호 등)이 아직 충족되지 않았습니다. 검증 중 상태로 유지됩니다.",
+  EXCESS_REFUND_NOT_READY: "초과 결제 환불의 최종 정산 조건(결제 취소 기록·취소 거래 번호 등)이 아직 충족되지 않았습니다. 검증 중 상태로 유지됩니다.",
 };
 
 /** 오류 코드별 기본 안내(서버 message가 있으면 함께 보여준다). */

@@ -28,7 +28,7 @@ export const BOOKING_STATE_LABEL: Record<BookingStateKey, string> = {
   PAYMENT_CONFIRMING: "결제 확인 중",
   PAYMENT_UNKNOWN: "결제 결과 미확정",
   NEEDS_REVIEW: "별도 검토 필요",
-  APPROVED_NOT_ISSUED: "승인 후 발권 실패",
+  APPROVED_NOT_ISSUED: "결제 완료 후 티켓 발급 실패",
   UNFULFILLED: "발권 불가 종료",
   EXPIRED: "예매 시간 만료",
   ORDER_CANCELED: "결제 전 취소",
@@ -111,7 +111,7 @@ export interface BookingGuide {
 }
 
 const CASE_CAUSE: Record<string, string> = {
-  AMOUNT_MISMATCH: "승인 금액이 주문 금액과 다릅니다",
+  AMOUNT_MISMATCH: "실제 결제 금액이 주문 금액과 다릅니다",
   DISALLOWED_METHOD: "허용하지 않은 결제 수단으로 승인됐습니다",
   MERCHANT_ID_MISMATCH: "다른 가맹점 ID로 승인됐습니다",
   APPROVAL_EVIDENCE_INCOMPLETE: "승인 증빙이 불완전합니다",
@@ -130,11 +130,11 @@ export function bookingGuide(input: { state: BookingStateKey; flags: string[]; o
       const long = flags.includes("PAYMENT_UNKNOWN_PROLONGED");
       return {
         tone: long ? "amber" : "blue",
-        what: "결제창은 끝났지만 PG 승인 결과를 아직 확정하지 못했습니다.",
+        what: "결제창은 끝났지만 결제 결과를 아직 확정하지 못했습니다.",
         now: "좌석은 이 고객을 위해 보호 중이며 티켓은 발권되지 않았습니다. 결제가 실제로 됐는지는 아직 모릅니다.",
         next: long
-          ? "자동 재조회가 30분 이상 결론을 내지 못했습니다. 결제 화면에서 PG 결과를 다시 조회하고, 확인될 때까지 고객에게 재결제나 환불을 안내하지 마세요."
-          : "자동 재조회 중입니다. 조치하지 말고 기다리세요. 고객에게 재결제나 환불을 안내하지 마세요.",
+          ? "자동 확인이 30분 이상 결론을 내지 못했습니다. 확인 필요 사안에서 ‘결제 상태 다시 확인’을 실행하고, 확인될 때까지 고객에게 재결제나 환불을 안내하지 마세요."
+          : "시스템이 결제 상태를 자동으로 다시 확인하는 중입니다. 조치하지 말고 기다리세요. 고객에게 재결제나 환불을 안내하지 마세요.",
         operator: long,
         actions: long ? ["OPEN_PAYMENTS", "OPEN_CASES"] : [],
       };
@@ -144,7 +144,7 @@ export function bookingGuide(input: { state: BookingStateKey; flags: string[]; o
         tone: "red",
         what: `${cause ?? "결제는 승인됐지만 자동으로 예매를 확정할 수 없습니다"}. 자동 확정이 멈췄습니다.`,
         now: "결제는 승인됐고 티켓은 발권되지 않았습니다. 좌석은 보호 중입니다.",
-        next: "확인 필요 사안에서 원인을 확인하고 처리 방법(좌석 해제 후 반환 등)을 결정하세요. 결제가 모두 종료된 뒤에만 좌석 해제가 가능합니다.",
+        next: "확인 필요 사안에서 원인을 확인하고 처리 방법(좌석 해제 후 환불 등)을 결정하세요. 결제가 모두 종료된 뒤에만 좌석 해제가 가능합니다.",
         operator: true,
         actions: ["OPEN_CASES", "OPEN_PAYMENTS"],
       };
@@ -153,7 +153,7 @@ export function bookingGuide(input: { state: BookingStateKey; flags: string[]; o
         tone: "red",
         what: "좌석 점유 시간이 끝난 뒤 결제가 승인돼 발권하지 못했습니다.",
         now: "고객은 결제됐지만 티켓이 없습니다. 좌석은 이미 다른 고객에게 판매됐을 수 있습니다.",
-        next: "확인 필요 사안에서 좌석 해제(발권 불가 확정)를 처리한 뒤 승인 금액 전액을 반환하세요. 고객에게 연락해 상황을 안내하세요.",
+        next: "확인 필요 사안에서 좌석 해제(발권 불가 확정)를 처리한 뒤 실제 결제 금액 전액을 환불하세요. 고객에게 연락해 상황을 안내하세요.",
         operator: true,
         actions: ["OPEN_CASES"],
       };
@@ -161,9 +161,9 @@ export function bookingGuide(input: { state: BookingStateKey; flags: string[]; o
       return flags.includes("EXCESS_PAYMENT")
         ? {
             tone: "red",
-            what: "발권 불가로 종료됐지만 승인된 결제가 아직 반환되지 않았습니다.",
-            now: "티켓 없음 · 결제 승인 금액 일부 또는 전부가 고객에게 남아 있지 않습니다.",
-            next: "남은 승인 금액을 반환하세요.",
+            what: "발권 불가로 종료됐지만 결제된 금액이 아직 환불되지 않았습니다.",
+            now: "티켓 없음 · 실제 결제 금액의 일부 또는 전부가 아직 환불되지 않았습니다.",
+            next: "남은 결제 금액을 환불하세요.",
             operator: true,
             actions: ["EXCESS_RETURN"],
           }
@@ -180,10 +180,10 @@ export function bookingGuide(input: { state: BookingStateKey; flags: string[]; o
     case "REFUND_PROCESSING":
       return {
         tone: input.hasRefundVerifyCase ? "amber" : "blue",
-        what: "PG 취소를 실행했고 결과를 확인하는 중입니다.",
+        what: "결제 취소를 요청했고 환불 상태를 확인하는 중입니다.",
         now: "환불 결과가 아직 확정되지 않았습니다. 티켓은 무효 처리 전입니다.",
         next: input.hasRefundVerifyCase
-          ? "결과 확인이 지연되고 있습니다. PG 결과를 다시 확인하세요. 결과 확인 전에는 환불을 다시 실행하지 마세요(이중 환불 위험)."
+          ? "결과 확인이 지연되고 있습니다. ‘환불 상태 확인’을 실행하세요. 결과 확인 전에는 환불을 다시 실행하지 마세요(이중 환불 위험)."
           : "자동 재확인 중입니다. 결과 확인 전에는 환불을 다시 실행하지 마세요(이중 환불 위험).",
         operator: !!input.hasRefundVerifyCase,
         actions: ["REFUND_VERIFY"],
@@ -191,7 +191,7 @@ export function bookingGuide(input: { state: BookingStateKey; flags: string[]; o
     case "REFUND_FAILED":
       return {
         tone: "red",
-        what: "PG가 환불을 거절했습니다(실패 확정).",
+        what: "결제사가 환불을 거절했습니다(실패 확정).",
         now: "고객에게 돈이 돌아가지 않았고 티켓은 유효합니다.",
         next: "실패 사유를 확인한 뒤 같은 환불 건을 다시 처리하세요. 새 환불을 만들지 마세요.",
         operator: true,
@@ -210,4 +210,37 @@ export function bookingGuide(input: { state: BookingStateKey; flags: string[]; o
       // 정상 진행·종료 상태는 안내 없음. 단, 정상 예매에 남은 중복 결제는 별도 경고(상세 화면)로 보인다.
       return null;
   }
+}
+
+/**
+ * R42 예매 관리 빠른 탭. 대시보드 ‘처리 필요 업무’와 같은 판정을 쓴다(건수 일치).
+ * - 처리 필요: 운영자가 직접 처리해야 하는 예매(환불 요청·실패, 결제 후 티켓 미발급, 별도 검토, 결제 확인 지연, 중복·초과 결제). 정상 결제 대기·자동 확인 중은 제외.
+ * - 예매 완료: 유효 티켓이 있고 처리할 일이 없는 예매(부분 취소 포함 — 남은 좌석이 유효).
+ * - 취소 완료: 전액 환불·결제 전 취소(유효 티켓 없음, 처리할 일 없음).
+ * - 나머지(결제 대기·확인 중·환불 상태 확인 중·만료·발권 불가 종료)는 ‘전체’와 상세 상태 필터로 조회.
+ * 한 예매는 한 탭에만 속한다(여러 문제가 있어도 중복 표시 없음). 처리 필요가 우선.
+ */
+export const QUICK_TABS = ["confirmed", "action", "canceled"] as const;
+export type QuickTab = (typeof QUICK_TABS)[number];
+export const QUICK_TAB_LABEL: Record<QuickTab | "all", string> = { all: "전체", confirmed: "예매 완료", action: "처리 필요", canceled: "취소 완료" };
+const ACTION_STATES: BookingStateKey[] = ["REFUND_REQUESTED", "REFUND_FAILED", "APPROVED_NOT_ISSUED", "NEEDS_REVIEW", "UNKNOWN"];
+const ACTION_FLAGS = ["PAYMENT_UNKNOWN_PROLONGED", "EXCESS_PAYMENT", "REFUND_FAILED"];
+
+export function needsAction(state: BookingStateKey, flags: readonly string[]): boolean {
+  return ACTION_STATES.includes(state) || flags.some((f) => ACTION_FLAGS.includes(f));
+}
+
+export function quickTabOf(state: BookingStateKey, flags: readonly string[]): QuickTab | null {
+  if (needsAction(state, flags)) return "action";
+  if (state === "CONFIRMED" || state === "PARTIAL_CANCELED") return "confirmed";
+  if (state === "CANCELED" || state === "ORDER_CANCELED") return "canceled";
+  return null;
+}
+
+/** 이 탭에서 나올 수 있는 상세 상태(탭과 상세 상태가 충돌해 이유 없이 빈 결과가 나오지 않도록 선택지를 좁힌다). */
+export function statesForTab(tab: QuickTab | null, all: readonly BookingStateKey[]): BookingStateKey[] {
+  if (!tab) return [...all];
+  if (tab === "confirmed") return ["CONFIRMED", "PARTIAL_CANCELED"];
+  if (tab === "canceled") return ["CANCELED", "ORDER_CANCELED"];
+  return all.filter((s) => ACTION_STATES.includes(s) || ["CONFIRMED", "PARTIAL_CANCELED", "PAYMENT_UNKNOWN", "REFUND_PROCESSING"].includes(s));
 }

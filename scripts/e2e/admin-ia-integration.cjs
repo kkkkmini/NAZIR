@@ -1,19 +1,20 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- 독립 실행 Node 스크립트(CommonJS) */
 // 실행: 데모 빌드를 띄운 뒤 BASE=http://localhost:3108 SHOTS=/tmp node scripts/e2e/admin-ia-integration.cjs (CI 미포함 수동 검증, 실패 시 종료 코드 1)
 // A-2 페이지 계층·예매 상세 통합 E2E: 16개 업무 흐름 + 경로 전수. 실패는 종료 코드 1.
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { chromium } = require('playwright');
 const BASE = process.env.BASE || 'http://localhost:3108';
 const D = BASE + '/admin/demo';
 const results = []; const shots = [];
 const ok = (n, pass, d = '') => { results.push({ n, pass: !!pass, d }); console.log((pass ? 'PASS ' : 'FAIL ') + n + (pass ? '' : ' — ' + d)); };
-const shot = async (p, name, caption, full = false) => { const f = (process.env.SHOTS || '/tmp') + '/' + name + '.png'; await p.screenshot({ path: f, fullPage: full }); shots.push({ file: f, caption }); };
+const shot = async (p, name, caption, full = false) => { const f = __dirname + '/shots/' + name + '.png'; await p.screenshot({ path: f, fullPage: full }); shots.push({ file: f, caption }); };
 const ready = async (p) => { await p.waitForLoadState('networkidle'); await p.waitForTimeout(300); };
 const GLOBAL_LIST = /\/admin\/demo\/(payments|refunds|review-cases)(\/|\?|$)/;
 
 async function openFirst(p, q) {
   await p.goto(D + '/orders?' + q); await p.waitForSelector('.adm-table tbody tr, .adm-empty'); await ready(p);
   if (!(await p.locator('.adm-table tbody tr').count())) return false;
-  await p.locator('.adm-table tbody tr').first().click(); await p.waitForSelector('.adm-summary'); await ready(p); return true;
+  await p.locator('.adm-table tbody tr').first().click(); await p.waitForSelector('[data-testid=booking-facts]'); await ready(p); return true;
 }
 const mainLinks = (p) => p.$$eval('#adm-main a[href]', (as) => as.map((a) => a.getAttribute('href')));
 const navCurrent = (p) => p.$$eval('a[aria-current=page]', (as) => as.map((a) => a.textContent.trim()));
@@ -33,13 +34,13 @@ const navCurrent = (p) => p.$$eval('a[aria-current=page]', (as) => as.map((a) =>
     /* 1. 정상 검색·상세 — 검색어는 URL·기록에 남지 않고 복귀 시 유지 */
     await p.goto(D + '/orders'); await p.waitForSelector('.adm-table tbody tr'); await ready(p);
     const name = (await p.locator('.adm-table tbody tr td.adm-card-title b').first().innerText()).trim();
-    await p.fill('.adm-search-input', name); await p.press('.adm-search-input', 'Enter'); await ready(p);
+    await p.fill('.adm-sfield-input', name); await p.press('.adm-sfield-input', 'Enter'); await ready(p);
     ok(T('1 검색어가 주소에 없음'), !decodeURIComponent(p.url()).includes(name) && !new URL(p.url()).searchParams.has('q'), p.url());
     ok(T('1 검색 결과 표시'), (await p.locator('.adm-table tbody tr td.adm-card-title b', { hasText: name }).count()) > 0);
-    await p.locator('.adm-table tbody tr').first().click(); await p.waitForSelector('.adm-summary'); await ready(p);
+    await p.locator('.adm-table tbody tr').first().click(); await p.waitForSelector('[data-testid=booking-facts]'); await ready(p);
     ok(T('1 상세 주소에도 검색어 없음'), !decodeURIComponent(p.url()).includes(name), p.url());
     await p.locator('.adm-crumb a').click(); await p.waitForSelector('.adm-table tbody tr'); await ready(p);
-    ok(T('1 복귀 시 검색어·결과 유지'), (await p.inputValue('.adm-search-input')) === name && (await p.locator('.adm-table tbody tr td.adm-card-title b', { hasText: name }).count()) > 0);
+    ok(T('1 복귀 시 검색어·결과 유지'), (await p.inputValue('.adm-sfield-input')) === name && (await p.locator('.adm-table tbody tr td.adm-card-title b', { hasText: name }).count()) > 0);
     const hist = await p.evaluate(() => history.length);
     ok(T('1 브라우저 기록 길이 정상'), hist >= 1);
 
@@ -62,7 +63,7 @@ const navCurrent = (p) => p.$$eval('a[aria-current=page]', (as) => as.map((a) =>
       await p.waitForSelector('.adm-pay-extra');
       const ex = await p.locator('.adm-pay-extra').innerText();
       ok(T(`${label}: 펼치면 요청·승인·검증·이력`), /요청 금액/.test(ex) && /승인 금액/.test(ex) && /최근 검증/.test(ex) && /상태 변경 이력/.test(ex), ex.slice(0, 120));
-      ok(T(`${label}: 기술 ID는 접힌 기술 정보에만`), (await p.locator('.adm-pay-extra details.adm-tech[open]').count()) === 0 && !(await p.locator('#payments tbody tr').first().innerText()).match(/[0-9a-f]{8}-[0-9a-f]{4}/));
+      ok(T(`${label}: 일반 화면에 내부 ID·기술 정보 없음`), (await p.locator('#adm-main details', { hasText: '기술 정보' }).count()) === 0 && !(await p.locator('#adm-main').innerText()).match(/[0-9a-f]{8}-[0-9a-f]{4}/));
       }
       if (wantCase) {
         const has = (await p.locator('#cases .adm-case').count()) > 0;
@@ -79,7 +80,7 @@ const navCurrent = (p) => p.$$eval('a[aria-current=page]', (as) => as.map((a) =>
 
     /* 5'. 결과 지연 사안에서 PG 재조회를 상세 안에서 실행 → 결과 확인 */
     if (await openFirst(p, 'flag=PAYMENT_UNKNOWN_PROLONGED')) {
-      const btn = p.locator('#cases button', { hasText: 'PG 결제 재조회' });
+      const btn = p.locator('#cases button', { hasText: '결제 상태 다시 확인' });
       if (await btn.count()) {
         await btn.first().click(); await p.waitForSelector('[role=dialog]');
         await p.fill('[role=dialog] input.adm-input', '상세 화면에서 재조회 확인');
@@ -87,7 +88,7 @@ const navCurrent = (p) => p.$$eval('a[aria-current=page]', (as) => as.map((a) =>
         const after = await p.locator('#cases').innerText().catch(() => '');
         const pstat = await p.locator('#payments tbody tr').first().innerText();
         ok(T('5 재조회 결과가 같은 화면에 반영'), /재조회 결과/.test(after) || /승인|성공/.test(pstat), after.slice(0, 160) + ' | ' + pstat);
-        if (big) await shot(p, 'ia-02-requery', '결과 지연 — 예매 상세 안에서 PG 결제 재조회 실행 후 결과·결제 상태 확인', true);
+        if (big) await shot(p, 'ia-02-requery', '결과 지연 — 예매 상세 안에서 ‘결제 상태 다시 확인’ 실행 후 결과·결제 상태 확인', true);
       } else ok(T('5 재조회 버튼'), false, '없음');
     }
 
@@ -109,7 +110,7 @@ const navCurrent = (p) => p.$$eval('a[aria-current=page]', (as) => as.map((a) =>
     await p.locator('.adm-subtab', { hasText: '작업 기록' }).click(); await p.waitForURL(/\/audit/); await p.waitForSelector('.adm-table tbody tr'); await ready(p);
     const orderLink = p.locator('#adm-main a[href*="/admin/demo/orders/"]');
     if (await orderLink.count()) {
-      await orderLink.first().click(); await p.waitForSelector('.adm-summary'); await ready(p);
+      await orderLink.first().click(); await p.waitForSelector('[data-testid=booking-facts]'); await ready(p);
       ok(T('15 작업 기록 → 예매 상세, 되돌아가기 있음'), (await p.locator('.adm-crumb a').count()) === 1 && (await navCurrent(p)).includes('예매 관리'));
       await p.goBack(); await ready(p);
       ok(T('15 브라우저 뒤로 → 작업 기록'), /\/audit/.test(p.url()), p.url());
@@ -147,7 +148,7 @@ const navCurrent = (p) => p.$$eval('a[aria-current=page]', (as) => as.map((a) =>
     await ctx.close();
   }
   await b.close();
-  require('fs').writeFileSync((process.env.SHOTS || '/tmp') + '/integ.json', JSON.stringify(shots));
+  require('fs').writeFileSync(__dirname + '/shots/integ.json', JSON.stringify(shots));
   const f = results.filter((r) => !r.pass).length;
   console.log(`${results.length - f}/${results.length} passed`);
   process.exit(f ? 1 : 0);

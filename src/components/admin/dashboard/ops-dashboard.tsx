@@ -147,7 +147,7 @@ export function OpsDashboard() {
             {wonFull(String(Math.abs(today)))}
           </p>
           <Line data={salesTrend} />
-          <p className="adm-metric-foot">최근 14일 누적 추이 · 유효 티켓 기준(결제 승인 합계·정산액과 다름)</p>
+          <p className="adm-metric-foot">최근 14일 누적 추이 · 유효 티켓 기준(실제 결제 금액 합계·정산액과 다름)</p>
         </section>
       </div>
 

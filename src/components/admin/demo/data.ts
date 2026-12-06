@@ -446,7 +446,7 @@ export function createDemoStore(now: number = Date.now()): DemoStore {
   settleSeats(refund(pick(4, 3, 2), 1, { status: "REQUESTED", reason: "일행 1명 불참" }, now - 5 * DAY), now - 5 * DAY + 2 * HOUR); // 부분 취소
   settleSeats(refund(pick(5, 2, 2), "all", { status: "REQUESTED", reason: "개인 일정 변경" }, now - 4 * DAY), now - 4 * DAY + 3 * HOUR); // 전체 취소
   const failed = refund(pick(4, 2, 4), "all", { status: "FAILED", reason: "고객 요청(이메일)" }, now - 28 * HOUR);
-  failed.failure = "PG 취소 응답 시간 초과 — 결제사 결과 확인 후 다시 처리해야 합니다(데모 시나리오).";
+  failed.failure = "결제사 취소 응답 시간 초과 — 결제사가 거절로 확정, 같은 건을 다시 환불해야 합니다(데모 시나리오).";
   addAudit(staff.id, "REFUND_COMPLETE", "REFUND", failed.id, now - 27 * HOUR, { orderId: failed.orderId, reason: "고객 요청(이메일)", before: "환불 처리 중", after: "환불 실패", result: "FAILED" });
 
   /* 관리자 좌석 이동 이력(같은 회차·같은 가격) */

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useAdminApi } from "../api/context";
 import type { PaymentRow, ReviewCaseRow } from "../api/types";
 import { formatDateTime, formatWon } from "../model/format";
@@ -18,16 +18,17 @@ import { Callout, ErrorState, LoadingBlock, StatusBadge, useToast } from "../ui/
 type PayLike = Pick<PaymentRow, "id" | "status" | "role" | "methodType" | "requestedAmount" | "approvedAmount" | "approvedAt" | "createdAt"> & Partial<Pick<PaymentRow, "refundedAmount" | "lastVerifiedAt" | "cardCompany" | "easyPayProvider" | "provider">>;
 
 export function paymentCause(status: string): string | null {
-  if (status === "FAILED") return "PG가 결제를 승인하지 않았습니다(고객 카드 거절·한도·취소 등). 고객은 다시 결제할 수 있습니다.";
-  if (status === "UNKNOWN") return "PG 응답을 받지 못해 승인 여부가 확정되지 않았습니다. 서버가 자동으로 다시 조회합니다.";
-  if (status === "CONFIRMING") return "PG 승인 결과를 서버가 확인하는 중입니다.";
+  if (status === "FAILED") return "결제사가 결제를 승인하지 않았습니다(고객 카드 거절·한도·취소 등). 고객은 다시 결제할 수 있습니다.";
+  if (status === "UNKNOWN") return "결제사 응답을 받지 못해 결제 여부가 확정되지 않았습니다. 시스템이 자동으로 다시 확인합니다.";
+  if (status === "CONFIRMING") return "결제 결과를 시스템이 확인하는 중입니다.";
   if (status === "READY") return "결제창이 열렸고 고객이 아직 결제를 마치지 않았습니다.";
   return null;
 }
 
-function PaymentExtra({ id }: { id: string }) {
+function PaymentExtra({ id, refreshKey }: { id: string; refreshKey?: unknown }) {
   const api = useAdminApi();
-  const d = useAsync(() => api.payment(id), [id]);
+  // 예매를 다시 불러오면(결제 상태 다시 확인 등) 펼친 상세·이력도 다시 조회한다(GPT 검토 1).
+  const d = useAsync(() => api.payment(id), [id, refreshKey]);
   if (d.status === "error" && !d.data) return <ErrorState error={d.error} onRetry={d.reload} title="결제 이력을 불러오지 못했습니다" />;
   if (!d.data) return <LoadingBlock />;
   const p = d.data;
@@ -36,7 +37,7 @@ function PaymentExtra({ id }: { id: string }) {
       <dl className="adm-dl">
         <dt>요청 금액</dt>
         <dd className="num">{formatWon(p.requestedAmount)}</dd>
-        <dt>승인 금액</dt>
+        <dt>실제 결제 금액</dt>
         <dd className="num">{formatWon(p.approvedAmount)}</dd>
         <dt>환불 누적</dt>
         <dd className="num">{formatWon(p.refundedAmount)}</dd>
@@ -66,23 +67,12 @@ function PaymentExtra({ id }: { id: string }) {
           ))}
         </ol>
       )}
-      <details className="adm-tech">
-        <summary>기술 정보</summary>
-        <dl className="adm-dl">
-          <dt>결제 ID</dt>
-          <dd className="mono">{p.id}</dd>
-          <dt>PG</dt>
-          <dd>{p.provider}</dd>
-          <dt>통화</dt>
-          <dd>{p.currency}</dd>
-        </dl>
-      </details>
     </div>
   );
 }
 
-/** 이 예매의 결제 시도 전체. 핵심 정보만 한 줄, 자세히 펼치면 금액 구분·검증 시각·이력·기술 정보. */
-export function PaymentLedger({ payments }: { payments: PayLike[] }) {
+/** 이 예매의 결제 시도 전체. 핵심 정보만 한 줄, 자세히 펼치면 금액 구분·검증 시각·이력(내부 ID는 설정 › 기술 진단 결제 원장에서만). */
+export function PaymentLedger({ payments, refreshKey }: { payments: PayLike[]; refreshKey?: unknown }) {
   const [open, setOpen] = useState<string | null>(null);
   if (payments.length === 0) return <div className="adm-panel-body muted">결제 시도가 없습니다.</div>;
   const multi = payments.length > 1;
@@ -125,7 +115,7 @@ export function PaymentLedger({ payments }: { payments: PayLike[] }) {
               {open === p.id && (
                 <tr className="adm-row-extra">
                   <td colSpan={6}>
-                    <PaymentExtra id={p.id} />
+                    <PaymentExtra id={p.id} refreshKey={refreshKey} />
                   </td>
                 </tr>
               )}
@@ -139,21 +129,21 @@ export function PaymentLedger({ payments }: { payments: PayLike[] }) {
 
 /** 사안 유형별: 왜 생겼는지 / 운영자가 할 일. 서버가 지원하지 않는 처리는 할 수 있다고 쓰지 않는다. */
 const CASE_GUIDE: Record<string, { why: string; todo: string }> = {
-  PAYMENT_UNKNOWN_PROLONGED: { why: "PG 응답을 30분 이상 확정하지 못했습니다.", todo: "PG 재조회를 요청하세요. 결과가 확정되기 전에는 재결제·환불을 안내하지 마세요." },
-  EXCESS_PAYMENT: { why: "같은 예매에 결제가 한 번 더 승인됐습니다.", todo: "추가로 승인된 금액을 고객에게 반환하세요(아래 결제·환불에서 중복 결제 반환)." },
-  AMOUNT_MISMATCH: { why: "승인 금액이 주문 금액과 다릅니다.", todo: "결제 내역의 요청·승인 금액을 대조하세요. 증빙 기반 확정·조정은 서버 기능 추가 후 가능합니다(F 요청)." },
+  PAYMENT_UNKNOWN_PROLONGED: { why: "결제사 응답을 30분 이상 확정하지 못했습니다.", todo: "‘결제 상태 다시 확인’을 실행하세요. 결과가 확정되기 전에는 재결제·환불을 안내하지 마세요." },
+  EXCESS_PAYMENT: { why: "같은 예매에 결제가 한 번 더 이루어졌습니다.", todo: "중복·초과 결제 금액을 고객에게 환불하세요(화면 위 ‘중복 결제가 있습니다’에서 환불)." },
+  AMOUNT_MISMATCH: { why: "실제 결제 금액이 주문 금액과 다릅니다.", todo: "결제 내역의 요청 금액과 실제 결제 금액을 대조하세요. 증빙 기반 확정·조정은 서버 기능 추가 후 가능합니다(F 요청)." },
   DISALLOWED_METHOD: { why: "허용하지 않은 결제 수단으로 승인됐습니다.", todo: "결제 수단을 확인하고 환불 여부를 결정하세요. 확정 처리는 서버 기능 추가 후 가능합니다(F 요청)." },
-  UNFULFILLABLE_APPROVAL: { why: "좌석 점유가 끝난 뒤 결제가 승인되어 발권하지 못했습니다.", todo: "승인된 금액을 환불하세요. 같은 좌석이 남아 있어도 자동 발권되지 않습니다." },
-  REFUND_VERIFICATION_PENDING: { why: "PG 취소를 실행했지만 결과가 확정되지 않았습니다.", todo: "환불 결과 확인을 실행하세요. 환불을 다시 실행하지 마세요." },
-  REFUND_UNRECORDED: { why: "PG에는 취소가 있는데 콘솔 기록이 없습니다.", todo: "PG 관리자 화면과 대조해 기록하세요(서버 기능 추가 후, F 요청)." },
-  REFUND_MISMATCH: { why: "PG 환불 금액과 기록이 다릅니다.", todo: "환불 내역의 금액을 PG와 대조하세요." },
-  WEBHOOK_UNMATCHED: { why: "PG 알림이 이 예매와 맞지 않았습니다.", todo: "결제 상태가 정상인지 확인하세요. 정상이면 확인 후 종료합니다." },
-  WEBHOOK_FAILED: { why: "PG 알림 처리에 실패했습니다.", todo: "결제 상태를 확인하세요. 서버가 다시 처리합니다." },
+  UNFULFILLABLE_APPROVAL: { why: "좌석 점유 시간이 끝난 뒤 결제가 완료되어 티켓을 발급하지 못했습니다.", todo: "결제된 금액을 환불하세요. 같은 좌석이 남아 있어도 자동 발권되지 않습니다." },
+  REFUND_VERIFICATION_PENDING: { why: "결제 취소를 요청했지만 환불 상태가 확정되지 않았습니다.", todo: "‘환불 상태 확인’을 실행하세요. 환불을 다시 실행하지 마세요." },
+  REFUND_UNRECORDED: { why: "결제사에는 취소가 있는데 콘솔 기록이 없습니다.", todo: "결제사 관리자 화면과 대조해 기록하세요(서버 기능 추가 후, F 요청)." },
+  REFUND_MISMATCH: { why: "결제사 환불 금액과 기록이 다릅니다.", todo: "환불 내역의 금액을 결제사 기록과 대조하세요." },
+  WEBHOOK_UNMATCHED: { why: "결제사 알림이 이 예매와 맞지 않았습니다.", todo: "결제 상태가 정상인지 확인하세요. 정상이면 ‘확인 완료’를 누릅니다." },
+  WEBHOOK_FAILED: { why: "결제사 알림 처리에 실패했습니다.", todo: "결제 상태를 확인하세요. 서버가 다시 처리합니다." },
   QUOTA_MISMATCH: { why: "구매 한도 계산이 맞지 않습니다.", todo: "좌석·티켓 수를 확인하세요." },
   SEAT_OWNERSHIP_MISMATCH: { why: "좌석 소유 기록이 예매와 다릅니다.", todo: "좌석 관리에서 해당 좌석 상태를 확인하세요." },
   OUTBOX_DEAD: { why: "외부 연동(명단 등) 전송이 반복 실패했습니다.", todo: "설정 › Google Sheets 연동에서 상태를 확인하세요." },
-  APPROVAL_EVIDENCE_INCOMPLETE: { why: "승인 증빙이 불완전합니다.", todo: "PG 관리자 화면에서 승인을 확인하세요. 확정 처리는 서버 기능 추가 후 가능합니다(F 요청)." },
-  MERCHANT_ID_MISMATCH: { why: "다른 가맹점 ID로 승인됐습니다.", todo: "PG 설정을 확인하세요. 확정 처리는 서버 기능 추가 후 가능합니다(F 요청)." },
+  APPROVAL_EVIDENCE_INCOMPLETE: { why: "승인 증빙이 불완전합니다.", todo: "결제사 관리자 화면에서 결제를 확인하세요. 확정 처리는 서버 기능 추가 후 가능합니다(F 요청)." },
+  MERCHANT_ID_MISMATCH: { why: "다른 가맹점 ID로 승인됐습니다.", todo: "결제사 설정을 확인하세요. 확정 처리는 서버 기능 추가 후 가능합니다(F 요청)." },
 };
 
 export function caseGuide(caseType: string) {
@@ -219,7 +209,7 @@ export function OrderCases({ orderId, payments, ticketSummary, onChanged }: { or
                 <dd>처리 후 이 화면의 결제·티켓 상태와 처리 이력에 반영됩니다.</dd>
               </dl>
               {res && (
-                <Callout tone={res.tone} title="재조회 결과">
+                <Callout tone={res.tone} title="결제 상태 확인 결과">
                   {res.text}
                 </Callout>
               )}
@@ -227,7 +217,7 @@ export function OrderCases({ orderId, payments, ticketSummary, onChanged }: { or
                 <div className="adm-case-actions">
                   {acts.map((a) => (
                     <button key={a} type="button" className="adm-btn adm-btn-sm adm-btn-primary" onClick={() => setAct({ c, action: a })}>
-                      {a === "ACKNOWLEDGE" ? "확인 후 종료" : "PG 결제 재조회"}
+                      {a === "ACKNOWLEDGE" ? "확인 완료" : "결제 상태 다시 확인"}
                     </button>
                   ))}
                 </div>
@@ -245,7 +235,7 @@ export function OrderCases({ orderId, payments, ticketSummary, onChanged }: { or
             const a = act;
             setAct(null);
             if (a.action === "REQUERY") setResults((m) => ({ ...m, [a.c.id]: r }));
-            toast(a.action === "ACKNOWLEDGE" ? "사안을 확인 종료했습니다." : "PG 재조회를 실행했습니다.");
+            toast(a.action === "ACKNOWLEDGE" ? "사안을 확인 완료했습니다." : "결제 상태를 다시 확인했습니다.");
             cases.reload();
             onChanged();
           }}
@@ -253,4 +243,68 @@ export function OrderCases({ orderId, payments, ticketSummary, onChanged }: { or
       )}
     </section>
   );
+}
+
+/** ₩120,000 형식(예매 상세 상단 요약 전용). */
+export function krw(v: bigint | string): string {
+  const s = typeof v === "bigint" ? v.toString() : v;
+  if (!/^-?\d+$/.test(s)) return s;
+  const neg = s.startsWith("-");
+  return `${neg ? "−" : ""}₩${(neg ? s.slice(1) : s).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+}
+
+type RefundLike = { status: string; totalAmount: string };
+/** 상단 결제 정보: 주문 금액 ≠ 실제 결제 금액 ≠ 환불(완료/진행/실패). 결과 미확정이면 결제 금액을 단정하지 않는다. */
+export function paymentFacts(totalAmount: string, payments: Pick<PaymentRow, "status" | "approvedAmount">[], refunds: RefundLike[]) {
+  const sum = (xs: RefundLike[]) => xs.reduce((a, x) => a + BigInt(x.totalAmount), BigInt(0));
+  const paid = payments.reduce((a, p) => (p.status === "SUCCEEDED" && p.approvedAmount ? a + BigInt(p.approvedAmount) : a), BigInt(0));
+  const checking = payments.some((p) => p.status === "UNKNOWN" || p.status === "CONFIRMING");
+  return {
+    order: totalAmount,
+    paid,
+    paidNote: paid > BigInt(0) ? (paid !== BigInt(totalAmount) ? "주문 금액과 다름" : null) : checking ? "결제 확인 중" : payments.some((p) => p.status === "FAILED") ? "결제 실패" : "결제 전",
+    refundDone: sum(refunds.filter((r) => r.status === "COMPLETED")),
+    refundOpen: sum(refunds.filter((r) => r.status === "REQUESTED" || r.status === "VERIFYING")),
+    refundFailed: sum(refunds.filter((r) => r.status === "FAILED")),
+  };
+}
+
+export type Fact = { label: string; value: ReactNode; note?: ReactNode; tone?: "muted" | "red" | "amber" };
+
+/** R39: 예매 상세 상단 — 예매 정보 | 결제 정보 두 묶음(개별 박스 없음). */
+export function BookingFacts({ booking, payment }: { booking: Fact[]; payment: Fact[] }) {
+  const group = (title: string, rows: Fact[]) => (
+    <section className="adm-facts-group" aria-label={title}>
+      <h2>{title}</h2>
+      <dl>
+        {rows.map((r) => (
+          <div key={r.label} data-tone={r.tone}>
+            <dt>{r.label}</dt>
+            <dd>
+              {r.value}
+              {r.note && <small>{r.note}</small>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+  return (
+    <div className="adm-facts" data-testid="booking-facts">
+      {group("예매 정보", booking)}
+      {group("결제 정보", payment)}
+    </div>
+  );
+}
+
+export function paymentFactRows(f: ReturnType<typeof paymentFacts>): Fact[] {
+  const rows: Fact[] = [
+    { label: "주문 금액", value: krw(f.order) },
+    f.paid > BigInt(0) ? { label: "결제 금액", value: krw(f.paid), note: f.paidNote ?? undefined, tone: f.paidNote ? "amber" : undefined } : { label: "결제 금액", value: f.paidNote, tone: "muted" },
+  ];
+  if (f.refundDone > BigInt(0)) rows.push({ label: "환불 완료", value: krw(f.refundDone) });
+  if (f.refundOpen > BigInt(0)) rows.push({ label: "환불 진행 중", value: krw(f.refundOpen), tone: "amber" });
+  if (f.refundFailed > BigInt(0)) rows.push({ label: "환불 실패", value: krw(f.refundFailed), tone: "red" });
+  if (rows.length === 2) rows.push({ label: "환불", value: "없음", tone: "muted" });
+  return rows;
 }

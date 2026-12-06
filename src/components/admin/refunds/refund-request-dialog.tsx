@@ -66,7 +66,7 @@ export function RefundRequestDialog({ order, onClose, onCreated }: { order: Orde
   return (
     <ConfirmDialog
       title="환불 요청 기록"
-      description="요청만 기록합니다. 실제 PG 취소는 최고 관리자 승인 후 토스 상점관리자에서 실행하고, 그 결과를 콘솔에서 기록·검증합니다."
+      description="요청만 기록합니다. 실제 결제 취소는 최고 관리자 승인 후 토스 상점관리자에서 실행하고, 그 결과를 콘솔에서 기록·검증합니다."
       confirmLabel={`${formatWon(total || "0")} 환불 요청`}
       busy={m.busy}
       error={m.error}
@@ -95,7 +95,7 @@ export function RefundRequestDialog({ order, onClose, onCreated }: { order: Orde
                   setPaymentId((t === "SEAT" ? primaries[0] : excesses[0])?.id ?? "");
                 }}
               >
-                {t === "SEAT" ? "좌석 환불" : "초과 결제 반환"}
+                {t === "SEAT" ? "좌석 환불" : "중복·초과 결제 환불"}
               </button>
             ))}
           </div>
@@ -156,7 +156,7 @@ export function RefundRequestDialog({ order, onClose, onCreated }: { order: Orde
         </div>
       ) : (
         <div className="adm-field">
-          <label htmlFor="rf-amount">반환 금액(원)</label>
+          <label htmlFor="rf-amount">환불 금액(원)</label>
           <input id="rf-amount" className="adm-input num" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))} />
           {(touched || amount) && amountErr && <span className="adm-hint" style={{ color: "var(--adm-red-fg)" }}>{amountErr}</span>}
         </div>

@@ -32,6 +32,9 @@ export function SeatManager() {
   const env = useAdminEnv();
   const requested = UUID_RE.test(raw) ? raw.toLowerCase() : null;
   const sessionId = requested ?? dir.sessions[0]?.id ?? null;
+  // R41: 예매 상세 → '배치도에서 보기'. 주문 ID(개인정보 아님)로 현재 유효 좌석을 조회해 선택만 한다(변경 작업 없음).
+  const orderParam = q.get("order");
+  const orderId = requested && UUID_RE.test(orderParam) ? orderParam.toLowerCase() : null;
   const [direct, setDirect] = useState("");
 
   return (
@@ -40,7 +43,7 @@ export function SeatManager() {
       {dir.status === "error" && !dir.data ? (
         <ErrorState error={dir.error} onRetry={dir.reload} title="회차 목록을 불러오지 못했습니다" />
       ) : (
-        <SessionPicker sessions={dir.sessions} loading={!dir.data} value={sessionId} onChange={(id) => q.set({ session: id })} />
+        <SessionPicker sessions={dir.sessions} loading={!dir.data} value={sessionId} onChange={(id) => q.set({ session: id, order: null })} />
       )}
       {env.mode === "live" && (
         <details className="adm-details" style={{ margin: "-6px 0 14px" }}>
@@ -60,7 +63,7 @@ export function SeatManager() {
         </details>
       )}
       {sessionId ? (
-        <SessionSeats key={sessionId} sessionId={sessionId} onChanged={dir.reload} />
+        <SessionSeats key={`${sessionId}:${orderId ?? ""}`} sessionId={sessionId} orderId={orderId} onChanged={dir.reload} />
       ) : dir.data ? (
         <EmptyState title="표시할 회차가 없습니다">공개된 공연의 회차가 없습니다.</EmptyState>
       ) : (
@@ -70,7 +73,13 @@ export function SeatManager() {
   );
 }
 
-function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: () => void }) {
+/** 예매의 현재 유효 좌석(발권·사용 티켓). 회차가 다르면 아무것도 고르지 않는다. */
+export function bookingSeatIds(order: { sessionId: string; items: { sessionSeatId: string; ticketStatus: string | null }[] }, sessionId: string, seatIds: Set<string>): string[] | null {
+  if (order.sessionId !== sessionId) return null;
+  return order.items.filter((i) => (i.ticketStatus === "ISSUED" || i.ticketStatus === "USED") && seatIds.has(i.sessionSeatId)).map((i) => i.sessionSeatId);
+}
+
+function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; orderId: string | null; onChanged: () => void }) {
   const api = useAdminApi();
   const env = useAdminEnv();
   const ops = useOps();
@@ -87,6 +96,8 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
   const [op, setOp] = useState<SeatOp | null>(null);
   const [results, setResults] = useState<{ op: SeatOp; list: SeatOpResult[]; at: number } | null>(null);
   const [filter, setFilter] = useState<SeatView | "ALL">("ALL");
+  const booking = useAsync(() => (orderId ? api.order(orderId) : Promise.resolve(null)), [orderId]);
+  const [applied, setApplied] = useState<string | null>(null);
 
   const seats = useMemo(() => data.data?.seats ?? [], [data.data]);
   const binding = useMemo(() => (data.data ? bindLayout(data.data.version, seats) : null), [data.data, seats]);
@@ -113,6 +124,15 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
   // 실서버는 예비 사석을 따로 표시하지 않는다 — 사석 칸은 서버가 구분해 줄 때(데모)만 보인다.
   const views: SeatView[] = env.mode === "demo" || counts.RESERVE > 0 ? ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED"] : ["AVAILABLE", "HELD", "SOLD", "BLOCKED"];
   const reserveTargets = targets.filter((s) => s.reserve === true).length;
+  const pick = booking.data && orderId ? bookingSeatIds(booking.data, sessionId, new Set(byId.keys())) : null;
+  // 한 번만 적용: 이후 운영자가 해제·재선택해도 다시 덮어쓰지 않는다(비동기 재등장 방지).
+  if (booking.data && orderId && applied !== orderId) {
+    setApplied(orderId);
+    if (pick && pick.length > 0) {
+      setSelected(new Set(pick));
+      setFocus(pick[0]);
+    }
+  }
 
   function toggle(seat: AdminSeat) {
     if (moving?.pick) {
@@ -165,6 +185,22 @@ function SessionSeats({ sessionId, onChanged }: { sessionId: string; onChanged: 
         </button>
       </div>
       <StaleNotice state={data} onRetry={data.reload} what="좌석 상태" />
+      {orderId && booking.data && (
+        <div className="adm-from-booking" role="status">
+          <span>
+            예매 <b className="mono">{booking.data.orderNumber}</b>{" "}
+            {pick === null
+              ? "— 이 회차의 예매가 아니어서 좌석을 선택하지 않았습니다."
+              : pick.length === 0
+                ? "— 유효한 좌석이 없습니다(모두 취소·환불됨)."
+                : `— 현재 유효 좌석 ${pick.length}석을 선택했습니다.`}
+          </span>
+          <Link className="adm-link" href={`/admin/orders/${orderId}`}>
+            ← 예매 상세로
+          </Link>
+        </div>
+      )}
+      {orderId && booking.status === "error" && !booking.data && <Callout tone="amber">예매 좌석을 불러오지 못해 자동 선택하지 않았습니다.</Callout>}
       {session.salesStatus !== "ON_SALE" && (
         <Callout tone="amber">이 회차의 운영 판매 상태는 ‘{labelOf(SALES_STATUS, session.salesStatus).label}’입니다. 판매 상태 변경은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다.</Callout>
       )}
@@ -436,15 +472,6 @@ function SeatInfo({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: str
             </Link>
           </p>
         )}
-        <details className="adm-details">
-          <summary>기술 정보</summary>
-          <dl className="adm-dl">
-            <dt>배치 키</dt>
-            <dd className="mono">{seat.svgSeatId}</dd>
-            <dt>좌석 ID</dt>
-            <dd className="mono">{seat.id}</dd>
-          </dl>
-        </details>
       </div>
     </section>
   );

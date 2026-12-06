@@ -10,14 +10,14 @@ import { formatDateTime, formatWon, kstLocalToIso, nowKstLocal, reasonError } fr
 import { INTAKE_CHANNEL, INTAKE_PHYSICAL_LABEL, REASON_TEXT, REFUND_STATUS, REFUND_TYPE } from "../model/labels";
 import { refundActions, refundSteps, type RefundAction } from "../model/refund";
 import { useAsync, useMutation } from "../ui/hooks";
-import { Callout, ConfirmDialog, IdText, ReasonField, StatusBadge, useToast } from "../ui/primitives";
+import { Callout, ConfirmDialog, ReasonField, StatusBadge, useToast } from "../ui/primitives";
 import { useAdminSession } from "../shell/session";
 
 const ACTION_LABEL: Record<RefundAction, string> = {
   INTAKE: "접수·미사용 확인 기록",
   APPROVE: "환불 승인",
-  PG_EXECUTED: "PG 취소 실행 기록",
-  VERIFY: "PG 결과 검증",
+  PG_EXECUTED: "결제 취소 기록",
+  VERIFY: "환불 상태 확인",
   WITHDRAW: "요청 철회",
 };
 
@@ -55,7 +55,7 @@ export function RefundWorkflow({ refund, onChanged, disabled = false }: { refund
         <StatusBadge map={REFUND_STATUS} value={refund.status} />
         <span className="num">{formatWon(refund.totalAmount)}</span>
         <span className="muted" style={{ fontSize: 12.5 }}>
-          요청 {formatDateTime(refund.createdAt)} · 환불 <IdText id={refund.id} /> · 결제 <IdText id={refund.paymentId} href={`/admin/payments/${refund.paymentId}`} />
+          요청 {formatDateTime(refund.createdAt)}
         </span>
       </div>
       <ol className="adm-steps" aria-label="처리 단계">
@@ -69,7 +69,7 @@ export function RefundWorkflow({ refund, onChanged, disabled = false }: { refund
       {steps.some((s) => s.state === "unknown") && <p className="muted" style={{ margin: "0 0 10px", fontSize: 12.5 }}>접수·승인 기록은 감사 로그 권한(최고 관리자)으로만 확인됩니다. 순서가 맞지 않으면 서버가 거부합니다.</p>}
       {refund.status === "VERIFYING" && (
         <Callout tone="amber">
-          PG 취소 실행이 기록되었습니다. 서버의 PG 조회로 실제 취소가 확인되기 전에는 완료로 처리되지 않으며, 고객에게 환불 완료를 안내하지 마세요.
+          결제 취소가 기록되었습니다. 서버가 결제사에 조회해 실제 취소가 확인되기 전에는 완료로 처리되지 않으며, 고객에게 환불 완료를 안내하지 마세요.
         </Callout>
       )}
       {verifyResult && (
@@ -104,11 +104,11 @@ export function RefundWorkflow({ refund, onChanged, disabled = false }: { refund
           onDone={(r) => done(r.changed ? "환불을 승인했습니다." : "이미 승인된 요청입니다.")}
         />
       )}
-      {open === "PG_EXECUTED" && <PgExecutedDialog refund={refund} onClose={() => setOpen(null)} onDone={(changed) => done(changed ? "PG 취소 실행을 기록했습니다. 검증을 진행하세요." : "이미 같은 내용으로 기록되어 있습니다.")} />}
+      {open === "PG_EXECUTED" && <PgExecutedDialog refund={refund} onClose={() => setOpen(null)} onDone={(changed) => done(changed ? "결제 취소를 기록했습니다. 검증을 진행하세요." : "이미 같은 내용으로 기록되어 있습니다.")} />}
       {open === "VERIFY" && (
         <SimpleAction
-          title="PG 결과 검증"
-          description="서버가 PG에서 취소 거래를 조회해 금액·결제를 대조합니다. 콘솔에서 입력한 내용만으로는 완료되지 않습니다."
+          title="환불 상태 확인"
+          description="서버가 결제사에서 취소 거래를 조회해 금액을 대조합니다. 결제 취소를 다시 실행하지 않으며, 콘솔 입력만으로는 완료되지 않습니다."
           confirmLabel="검증 요청"
           run={() => api.refundVerify(refund.id)}
           onClose={() => setOpen(null)}
@@ -204,7 +204,7 @@ function PgExecutedDialog({ refund, onClose, onDone }: { refund: RefundRow; onCl
   const m = useMutation(() => api.refundPgExecuted(refund.id, providerRefundId || undefined));
   return (
     <ConfirmDialog
-      title="PG 취소 실행 기록"
+      title="결제 취소 기록"
       description={`토스 상점관리자에서 ${formatWon(refund.totalAmount)} 취소를 이미 실행한 경우에만 기록하세요. 기록 후에는 요청을 철회할 수 없고, 서버 검증 전까지 '검증 중' 상태로 유지됩니다.`}
       confirmLabel="실행 기록"
       tone="danger"
@@ -218,11 +218,11 @@ function PgExecutedDialog({ refund, onClose, onDone }: { refund: RefundRow; onCl
         if (r.ok) onDone(r.value.changed);
       }}
     >
-      <Callout tone="amber" title="이 콘솔은 PG 취소를 실행하지 않습니다.">
-        실제 환불은 외부 PG 관리자 화면에서 이루어지며, 이 기록은 그 사실을 남기고 서버 검증을 시작하기 위한 것입니다.
+      <Callout tone="amber" title="이 콘솔은 결제를 직접 취소하지 않습니다.">
+        실제 환불은 결제사(토스) 상점관리자에서 이루어지며, 이 기록은 그 사실을 남기고 서버 검증을 시작하기 위한 것입니다.
       </Callout>
       <div className="adm-field">
-        <label htmlFor="pg-id">PG 취소 거래 키 (선택)</label>
+        <label htmlFor="pg-id">결제사 취소 거래 번호 (선택)</label>
         <input id="pg-id" className="adm-input mono" value={providerRefundId} maxLength={200} onChange={(e) => setProviderRefundId(e.target.value.trim())} autoComplete="off" />
         <span className="adm-hint">상점관리자에서 확인되면 입력합니다. 비워 두면 검증 단계에서 서버가 찾은 후보 중에서 선택합니다.</span>
         {!valid && <span className="adm-hint" style={{ color: "var(--adm-red-fg)" }}>공백 없는 영문·숫자·기호 200자 이내여야 합니다.</span>}
@@ -240,7 +240,7 @@ function WithdrawDialog({ refund, onClose, onDone }: { refund: RefundRow; onClos
   return (
     <ConfirmDialog
       title="환불 요청 철회"
-      description="PG 취소를 실행하기 전의 요청만 철회할 수 있습니다. 이미 PG에서 취소했다면 철회하지 말고 실행 기록을 남기세요."
+      description="결제 취소 전의 요청만 철회할 수 있습니다. 이미 결제사에서 취소했다면 철회하지 말고 실행 기록을 남기세요."
       confirmLabel="철회"
       tone="danger"
       busy={m.busy}
@@ -281,7 +281,7 @@ function VerifyResultView({ result, refundId, onSelected }: { result: RefundVeri
   const api = useAdminApi();
   const [choice, setChoice] = useState<string | null>(null);
   const m = useMutation((id: string) => api.refundVerify(refundId, id));
-  if (result.kind === "SETTLED" || result.kind === "ALREADY_COMPLETED") return <Callout tone="green">PG 조회로 취소가 확인되어 환불이 완료되었습니다.</Callout>;
+  if (result.kind === "SETTLED" || result.kind === "ALREADY_COMPLETED") return <Callout tone="green">결제사 조회로 취소가 확인되어 환불이 완료되었습니다.</Callout>;
   if (result.kind === "EVIDENCE_MATCHED") return <Callout tone="blue">취소 거래가 확인되었지만 최종 정산은 아직 진행되지 않았습니다(검증 중 유지).</Callout>;
   if (result.kind === "PENDING")
     return (

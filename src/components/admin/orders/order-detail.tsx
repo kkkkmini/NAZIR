@@ -6,7 +6,7 @@ import { useAdminApi, useOps } from "../api/context";
 import { BookingDetailView } from "./booking-detail";
 import type { OrderDetail as Order } from "../api/types";
 import { formatDateTime, formatWon } from "../model/format";
-import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, textOf } from "../model/labels";
+import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, textOf } from "../model/labels";
 import { excessPayments, primaryPayments } from "../model/refund";
 import { RefundRequestDialog } from "../refunds/refund-request-dialog";
 import { RefundWorkflow } from "../refunds/refund-workflow";
@@ -16,14 +16,14 @@ import Link from "../ui/link";
 import { ErrorState, freshLabel, LoadingBlock, PageHeader, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
 import { useSessionDirectory } from "../ui/sessions";
 import { PiiValue } from "./pii-reveal";
-import { OrderCases, PaymentLedger } from "./order-inline";
+import { BookingFacts, OrderCases, PaymentLedger, paymentFactRows, paymentFacts } from "./order-inline";
 import { safeBack } from "../model/back";
 import { useQueryState } from "../ui/query-state";
 
 /** 주문 상태별 '지금 할 일' 안내(서버 상태만 근거로 한다). */
 export function orderGuide(o: Order): string | null {
   const inFlight = o.refunds.filter((r) => r.status === "REQUESTED" || r.status === "VERIFYING");
-  if (o.refunds.some((r) => r.status === "FAILED")) return "PG가 거절한 환불이 있습니다(실패 확정). 아래 ‘환불’에서 실패 사유를 확인하세요. 같은 좌석에 새 환불을 만들지 마세요.";
+  if (o.refunds.some((r) => r.status === "FAILED")) return "결제사가 거절한 환불이 있습니다(실패 확정). 아래 ‘환불’에서 실패 사유를 확인하세요. 같은 좌석에 새 환불을 만들지 마세요.";
   if (inFlight.length > 0) return `환불 ${inFlight.length}건이 진행 중입니다. 아래 ‘환불’에서 다음 단계를 진행하세요. 검증이 끝나기 전에는 고객에게 환불 완료를 안내하지 마세요.`;
   switch (o.status) {
     case "PENDING":
@@ -31,11 +31,11 @@ export function orderGuide(o: Order): string | null {
     case "PAYMENT_CONFIRMING":
       return null; // 정상 진행(3분 보호 중) — 안내 불필요
     case "PAYMENT_UNKNOWN":
-      return "결제 결과가 아직 확정되지 않았습니다. 자동 재조회 중이며, 오래가면 ‘확인 필요 사안’이 열립니다. 결과 확인 전에는 재결제나 환불을 안내하지 마세요.";
+      return "결제 결과가 아직 확정되지 않았습니다. 시스템이 자동으로 다시 확인 중이며, 오래가면 ‘확인 필요 사안’이 열립니다. 결과 확인 전에는 재결제나 환불을 안내하지 마세요.";
     case "REVIEW_REQUIRED":
-      return "자동 확정이 멈춘 주문입니다(승인 금액 불일치, 점유 만료 뒤 승인 등). 티켓은 발권되지 않았습니다. 연결된 확인 필요 사안에서 원인을 확인하고 처리하세요.";
+      return "자동 확정이 멈춘 주문입니다(결제 금액 불일치, 점유 만료 뒤 승인 등). 티켓은 발권되지 않았습니다. 연결된 확인 필요 사안에서 원인을 확인하고 처리하세요.";
     case "UNFULFILLED":
-      return "발권 불가로 종료된 주문입니다. 좌석은 해제됐고 티켓은 없습니다. 승인된 금액의 반환은 아래 환불 내역과 확인 필요 사안에서 추적하세요.";
+      return "발권 불가로 종료된 주문입니다. 좌석은 해제됐고 티켓은 없습니다. 결제된 금액의 환불은 아래 환불 내역과 확인 필요 사안에서 추적하세요.";
     case "PAID":
       return null;
     case "CANCELED":
@@ -72,8 +72,6 @@ function LiveOrderDetail() {
   const o: Order = detail.data;
   const canRequest = can("REFUND_REQUEST") && (primaryPayments(o).length > 0 || excessPayments(o).length > 0);
   const session = dir.byId.get(o.sessionId);
-  const primary = o.payments.find((p) => p.role === "PRIMARY" && p.status === "SUCCEEDED") ?? o.payments[0];
-  const method = primary ? [textOf(PAYMENT_METHOD, primary.methodType), primary.cardCompany, primary.easyPayProvider].filter((x) => x && x !== "—").join(" · ") : "";
   const guide = orderGuide(o);
   const busy = detail.status === "loading" || detail.stale;
 
@@ -106,36 +104,14 @@ function LiveOrderDetail() {
       <StaleNotice state={detail} onRetry={detail.reload} what="주문 정보" />
       {guide && <p className="adm-next">{guide}</p>}
 
-      <dl className="adm-summary">
-        <div>
-          <dt>회차</dt>
-          <dd>
-            {session ? `${session.index}회 · ${session.short}` : "—"}
-            <small>{session ? session.show.title : "회차 정보 확인 중"}</small>
-          </dd>
-        </div>
-        <div>
-          <dt>좌석</dt>
-          <dd>
-            {o.items.length}석
-            <small>{o.items.map((i) => i.seatLabel ?? "—").join(", ")}</small>
-          </dd>
-        </div>
-        <div>
-          <dt>결제 금액</dt>
-          <dd>
-            {formatWon(o.totalAmount)}
-            <small>{primary ? `${labelOf(PAYMENT_STATUS, primary.status).label}${method ? ` · ${method}` : ""}` : "결제 시도 없음"}</small>
-          </dd>
-        </div>
-        <div>
-          <dt>예매자</dt>
-          <dd>
-            {o.customerName ?? "—"}
-            <small>{o.customerPhone ? `연락처 끝자리 ${o.customerPhone.slice(-4)}` : "연락처 없음"}</small>
-          </dd>
-        </div>
-      </dl>
+      <BookingFacts
+        booking={[
+          { label: "예매자", value: o.customerName ?? "—", note: o.customerPhone ? `연락처 끝자리 ${o.customerPhone.slice(-4)}` : "연락처 없음" },
+          { label: "공연 회차", value: session ? `${session.index}회 · ${session.short}` : "—", note: session ? session.show.title : "회차 정보 확인 중" },
+          { label: "유효 티켓", value: `${o.items.filter((i) => i.ticketStatus === "ISSUED" || i.ticketStatus === "USED").length} / ${o.items.length}매`, note: o.items.map((i) => i.seatLabel ?? "—").join(", ") },
+        ]}
+        payment={paymentFactRows(paymentFacts(o.totalAmount, o.payments, o.refunds))}
+      />
 
       <OrderCases
         orderId={o.id}
@@ -151,7 +127,7 @@ function LiveOrderDetail() {
               <h2>좌석·티켓</h2>
               <span className="muted">{o.items.length}석</span>
               <span className="adm-spacer" />
-              <Link className="adm-link" href={`/admin/seats?session=${o.sessionId}`} style={{ fontSize: 12.5 }}>
+              <Link className="adm-link" href={`/admin/seats?session=${o.sessionId}&order=${o.id}`} style={{ fontSize: 12.5 }}>
                 배치도에서 보기
               </Link>
             </div>
@@ -206,7 +182,7 @@ function LiveOrderDetail() {
               <h2>결제</h2>
               <span className="muted">{o.payments.length}건</span>
             </div>
-            <PaymentLedger payments={o.payments} />
+            <PaymentLedger payments={o.payments} refreshKey={detail.updatedAt} />
           </section>
 
           <section className="adm-panel">
@@ -276,17 +252,6 @@ function LiveOrderDetail() {
                       ))}
                 </dd>
               </dl>
-              <details className="adm-details">
-                <summary>기술 정보</summary>
-                <dl className="adm-dl">
-                  <dt>주문 ID</dt>
-                  <dd className="mono">{o.id}</dd>
-                  <dt>회차 ID</dt>
-                  <dd className="mono">{o.sessionId}</dd>
-                  <dt>좌석 키</dt>
-                  <dd className="mono">{o.items.map((i) => i.svgSeatId).join(", ")}</dd>
-                </dl>
-              </details>
             </div>
           </section>
           <section className="adm-panel">

@@ -129,15 +129,15 @@ export function describeRequery(r: Record<string, unknown>): { tone: "green" | "
   const kind = r.kind;
   const res = (r.results && typeof r.results === "object" ? r.results : {}) as Record<string, unknown>;
   const n = (k: string) => (typeof res[k] === "number" ? (res[k] as number) : 0);
-  if (kind === "PROVIDER_UNAVAILABLE") return { tone: "red", text: "PG 조회 기능이 연결되지 않아 재조회하지 못했습니다." };
-  if (kind === "NOT_DUE_OR_INELIGIBLE") return { tone: "amber", text: "지금은 재조회 대상이 아니거나 다른 처리가 진행 중입니다. 잠시 뒤 다시 확인하세요." };
+  if (kind === "PROVIDER_UNAVAILABLE") return { tone: "red", text: "결제사 조회 기능이 연결되지 않아 결제 상태를 확인하지 못했습니다." };
+  if (kind === "NOT_DUE_OR_INELIGIBLE") return { tone: "amber", text: "지금은 다시 확인할 대상이 아니거나 다른 처리가 진행 중입니다. 잠시 뒤 다시 확인하세요." };
   if (kind === "CHECKED") {
-    if (n("approved") > 0) return { tone: "green", text: "PG에서 결제 승인을 확인했습니다. 주문이 결제 완료로 처리되었는지 확인하세요." };
-    if (n("failed") > 0) return { tone: "amber", text: "PG에서 결제 실패를 확인했습니다. 좌석 점유는 해제됩니다." };
-    if (n("rescheduled") > 0) return { tone: "amber", text: "PG 결과가 아직 확정되지 않아 다음 자동 재조회로 미뤘습니다." };
-    return { tone: "amber", text: "재조회를 실행했지만 결과를 확정하지 못했습니다." };
+    if (n("approved") > 0) return { tone: "green", text: "결제사에서 결제 완료를 확인했습니다. 주문이 결제 완료로 처리되었는지 확인하세요." };
+    if (n("failed") > 0) return { tone: "amber", text: "결제사에서 결제 실패를 확인했습니다. 좌석 점유는 해제됩니다." };
+    if (n("rescheduled") > 0) return { tone: "amber", text: "결제 결과가 아직 확정되지 않아 다음 자동 확인으로 미뤘습니다." };
+    return { tone: "amber", text: "결제 상태를 확인했지만 결과를 확정하지 못했습니다." };
   }
-  return { tone: "amber", text: "재조회 요청이 처리되었습니다. 결과는 결제 상태에서 확인하세요." };
+  return { tone: "amber", text: "결제 상태 확인 요청이 처리되었습니다. 결과는 결제 상태에서 확인하세요." };
 }
 
 /** 서버가 실제로 처리하는 작업만 노출한다: ACKNOWLEDGE(정보성 사안), REQUERY(결과 미확인 결제가 연결된 사안). */
@@ -183,7 +183,7 @@ export function ReviewCaseDetail() {
             </button>
             {actions.map((a) => (
               <button key={a} type="button" className="adm-btn adm-btn-primary" onClick={() => setAction(a)}>
-                {a === "ACKNOWLEDGE" ? "확인 후 종료" : "PG 재조회 요청"}
+                {a === "ACKNOWLEDGE" ? "확인 완료" : "결제 상태 다시 확인"}
               </button>
             ))}
           </>
@@ -195,7 +195,7 @@ export function ReviewCaseDetail() {
       {result && (() => {
         const r = describeRequery(result);
         return (
-          <Callout tone={r.tone} title="재조회 결과">
+          <Callout tone={r.tone} title="결제 상태 확인 결과">
             {r.text} 아래 결제 상태와 연결된 주문을 다시 확인하세요.
           </Callout>
         );
@@ -245,7 +245,7 @@ export function ReviewCaseDetail() {
           onDone={(r) => {
             setAction(null);
             if (action === "REQUERY") setResult(r);
-            toast(action === "ACKNOWLEDGE" ? "사안을 확인 종료했습니다." : "재조회를 실행했습니다.");
+            toast(action === "ACKNOWLEDGE" ? "사안을 확인 완료했습니다." : "결제 상태를 다시 확인했습니다.");
             d.reload();
             payment.reload();
           }}
@@ -263,13 +263,13 @@ export function CaseActionDialog({ caseId, action, onClose, onDone }: { caseId: 
   const m = useMutation(() => api.reviewAction(caseId, action, note.trim()));
   return (
     <ConfirmDialog
-      title={action === "ACKNOWLEDGE" ? "정보성 사안 확인 종료" : "PG 재조회 요청"}
+      title={action === "ACKNOWLEDGE" ? "사안 확인 완료" : "결제 상태 다시 확인"}
       description={
         action === "ACKNOWLEDGE"
           ? "조치 없이 사안을 종료합니다. 사유가 감사 로그에 남습니다."
-          : "서버가 이 사안의 결제만 PG에 다시 조회합니다(자동 복구와 같은 규칙). 결과는 서버 규칙대로만 반영되며 수동 확정은 하지 않습니다. 이 환경에서 재조회가 비활성화되어 있으면 거부됩니다."
+          : "이 사안의 결제 상태를 결제사에 다시 확인합니다(조회만 하며 결제나 취소를 실행하지 않습니다). 결과는 서버 규칙대로만 반영되며 수동 확정은 하지 않습니다. 이 환경에서 재조회가 비활성화되어 있으면 거부됩니다."
       }
-      confirmLabel={action === "ACKNOWLEDGE" ? "종료" : "재조회"}
+      confirmLabel={action === "ACKNOWLEDGE" ? "확인 완료" : "상태 확인"}
       busy={m.busy}
       error={m.error}
       onClose={onClose}

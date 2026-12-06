@@ -107,8 +107,8 @@ export function refundSteps(refund: RefundRow, audit: readonly AuditRow[] | null
   const steps: RefundStep[] = [{ key: "REQUEST", label: "요청 기록", state: "done" }];
   if (seat) steps.push({ key: "INTAKE", label: "접수·미사용 확인", state: past ? "done" : s === "WITHDRAWN" ? (intake ? "done" : "skipped") : known(intake) });
   steps.push({ key: "APPROVE", label: "최고 관리자 승인", state: past ? "done" : s === "WITHDRAWN" ? (approved ? "done" : "skipped") : known(approved) });
-  steps.push({ key: "PG_EXECUTED", label: "PG 취소 실행 기록", state: past ? "done" : s === "WITHDRAWN" ? "skipped" : "todo" });
-  steps.push({ key: "VERIFY", label: "PG 결과 검증", state: s === "COMPLETED" ? "done" : s === "VERIFYING" ? "current" : s === "FAILED" ? "done" : s === "WITHDRAWN" ? "skipped" : "todo" });
+  steps.push({ key: "PG_EXECUTED", label: "결제 취소 기록", state: past ? "done" : s === "WITHDRAWN" ? "skipped" : "todo" });
+  steps.push({ key: "VERIFY", label: "환불 상태 확인", state: s === "COMPLETED" ? "done" : s === "VERIFYING" ? "current" : s === "FAILED" ? "done" : s === "WITHDRAWN" ? "skipped" : "todo" });
 
   // REQUESTED: 첫 미완료(또는 확인 불가) 단계를 현재 단계로 표시
   if (s === "REQUESTED") {

@@ -16,7 +16,7 @@ import { useQueryState } from "../ui/query-state";
 import { useSessionDirectory } from "../ui/sessions";
 import { BookingStateBadge, FLAG_LABEL } from "./booking-search";
 import { MoveSeatDialog, ReasonAction, RefundWizard } from "./booking-actions";
-import { OrderCases, PaymentLedger } from "./order-inline";
+import { BookingFacts, OrderCases, PaymentLedger, paymentFactRows, paymentFacts } from "./order-inline";
 
 type Dialog = { kind: "refund" } | { kind: "move"; itemId: string } | { kind: "excess"; paymentId: string; amount: string } | { kind: "process"; refundId: string; amount: string; mode: "process" | "verify" | "retry" } | null;
 
@@ -60,10 +60,6 @@ export function BookingDetailView() {
   };
   const seatName = (itemId: string) => b.items.find((i) => i.id === itemId)?.seatLabel ?? "—";
   const guide = bookingGuide({ state: b.state, flags: b.flags, openCases: b.openCases, hasRefundVerifyCase: b.openCases.includes("REFUND_VERIFICATION_PENDING") });
-  // 금액 구분: 주문 요청 금액 ≠ 결제 승인 금액 ≠ 환불(진행·완료). 미결제 주문은 승인 금액이 없다.
-  const approved = b.payments.reduce((a, p) => (p.status === "SUCCEEDED" && p.approvedAmount ? a + BigInt(p.approvedAmount) : a), BigInt(0));
-  const refundDone = b.refunds.reduce((a, x) => (x.status === "COMPLETED" ? a + BigInt(x.totalAmount) : a), BigInt(0));
-  const refundOpen = b.refunds.reduce((a, x) => (x.status === "REQUESTED" || x.status === "VERIFYING" || x.status === "FAILED" ? a + BigInt(x.totalAmount) : a), BigInt(0));
   const validTickets = b.items.filter((i) => i.ticketStatus === "ISSUED" || i.ticketStatus === "USED").length;
   const unissued = b.items.filter((i) => !i.ticketStatus).length;
   const guideLink: Record<Exclude<GuideAction, "REFUND_PROCESS" | "REFUND_VERIFY" | "REFUND_RETRY" | "EXCESS_RETURN">, { href: string; label: string }> = {
@@ -134,66 +130,36 @@ export function BookingDetailView() {
       )}
 
       {excess.map((p) => (
-        <Callout key={p.id} tone="red" title="중복 결제가 있습니다" action={canRefund ? <button type="button" className="adm-btn adm-btn-sm adm-btn-danger" onClick={() => setDialog({ kind: "excess", paymentId: p.id, amount: excessLeft(b, p.id).toString() })}>{formatWon(excessLeft(b, p.id).toString())} 반환</button> : undefined}>
-          같은 예매에 결제가 한 번 더 승인됐습니다({formatDateTime(p.approvedAt)}). 고객에게 반환해야 합니다.
+        <Callout key={p.id} tone="red" title="중복 결제가 있습니다" action={canRefund ? <button type="button" className="adm-btn adm-btn-sm adm-btn-danger" onClick={() => setDialog({ kind: "excess", paymentId: p.id, amount: excessLeft(b, p.id).toString() })}>{formatWon(excessLeft(b, p.id).toString())} 환불</button> : undefined}>
+          같은 예매에 결제가 한 번 더 이루어졌습니다({formatDateTime(p.approvedAt)}). 중복·초과 결제 금액을 고객에게 환불해야 합니다.
         </Callout>
       ))}
       {pendingRefunds.map((x) => (
         <Callout
           key={x.id}
           tone={x.status === "FAILED" ? "red" : x.status === "VERIFYING" ? "blue" : "amber"}
-          title={x.status === "FAILED" ? "환불 실패" : x.status === "VERIFYING" ? "환불 결과 확인 중" : "환불 요청"}
+          title={x.status === "FAILED" ? "환불 실패" : x.status === "VERIFYING" ? "환불 상태 확인 중" : "환불 요청"}
           action={
             canRefund ? (
               <button type="button" className="adm-btn adm-btn-sm adm-btn-primary" onClick={() => setDialog({ kind: "process", refundId: x.id, amount: x.totalAmount, mode: x.status === "VERIFYING" ? "verify" : x.status === "FAILED" ? "retry" : "process" })}>
-                {x.status === "FAILED" ? "같은 건 다시 처리" : x.status === "VERIFYING" ? "PG 결과 확인" : "환불 처리"}
+                {x.status === "FAILED" ? "같은 건 다시 환불" : x.status === "VERIFYING" ? "환불 상태 확인" : "환불 실행"}
               </button>
             ) : undefined
           }
         >
-          {formatWon(x.totalAmount)} · {(b.refundItems[x.id] ?? []).map(seatName).join(", ") || "결제 반환"}
+          {formatWon(x.totalAmount)} · {(b.refundItems[x.id] ?? []).map(seatName).join(", ") || "중복·초과 결제 환불"}
           {b.refundFailures[x.id] ? ` — ${b.refundFailures[x.id]}` : ""}
         </Callout>
       ))}
 
-      <dl className="adm-summary">
-        <div>
-          <dt>연락처</dt>
-          <dd className="mono">{b.fullPhone}</dd>
-        </div>
-        <div>
-          <dt>회차</dt>
-          <dd>
-            {session ? `${session.index}회 · ${session.short}` : "—"}
-            <small>{session?.show.title ?? ""}</small>
-          </dd>
-        </div>
-        <div>
-          <dt>유효 티켓</dt>
-          <dd>
-            {validTickets} / {b.items.length}석
-            {unissued > 0 && <small>미발권 {unissued}석</small>}
-          </dd>
-        </div>
-        <div>
-          <dt>주문 금액</dt>
-          <dd>{formatWon(b.totalAmount)}</dd>
-        </div>
-        <div>
-          <dt>결제 승인</dt>
-          <dd>
-            {approved > BigInt(0) ? formatWon(approved.toString()) : <span className="muted">없음</span>}
-            {approved > BigInt(0) && approved !== BigInt(b.totalAmount) && b.status !== "PAID" && <small>주문 금액과 다름</small>}
-          </dd>
-        </div>
-        <div>
-          <dt>환불</dt>
-          <dd>
-            {refundDone > BigInt(0) ? `완료 ${formatWon(refundDone.toString())}` : <span className="muted">완료 없음</span>}
-            {refundOpen > BigInt(0) && <small>진행·실패 {formatWon(refundOpen.toString())}</small>}
-          </dd>
-        </div>
-      </dl>
+      <BookingFacts
+        booking={[
+          { label: "연락처", value: <span className="mono">{b.fullPhone}</span> },
+          { label: "공연 회차", value: session ? `${session.index}회 · ${session.short}` : "—", note: session?.show.title },
+          { label: "유효 티켓", value: `${validTickets} / ${b.items.length}매`, note: unissued > 0 ? `미발권 ${unissued}매` : undefined },
+        ]}
+        payment={paymentFactRows(paymentFacts(b.totalAmount, b.payments, b.refunds))}
+      />
 
       <OrderCases orderId={b.id} payments={b.payments} ticketSummary={`유효 ${validTickets}매${unissued ? ` · 미발권 ${unissued}매` : ""}`} onChanged={r.reload} />
 
@@ -203,7 +169,7 @@ export function BookingDetailView() {
             <div className="adm-panel-head">
               <h2>좌석·티켓</h2>
               <span className="adm-spacer" />
-              <Link className="adm-link" href={`/admin/seats?session=${b.sessionId}`} style={{ fontSize: 12.5 }}>
+              <Link className="adm-link" href={`/admin/seats?session=${b.sessionId}&order=${b.id}`} style={{ fontSize: 12.5 }}>
                 배치도에서 보기
               </Link>
             </div>
@@ -243,7 +209,7 @@ export function BookingDetailView() {
             <div className="adm-panel-head">
               <h2>결제</h2>
             </div>
-            <PaymentLedger payments={b.payments} />
+            <PaymentLedger payments={b.payments} refreshKey={r.updatedAt} />
           </section>
 
           <section className="adm-panel" id="refunds">
@@ -276,7 +242,7 @@ export function BookingDetailView() {
                         <StatusBadge map={REFUND_STATUS} value={x.status} />
                       </td>
                       <td className="num">−{formatWon(x.totalAmount)}</td>
-                      <td>{(b.refundItems[x.id] ?? []).map(seatName).join(", ") || "중복 결제 반환"}</td>
+                      <td>{(b.refundItems[x.id] ?? []).map(seatName).join(", ") || "중복·초과 결제 환불"}</td>
                       <td className="time">{formatDateTime(x.completedAt ?? x.createdAt)}</td>
                     </tr>
                   ))}
@@ -328,29 +294,39 @@ export function BookingDetailView() {
         })()}
       {dialog?.kind === "excess" && (
         <ReasonAction
-          title="중복 결제 반환"
-          description={`${formatWon(dialog.amount)}을 고객에게 반환합니다. 데모에서는 실제 결제 취소가 일어나지 않습니다.`}
-          confirmLabel="반환하기"
+          title="중복·초과 결제 환불"
+          description={`중복·초과로 결제된 ${formatWon(dialog.amount)}의 결제를 취소해 고객에게 환불합니다. 데모에서는 실제 결제 취소가 일어나지 않습니다.`}
+          confirmLabel="환불 실행"
           tone="danger"
           run={(reason) => ops.refundExcess(dialog.paymentId, reason, `${dialog.paymentId}:excess`)}
           onClose={() => setDialog(null)}
-          onDone={() => done("중복 결제를 반환했습니다.")}
+          onDone={() => done("중복·초과 결제를 환불했습니다.")}
         />
       )}
-      {dialog?.kind === "process" && (
+      {dialog?.kind === "process" && dialog.mode === "verify" && (
         <ReasonAction
-          title={dialog.mode === "verify" ? "PG 환불 결과 확인" : dialog.mode === "retry" ? "실패한 환불 다시 처리" : "환불 처리"}
+          noReason
+          title="환불 상태 확인"
+          description={`이미 요청한 ${formatWon(dialog.amount)} 결제 취소가 완료됐는지 결제사에 확인합니다. 결제 취소를 다시 실행하지 않습니다. 데모에서는 ‘취소 완료’로 확인됩니다.`}
+          confirmLabel="상태 확인"
+          run={() => ops.verifyRefund(dialog.refundId)}
+          onClose={() => setDialog(null)}
+          onDone={() => done("환불 상태를 확인했습니다.")}
+        />
+      )}
+      {dialog?.kind === "process" && dialog.mode !== "verify" && (
+        <ReasonAction
+          tone="danger"
+          title={dialog.mode === "retry" ? "실패한 환불 다시 실행" : "환불 실행"}
           description={
-            dialog.mode === "verify"
-              ? `이미 실행한 ${formatWon(dialog.amount)} PG 취소의 결과를 다시 조회합니다. 환불을 다시 실행하지 않습니다. 데모에서는 취소 완료로 확인됩니다.`
-              : dialog.mode === "retry"
-                ? `PG가 거절한 같은 환불 건(${formatWon(dialog.amount)})을 다시 처리합니다. 새 환불을 만들지 않습니다. 데모에서는 실제 결제 취소가 일어나지 않습니다.`
-                : `${formatWon(dialog.amount)} 환불을 처리합니다. 데모에서는 실제 결제 취소가 일어나지 않습니다.`
+            dialog.mode === "retry"
+              ? `결제사가 거절한 같은 환불 건(${formatWon(dialog.amount)})의 결제 취소를 다시 실행합니다. 새 환불을 만들지 않습니다. 데모에서는 실제 결제 취소가 일어나지 않습니다.`
+              : `${formatWon(dialog.amount)}의 결제를 취소해 고객에게 환불합니다. 데모에서는 실제 결제 취소가 일어나지 않습니다.`
           }
-          confirmLabel={dialog.mode === "verify" ? "결과 확인" : "처리하기"}
+          confirmLabel={dialog.mode === "retry" ? "다시 환불 실행" : "환불 실행"}
           run={(reason) => ops.processRefund(dialog.refundId, reason)}
           onClose={() => setDialog(null)}
-          onDone={() => done("환불을 처리했습니다.")}
+          onDone={() => done("환불을 실행했습니다.")}
         />
       )}
     </>

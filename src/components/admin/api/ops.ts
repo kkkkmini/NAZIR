@@ -36,6 +36,8 @@ export interface BookingQuery {
   from?: string | null;
   to?: string | null;
   flag?: BookingFlag | null;
+  /** 빠른 탭(데모 전용 — 운영 서버 미지원, BE-34) */
+  tab?: "confirmed" | "action" | "canceled" | null;
   offset?: number;
   limit?: number;
 }
@@ -228,8 +230,10 @@ export interface OpsApi {
   refundQuote(orderId: string, itemIds: string[]): Promise<RefundQuote>;
   refundSeats(orderId: string, body: { itemIds: string[]; reason: string }, idempotencyKey: string): Promise<RefundOutcome>;
   refundExcess(paymentId: string, reason: string, idempotencyKey: string): Promise<RefundOutcome>;
-  /** 요청·검증 중인 환불을 직접 처리(목표: 별도 승인 없음) */
+  /** 요청된 환불 실행·실패가 확정된 같은 환불 재실행(결제 취소를 실행한다). 상태 확인 중(VERIFYING)은 거부. */
   processRefund(refundId: string, reason: string): Promise<RefundOutcome>;
+  /** 환불 상태 확인 — 이미 요청한 결제 취소의 결과만 조회한다. 결제 취소를 다시 실행하지 않는다. */
+  verifyRefund(refundId: string): Promise<RefundOutcome>;
   changeSeat(seatId: string, op: SeatOp, reason: string): Promise<{ changed: boolean }>;
   moveSeat(body: { orderItemId: string; toSeatId: string; reason: string }, idempotencyKey: string): Promise<SeatMoveResult>;
   seatOwner(seatId: string): Promise<{ orderId: string; orderNumber: string; orderItemId: string; name: string; seatLabel: string; ticketStatus: string | null; movable: boolean; reason: string | null } | null>;
