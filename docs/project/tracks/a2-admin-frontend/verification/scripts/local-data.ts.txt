@@ -1,0 +1,84 @@
+/**
+ * [LOCAL TEST] 관리자 화면 실 API 검증용 합성 데이터. localhost nazir_dev(local env) 전용 — 다른 대상이면 즉시 중단.
+ * 실제 고객·결제 데이터 아님. 비밀번호는 인자로 받고 출력하지 않는다.
+ */
+import { randomBytes, randomUUID } from "node:crypto";
+import { Pool } from "/home/user/NAZIR/node_modules/pg/lib/index.js";
+import { hashAdminPassword } from "/home/user/NAZIR/src/server/admin/credentials";
+import { encryptPii } from "/home/user/NAZIR/src/server/lib/crypto/pii";
+import { parsePiiKeyring } from "/home/user/NAZIR/src/server/lib/secrets";
+
+const url = new URL(process.env.DATABASE_URL!);
+if (process.env.NAZIR_RUNTIME_ENV !== "local" || url.hostname !== "localhost" || url.pathname !== "/nazir_dev") throw new Error("REFUSING: not the local dev DB");
+const [staffPw, superPw] = [process.env.LOCAL_STAFF_PW!, process.env.LOCAL_SUPER_PW!];
+const v: string[] = [];
+const ring = parsePiiKeyring(process.env, v)!;
+if (!ring) throw new Error(v.join(";"));
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const rnd = () => randomBytes(6).toString("hex");
+const minutes = (m: number) => new Date(Date.now() + m * 60_000);
+
+async function main() {
+  const c = await pool.connect();
+  const q = async (sql: string, p: unknown[] = []) => (await c.query(sql, p)).rows;
+  try {
+    await q("BEGIN");
+    const staff = (await q("INSERT INTO admins(email,password_hash,name,role) VALUES($1,$2,$3,'STAFF') RETURNING id", ["staff@local.nazir.test", await hashAdminPassword(staffPw), "[TEST] 운영 담당자"]))[0];
+    const sup = (await q("INSERT INTO admins(email,password_hash,name,role) VALUES($1,$2,$3,'SUPER_ADMIN') RETURNING id", ["super@local.nazir.test", await hashAdminPassword(superPw), "[TEST] 최고 관리자"]))[0];
+    const [session] = await q("SELECT id FROM show_sessions ORDER BY starts_at LIMIT 1");
+    const seats = await q(
+      `SELECT ss.id, ss.price::text AS price FROM session_seats ss JOIN seats st ON st.id=ss.seat_id WHERE ss.show_session_id=$1 ORDER BY st.section_name DESC, st.row_label, st.seat_number::int`,
+      [session.id],
+    );
+    const subject = (await q("INSERT INTO identity_subjects(subject_key_hash,subject_key_type,key_version) VALUES($1,'DI',1) RETURNING id", [`local-test-${rnd()}`]))[0];
+    const [is] = await q(
+      `WITH v AS (INSERT INTO identity_verifications (purpose, provider, provider_transaction_id, browser_binding_hash, state_nonce_hash, status, identity_subject_id, expires_at)
+         VALUES ('BOOKING','MOCK',$1,$2,$3,'CONSUMED',$4,$5) RETURNING id, browser_binding_hash)
+       INSERT INTO identity_sessions (identity_verification_id, identity_subject_id, purpose, token_hash, browser_binding_hash, status, expires_at)
+       SELECT v.id,$4,'BOOKING',$6,v.browser_binding_hash,'ACTIVE',$7 FROM v RETURNING id`,
+      [`txn-${rnd()}`, `bind-${rnd()}`, `nonce-${rnd()}`, subject.id, minutes(10), `tok-${rnd()}`, minutes(30)],
+    );
+    await q("INSERT INTO purchase_quotas(identity_subject_id,show_session_id,seat_limit) VALUES($1,$2,NULL) ON CONFLICT DO NOTHING", [subject.id, session.id]);
+
+    let seq = 0;
+    async function paidOrder(name: string, phone: string, seatRows: { id: string; price: string }[]) {
+      const total = seatRows.reduce((a, s) => a + BigInt(s.price), BigInt(0));
+      const number = `NZ-209912-${String(++seq).padStart(6, "0")}`; // 2099년 = 합성 데이터 표시
+      const [o] = await q(
+        `INSERT INTO orders(order_number,show_session_id,identity_subject_id,identity_session_id,status,customer_name,customer_phone,total_amount,hold_expires_at)
+         VALUES($1,$2,$3,$4,'PENDING',$5,$6,$7,$8) RETURNING id`,
+        [number, session.id, subject.id, is.id, encryptPii(ring, "orders.customer_name", name), encryptPii(ring, "orders.customer_phone", phone), total.toString(), minutes(7)],
+      );
+      const items = [];
+      for (const s of seatRows) items.push((await q("INSERT INTO order_items(order_id,show_session_id,session_seat_id,price) VALUES($1,$2,$3,$4) RETURNING id", [o.id, session.id, s.id, s.price]))[0]);
+      const [p] = await q(
+        `INSERT INTO payments(order_id,provider,merchant_payment_ref,status,role,method_type,requested_method_type,requested_amount,approved_amount,return_nonce_hash,checkout_expires_at,approved_at,method_policy_snapshot,provider_payment_id)
+         VALUES($1,'MOCK',$2,'SUCCEEDED','PRIMARY','CARD','CARD',$3,$3,$4,$5,now(),$6,$7) RETURNING id`,
+        [o.id, `pay-${rnd()}${rnd()}`, total.toString(), `rn-${rnd()}`, minutes(7), JSON.stringify({ v: 1, card: true, cardCompanies: ["SHINHAN"], easyPayProviders: [] }), `local-test-paykey-${rnd()}`],
+      );
+      await q("UPDATE orders SET status='PAID', confirmed_payment_id=$2, paid_at=now() WHERE id=$1", [o.id, p.id]);
+      for (let i = 0; i < seatRows.length; i++) {
+        await q("UPDATE session_seats SET status='SOLD', sold_order_item_id=$2 WHERE id=$1", [seatRows[i].id, items[i].id]);
+        await q("INSERT INTO tickets(ticket_number,order_item_id,session_seat_id,status,issued_at) VALUES($1,$2,$3,'ISSUED',now())", [`T-LOCAL-${rnd()}`, items[i].id, seatRows[i].id]);
+      }
+      return { orderId: o.id as string, number, paymentId: p.id as string };
+    }
+    const a = await paidOrder("[TEST]홍길동", "010-0000-1234", [seats[0], seats[1]]);
+    const b = await paidOrder("[TEST]김테스트", "010-0000-5678", [seats[2]]);
+    const cOrder = await paidOrder("[TEST]이검증", "010-0000-9012", [seats[3], seats[4], seats[5]]);
+    // 정보성 확인 필요 사안 1건(ACKNOWLEDGE 검증용)
+    await q("INSERT INTO review_cases(case_type,severity,status,order_id,dedupe_key) VALUES('WEBHOOK_FAILED','INFO','OPEN',$1,$2)", [a.orderId, `local-test-info:${randomUUID()}`]);
+    await q("COMMIT");
+    console.log(JSON.stringify({ staff: staff.id, super: sup.id, session: session.id, orders: [a, b, cOrder] }, null, 1));
+  } catch (e) {
+    await q("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+    await pool.end();
+  }
+}
+main().catch((e) => {
+  console.error("FAILED:", e instanceof Error ? e.message : e);
+  process.exit(1);
+});

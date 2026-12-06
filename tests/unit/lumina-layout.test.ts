@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { LUMINA_SEATS } from "@/components/seats/venue/lumina-seats.generated";
+import { LUMINA_SEATS } from "@/components/venue/lumina-seats.generated";
 import { LUMINA_LAYOUT_VERSION, bindLayout, layoutFor } from "@/components/seats/venue/venue-layout";
 import type { SeatView } from "@/server/seats/seat-types";
 
