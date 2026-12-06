@@ -1,5 +1,9 @@
 # NAZIR — SESSION HANDOFF
 
+## 2026-12-06 KST — Track F 단일 총괄 및 통합 후보 (현재)
+
+A-1·A-2 독립 개발은 종료했다. 로컬 통합 후보와 BE-01~37 대조는 [F 통합 후보](tracks/F_INTEGRATED_PREVIEW.md)를 기준으로 본다. 보호 Preview 및 DB 기반 전체 검증은 진행 중이다. 아래 개별 검토 대기 기록은 인수 전 이력이다.
+
 ## 2026-12-06 KST — 새 Track F 세션 시작점 (이전 절 superseded)
 
 새 세션은 이 파일과 [CURRENT_STATE](CURRENT_STATE.md), [INTEGRATION_BACKLOG](INTEGRATION_BACKLOG.md), [BRANCH_REGISTER](BRANCH_REGISTER.md) 최신 절부터 읽는다. 필요 시 [F_PROTECTED_REHEARSAL](tracks/F_PROTECTED_REHEARSAL.md)의 증거와 [DECISIONS](../DECISIONS.md), [API_SPEC](../API_SPEC.md), [DATABASE](../DATABASE.md), [TEST_PLAN](../TEST_PLAN.md), [ARCHITECTURE](../ARCHITECTURE.md), [PROVIDERS](../PROVIDERS.md)를 확인한다. 아래 절 및 과거 Step handoff는 이력이며 최신 지시를 덮어쓰지 않는다. 정책 충돌은 사용자 승인 기록과 DECISIONS로 해결하며 임의로 확정하지 않는다.

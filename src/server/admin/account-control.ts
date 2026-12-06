@@ -15,14 +15,18 @@ export function parseAccountControl(value:unknown):{action:Action;reason:Reason}
  * Every cross-account management mutation takes the same transaction advisory lock
  * before acquiring administrator locks; ordinary auth only locks a single account.
  */
-export async function controlAdminAccount(deps:AdminAuthDeps,sessionToken:string|null,id:string,value:unknown){
+export interface AccountControlLimit {
+ limitAccountControl: (adminId: string) => Promise<void>;
+}
+
+export async function controlAdminAccount(deps:AdminAuthDeps & AccountControlLimit,sessionToken:string|null,id:string,value:unknown){
  if(!UUID.test(id))throw new AppError("VALIDATION_FAILED","계정 식별자가 올바르지 않습니다.");
  id=id.toLowerCase();
  const {action,reason}=parseAccountControl(value);
  // Establish an authenticated, MFA-verified actor before the management serialization lock.
  const actor=await deps.tx(tx=>requireAdminInTx(tx,sessionToken,"ADMIN_MANAGE",deps.allowPasswordOnly,true));
  if(!actor)return null;
- await deps.limitLogin(actor.email);
+ await deps.limitAccountControl(actor.id);
  return deps.tx(async tx=>{
   await tx("SELECT 1 AS locked FROM pg_advisory_xact_lock(16299122,15001)",[]);
   const a=await requireAdminInTx(tx,sessionToken,"ADMIN_MANAGE",deps.allowPasswordOnly,true);

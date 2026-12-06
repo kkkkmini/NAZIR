@@ -183,12 +183,14 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
     p.refundedAmount = String(BigInt(p.refundedAmount) + BigInt(r.totalAmount));
   }
 
+  const ops = buildOps({ s, wait, need, now, iso, newId, adminSeat, orderDetail, audit });
   const api: AdminApi & { ops: OpsApi } = {
     me: () => wait(() => opts.me()),
     login: () => Promise.reject(unsupported()),
     logout: () => wait(() => null),
     mfaBegin: () => Promise.reject(unsupported()),
     mfaFinish: () => Promise.reject(unsupported()),
+    ticketSales: () => ops.summary(),
 
     orders: (q: OrderListQuery) =>
       wait(() => {
@@ -480,7 +482,7 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
         return { items: s.sessions.map(catalogSession) };
       }),
 
-    ops: buildOps({ s, wait, need, now, iso, newId, adminSeat, orderDetail, audit }),
+    ops,
   };
   return api;
 }

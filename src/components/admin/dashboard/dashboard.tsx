@@ -1,11 +1,11 @@
 "use client";
 
 import { useAdminApi, useOps } from "../api/context";
-import { OpsDashboard } from "./ops-dashboard";
+import { OpsDashboard, SalesMetrics } from "./ops-dashboard";
 import { SessionSalesTable } from "./parts";
 import { PAGE_SIZE_MAX } from "../api/endpoints";
 import type { Page } from "../api/types";
-import { boundedCount, percent } from "../model/format";
+import { boundedCount } from "../model/format";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
 import Link from "../ui/link";
@@ -42,7 +42,7 @@ function QueueRow({ q }: { q: Queue }) {
 
 /**
  * 대시보드. 실서버는 공개 카탈로그의 회차별 정확 좌석 수만 쓴다(판매량·예매율·회차표).
- * 판매액·일별 추이는 집계 API(BE-08·28)가 없어 그래프·숫자를 만들지 않는다. 데모는 OpsDashboard.
+ * 판매액·기간 그래프는 인증된 티켓 집계를 사용한다.
  */
 export function Dashboard() {
   const ops = useOps();
@@ -72,7 +72,11 @@ function LiveDashboard() {
   ];
   const sessions = dir.sessions;
   const total = sessions.reduce((a, s) => ({ sold: a.sold + s.seats.sold, open: a.open + s.seats.total - s.seats.blocked }), { sold: 0, open: 0 });
-  const rate = percent(total.sold, total.open);
+  const sales = useAsync(() => api.ticketSales(), [api]);
+  const reload = () => {
+    dir.reload();
+    sales.reload();
+  };
   const show = sessions[0]?.show;
 
   return (
@@ -80,8 +84,8 @@ function LiveDashboard() {
       <PageHeader
         title="대시보드"
         actions={
-          <button type="button" className="adm-btn adm-btn-sm" onClick={dir.reload} disabled={dir.status === "loading"}>
-            {dir.status === "loading" ? "갱신 중…" : "새로고침"}
+          <button type="button" className="adm-btn adm-btn-sm" onClick={reload} disabled={dir.status === "loading" || sales.status === "loading"}>
+            {dir.status === "loading" || sales.status === "loading" ? "갱신 중…" : "새로고침"}
           </button>
         }
       />
@@ -92,37 +96,14 @@ function LiveDashboard() {
           <span>{sessions.length}회차</span>
         </div>
       )}
-      <div className="adm-metrics">
-        <section className="adm-metric">
-          <div className="adm-metric-head">
-            <h3>판매량</h3>
-          </div>
-          <div className="adm-metric-value">
-            {dir.data ? total.sold.toLocaleString("ko-KR") : "…"}
-            <small>매</small>
-          </div>
-          <p className="adm-metric-sub">누적 판매 · 일별 추이는 집계 API 연결 후 표시</p>
-        </section>
-        <section className="adm-metric">
-          <div className="adm-metric-head">
-            <h3>예매율</h3>
-          </div>
-          <div className="adm-metric-value">
-            {rate === null ? "—" : rate.toLocaleString("ko-KR")}
-            <small>%</small>
-          </div>
-          <p className="adm-metric-sub">
-            판매 {total.sold.toLocaleString("ko-KR")} / 판매 개방 {total.open.toLocaleString("ko-KR")}석(차단·사석 제외)
-          </p>
-        </section>
-        <section className="adm-metric" data-off="true">
-          <div className="adm-metric-head">
-            <h3>티켓 판매액</h3>
-          </div>
-          <div className="adm-metric-value adm-metric-muted">집계 미연결</div>
-          <p className="adm-metric-sub">판매액 집계 API(BE-08·28) 준비 전 — 목록 일부로 계산하지 않습니다</p>
-        </section>
-      </div>
+      <StaleNotice state={sales} onRetry={sales.reload} what="티켓 집계" />
+      {sales.status === "error" && !sales.data ? (
+        <ErrorState error={sales.error} onRetry={sales.reload} title="티켓 집계를 불러오지 못했습니다" />
+      ) : sales.data && dir.data ? (
+        <SalesMetrics data={{ ...sales.data, soldTickets: total.sold, openSeats: total.open }} />
+      ) : !sales.data || dir.status === "loading" ? (
+        <LoadingRows rows={1} cols={3} />
+      ) : null}
       <div className="adm-dash-split">
         <section>
           <div className="adm-sec-head">

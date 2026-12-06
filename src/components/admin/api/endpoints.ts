@@ -3,6 +3,7 @@
  * 조회 파라미터는 서버 parseList 허용 목록만 보낸다(알 수 없는/중복 파라미터는 서버가 400으로 거부).
  */
 import { adminClient, newIdempotencyKey, type AdminClient } from "./client";
+import type { OpsSummary } from "./ops";
 import type {
   AdminSessionSeats,
   AuditRow,
@@ -77,6 +78,7 @@ export function adminApi(c: AdminClient = adminClient()) {
       c.request<{ enrolled: true; reauthenticationRequired: true }>("/admin/auth/mfa/finish", { method: "POST", body: input }),
 
     orders: (q: OrderListQuery) => c.request<Page<OrderRow>>(`/admin/orders${buildQuery({ ...q })}`),
+    ticketSales: () => c.request<Pick<OpsSummary, "trend" | "todaySales" | "ticketSales">>("/admin/stats/ticket-sales"),
     order: (id: string) => c.request<OrderDetail>(`/admin/orders/${enc(id)}`),
     revealPii: (orderId: string, field: "customerName" | "customerPhone", reason: PiiReason) =>
       c.request<{ field: string; value: string }>(`/admin/orders/${enc(orderId)}/pii-reveal`, { method: "POST", body: { field, reason } }),

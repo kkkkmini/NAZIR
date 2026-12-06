@@ -37,6 +37,9 @@ export const POLICY_DRAFTS = {
   /** Q-015 technical proposal: independent OTP attempt budget across login/enrollment/rotation. */
   "admin.mfa.email": { limit: 5, windowSec: 600 },
   "admin.mfa.ip": { limit: 60, windowSec: 600 },
+  // Account security actions retain the existing attempt limits in independent buckets.
+  "admin.control.ip": { limit: 60, windowSec: 600 },
+  "admin.control.actor": { limit: 5, windowSec: 600 },
 } as const satisfies Record<string, { limit: number; windowSec: number } | null>;
 
 /** Policies whose numbers are confirmed (A-047). The rest are drafts (Q-013). */

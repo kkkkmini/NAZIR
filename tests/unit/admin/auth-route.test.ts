@@ -76,7 +76,11 @@ it("PII reveal is scoped, CSRF protected and rejects arbitrary reasons/fields",a
 import {handleAccountControl} from "../../../src/server/admin/account-control-route";
 import {parseAccountControl} from "../../../src/server/admin/account-control";
 it("account control never accepts role/credential changes and requires CSRF/session",async()=>{
- const id="00000000-0000-4000-8000-000000000001",d=deps({mfaKey:Buffer.alloc(32)});
+ const id="00000000-0000-4000-8000-000000000001";
+ const d={
+  ...deps({mfaKey:Buffer.alloc(32)}),
+  limitAccountControl: async () => { throw new Error("Account control limiter must not be accessed"); },
+ };
  const cookie=`__Host-nz_bind=${binding}; __Host-nz_admin=${newAdminToken()}`;
  const input={action:"DEACTIVATE",reason:"STAFF_DEPARTURE"};
  expect((await handleAccountControl(request(input,{cookie,origin:"https://evil.example"}),d,id)).status).toBe(403);

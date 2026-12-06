@@ -28,7 +28,7 @@ async function account(role='STAFF',active=true){
   await db.query(`INSERT INTO admins(id,email,password_hash,name,role,is_active,updated_at) VALUES($1::uuid,$2,$3,'Test admin',$4,$5,now())`,[id,email,passwordHash,role,active]);
   return {id,email};
 }
-const deps=(tx=runner())=>({tx,allowPasswordOnly:true,limitLogin:async()=>{}});
+const deps=(tx=runner())=>({tx,allowPasswordOnly:true,limitLogin:async()=>{},limitAccountControl:async()=>{}});
 async function sessionCount(id:string){return (await db.query<{n:number}>(`SELECT count(*)::int AS n FROM admin_sessions WHERE admin_id=$1::uuid`,[id])).rows[0].n;}
 describe('administrator authentication — real PostgreSQL contract',()=>{
   it('creates session and audit atomically; persists no raw token',async()=>{

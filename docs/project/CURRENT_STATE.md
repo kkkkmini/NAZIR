@@ -1,5 +1,9 @@
 # NAZIR — CURRENT STATE
 
+## 2026-12-06 KST — Track F 단일 총괄 및 통합 후보 (현재)
+
+A-1·A-2 독립 개발은 종료했다. 로컬 통합 후보와 BE-01~37 대조는 [F 통합 후보](tracks/F_INTEGRATED_PREVIEW.md)를 기준으로 본다. 보호 Preview 및 DB 기반 전체 검증은 진행 중이다. 아래 개별 검토 대기 기록은 인수 전 이력이다.
+
 ## 2026-12-06 KST — READY FOR INTEGRATION (현재 기준, 아래는 이력)
 
 **F 독립 개발/사전 검증 종료; A-1·A-2 최종 개별 검토 완료 보고 대기.** 실제 고객/관리자 통합 체험·운영 출시 완료가 아니다. 세션 진입점은 [HANDOFF](HANDOFF.md), 브랜치 분류·복구 SHA는 [BRANCH_REGISTER](BRANCH_REGISTER.md), 상세 실행 기록은 [F 보호 리허설](tracks/F_PROTECTED_REHEARSAL.md), 남은 검증은 [INTEGRATION_BACKLOG](INTEGRATION_BACKLOG.md)의 최신 절이다. 오래된 절의 현재/최신 문구와 담당 지정은 당시 이력이다.

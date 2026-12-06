@@ -28,7 +28,6 @@ export type Capability =
 const STAFF: ReadonlySet<Capability> = new Set<Capability>([
   "READ",
   "SEAT_BLOCK",
-  "SEAT_UNBLOCK",
   "PAYMENT_REQUERY",
   "REFUND_REQUEST",
   "REFUND_VERIFY",
@@ -37,6 +36,7 @@ const STAFF: ReadonlySet<Capability> = new Set<Capability>([
   "OUTBOX_RETRY",
 ]);
 const SUPER: ReadonlySet<Capability> = new Set<Capability>([
+  "SEAT_UNBLOCK",
   "REVIEW_WITH_EVIDENCE",
   "ADMIN_MANAGE",
   "REFUND_RECORD",

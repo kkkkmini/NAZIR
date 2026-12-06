@@ -8,8 +8,9 @@ import { resolveClientIp } from '../rate-limit/client-ip';
 import { AppError } from '../lib/errors';
 import type { AdminRouteDeps } from './auth-route';
 import { parseMfaKey } from './mfa-secret';
+import type { AccountControlLimit } from './account-control';
 
-export function adminRouteDeps(request: Request): AdminRouteDeps {
+export function adminRouteDeps(request: Request): AdminRouteDeps & AccountControlLimit {
   const raw=operationalEnvironment(process.env)!=='production'?process.env.NAZIR_ADMIN_MFA_KEY:undefined;
   let mfaKey:Buffer|undefined;
   if(raw){try{mfaKey=parseMfaKey(raw);}catch{/* Enrolled accounts fail closed on missing/invalid key. */}}
@@ -19,6 +20,18 @@ export function adminRouteDeps(request: Request): AdminRouteDeps {
     tx:prismaTx,
     // Default-off deployed runtime. Strict MFA is opt-in for isolated integration Preview only.
     allowPasswordOnly: resolveAdminAccess(process.env,mfaKey!==undefined),
+    limitAccountControl: async adminId => {
+      let rate: ReturnType<typeof getRateLimit>;
+      let ip: string;
+      try {
+        rate = getRateLimit();
+        ip = resolveClientIp(request.headers, rate.config.ipSource);
+      } catch {
+        throw new AppError('RATE_LIMIT_UNAVAILABLE','일시적으로 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+      }
+      await rate.limiter.enforce('admin.control.ip', [['ip', ip]]);
+      await rate.limiter.enforce('admin.control.actor', [['adminId', adminId]]);
+    },
     limitMfa: async email=>{
       let rate: ReturnType<typeof getRateLimit>; let ip:string;
       try {rate=getRateLimit();ip=resolveClientIp(request.headers,rate.config.ipSource);}

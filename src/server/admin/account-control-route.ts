@@ -1,8 +1,8 @@
 import {AppError} from "../lib/errors";
 import {isValidToken} from "../lib/cookies";
 import {type AdminRouteDeps,csrf,token,response,unauthorized,unavailable,failure,limitedText} from "./auth-route";
-import {controlAdminAccount} from "./account-control";
-export async function handleAccountControl(request:Request,deps:AdminRouteDeps,id:string):Promise<Response>{
+import {controlAdminAccount,type AccountControlLimit} from "./account-control";
+export async function handleAccountControl(request:Request,deps:AdminRouteDeps & AccountControlLimit,id:string):Promise<Response>{
  try{
   if(!deps.allowPasswordOnly||!deps.mfaKey)return unavailable();
   csrf(request,deps);

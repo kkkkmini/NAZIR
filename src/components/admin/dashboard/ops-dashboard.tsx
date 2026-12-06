@@ -66,6 +66,64 @@ function Line({ data }: { data: OpsSummary["trend"] }) {
   );
 }
 
+export function SalesMetrics({ data: d }: { data: Pick<OpsSummary, "trend" | "todaySales" | "ticketSales" | "soldTickets" | "openSeats"> }) {
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]>(7);
+  const trend = d.trend.slice(-period);
+  const salesTrend = d.trend.slice(-SALES_DAYS);
+  const today = Number(d.todaySales);
+  const rate = d.openSeats > 0 ? Math.round((d.soldTickets / d.openSeats) * 1000) / 10 : null;
+  return (
+    <div className="adm-metrics">
+      <section className="adm-metric" aria-labelledby="m-sold">
+        <div className="adm-metric-head">
+          <h3 id="m-sold">판매량</h3>
+          <div className="adm-seg" role="group" aria-label="그래프 기간">
+            {PERIODS.map((p) => (
+              <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}>
+                {p}일
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="adm-metric-value">
+          {n(d.soldTickets)}
+          <small>매</small>
+        </div>
+        <p className="adm-metric-sub">누적 판매 · 최근 {period}일 {n(trend.reduce((a, x) => a + x.tickets, 0))}매</p>
+        <Bars data={trend} />
+      </section>
+
+      <section className="adm-metric" aria-labelledby="m-rate">
+        <div className="adm-metric-head">
+          <h3 id="m-rate">예매율</h3>
+        </div>
+        <div className="adm-donut-wrap">
+          <Donut sold={d.soldTickets} open={d.openSeats} />
+          <div className="adm-donut-center">
+            <b>{rate === null ? "—" : rate.toLocaleString("ko-KR")}%</b>
+          </div>
+        </div>
+        <p className="adm-metric-sub" style={{ textAlign: "center" }}>
+          판매 {n(d.soldTickets)} / 판매 개방 {n(d.openSeats)}석
+        </p>
+      </section>
+
+      <section className="adm-metric" aria-labelledby="m-sales">
+        <div className="adm-metric-head">
+          <h3 id="m-sales">티켓 판매액</h3>
+        </div>
+        <div className="adm-metric-value adm-metric-won">{wonFull(d.ticketSales)}</div>
+        <p className="adm-metric-sub">
+          오늘 {today >= 0 ? "+" : "−"}
+          {wonFull(String(Math.abs(today)))}
+        </p>
+        <Line data={salesTrend} />
+        <p className="adm-metric-foot">최근 14일 누적 추이 · 유효 티켓 기준(실제 결제 금액 합계·정산액과 다름)</p>
+      </section>
+    </div>
+  );
+}
+
 /**
  * 대시보드(목표 화면 — 데모 데이터). 핵심 판매 지표 → 회차별 판매 → 처리 필요 업무.
  * - 판매량: 누적 판매 완료 티켓(기간과 무관). 막대는 선택 기간의 일별 판매(결제 완료) 티켓.
@@ -75,15 +133,10 @@ function Line({ data }: { data: OpsSummary["trend"] }) {
 export function OpsDashboard() {
   const ops = useOps()!;
   const r = useAsync(() => ops.summary(), []);
-  const [period, setPeriod] = useState<(typeof PERIODS)[number]>(7);
   const d = r.data;
 
   if (r.status === "error" && !d) return <ErrorState error={r.error} onRetry={r.reload} title="대시보드를 불러오지 못했습니다" />;
   if (!d) return <LoadingRows rows={6} cols={4} />;
-  const trend = d.trend.slice(-period);
-  const salesTrend = d.trend.slice(-SALES_DAYS);
-  const today = Number(d.todaySales);
-  const rate = d.openSeats > 0 ? Math.round((d.soldTickets / d.openSeats) * 1000) / 10 : null;
   const tasks: TaskRow[] = [
     ...d.urgent.map((u) => ({ key: u.href, label: u.title, hint: u.detail, count: null, tone: "red" as const, href: u.href })),
     ...d.tasks.filter((t) => t.count > 0).map((t) => ({ key: t.key, label: t.label, hint: null, count: t.count, tone: t.tone === "red" ? ("red" as const) : ("gray" as const), href: t.href })),
@@ -102,54 +155,7 @@ export function OpsDashboard() {
         </span>
       </div>
 
-      <div className="adm-metrics">
-        <section className="adm-metric" aria-labelledby="m-sold">
-          <div className="adm-metric-head">
-            <h3 id="m-sold">판매량</h3>
-            <div className="adm-seg" role="group" aria-label="그래프 기간">
-              {PERIODS.map((p) => (
-                <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}>
-                  {p}일
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="adm-metric-value">
-            {n(d.soldTickets)}
-            <small>매</small>
-          </div>
-          <p className="adm-metric-sub">누적 판매 · 최근 {period}일 {n(trend.reduce((a, x) => a + x.tickets, 0))}매</p>
-          <Bars data={trend} />
-        </section>
-
-        <section className="adm-metric" aria-labelledby="m-rate">
-          <div className="adm-metric-head">
-            <h3 id="m-rate">예매율</h3>
-          </div>
-          <div className="adm-donut-wrap">
-            <Donut sold={d.soldTickets} open={d.openSeats} />
-            <div className="adm-donut-center">
-              <b>{rate === null ? "—" : rate.toLocaleString("ko-KR")}%</b>
-            </div>
-          </div>
-          <p className="adm-metric-sub" style={{ textAlign: "center" }}>
-            판매 {n(d.soldTickets)} / 판매 개방 {n(d.openSeats)}석
-          </p>
-        </section>
-
-        <section className="adm-metric" aria-labelledby="m-sales">
-          <div className="adm-metric-head">
-            <h3 id="m-sales">티켓 판매액</h3>
-          </div>
-          <div className="adm-metric-value adm-metric-won">{wonFull(d.ticketSales)}</div>
-          <p className="adm-metric-sub">
-            오늘 {today >= 0 ? "+" : "−"}
-            {wonFull(String(Math.abs(today)))}
-          </p>
-          <Line data={salesTrend} />
-          <p className="adm-metric-foot">최근 14일 누적 추이 · 유효 티켓 기준(실제 결제 금액 합계·정산액과 다름)</p>
-        </section>
-      </div>
+      <SalesMetrics data={d} />
 
       <div className="adm-dash-split">
         <section aria-labelledby="h-sessions">

@@ -1,5 +1,9 @@
 # Track F — integration completion backlog
 
+## 2026-12-06 KST — Track F 단일 총괄 및 통합 후보 (현재)
+
+A-1·A-2 독립 개발은 종료했다. 로컬 통합 후보와 BE-01~37 대조는 [F 통합 후보](tracks/F_INTEGRATED_PREVIEW.md)를 기준으로 본다. 보호 Preview 및 DB 기반 전체 검증은 진행 중이다. 아래 개별 검토 대기 기록은 인수 전 이력이다.
+
 ## 2026-12-06 KST — 통합 QA용 실행 게이트 (현재)
 
 F 사전 준비 완료. A-1/A-2 개별 검토 결과를 기다린다. [CURRENT_STATE](CURRENT_STATE.md)의 실제 근거와 [HANDOFF](HANDOFF.md)의 착수 순서를 따른다. 이하 기존 F01–F10 기록은 구현/검증 이력; 해당 기록의 미완료 항목은 현재 코드·승인·실행 증거를 대조해 판단하며 자동으로 완료 처리하지 않는다.

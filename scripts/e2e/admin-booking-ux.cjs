@@ -17,7 +17,7 @@ const gridBox = (p) => p.evaluate(() => { const r = document.querySelector('.adm
 const validOf = async (p) => Number(((await p.locator('[data-testid=booking-facts]').innerText()).match(/유효 티켓\s*(\d+)\s*\//) || [0, -1])[1]);
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL } : {});
   for (const vp of [{ w: 1440, h: 900 }, { w: 1280, h: 800 }, { w: 390, h: 844 }]) {
     const ctx = await b.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: vp.w === 1440 ? 2 : vp.w === 390 ? 2 : 1, hasTouch: vp.w === 390 });
     const p = await ctx.newPage();
@@ -64,7 +64,9 @@ const validOf = async (p) => Number(((await p.locator('[data-testid=booking-fact
 
     /* ── 회차 ── */
     await p.locator('.adm-qtab', { hasText: '전체' }).click(); await ready(p);
-    await p.locator('.adm-finder-session .adm-dd-btn').click(); await p.locator('.adm-finder-session .adm-dd-list li').nth(1).click(); await ready(p);
+    await p.getByRole('combobox', { name: '공연 회차' }).click();
+    await p.getByRole('option').nth(1).click();
+    await p.waitForURL((url) => url.searchParams.has('sessionId'));
     ok(T('회차 선택'), /sessionId=/.test(p.url()) && (await count(p)) < all, p.url());
 
     /* ── 상세 필터 ── */
@@ -80,7 +82,9 @@ const validOf = async (p) => Number(((await p.locator('[data-testid=booking-fact
       ok(T('PC 상세 필터 = 검색창 아래 팝오버'), pop);
       if (big) await shot(p, 'ux-03-filter', 'R42 상세 필터 팝오버 — 세부 상태·특수 상태·예매 기간(탭과 맞지 않는 상태를 고르면 탭이 ‘전체’로)');
     }
-    await p.locator('.adm-fpanel .adm-dd-btn').first().click(); await p.locator('.adm-fpanel .adm-dd-list li', { hasText: '환불 요청' }).first().click(); await ready(p);
+    await p.getByRole('combobox', { name: '세부 예매 상태' }).click();
+    await p.getByRole('option', { name: '환불 요청', exact: true }).click();
+    await p.waitForURL((url) => url.searchParams.get('state') === 'REFUND_REQUESTED' && !url.searchParams.has('tab'));
     ok(T('탭과 맞지 않는 세부 상태 → 탭 전체로(이유 없는 빈 결과 방지)'), (await p.locator('.adm-qtab[aria-current=true]').innerText()) === '전체' && /state=REFUND_REQUESTED/.test(p.url()) && (await count(p)) > 0, p.url());
     await p.fill('.adm-fpanel input[aria-label="예매일 시작"]', '2026-01-01'); await ready(p);
     await p.locator('.adm-fpanel-foot button', { hasText: '결과 보기' }).click();
