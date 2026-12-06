@@ -14,7 +14,7 @@ export type VenueLayout = {
   marks: { label: string; col: number; gridRow: number; span: number }[];
   /**
    * 무대 가로 범위(좌석 격자 열, 포함). 원본 안내도 사진(docs/design/reference/lumina-art-hall-seat-guide.jpg) 실측:
-   * 무대 왼쪽 끝은 B1 왼쪽 약 2석 = C3 열, 오른쪽 끝은 A16 오른쪽 = C21·E22·G24 열. Track B 자료에는 무대 치수가 없다.
+   * 사진에서 무대 양끝은 C2·C21 중심 부근에 놓인다. Track B 자료에는 무대 치수가 없다.
    */
   stage: { from: number; to: number };
 };
@@ -37,7 +37,7 @@ function build(): VenueLayout {
       { label: "출입구", col: Math.max(...cs) - 2, gridRow: Math.max(...rs) + 1, span: 3 },
       { label: "콘솔", col: Math.min(...cs) + 1, gridRow: Math.max(...rs) - 1, span: 3 },
     ],
-    stage: { from: colOf(seats, "seat-c-03"), to: colOf(seats, "seat-c-21") },
+    stage: { from: colOf(seats, "seat-c-02"), to: colOf(seats, "seat-c-21") },
   };
 }
 

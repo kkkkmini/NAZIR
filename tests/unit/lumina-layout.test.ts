@@ -78,7 +78,7 @@ describe("bindLayout — fail closed", () => {
 describe("stage extent (original seat-guide photo)", () => {
   it("spans from the C3 column to the C21 column, covering all of row A and B", () => {
     const l = layoutFor(LUMINA_LAYOUT_VERSION)!;
-    expect(l.stage).toEqual({ from: 11, to: 30 });
+    expect(l.stage).toEqual({ from: 10, to: 30 });
     for (const s of l.seats.filter((x) => x.row === "A" || x.row === "B")) {
       expect(s.col).toBeGreaterThanOrEqual(l.stage.from);
       expect(s.col).toBeLessThanOrEqual(l.stage.to);
