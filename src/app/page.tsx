@@ -107,9 +107,16 @@ export default function Home() {
         {/* 1. 포스터 + 작품명 + 관람 정보 */}
         <section aria-labelledby="show-title" className="pt-6 md:pt-12 lg:col-start-1 lg:row-start-1 lg:pt-14">
           <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-end gap-x-5 gap-y-6 sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[auto_1fr] sm:items-start sm:gap-x-9 sm:gap-y-7 md:grid-cols-[17.5rem_minmax(0,1fr)] md:gap-x-12 xl:grid-cols-[19rem_minmax(0,1fr)]">
-            <div className="relative aspect-[3/4] overflow-hidden rounded-[0.25rem] bg-char sm:row-span-2">
+            <div className="relative aspect-[1365/2048] overflow-hidden rounded-[0.25rem] bg-char sm:row-span-2">
               {nazir.posterUrl ? (
-                <Image src={nazir.posterUrl} alt={`${showName} 포스터`} fill priority className="object-cover" sizes="(min-width: 1280px) 304px, (min-width: 768px) 280px, 120px" />
+                <Image
+                  src={nazir.posterUrl}
+                  alt={`${showName} 포스터`}
+                  fill
+                  priority
+                  className="object-contain"
+                  sizes="(min-width: 80rem) 19rem, (min-width: 48rem) 17.5rem, (min-width: 40rem) 13rem, 7.5rem"
+                />
               ) : (
                 <div className="flex h-full flex-col items-center justify-center gap-2.5 px-3 text-center sm:gap-4">
                   <span className="text-[0.8125rem] font-extrabold tracking-[0.42em] text-white/90 sm:text-xl md:text-2xl">NAZIR</span>

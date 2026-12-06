@@ -53,7 +53,7 @@ export const nazir: ShowContent = {
   titleLatin: "NAZIR",
   genre: "창작 뮤지컬",
   tagline: null,
-  posterUrl: null,
+  posterUrl: "/IMG_4489.jpeg",
   keyVisualUrl: null,
   venue: luminaArtHall.name,
   period: "2027. 2. 12 – 2. 14",
