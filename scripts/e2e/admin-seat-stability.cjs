@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- 독립 실행 Node 스크립트(CommonJS) */
 // 좌석 관리 레이아웃 안정성·선택 상태 일관성 E2E(R25~R31). 실제 반복 조작 후 배치도 bounding box·확대 비율을 비교한다.
 // 실행: 데모 빌드를 띄운 뒤 BASE=http://localhost:3108 node scripts/e2e/admin-seat-stability.cjs (CI 미포함 수동 검증)
 const { chromium, devices } = require('playwright');
