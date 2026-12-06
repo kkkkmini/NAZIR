@@ -127,7 +127,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
   const targets = op === "BLOCK" ? blockable : unblockable;
   // 실서버는 예비 사석을 따로 표시하지 않는다 — 사석 칸은 서버가 구분해 줄 때(데모)만 보인다.
   const views: SeatView[] = env.mode === "demo" || counts.RESERVE > 0 ? ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED"] : ["AVAILABLE", "HELD", "SOLD", "BLOCKED"];
-  const reserveTargets = targets.filter((s) => s.reserve === true).length;
+  const reserveTargets = targets.filter((s) => s.reserve === true || s.blockKind==="APPROVED_RESERVE").length;
   const pick = booking.data && orderId ? bookingSeatIds(booking.data, sessionId, new Set(byId.keys())) : null;
   // 한 번만 적용: 이후 운영자가 해제·재선택해도 다시 덮어쓰지 않는다(비동기 재등장 방지).
   if (data.status === "ready" && booking.status === "ready" && booking.data && orderId && applied !== orderId) {
