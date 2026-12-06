@@ -187,6 +187,7 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
   const api: AdminApi & { ops: OpsApi } = {
     me: () => wait(() => opts.me()),
     login: () => Promise.reject(unsupported()),
+    sendEmailCode: () => Promise.reject(unsupported()),
     logout: () => wait(() => null),
     mfaBegin: () => Promise.reject(unsupported()),
     mfaFinish: () => Promise.reject(unsupported()),
