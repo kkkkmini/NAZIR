@@ -18,11 +18,11 @@ export async function handleAdminSeat(request:Request,deps:AdminSeatDeps,id:stri
       let body: unknown;
       try { body = JSON.parse(text); } catch { throw invalid(); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid();
-      if (action === 'SEAT_UNBLOCK' && Object.keys(body).length === 1 && 'reason' in body && typeof body.reason === 'string') {
+      if (Object.keys(body).length === 1 && 'reason' in body && typeof body.reason === 'string') {
         reason = body.reason.trim();
       } else if (Object.keys(body).length) throw invalid();
     }
-    if (action === 'SEAT_UNBLOCK' && !reason) throw invalid();
+    if (!reason || reason.length<2 || reason.length>200 || /[\x00-\x1f\x7f]/u.test(reason)) throw invalid();
     // Authorized cleanup in a SEPARATE transaction. Re-check admin + seat + hold after cleanup.
     if(action==='SEAT_BLOCK'){
       const pre=await deps.tx(async tx=>{const a=await requireAdminInTx(tx,sessionToken,action,deps.allowPasswordOnly);return a?{expired:await expiredSeatOrder(tx,id)}:null;});

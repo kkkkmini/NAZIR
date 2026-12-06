@@ -116,9 +116,9 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
   const stale = data.stale || data.status === "loading";
   const panelOpen = selected.size > 0 || !!moving?.pick;
 
-  // 데모(목표): 사유와 함께 처리하고 작업 기록에 남긴다. 실서버: 서버가 사유를 받지 않으므로(BE-27) 사유 필드를 보내지 않는다.
+  // 두 모드 모두 작업 사유를 전달한다.
   const batch = useMutation((kind: SeatOp, targets: AdminSeat[], why: string) =>
-    runSeatBatch(targets, (id) => (ops ? ops.changeSeat(id, kind, why) : kind === "BLOCK" ? api.blockSeat(id) : api.unblockSeat(id)), describeError),
+    runSeatBatch(targets, (id) => (ops ? ops.changeSeat(id, kind, why) : kind === "BLOCK" ? api.blockSeat(id,why) : api.unblockSeat(id,why)), describeError),
   );
 
   if (data.status === "error" && !data.data) return <ErrorState error={data.error} onRetry={data.reload} title="좌석을 불러오지 못했습니다" />;
@@ -325,7 +325,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
           tone={op === "BLOCK" ? "danger" : "primary"}
           confirmPhrase={op === "UNBLOCK" ? "판매 개방" : undefined}
           busy={batch.busy}
-          confirmDisabled={!!ops && reason.trim().length < 2}
+          confirmDisabled={reason.trim().length < 2 || reason.trim().length > 200}
           onClose={() => {
             setOp(null);
             setReason("");
@@ -354,11 +354,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
             </Callout>
           )}
           {chosen.length > targets.length && <p className="muted" style={{ fontSize: 12.5 }}>변경할 수 없는 {chosen.length - targets.length}석은 제외됩니다.</p>}
-          {ops ? (
-            <ReasonField value={reason} onChange={setReason} label={`${op === "BLOCK" ? "차단" : "개방"} 사유(필수)`} hint="작업 기록에 회차·좌석·변경 전후와 함께 남습니다. 예: 카메라 설치로 시야 방해" />
-          ) : (
-            <p className="muted" style={{ fontSize: 12.5 }}>현재 서버는 좌석 변경 사유를 받지 않습니다(BE-27). 작업 기록에는 작업자·시각·좌석만 남습니다.</p>
-          )}
+          <ReasonField value={reason} onChange={setReason} label={`${op === "BLOCK" ? "차단" : "개방"} 사유(필수)`} hint="2~200자. 개인정보를 포함하지 마세요. 작업 기록에 남습니다." />
         </ConfirmDialog>
       )}
       {moving && !moving.pick && moving.target !== undefined && (

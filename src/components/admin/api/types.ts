@@ -148,6 +148,8 @@ export interface AdminSeat {
   displayStatus: SeatDisplayStatus;
   /** ACTIVE/CONFIRMING hold 행이 있음(만료됐지만 아직 정리되지 않은 hold 포함). */
   hasLiveHold: boolean;
+  reserveReleaseEligible?: boolean;
+  blockKind?: 'APPROVED_RESERVE'|'OPERATOR'|'RESTRICTED'|null;
   /**
    * 데모 어댑터 전용 표시 필드(실서버 응답에는 없다 → undefined).
    * 서버는 예비 사석과 기타 차단을 구분하지 않으므로 실서버 화면에서는 모두 '판매 차단'으로 표시한다.

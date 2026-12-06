@@ -49,7 +49,7 @@ export type SeatView = SeatDisplayStatus | "RESERVE";
 export const SEAT_VIEWS: readonly SeatView[] = ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED"];
 
 export function seatView(seat: AdminSeat): SeatView {
-  return seat.displayStatus === "BLOCKED" && seat.reserve === true ? "RESERVE" : seat.displayStatus;
+  return seat.displayStatus === "BLOCKED" && (seat.reserve === true || seat.blockKind==="APPROVED_RESERVE") ? "RESERVE" : seat.displayStatus;
 }
 
 export type SeatCounts = Record<SeatView, number> & { total: number; sellable: number };
@@ -75,6 +75,7 @@ export function canChangeSeat(seat: AdminSeat, op: SeatOp): SeatOpCheck {
   }
   if (seat.status !== "BLOCKED") return { ok: false, reason: "차단된 좌석만 해제할 수 있습니다." };
   if (seat.hasLiveHold) return { ok: false, reason: "점유 기록이 남아 있어 해제할 수 없습니다. 잠시 후 다시 조회하세요." };
+  if(seat.blockKind==="RESTRICTED")return {ok:false,reason:"개방 승인이 없는 사석 또는 판매 제한 좌석입니다."};
   return { ok: true };
 }
 

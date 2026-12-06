@@ -25,8 +25,7 @@ describe('admin reads and seat mutation in PostgreSQL',()=>{
   }));
   it('blocks and unblocks once each with atomic audit and status logs',()=>db.rolledBack(async c=>{
     const w=await mkWorld(c),a=await mkAdmin(c);const tx=exec(c);
-    expect((await changeSeat(tx,w.s1a.id,'SEAT_BLOCK',a.id)).changed).toBe(true);expect((await changeSeat(tx,w.s1a.id,'SEAT_BLOCK',a.id)).changed).toBe(false);await expect(changeSeat(tx,w.s1a.id,'SEAT_UNBLOCK',a.id,'approved')).rejects.toMatchObject({code:'INVALID_STATE_TRANSITION'});
-    await c.query("UPDATE session_seats SET reserve_release_eligible=true WHERE id=$1",[w.s1a.id]);
+    expect((await changeSeat(tx,w.s1a.id,'SEAT_BLOCK',a.id,'operator block')).changed).toBe(true);expect((await changeSeat(tx,w.s1a.id,'SEAT_BLOCK',a.id,'operator block')).changed).toBe(false);
     expect((await changeSeat(tx,w.s1a.id,'SEAT_UNBLOCK',a.id,'approved')).changed).toBe(true);
     expect((await c.query("SELECT after_data->>'reason' AS reason FROM admin_audit_logs WHERE target_id=$1 AND action='SEAT_UNBLOCK'",[w.s1a.id])).rows).toEqual([{reason:'approved'}]);
     expect((await c.query('SELECT id FROM admin_audit_logs WHERE target_id=$1',[w.s1a.id])).rowCount).toBe(2);expect((await c.query('SELECT id FROM seat_status_logs WHERE session_seat_id=$1',[w.s1a.id])).rowCount).toBe(2);
@@ -67,3 +66,5 @@ describe('seat lock competition',()=>{
     }finally{await holder.query('ROLLBACK');await blocker.query('ROLLBACK');holder.release();blocker.release();}
   });
 });
+
+it('does not reopen a blocked seat lacking both reserve approval and operator history',()=>db.rolledBack(async c=>{const w=await mkWorld(c),a=await mkAdmin(c);await c.query("UPDATE session_seats SET status='BLOCKED',reserve_release_eligible=false WHERE id=$1",[w.s1a.id]);await expect(changeSeat(exec(c),w.s1a.id,'SEAT_UNBLOCK',a.id,'no approval')).rejects.toMatchObject({details:{reason:'RESERVE_NOT_APPROVED'}});}));

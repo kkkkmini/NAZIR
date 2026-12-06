@@ -111,8 +111,8 @@ export function adminApi(c: AdminClient = adminClient()) {
       c.request<Record<string, unknown>>(`/admin/review-cases/${enc(id)}/actions`, { method: "POST", body: { action, note } }),
 
     sessionSeats: (sessionId: string) => c.request<AdminSessionSeats>(`/admin/sessions/${enc(sessionId)}/seats`),
-    blockSeat: (seatId: string) => c.request<SeatChangeResult>(`/admin/session-seats/${enc(seatId)}/block`, { method: "POST", body: {} }),
-    unblockSeat: (seatId: string) => c.request<SeatChangeResult>(`/admin/session-seats/${enc(seatId)}/unblock`, { method: "POST", body: {} }),
+    blockSeat: (seatId: string, reason?: string) => c.request<SeatChangeResult>(`/admin/session-seats/${enc(seatId)}/block`, { method: "POST", body: reason===undefined?{}:{reason} }),
+    unblockSeat: (seatId: string, reason?: string) => c.request<SeatChangeResult>(`/admin/session-seats/${enc(seatId)}/unblock`, { method: "POST", body: reason===undefined?{}:{reason} }),
     /**
      * 좌석 배치 버전(venues.seat_map_version). 관리자 좌석 API가 버전을 주지 않아 공개 좌석 조회의 seatMap.version을 읽는다
      * (PUBLISHED 공연만). 실패하면 화면은 배치도 대신 열·번호 목록으로 표시한다(실패 시 닫힘).
