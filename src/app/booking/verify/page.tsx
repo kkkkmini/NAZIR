@@ -17,12 +17,12 @@ export const metadata: Metadata = { title: "본인인증 | 뮤지컬 〈나지�
 export default function VerifyPage() {
   return (
     <div className="theme-a flex flex-1 flex-col">
-      <BookingStepHeader current={2} showTitle={nazir.title} tone="light" />
+      <BookingStepHeader current={3} showTitle={nazir.title} tone="light" />
       <main className="flex-1">
         <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
           <div className="flex flex-col gap-1.5">
             <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">본인인증</h1>
-            <p className="text-sm text-char-2">좌석을 선택하기 전에 휴대전화 본인인증을 진행합니다.</p>
+            <p className="text-sm text-char-2">고른 좌석을 확보하기 전에 휴대전화 본인인증을 진행합니다. 고른 좌석은 아직 확보되지 않았습니다.</p>
           </div>
           <Suspense fallback={<div className="h-72 animate-pulse bg-wash motion-reduce:animate-none" />}>
             <VerifyLoader />

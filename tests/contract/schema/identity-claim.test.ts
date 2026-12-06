@@ -18,6 +18,7 @@ import { issueCsrfToken } from "../../../src/server/lib/csrf";
 import { loadSecurityConfig, parseKeyring, type Keyring } from "../../../src/server/lib/secrets";
 import { parsePolicyOverrides } from "../../../src/server/rate-limit/policies";
 import { RateLimiter } from "../../../src/server/rate-limit/service";
+import { MOCK_PERSONAS } from "../../../src/server/identity/providers/mock-personas";
 import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from "./helpers/pg";
 
 const server = resolveTestServer();
@@ -470,8 +471,10 @@ describe("SES identity session", () => {
     const s = await getSession(b, c.token);
     expect(s.status).toBe(200);
     expect(s.cc).toBe("no-store");
-    expect(Object.keys(s.body).sort()).toEqual(["displayName", "expiresAt", "purpose"]);
+    // 2026-12-05: 세션 소유자 본인에게는 이름 전체(fullName)도 준다. displayName(마스킹)은 호환용으로 유지. 휴대전화는 없다.
+    expect(Object.keys(s.body).sort()).toEqual(["displayName", "expiresAt", "fullName", "purpose"]);
     expect(s.body.displayName).toBe("테*****C");
+    expect(s.body.fullName).toBe(MOCK_PERSONAS.C.name);
     const after = (await q<{ e: Date; u: Date | null }>(`SELECT expires_at e, last_used_at u FROM identity_sessions WHERE token_hash = $1`, [sha256Hex(c.token!)]))[0];
     expect(after.e.getTime()).toBe(before.getTime());
     expect(after.u).toBeInstanceOf(Date);

@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { autoHold } from "@/components/booking/auto-hold";
+import { clearWishSeats, readWish } from "@/components/booking/wish-seats";
 import { timeFmt } from "@/components/booking/format";
 import { claimVerification, getIdentitySession, IdentityApiError, readClaimed, rememberClaimed } from "./identity-api";
 import { useSelectedSessionId } from "@/components/booking/selected-session";
@@ -61,7 +64,7 @@ export function IdentityCompleteScreen(props: Props) {
     props.kind === "preview" && props.result === "success" ? props.claimPurpose : props.kind === "live" && claimed ? claimed : started;
   return (
     <div className="theme-a flex flex-1 flex-col" data-purpose={purpose ?? "unknown"}>
-      {purpose === "BOOKING" ? <BookingStepHeader current={2} showTitle={props.showTitle} tone="light" /> : <SiteHeader tone="light" />}
+      {purpose === "BOOKING" ? <BookingStepHeader current={3} showTitle={props.showTitle} tone="light" /> : <SiteHeader tone="light" />}
       <main className="flex-1">
         <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
           <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">본인인증 확인</h1>
@@ -114,7 +117,7 @@ function LiveComplete(
           if (!alive) return;
           if (existing && existing.purpose === prior.purpose) {
             onClaimed(existing.purpose);
-            return setState({ s: "success", purpose: existing.purpose, expiresAt: existing.expiresAt, displayName: existing.displayName });
+            return setState({ s: "success", purpose: existing.purpose, expiresAt: existing.expiresAt, displayName: existing.fullName ?? existing.displayName });
           }
           // 세션이 없거나(만료·폐기) 목적이 다르면 claim을 시도한다. 이미 쓴 claim이면 서버가 실패로 답한다.
         }
@@ -125,7 +128,7 @@ function LiveComplete(
         if (!session || session.purpose !== claim.purpose) return setState({ s: "retryable", message: "인증 세션을 확인하지 못했습니다. 잠시 후 다시 확인해 주세요." });
         rememberClaimed(vid, session.purpose);
         onClaimed(session.purpose);
-        setState({ s: "success", purpose: session.purpose, expiresAt: session.expiresAt, displayName: session.displayName });
+        setState({ s: "success", purpose: session.purpose, expiresAt: session.expiresAt, displayName: session.fullName ?? session.displayName });
       } catch (e) {
         if (alive) setState(toLiveFailure(e));
       }
@@ -177,11 +180,7 @@ function LiveComplete(
     return (
       <Result status="success" title="본인인증이 완료되었습니다" body={`${name}${until}까지 예매를 진행할 수 있으며, 이 시간은 연장되지 않습니다.`}>
         <SessionInfo showTitle={showTitle} sessions={sessions} dev={devData} editable={false} heading="예매 정보" />
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Link href={selectedId ? `/booking/seats?session=${encodeURIComponent(selectedId)}` : "/booking/seats"} className={primary} data-action="to-seats">
-            좌석 선택으로 이동
-          </Link>
-        </div>
+        <AutoHoldStep selectedId={selectedId} />
       </Result>
     );
   }
@@ -264,7 +263,7 @@ function IdentityComplete(props: Exclude<Props, { kind: "live" }> & { purpose: I
         <SessionInfo showTitle={showTitle} sessions={sessions} dev editable={false} heading="예매 정보" />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Link href={selectedId ? `/booking/seats?session=${encodeURIComponent(selectedId)}` : "/booking/seats"} className={primary} data-action="to-seats">
-            좌석 선택으로 이동
+            좌석 확보로 이동
             {devTag}
           </Link>
         </div>
@@ -387,4 +386,105 @@ function ResultMark({ status, busy }: { status?: "success" | "error"; busy?: boo
       </span>
     );
   return null;
+}
+
+type HoldStep =
+  | { s: "idle" }
+  | { s: "none" }
+  | { s: "holding" }
+  | { s: "redirect"; to: "order" | "seats" }
+  | { s: "error"; title: string; body: string; action?: { href: string; label: string }; retry: boolean };
+
+/**
+ * B안(2026-12-05): 인증 직후 희망 좌석을 자동 확보하고 바로 주문 확인·결제로 이동한다.
+ * - 희망 좌석이 없으면(직접 진입 등) 좌석 선택 버튼만 보여 준다.
+ * - 좌석 경합·가격 변경·판매 상태 변경: 좌석 화면으로(유효한 좌석은 선택된 채로, 희망 좌석은 지우지 않음).
+ * - 성공했을 때만 희망 좌석을 지운다. 7분은 서버가 주문을 만든 순간부터다.
+ * - 같은 희망 좌석에는 같은 Idempotency-Key → 새로고침·중복 복귀·개발 모드 재실행에도 주문 1건.
+ */
+function AutoHoldStep({ selectedId }: { selectedId: string | null | undefined }) {
+  const router = useRouter();
+  const [step, setStep] = useState<HoldStep>({ s: "idle" });
+  const [attempt, setAttempt] = useState(0);
+  const started = useRef(-1);
+  // 결과는 화면이 살아 있는 동안만 반영한다(개발 모드 effect 재실행으로 요청을 버리거나 두 번 보내지 않도록 별도 ref).
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const seatsHref = selectedId ? `/booking/seats?session=${encodeURIComponent(selectedId)}` : "/booking/seats";
+
+  useEffect(() => {
+    if (selectedId === undefined || started.current === attempt) return;
+    started.current = attempt;
+    const wish = selectedId ? readWish(selectedId) : null;
+    if (!selectedId || !wish || wish.seats.length === 0) {
+      const t = window.setTimeout(() => setStep({ s: "none" }), 0);
+      return () => window.clearTimeout(t);
+    }
+    const t = window.setTimeout(() => setStep({ s: "holding" }), 0);
+    (async () => {
+      const r = await autoHold(selectedId, wish.seats, wish.key);
+      if (!mounted.current) return;
+      if (r.kind === "held") {
+        clearWishSeats();
+        setStep({ s: "redirect", to: "order" });
+        router.replace(`/booking/order?orderId=${encodeURIComponent(r.orderId)}`);
+        return;
+      }
+      if (r.kind === "recheck") {
+        setStep({ s: "redirect", to: "seats" });
+        router.replace(`/booking/seats?session=${encodeURIComponent(selectedId)}&recheck=${r.reason}`);
+        return;
+      }
+      const f = r.result;
+      if (f.code === "ACTIVE_ORDER_EXISTS")
+        return setStep({ s: "error", title: "이 회차에 진행 중인 예매가 있습니다", body: "같은 회차에는 결제 전 예매가 1건만 있을 수 있습니다. 진행 중인 예매를 결제하거나 취소한 뒤 다시 시도해 주세요.", action: f.activeOrderId ? { href: `/booking/order?orderId=${encodeURIComponent(f.activeOrderId)}`, label: "진행 중인 예매 보기" } : undefined, retry: false });
+      if (f.code === "IDENTITY_SESSION_REQUIRED" || f.code === "IDENTITY_SESSION_TIME_INSUFFICIENT")
+        return setStep({ s: "error", title: "본인인증 시간이 부족합니다", body: "좌석을 확보하려면 다시 본인인증해 주세요. 고른 좌석은 그대로 기억하고 있습니다.", action: { href: "/booking/verify", label: "다시 인증하기" }, retry: false });
+      if (f.code === "SALES_NOT_OPEN") return setStep({ s: "error", title: "지금은 이 회차를 예매할 수 없습니다", body: "판매 상태가 바뀌었습니다. 회차를 다시 선택해 주세요.", action: { href: "/booking", label: "회차 다시 선택" }, retry: false });
+      if (f.code === "PURCHASE_LIMIT_EXCEEDED") return setStep({ s: "error", title: "선택할 수 있는 좌석 수를 넘었습니다", body: "좌석 화면에서 좌석 수를 줄여 주세요.", action: { href: seatsHref, label: "좌석 다시 고르기" }, retry: false });
+      setStep({ s: "error", title: "좌석을 확보하지 못했습니다", body: f.code === "ORDER_CREATION_LIMITED" ? "요청이 많아 잠시 후 다시 시도해 주세요. 고른 좌석은 그대로 기억하고 있습니다." : "일시적인 오류입니다. 다시 시도해도 주문이 두 번 만들어지지 않습니다.", action: { href: seatsHref, label: "좌석 화면으로" }, retry: true });
+    })();
+    return () => window.clearTimeout(t);
+  }, [selectedId, attempt, router, seatsHref]);
+
+  if (step.s === "none") {
+    return (
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Link href={seatsHref} className={primary} data-action="to-seats">
+          좌석 선택으로 이동
+        </Link>
+      </div>
+    );
+  }
+  if (step.s === "error") {
+    return (
+      <div className="flex flex-col gap-3" role="alert" data-auto-hold="error">
+        <p className="font-semibold text-char">{step.title}</p>
+        <p className="text-sm text-char-2">{step.body}</p>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {step.retry && (
+            <button type="button" className={primary} data-action="retry-hold" onClick={() => { setStep({ s: "holding" }); setAttempt((n) => n + 1); }}>
+              다시 시도
+            </button>
+          )}
+          {step.action && (
+            <Link href={step.action.href} className={step.retry ? secondary : primary} data-action="auto-hold-recover">
+              {step.action.label}
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <p role="status" aria-live="polite" className="flex items-center gap-2 text-[0.9375rem] font-semibold text-char" data-auto-hold={step.s === "redirect" ? step.to : "holding"}>
+      <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-char border-t-transparent motion-reduce:animate-none" />
+      {step.s === "redirect" && step.to === "seats" ? "좌석 상태가 바뀌어 좌석 화면으로 이동합니다…" : step.s === "redirect" ? "주문 확인 화면으로 이동합니다…" : "고른 좌석을 확보하고 있습니다…"}
+    </p>
+  );
 }

@@ -1,8 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
   "git": {
     "deploymentEnabled": {
-      "track-f/protected-rehearsal-candidate": false
+      "track-f/protected-rehearsal-candidate": false,
+      "track-f/integrated-preview": false
     }
   }
 }

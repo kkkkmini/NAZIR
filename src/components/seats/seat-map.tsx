@@ -156,11 +156,12 @@ export function SeatMap({
   );
 }
 
-export function SeatLegend() {
+export function SeatLegend({ withMissing = false }: { withMissing?: boolean } = {}) {
   const items = [
     { label: "선택 가능", cls: SEAT_AVAILABLE },
     { label: "선택한 좌석", cls: SEAT_SELECTED },
     { label: "선택 불가", cls: "border-transparent bg-[#e9e9ec]" },
+    ...(withMissing ? [{ label: "좌석 정보 없음", cls: "border-dashed border-rule bg-transparent" }] : []),
   ];
   return (
     <ul

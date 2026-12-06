@@ -34,12 +34,20 @@ export function useSeatSelection(seats: SeatView[], limit: number) {
 
   const clear = useCallback(() => setPicked([]), []);
 
+  /** 재조회로 더 이상 선택할 수 없게 된 좌석을 선택에서 뺀다(선택 목록은 위의 selected 계산으로도 이미 걸러진다). */
+  const prune = useCallback((ids: readonly string[]) => setPicked((p) => p.filter((id) => !ids.includes(id))), []);
+
+  /** 인증 후 희망 좌석 복원 — 위 selected 계산이 AVAILABLE·한도를 다시 걸러 낸다. */
+  const restore = useCallback((ids: readonly string[]) => setPicked([...ids]), []);
+
   return {
+    restore,
     selected,
     selectedIds: useMemo(() => new Set(selected.map((s) => s.sessionSeatId)), [selected]),
     /** 표시용 합계. 최종 금액은 서버가 점유 결과로 정한다. */
     displayTotal: selected.reduce((sum, s) => sum + s.price, 0),
     toggle,
     clear,
+    prune,
   };
 }

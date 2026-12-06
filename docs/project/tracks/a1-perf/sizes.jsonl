@@ -1,0 +1,8 @@
+{"label":"after","name":"home","width":375,"requests":32,"Font":347,"Stylesheet":118,"Script":166,"Document":20,"Fetch":6}
+{"label":"after","name":"home","width":1280,"requests":32,"Font":347,"Stylesheet":118,"Script":166,"Document":20,"Fetch":6}
+{"label":"after","name":"booking","width":375,"requests":30,"Stylesheet":118,"Font":289,"Script":166,"Document":13,"Fetch":9}
+{"label":"after","name":"booking","width":1280,"requests":30,"Stylesheet":118,"Font":289,"Script":166,"Document":13,"Fetch":9}
+{"label":"after","name":"verify","width":375,"requests":30,"Font":289,"Stylesheet":118,"Script":166,"Document":12,"Fetch":9}
+{"label":"after","name":"verify","width":1280,"requests":30,"Stylesheet":118,"Script":166,"Font":289,"Document":12,"Fetch":9}
+{"label":"after","name":"orders","width":375,"requests":27,"Font":264,"Stylesheet":118,"Document":11,"Script":158,"Fetch":6}
+{"label":"after","name":"orders","width":1280,"requests":27,"Font":264,"Stylesheet":118,"Script":158,"Document":11,"Fetch":6}

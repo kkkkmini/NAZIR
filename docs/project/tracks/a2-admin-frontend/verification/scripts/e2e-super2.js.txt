@@ -1,0 +1,22 @@
+const { chromium } = require('playwright'); const crypto = require('crypto'); const fs = require('fs');
+const S = process.env.S, BASE = 'http://localhost:3000', STAFF_ID = require(process.env.S + '/verify/ids.json').staff;
+const ok = (n, c, e='') => console.log(`${c ? 'PASS' : 'FAIL'} ${n} ${e}`);
+function b32(s){const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let bits='';for(const c of s.toUpperCase())bits+=A.indexOf(c).toString(2).padStart(5,'0');const o=[];for(let i=0;i+8<=bits.length;i+=8)o.push(parseInt(bits.slice(i,i+8),2));return Buffer.from(o);}
+function totp(sec){const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=crypto.createHmac('sha1',b32(sec)).update(b).digest();const o=h[19]&15;return String((h.readUInt32BE(o)&0x7fffffff)%1e6).padStart(6,'0');}
+(async () => {
+  const secret = fs.readFileSync(S + '/verify/mfa-secret.txt', 'utf8').trim();
+  const br = await chromium.launch(); const ctx = await br.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, timezoneId: 'Asia/Seoul' }); const page = await ctx.newPage();
+  page.on('response', r => { if (/control|actions/.test(r.url())) r.text().then(t => console.log('RESP', r.status(), t.slice(0, 200))); });
+  await new Promise(r => setTimeout(r, (30 - (Date.now() / 1000) % 30 + 1) * 1000));
+  await page.goto(`${BASE}/admin/login`); await page.fill('#adm-email', 'super@local.nazir.test'); await page.fill('#adm-password', process.env.LOCAL_SUPER_PW); await page.fill('#adm-otp', totp(secret)); await page.click('button[type=submit]'); await page.waitForURL(/\/admin$/);
+  await page.goto(`${BASE}/admin/refunds`); await page.waitForSelector('table.adm-table tbody tr');
+  await page.goto(`${BASE}/admin/settings`); await page.waitForSelector('#ac-id'); await page.fill('#ac-id', STAFF_ID); console.log('btn disabled', await page.locator('button:has-text("실행…")').isDisabled(), 'val', await page.inputValue('#ac-id')); await page.click('button:has-text("실행…")'); await page.waitForSelector('.adm-modal');
+  await page.screenshot({ path: `${S}/verify/shots/28-account-control-confirm.png` });
+  await page.locator('.adm-modal .adm-btn-danger').click(); await page.waitForTimeout(2500);
+  console.log((await page.locator('body').innerText()).match(/(처리했습니다[^\n]*|변경 사항이 없습니다[^\n]*|처리하지 못했습니다[^\n]*\n?[^\n]*)/)?.[0]);
+  await page.screenshot({ path: `${S}/verify/shots/29-account-control-result.png`, fullPage: true });
+  if (await page.locator('.adm-modal').count()) await page.keyboard.press('Escape');
+  await page.click('button:has-text("로그아웃")'); await page.waitForURL(/reason=signed-out/);
+  const me = await page.evaluate(async () => (await fetch('/api/v1/admin/me', { cache: 'no-store' })).status); ok('logout invalidates session', me === 401, String(me));
+  await br.close();
+})().catch(e => { console.error('E2E ERROR', e.message.split('\n')[0]); process.exit(1); });

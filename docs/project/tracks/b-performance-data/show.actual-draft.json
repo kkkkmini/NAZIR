@@ -1,6 +1,6 @@
 {
   "reviewStatus": "PARTIALLY_CONFIRMED_NOT_IMPORTABLE",
-  "source": "제작진 응답 정리 및 사용자 결정 2026-12-01",
+  "source": "제작진 응답 정리 및 사용자 결정 2026-12-01~02",
   "title": "나지르",
   "genre": "창작 뮤지컬",
   "venue": "루미나아트홀",
@@ -19,7 +19,7 @@
   "salesClosesAt": null,
   "salesOpenTogether": true,
   "sessionCutoffMinutes": 15,
-  "uniformPriceKRW": null,
+  "uniformPriceKRW": 40000,
   "admissionMinutesBefore": 30,
   "lateAdmission": [
     "S#2 시작 (1막 시작 후 5분)",
@@ -31,7 +31,7 @@
     "물품·음식물 반입 금지 (세부 범위 미확정)",
     "주차 사실상 불가, 대중교통 이용 권장"
   ],
-  "invitationAndWalkupPlanned": true,
+  "invitationAndWalkupPlanned": null,
   "titleEnglish": "NAZIR",
   "producer": "PRAY SOUND",
   "salesOpenTargetDate": "2026-12-25",
@@ -49,5 +49,7 @@
   "seatLayoutSource": "루미나아트홀 좌석배치도_final_250407.xlsx (기본 / 사석체크)",
   "initialSeatSheet": "기본",
   "initialGeneralCandidateCount": 171,
-  "initialReserveCount": 29
+  "initialReserveCount": 29,
+  "initialInvitationAllocationCountPerSession": 0,
+  "walkupPlanned": true
 }

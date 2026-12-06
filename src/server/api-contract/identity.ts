@@ -30,6 +30,8 @@ export interface ApiClaimResponse {
   purpose: ApiIdentityPurpose;
   expiresAt: string;
   displayName: string | null;
+  /** 본인 이름 전체(세션 소유자 본인에게만, 2026-12-05). 삭제·복호화 불가면 null. */
+  fullName?: string | null;
 }
 
 /** GET /identity-session — 세션 없음·만료·바인딩 불일치는 401 IDENTITY_SESSION_REQUIRED. */
@@ -37,6 +39,8 @@ export interface ApiIdentitySession {
   purpose: ApiIdentityPurpose;
   expiresAt: string;
   displayName: string | null;
+  /** 본인 이름 전체(세션 소유자 본인에게만, 2026-12-05). 삭제·복호화 불가면 null. */
+  fullName?: string | null;
 }
 
 /** 인증 관련 오류 코드(API §2.1, 실제 핸들러 기준). 화면 문구 매핑은 화면 컴포넌트에서 한다. */

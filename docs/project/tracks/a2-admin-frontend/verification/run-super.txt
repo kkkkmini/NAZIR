@@ -1,0 +1,28 @@
+PASS MFA begin: password field cleared after submit 
+PASS MFA secret only in DOM (not storage) 
+PASS MFA finish revokes session and returns to login (mfa-enrolled notice) 
+PASS enrolled account cannot log in without MFA code 
+PASS MFA login succeeds 
+PASS monitoring visible with MFA session 
+PASS SUPER sees exact step state (intake current) 
+PASS intake recorded → approve is next 
+PASS approved → PG executed record is next 
+PASS PG executed requires typed phrase 
+PASS refund moved to VERIFYING (server re-fetch) 
+PASS verify with no PG provider stays VERIFYING with explanation 
+PASS PII reveal shows original after reason 
+PASS audit log lists PII reveal, refund steps, seat block 
+PASS INFO case acknowledged → no further action offered 
+PASS unblock restores seat to AVAILABLE blocked before=1
+DIAG modal: 관리자 세션 전체 종료
+
+대상 59e0fd5b-39d7-4f4d-9b4a-1de4285184f0 — 대상 관리자는 즉시 로그아웃됩니다. 사유: 권한 정기 점검
+
+처리하지 못했습니다. 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요. (559초 후 재시도)
+취소
+세션 종료 API: [{"m":"GET","p":"/api/v1/admin/refunds","s":200,"h":"no-store"},{"m":"GET","p":"/api/v1/admin/me","s":200,"h":"no-store"},{"m":"GET","p":"/api/v1/bootstrap","s":200,"h":"no-store"},{"m":"POST","p":"/api/v1/admin/accounts/59e0fd5b-39d7-4f4d-9b4a-1de4285184f0/control","s":429,"h":"no-store"}]
+PASS account control: success, or server 429 shown in dialog without false success RATE_LIMITED (admin.login.email shared budget)
+PASS mobile: no horizontal page overflow 
+PASS logout returns to login 
+PASS session invalid after logout 401
+PASS all admin API responses no-store 

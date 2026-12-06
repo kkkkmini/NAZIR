@@ -15,6 +15,10 @@ export class IdentityApiError extends Error {
     readonly code: string,
     readonly status: number,
     message: string,
+    /** 서버 오류 본문의 details(예: unavailableSeatIds, activeOrderId). 값은 서버가 준 그대로이며 검증 후 사용한다. */
+    readonly details: Record<string, unknown> = {},
+    /** Retry-After 헤더(초). 없으면 null. */
+    readonly retryAfterSec: number | null = null,
   ) {
     super(message);
   }
@@ -38,11 +42,14 @@ async function call<T>(path: string, init: RequestInit): Promise<T> {
     body = await res.json();
   } catch {}
   if (!res.ok) {
-    const err = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+    const err = (body as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null)?.error;
+    const retry = Number(res.headers.get("retry-after"));
     throw new IdentityApiError(
       typeof err?.code === "string" ? err.code : "INTERNAL_ERROR",
       res.status,
       typeof err?.message === "string" ? err.message : "일시적인 오류가 발생했습니다.",
+      err?.details && typeof err.details === "object" && !Array.isArray(err.details) ? (err.details as Record<string, unknown>) : {},
+      Number.isFinite(retry) && retry > 0 ? retry : null,
     );
   }
   return body as T;

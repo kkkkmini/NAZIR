@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BookingStepHeader } from "@/components/booking/booking-step-header";
 import { SeatPicker } from "@/components/seats/seat-picker";
+import { STATE_LABEL } from "@/components/booking/session-labels";
 import { SessionRedirect } from "@/components/seats/session-redirect";
 import { DevNote } from "@/components/site/dev-note";
 import { nazir } from "@/content/nazir";
@@ -21,7 +22,7 @@ export const metadata: Metadata = { title: "좌석 선택 | 뮤지컬 〈나지�
 export default function SeatsPage(props: PageProps<"/booking/seats">) {
   return (
     <div className="theme-a flex flex-1 flex-col">
-      <BookingStepHeader current={3} showTitle={nazir.title} tone="light" />
+      <BookingStepHeader current={2} showTitle={nazir.title} tone="light" />
       <main className="flex-1">
         <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
           <div className="flex flex-col gap-1.5">
@@ -42,8 +43,7 @@ export default function SeatsPage(props: PageProps<"/booking/seats">) {
 /** 부제: 실제 공개 좌석(조회 전용)이면 조회 안내, 개발용 확보 시뮬레이션이면 기존 문구. 출처 규칙은 catalog-source.ts. */
 async function SeatsSubtitle() {
   await connection();
-  const readOnly = catalogSource().kind === "db";
-  return <p className="text-sm text-char-2">{readOnly ? "좌석 배치와 판매 상태를 확인할 수 있습니다." : "원하는 좌석을 선택한 뒤 좌석 확보를 눌러 주세요."}</p>;
+  return <p className="text-sm text-char-2">원하는 좌석을 고른 뒤 본인인증을 마치면 좌석이 바로 확보됩니다.</p>;
 }
 
 async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking/seats">["searchParams"] }) {
@@ -68,6 +68,71 @@ async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking
           회차 다시 선택
         </Link>
       </Panel>
+    );
+  }
+
+  if (map.kind === "not-sellable") {
+    const copy = NOT_SELLABLE[map.status] ?? NOT_SELLABLE.UNAVAILABLE;
+    return (
+      <Panel title={copy.title} body={copy.body}>
+        <p className="text-xs text-char-3" data-session-status={map.status}>
+          회차 상태: {STATE_LABEL[map.status]}
+        </p>
+        <Link href="/booking" className="text-sm font-medium text-char underline underline-offset-4">
+          회차 다시 선택
+        </Link>
+      </Panel>
+    );
+  }
+
+  if (map.kind === "identity-required") {
+    const body =
+      map.reason === "lookup-only"
+        ? "예매 확인용 본인인증으로는 좌석을 선택할 수 없습니다. 예매용 본인인증을 진행해 주세요."
+        : map.reason === "other-browser"
+          ? "본인인증을 진행한 브라우저에서만 좌석을 선택할 수 있습니다. 이 브라우저에서 다시 인증해 주세요."
+          : "좌석을 확보하려면 휴대전화 본인인증이 필요합니다. 인증 시간이 끝났다면 다시 인증해 주세요.";
+    return (
+      <Panel title="본인인증이 필요합니다" body={body}>
+        <Link href="/booking/verify" className="inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-7 text-[0.9375rem] font-semibold text-white hover:bg-btn-hover" data-action="go-verify">
+          본인인증 하기
+        </Link>
+        <Link href="/booking" className="text-sm font-medium text-char underline underline-offset-4">
+          회차 다시 선택
+        </Link>
+      </Panel>
+    );
+  }
+
+  if (map.kind === "live") {
+    if (!map.layout.ok) {
+      // 배치도 버전·좌석 키가 맞지 않으면 좌석 위치를 확신할 수 없으므로 선택을 막는다(fail-closed).
+      return (
+        <Panel title="좌석 배치도를 확인할 수 없어 좌석을 선택할 수 없습니다" body="좌석 정보를 점검하고 있습니다. 잠시 후 다시 시도해 주세요.">
+          <p className="text-xs text-char-3" data-layout-error={map.layout.reason}>
+            오류 코드: {map.layout.reason}
+          </p>
+          <Link href="/booking" className="text-sm font-medium text-char underline underline-offset-4">
+            회차 선택으로 돌아가기
+          </Link>
+        </Panel>
+      );
+    }
+    return (
+      <div className="flex flex-col gap-6 md:gap-9">
+        {map.testData && <DevNote>테스트 환경입니다. 테스트 DB의 좌석으로 실제 주문 절차를 진행하며, 결제는 테스트 결제만 가능합니다.</DevNote>}
+        <SeatPicker
+          key={map.sessionId}
+          sessionId={map.sessionId}
+          sessionStartsAt={map.sessionStartsAt}
+          showTitle={`뮤지컬 ${nazir.title}`}
+          seats={map.seats}
+          quota={map.quota}
+          identityRequired={map.identity === "verified" ? null : map.identity.required}
+          live={{ version: map.layout.version, cells: map.layout.cells }}
+          dev={false}
+        />
+      </div>
     );
   }
 
@@ -115,3 +180,15 @@ function Panel({ title, body, children }: { title: string; body: string; childre
     </section>
   );
 }
+
+/** Q-032/033: 서버가 구분한 회차 상태별 안내. 운영 상태가 좌석 수보다 우선한다. 사석(BLOCKED)만 남은 경우를 매진으로 부르지 않는다(서버 판단). */
+const NOT_SELLABLE: Record<string, { title: string; body: string }> = {
+  UPCOMING: { title: "아직 예매가 시작되지 않았습니다", body: "예매 오픈 일정에 맞춰 다시 방문해 주세요." },
+  TEMPORARILY_UNAVAILABLE: { title: "지금은 선택할 수 있는 좌석이 없습니다", body: "다른 고객이 결제 중인 좌석이 있습니다. 결제가 끝나지 않으면 좌석이 다시 열리니 잠시 후 다시 확인해 주세요." },
+  SOLD_OUT: { title: "이 회차는 매진되었습니다", body: "다른 회차를 선택해 주세요." },
+  PREPARING: { title: "이 회차의 좌석 정보를 준비하고 있습니다", body: "좌석이 등록되면 예매할 수 있습니다." },
+  PAUSED: { title: "이 회차의 판매가 일시 중지되었습니다", body: "잠시 후 다시 확인해 주세요." },
+  CLOSED: { title: "이 회차의 예매가 종료되었습니다", body: "온라인 예매 가능 시간이 지났거나 판매가 끝났습니다." },
+  CANCELED: { title: "이 회차 공연이 취소되었습니다", body: "예매하신 분께는 별도로 안내합니다." },
+  UNAVAILABLE: { title: "이 회차는 지금 좌석을 선택할 수 없습니다", body: "판매 상태가 바뀌었을 수 있습니다. 회차를 다시 선택해 주세요." },
+};

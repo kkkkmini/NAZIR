@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { nazir } from "@/content/nazir";
 import { luminaArtHall } from "@/content/venue";
 
 /**
@@ -30,7 +31,7 @@ export function FixedBookingBar({ targetId, title, cta }: { targetId: string; ti
       <div className="mx-auto flex max-w-[77.5rem] items-center gap-4 px-5 py-3 sm:px-8">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[0.9375rem] font-bold text-char">{title}</p>
-          <p className="truncate text-xs text-char-3">{luminaArtHall.name} · 공연 일정 추후 공개</p>
+          <p className="truncate text-xs text-char-3">{luminaArtHall.name} · {nazir.period ?? "공연 일정 추후 공개"}</p>
         </div>
         {cta}
       </div>

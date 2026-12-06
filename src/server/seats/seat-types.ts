@@ -36,11 +36,31 @@ export type QuotaView = {
 export type SeatMapResult =
   | { kind: "not-ready" }
   | { kind: "invalid-session" }
+  /** 회차는 있으나 지금 판매 대상이 아님 — 서버가 계산한 표시 상태(Q-032/033)를 그대로 전달한다. */
+  | { kind: "not-sellable"; status: import("@/server/api-contract/catalog").ApiSessionStatus }
   /**
    * 실제 공개 좌석(Step 3, 읽기 전용). 구매 한도(my-quota)와 좌석 확보(Step 5)가 연결되지 않았으므로 quota가 없다.
    * seatLimit은 회차의 maxSeatsPerOrder(서버 값)이며 남은 구매 가능 수가 아니다.
    */
   | { kind: "live-readonly"; sessionId: string; sessionStartsAt: string; seats: SeatView[]; seatLimit: number; testData: boolean }
+  /**
+   * 실제 좌석 선택(Step 5 POST /orders 연결). 좌석·가격·상태는 서버 값, 배치는 서버 seatMap.version과 정확히 일치하는
+   * 번들 배치도에만 묶는다(venue-layout.ts). 묶기에 실패하면 layout.ok=false이며 화면은 선택을 막는다.
+   * quota는 GET /sessions/{id}/my-quota(1회 주문 최대 좌석 수·진행 중 주문). 누적 한도는 없다(D-006 2026-12-01).
+   */
+  | {
+      kind: "live";
+      sessionId: string;
+      sessionStartsAt: string;
+      seats: SeatView[];
+      layout: import("@/components/seats/venue/venue-layout").LayoutBinding;
+      quota: QuotaView;
+      /** 예매용 본인인증 세션이 유효하면 "verified". 아니면 희망 좌석 선택만 가능하고 확보 전에 인증으로 보낸다. */
+      identity: "verified" | { required: "missing" | "lookup-only" | "other-browser" };
+      testData: boolean;
+    }
+  /** 실제 좌석 선택에는 이 브라우저의 유효한 예매용(BOOKING) 본인인증 세션이 필요하다(D-004). */
+  | { kind: "identity-required"; sessionId: string; reason: "missing" | "lookup-only" | "other-browser" }
   | { kind: "dev-fixture"; sessionId: string; sessionStartsAt: string; seats: SeatView[]; quota: QuotaView };
 
 /** [DEV] 점유 응답 미리보기 선택값. "auto"는 개발용 좌석 상태 그대로 판단한다. */
@@ -54,7 +74,13 @@ export type HoldSeatsResult =
   | { ok: false; code: "PURCHASE_LIMIT_EXCEEDED"; remaining: number }
   | { ok: false; code: "ACTIVE_ORDER_EXISTS"; activeOrderId: string | null }
   | { ok: false; code: "IDENTITY_SESSION_TIME_INSUFFICIENT" }
+  | { ok: false; code: "IDENTITY_SESSION_REQUIRED" }
+  | { ok: false; code: "SALES_NOT_OPEN" }
+  | { ok: false; code: "ORDER_CREATION_LIMITED"; retryAfterSec: number | null }
+  | { ok: false; code: "BUSY" }
+  | { ok: false; code: "NETWORK" }
   | { ok: false; code: "INVALID_REQUEST" }
   | { ok: false; code: "NOT_AVAILABLE" };
 
-export type HoldItemView = { sessionSeatId: string; label: string; price: number };
+/** seatKey: 배치도 좌석 키(seats.svg_seat_id) — 읽기 전용 배치도 강조용. 없으면 배치도를 그리지 않는다. */
+export type HoldItemView = { sessionSeatId: string; label: string; price: number; seatKey?: string };

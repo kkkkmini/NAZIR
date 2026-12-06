@@ -148,8 +148,30 @@ describe("Mock page and control route", () => {
     expect(loc.origin + loc.pathname).toBe(`${ORIGIN}/api/v1/identity-verifications/callback/mock`);
     expect(loc.searchParams.get("mock_result")).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(ok.headers.get("cache-control")).toBe("no-store");
-    expect((await complete(s.txn, "success:B")).status).toBe(410);
     expect(await loadMockTransaction(mockDeps(), s.txn)).toBeNull();
+  });
+
+  it("CB-03b duplicate submit (double click): no plain 410; first outcome kept, token rotated once-only; after callback → result page", async () => {
+    const s = await start();
+    const first = new URL((await complete(s.txn, "success:A")).headers.get("location")!);
+    const again = await complete(s.txn, "success:B"); // a different button clicked right after
+    expect(again.status).toBe(303);
+    const second = new URL(again.headers.get("location")!);
+    expect(second.origin + second.pathname).toBe(`${ORIGIN}/api/v1/identity-verifications/callback/mock`);
+    expect(second.searchParams.get("mock_result")).not.toBe(first.searchParams.get("mock_result"));
+    // the abandoned first response's token still lands on the same (first) outcome; applied once
+    const stale = await callback(first.toString());
+    expect(stale.result).toBe("VERIFIED");
+    const { response } = await callback(second.toString());
+    expect(response.headers.get("location")).toBe(`${ORIGIN}/identity/complete?vid=${s.id}`);
+    expect((await callback(first.toString().replace(/mock_result=[^&]+/, "mock_result=" + "A".repeat(43)))).response.status).toBe(303);
+    const v = await row(s.id);
+    expect(decryptPii(piiKeys, "identity_verifications.verified_name", v.verified_name)).toBe(MOCK_PERSONAS.A.name); // not B
+    const late = await complete(s.txn, "success:A");
+    expect(late.status).toBe(303);
+    expect(late.headers.get("location")).toBe(`${ORIGIN}/identity/complete?vid=${s.id}`);
+    const unknown = await complete("x".repeat(43), "success:A");
+    expect([303, 400]).toContain(unknown.status);
   });
 });
 

@@ -114,7 +114,7 @@ export function LookupStart({ mode }: { mode: IdentityStartMode }) {
           ? errorMessage
           : null;
   const helper = verified
-    ? `${session!.displayName ? session!.displayName + " 님, " : ""}본인인증이 완료되었습니다(${timeFmt.format(new Date(session!.expiresAt))}까지 유효). 내 예매 목록 화면은 준비 중입니다.`
+    ? `${(session!.fullName ?? session!.displayName) ? (session!.fullName ?? session!.displayName) + " 님, " : ""}본인인증이 완료되었습니다(${timeFmt.format(new Date(session!.expiresAt))}까지 유효). 내 예매 목록 화면은 준비 중입니다.`
     : mode === "not-ready"
       ? "예매 확인 기능을 준비하고 있습니다. 준비가 끝나면 이곳에서 인증 후 내 예매를 조회할 수 있습니다."
       : "인증이 끝나면 내 예매 목록으로 이어집니다.";

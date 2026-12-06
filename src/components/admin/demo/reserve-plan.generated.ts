@@ -1,0 +1,35 @@
+/**
+ * 데모 전용: 기본 시트 회색 29석(초기 예비 사석 배정안, Track B authoring 값 — 운영 승인 전).
+ * GENERATED from seat-inventory.workbook-draft.csv basic_fill=GRAY. 실서버 화면에서는 이 목록으로 상태를 추정하지 않는다.
+ */
+export const DEMO_RESERVE_KEYS: readonly string[] = [
+  "seat-a-01",
+  "seat-a-02",
+  "seat-a-03",
+  "seat-a-04",
+  "seat-a-05",
+  "seat-a-06",
+  "seat-a-07",
+  "seat-a-08",
+  "seat-a-09",
+  "seat-a-10",
+  "seat-a-11",
+  "seat-a-12",
+  "seat-a-13",
+  "seat-a-14",
+  "seat-a-15",
+  "seat-a-16",
+  "seat-c-01",
+  "seat-c-02",
+  "seat-d-01",
+  "seat-d-02",
+  "seat-e-01",
+  "seat-e-02",
+  "seat-e-22",
+  "seat-f-01",
+  "seat-f-02",
+  "seat-g-01",
+  "seat-g-02",
+  "seat-h-01",
+  "seat-h-02",
+];

@@ -10,7 +10,10 @@ export type OrderListItem = {
   status: OrderStatus;
   show: { title: string };
   session: { id: string; startsAt: string };
-  items: { seatId: string; label: string; price: number }[];
+  items: { seatId: string; label: string; price: number; seatKey?: string; ticketNumber?: string | null; ticketStatus?: string | null }[];
+  /** 실제 주문(Step 7): 예매 번호·공연장 */
+  orderNumber?: string;
+  venueName?: string;
   totalAmount: number;
   /** PENDING일 때만 값이 있다(서버가 정한 점유 만료 시각, 연장 없음). */
   holdExpiresAt: string | null;
@@ -23,11 +26,19 @@ export type OrderListView = {
   items: OrderListItem[];
   serverNow: string;
   /** 인증 상태 표시용(IA §4.3). 실제로는 GET /identity-session 응답. */
-  viewer: { purpose: "BOOKING" | "LOOKUP"; displayName: string };
+  viewer: { purpose: "BOOKING" | "LOOKUP"; displayName: string | null };
+  /** 다음 페이지가 있는가(GET /orders hasMore). */
+  hasMore?: boolean;
+  page?: number;
 };
 
 /** not-ready: 세션·주문 목록 API가 없어 목록을 보여 줄 수 없음(운영). dev-sample: [DEV] 고정 샘플. */
-export type OrderListResult = { kind: "not-ready" } | ({ kind: "dev-sample" } & OrderListView);
+export type OrderListResult =
+  | { kind: "not-ready" }
+  /** 유효한 예매·조회 인증 세션이 없다(A4-1로). */
+  | { kind: "identity-required" }
+  | ({ kind: "dev-sample" } & OrderListView)
+  | ({ kind: "live" } & OrderListView);
 
 /**
  * A4-3 예매 상세 — GET /orders/{orderId}(·/confirmation)의 제안 계약(사용자 승인 2026-11-24, 확정 아님).
@@ -39,10 +50,21 @@ export type OrderDetailView = OrderListItem & {
   message: string | null;
   /** 가장 최근 결제 시도(재조회용, DQ-6). 내부 상태 코드는 화면에 표시하지 않는다. */
   latestPayment: { paymentId: string; status: PaymentStatus } | null;
-  customer: { nameMasked: string; phoneLast4: string } | null;
+  customer: { nameMasked: string; phoneLast4: string; name?: string } | null;
   payment: { methodLabel: string; paidAt: string } | null;
   serverNow: string;
-  viewer: OrderListView["viewer"];
+  viewer: { purpose: "BOOKING" | "LOOKUP" | "ORDER_ACCESS"; displayName: string | null };
+  /**
+   * 확인서(GET /orders/{id}/confirmation, PAID만). items는 ISSUED/USED 티켓 좌석만, validTicketAmount는 유효 티켓 가격 합
+   * (원래 주문 금액 totalAmount와 다르며 환불 장부가 아니다). undefined = [DEV] 샘플(구분 없음).
+   */
+  confirmation?: { items: OrderListItem["items"]; validTicketAmount: number } | null;
 };
 
-export type OrderDetailResult = { kind: "not-ready" } | { kind: "not-found" } | ({ kind: "dev-sample" } & OrderDetailView);
+export type OrderDetailResult =
+  | { kind: "not-ready" }
+  | { kind: "not-found" }
+  /** 이 브라우저에 이 주문을 볼 권한(예매·조회 인증 또는 주문 접근 세션)이 없다. */
+  | { kind: "identity-required" }
+  | ({ kind: "dev-sample" } & OrderDetailView)
+  | ({ kind: "live" } & OrderDetailView);

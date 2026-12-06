@@ -3,6 +3,7 @@ import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { OrderItemsTable } from "@/components/order/order-items-table";
 import { Actions, HoldRemaining, ResultMark, secondary } from "@/components/order/order-parts";
 import { ORDER_STATUS_UI, type OrderAction } from "@/components/order/order-status";
+import { PaymentStatusPoll } from "@/components/order/payment-status-poll";
 import type { OrderDetailView } from "@/server/orders/order-list-types";
 import { OrderConfirmation } from "./order-confirmation";
 
@@ -15,13 +16,14 @@ import { OrderConfirmation } from "./order-confirmation";
  */
 const dateFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" });
 
-export function OrderDetail({ order, dev, listHref }: { order: OrderDetailView; dev: boolean; listHref: string }) {
+export function OrderDetail({ order, dev, listHref, live = false }: { order: OrderDetailView; dev: boolean; listHref: string; live?: boolean }) {
   const ui = ORDER_STATUS_UI[order.status];
   const actions: OrderAction[] = ui.actions.filter((a) => a !== "confirmation");
   const d = new Date(order.session.startsAt);
-  const blocked = actions.includes("pay-again") && !order.canPay;
+  const blocked = actions.includes("pay-again") && !order.canPay && order.viewer.purpose !== "BOOKING";
 
-  if (order.status === "PAID" && order.customer && order.payment) {
+  // 확인서는 서버가 PAID로 확정한 주문만. 이름·결제 정보가 없으면(복호화 불가 등) 확인서 안에서 "확인할 수 없음"으로 표시한다.
+  if (order.status === "PAID") {
     return (
       <div className="flex flex-col gap-6 md:gap-8">
         <p className="flex items-center gap-3" data-status="PAID" role="status">
@@ -31,7 +33,7 @@ export function OrderDetail({ order, dev, listHref }: { order: OrderDetailView; 
             {dev && <span className="ml-2 text-sm font-normal text-char-3">(샘플)</span>}
           </span>
         </p>
-        <OrderConfirmation order={order} customer={order.customer} payment={order.payment} dev={dev} />
+        <OrderConfirmation order={order} dev={dev} />
         <BackToList href={listHref} />
       </div>
     );
@@ -63,9 +65,13 @@ export function OrderDetail({ order, dev, listHref }: { order: OrderDetailView; 
 
         {blocked && (
           <p className="border-l-2 border-char-3 pl-3 text-sm text-char-2" data-lookup-blocked>
-            조회 전용 인증으로는 결제하거나 취소할 수 없습니다. 예매용 본인인증 후 가능합니다.
+            {order.viewer.purpose === "ORDER_ACCESS"
+              ? "주문 확인 링크로는 결제하거나 취소할 수 없습니다. 예매용 본인인증 후 가능합니다."
+              : "조회 전용 인증으로는 결제하거나 취소할 수 없습니다. 예매용 본인인증 후 가능합니다."}
           </p>
         )}
+
+        {ui.poll && live && order.latestPayment && <PaymentStatusPoll orderId={order.orderId} paymentId={order.latestPayment.paymentId} orderStatus={order.status} />}
 
         {ui.poll && dev && (
           <p className="text-[0.8125rem] text-char-3" data-dev-static>
@@ -81,7 +87,7 @@ export function OrderDetail({ order, dev, listHref }: { order: OrderDetailView; 
         <dl className="border-t border-rule text-[0.9375rem]">
           <div className="grid grid-cols-[5rem_1fr] gap-3 border-b border-rule py-3 md:grid-cols-[6rem_1fr]">
             <dt className="text-char-3">공연</dt>
-            <dd className="font-medium text-char">뮤지컬 {order.show.title}</dd>
+            <dd className="font-medium text-char">뮤지컬 〈{order.show.title}〉</dd>
           </div>
           <div className="grid grid-cols-[5rem_1fr] gap-3 py-3 md:grid-cols-[6rem_1fr]">
             <dt className="text-char-3">관람일시</dt>
@@ -111,6 +117,7 @@ export function OrderDetail({ order, dev, listHref }: { order: OrderDetailView; 
         canCancel={order.canCancel}
         allowReselect={false}
         laterHref={listHref}
+        live={live}
       />
       <BackToList href={listHref} />
     </div>

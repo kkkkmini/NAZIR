@@ -11,6 +11,8 @@ import { runBookingTx, type BookingTxDeps } from "./tx";
 export interface OrderItemView {
   sessionSeatId: string;
   seatLabel: string;
+  /** 배치도 좌석 키(seats.svg_seat_id). 좌석 위치일 뿐 개인정보가 아니다. */
+  seatKey: string;
   price: number;
   ticketNumber: string | null;
   ticketStatus: string | null;
@@ -35,7 +37,7 @@ export interface OrderView {
 }
 type LatestPayment = { paymentId: string; status: string } | null;
 type PaidSummary = { methodLabel: string; paidAt: string } | null;
-type MaskedCustomer = { nameMasked: string; phoneLast4: string } | null;
+type MaskedCustomer = { nameMasked: string; phoneLast4: string; name?: string } | null;
 interface Row {
   body: OrderView;
   can_cancel: boolean;
@@ -84,6 +86,7 @@ const projection = (detail: boolean) => `SELECT jsonb_build_object(
   'items', COALESCE((SELECT jsonb_agg(jsonb_build_object(
     'sessionSeatId', oi.session_seat_id,
     'seatLabel', concat_ws(' ', s.section_name, CASE WHEN s.row_label IS NOT NULL THEN s.row_label || '열' END, s.seat_number || '번'),
+    'seatKey', s.svg_seat_id,
     'price', oi.price, 'ticketNumber', t.ticket_number, 'ticketStatus', t.status) ORDER BY oi.session_seat_id)
     FROM order_items oi JOIN session_seats seat ON seat.id = oi.session_seat_id
     JOIN seats s ON s.id = seat.seat_id LEFT JOIN tickets t ON t.order_item_id = oi.id
@@ -156,7 +159,14 @@ async function readOne(tx: SqlExecutor, c: ReadCredentials, id: string, keys?: P
   const purpose = await requireOrderReadAccess(tx, c, id);
   const [row] = await tx<Row>(projection(true) + " WHERE o.id = $1::uuid", [id]);
   if (!row) throw new AppError("NOT_FOUND", "주문을 찾을 수 없습니다.");
-  return { ...enrich(row, purpose), customer: maskedCustomer(keys, row.encrypted_name, row.encrypted_phone) };
+  const customer = maskedCustomer(keys, row.encrypted_name, row.encrypted_phone);
+  // 본인 이름 전체: 유효한 본인인증 세션(BOOKING·LOOKUP)으로 자기 주문을 볼 때만. 제한된 주문 접근(ORDER_ACCESS)은 마스킹 유지.
+  if (customer && keys && row.encrypted_name && (purpose === "BOOKING" || purpose === "LOOKUP")) {
+    try {
+      customer.name = decryptPii(keys(), "orders.customer_name", row.encrypted_name);
+    } catch {}
+  }
+  return { ...enrich(row, purpose), customer };
 }
 export function getOrder(deps: BookingTxDeps, c: ReadCredentials, id: string, keys?: PiiKeys) {
   return runBookingTx(deps, { name: "order.read.detail", fn: tx => readOne(tx, c, id, keys) });

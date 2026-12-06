@@ -9,6 +9,7 @@ import { matchOrderSeats } from "@/components/seats/seat-layout";
 import { connection } from "next/server";
 import { LiveCheckout } from "@/components/order/live-checkout";
 import { catalogSource } from "@/server/catalog/catalog-source";
+import { getRuntimeConfig } from "@/server/config/server-config";
 import { getLiveCheckout } from "@/server/payments/live-checkout-app";
 import { getOrderView, getPaymentMethods, getSeatMap } from "@/server/seats/get-seat-map";
 
@@ -100,6 +101,7 @@ async function LiveOrder({ orderId }: { orderId: string }) {
       methods={r.methods}
       minHoldRemainingMs={r.minHoldRemainingMs}
       showTitle={`뮤지컬 ${nazir.title}`}
+      testPayment={getRuntimeConfig().payment.kind === "mock"}
     />
   );
 }

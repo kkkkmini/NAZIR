@@ -5,12 +5,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { apiPost, IdentityApiError } from "@/components/identity/identity-api";
+import { cancelOrder } from "@/components/seats/order-api";
 import type { OrderView } from "@/server/orders/order-types";
 import type { PaymentMethodsView } from "@/server/payments/method-policy";
 import type { LiveCheckoutWindow } from "@/server/payments/live-checkout";
 import type { StartPaymentBody } from "@/server/payments/start-payment";
 import { OrderItemsTable } from "./order-items-table";
+import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import { ORDER_STATUS_UI } from "./order-status";
+import { phase1Enabled } from "./payment-policy";
 import { mapTossPaymentMethod } from "./toss-method";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
 
@@ -35,7 +38,7 @@ const START_ERROR: Record<string, string> = {
   IDENTITY_SESSION_REQUIRED: "본인인증이 만료되었습니다. 다시 인증한 뒤 진행해 주세요.",
 };
 const MAPPING_ERROR = {
-  UNSUPPORTED: "NAZIR에서 사용할 수 없는 결제수단입니다. 신용·체크카드, 토스페이, 네이버페이 중에서 선택해 주세요.",
+  UNSUPPORTED: "NAZIR에서 사용할 수 없는 결제수단입니다. 결제창에서 위 '이용 가능한 결제수단' 중 하나를 선택해 주세요. 결제는 진행되지 않았습니다.",
   NOT_ALLOWED: "지금 사용할 수 없는 결제수단입니다. 다른 결제수단을 선택해 주세요.",
   CARD_COMPANY_NOT_ALLOWED: "선택한 카드사는 지금 사용할 수 없습니다. 다른 카드사나 결제수단을 선택해 주세요.",
 } as const;
@@ -52,14 +55,19 @@ export function LiveCheckout({
   methods,
   minHoldRemainingMs,
   showTitle,
+  testPayment = false,
 }: {
   order: OrderView;
   window: LiveCheckoutWindow | null;
   methods: PaymentMethodsView;
   minHoldRemainingMs: number;
   showTitle: string;
+  /** local/test Mock 결제: 결제창이 없다(서버가 Mock을 브라우저에서 조작할 경로를 두지 않음, A-024). */
+  testPayment?: boolean;
 }) {
   const router = useRouter();
+  // Phase 1 정책(payment-policy.ts) ∩ 서버 허용 수단. 네이버페이 등 제외 수단은 서버가 허용해도 보여 주지 않고 받지 않는다.
+  const allowed = phase1Enabled(methods.methods);
   const remaining = useServerCountdown(order.holdExpiresAt, order.serverNow);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +77,7 @@ export function LiveCheckout({
   const windowRef = useRef<TossWindow | null>(null);
   const asked = useRef(false);
   const pending = order.status === "PENDING";
+  const [cancelStep, setCancelStep] = useState<"idle" | "confirm" | "canceling">("idle");
   const resultHref = `/booking/orders/${encodeURIComponent(order.orderId)}/result`;
   const seatsHref = `/booking/seats?session=${encodeURIComponent(order.sessionId)}`;
 
@@ -104,7 +113,7 @@ export function LiveCheckout({
     if (requested.current) return; // the window's own button pressed twice
     requested.current = true;
     setPhase("starting");
-    const mapped = mapTossPaymentMethod(paymentMethod, { ids: methods.methods.map((m) => m.id), cardCompanies: methods.methods.find((m) => m.id === "CARD")?.cardCompanies ?? [] });
+    const mapped = mapTossPaymentMethod(paymentMethod, { ids: allowed.map((m) => m.id), cardCompanies: methods.methods.find((m) => m.id === "CARD")?.cardCompanies ?? [] });
     if (!mapped.ok) {
       await closeWindow();
       return reset(MAPPING_ERROR[mapped.reason], true);
@@ -168,6 +177,23 @@ export function LiveCheckout({
     }
   }
 
+  async function cancel() {
+    if (busy.current || cancelStep === "canceling") return;
+    busy.current = true;
+    setCancelStep("canceling");
+    setError(null);
+    setNotice(null);
+    const r = await cancelOrder(order.orderId);
+    busy.current = false;
+    setCancelStep("idle");
+    if (!r.ok) {
+      if (r.code === "PAYMENT_IN_PROGRESS" || r.code === "INVALID_STATE_TRANSITION") return router.push(resultHref);
+      setError(r.code === "IDENTITY_SESSION_REQUIRED" ? "본인인증이 만료되어 취소할 수 없습니다. 좌석 확보 시간이 지나면 자동으로 반환됩니다." : r.message);
+      return;
+    }
+    router.refresh();
+  }
+
   const d = order.sessionStartsAt ? new Date(order.sessionStartsAt) : null;
   const tooLate = remaining !== null && remaining < minHoldRemainingMs;
   const canPay = pending && win !== null && phase === "idle" && !tooLate;
@@ -223,6 +249,7 @@ export function LiveCheckout({
           <h2 id="order-seats" className="text-[0.9375rem] font-bold text-char md:text-base">
             좌석 {order.items.length}석
           </h2>
+          <OrderSeatMap items={order.items} />
           <OrderItemsTable items={order.items} />
           <p className="flex items-baseline justify-between tabular-nums">
             <span className="text-sm text-char-2">합계</span>
@@ -235,8 +262,16 @@ export function LiveCheckout({
           <h2 id="pay-method" className="text-[0.9375rem] font-bold text-char md:text-base">
             결제수단
           </h2>
-          <p className="text-sm text-char-2">결제하기를 누르면 열리는 토스페이먼츠 결제창에서 결제수단을 선택합니다.</p>
-          <p className="text-sm text-char-2">이용 가능: {methods.methods.map((m) => m.label).join(" · ")}</p>
+          <ul className="flex flex-wrap gap-2" data-pay-methods>
+            {allowed.map((m) => (
+              <li key={m.id} className="rounded-[0.25rem] border border-rule px-3 py-1.5 text-sm font-medium text-char" data-pay-method={m.id}>
+                {m.label}
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-char-2">
+            결제하기를 누르면 토스페이먼츠 결제창이 열립니다. 결제창에서 위 결제수단 중 하나를 선택해 주세요. 그 밖의 수단은 결제되지 않습니다.
+          </p>
         </section>
       </div>
       <aside className="flex flex-col gap-4 lg:py-8 lg:pl-8">
@@ -252,8 +287,10 @@ export function LiveCheckout({
           </p>
         )}
         {win === null && (
-          <p role="status" className="text-sm text-char-2">
-            지금은 결제창을 열 수 없습니다. 잠시 후 다시 시도해 주세요.
+          <p role="status" className="text-sm text-char-2" data-payment-window="none">
+            {testPayment
+              ? "테스트 환경(Mock 결제)에서는 결제창이 열리지 않습니다. 실제 결제는 청구되지 않습니다."
+              : "지금은 결제창을 열 수 없습니다. 잠시 후 다시 시도해 주세요."}
           </p>
         )}
         {error && (
@@ -277,6 +314,44 @@ export function LiveCheckout({
           {label}
         </button>
         <p className="text-xs text-char-3">결제 결과는 결제창을 마친 뒤 서버 확인을 거쳐 안내합니다.</p>
+        <div className="flex flex-col gap-2 border-t border-rule pt-4" data-cancel-area>
+          {cancelStep === "idle" ? (
+            <button
+              type="button"
+              onClick={() => setCancelStep("confirm")}
+              disabled={phase !== "idle"}
+              data-action="cancel"
+              className="self-start text-sm text-char-2 underline underline-offset-4 hover:text-char disabled:cursor-not-allowed disabled:text-char-3"
+            >
+              좌석 확보 취소하고 다시 고르기
+            </button>
+          ) : (
+            <div role="group" aria-label="좌석 확보 취소 확인" className="flex flex-col gap-2.5 bg-wash px-4 py-3">
+              <p className="text-sm text-char">확보한 좌석을 모두 반환합니다. 같은 좌석을 다시 확보하지 못할 수 있습니다.</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={cancel}
+                  disabled={cancelStep === "canceling"}
+                  aria-busy={cancelStep === "canceling"}
+                  data-action="cancel-confirm"
+                  className="min-h-10 rounded-[0.25rem] bg-btn px-4 text-sm font-semibold text-white hover:bg-btn-hover disabled:bg-wash disabled:text-char-3"
+                >
+                  {cancelStep === "canceling" ? "취소하는 중…" : "좌석 반환"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCancelStep("idle")}
+                  disabled={cancelStep === "canceling"}
+                  className="min-h-10 rounded-[0.25rem] border border-rule bg-paper px-4 text-sm text-char hover:border-char"
+                >
+                  계속 결제
+                </button>
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-char-3">좌석은 바꿀 수 없습니다. 다른 좌석을 원하면 취소한 뒤 다시 예매해 주세요.</p>
+        </div>
       </aside>
     </div>
   );

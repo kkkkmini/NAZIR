@@ -107,6 +107,9 @@ describe("audience order reads on PostgreSQL", () => {
     await fx.q("UPDATE identity_sessions SET expires_at=now()-interval '1 second' WHERE id=$1", [a.p.sessionId]);
     const c = readCredentials(cookies(a.p) + "; " + a.accessCookie, a.id);
     expect(await getOrder(deps(), c, a.id)).toMatchObject({ orderId: a.id, canPay: false, canCancel: false, viewer: { purpose: "ORDER_ACCESS" } });
+    // 제한된 주문 접근 경로는 이름 마스킹 유지
+    const limited = await getOrder(deps(), c, a.id, () => piiKeys);
+    expect(limited.customer?.name).toBeUndefined();
     await expect(listOrders(deps(), c, 1)).rejects.toMatchObject({ code: "IDENTITY_SESSION_REQUIRED" });
     await expect(getOrder(deps(), c, b.id)).rejects.toMatchObject({ code: "IDENTITY_SESSION_REQUIRED" });
   });
@@ -194,12 +197,14 @@ describe("audience order reads on PostgreSQL", () => {
     expect(result.status).toBe("PAID");
     expect(result.confirmation?.items).toHaveLength(2);
     expect(result.confirmation?.validTicketAmount).toBe(210000);
-    expect(result.confirmation?.customer).toEqual({ nameMasked: "홍*동", phoneLast4: "5678" });
+    // 본인인증 세션(BOOKING)으로 자기 주문: 이름 전체(2026-12-05 승인) + 기존 마스킹 값. 휴대전화는 뒤 4자리만.
+    expect(result.confirmation?.customer).toEqual({ nameMasked: "홍*동", phoneLast4: "5678", name: "홍길동" });
     expect(result.confirmation?.payment).toMatchObject({ methodLabel: "신용·체크카드" });
     expect(result.confirmation?.latestPayment).toEqual({ paymentId: pay.id, status: "SUCCEEDED" });
     expect(result.confirmation).toMatchObject({ canPay: false, canCancel: false });
     expect(JSON.stringify(result)).not.toContain("01012345678");
-    expect(JSON.stringify(result)).not.toContain("홍길동");
+    // 이름 전체는 customer.name 한 곳에만(본인 세션). 그 밖의 필드에 새지 않는다.
+    expect(JSON.stringify({ ...result, confirmation: { ...result.confirmation, customer: undefined } })).not.toContain("홍길동");
     expect(result.confirmation?.items.every(i => i.ticketStatus === "ISSUED" && !!i.ticketNumber)).toBe(true);
     expect(JSON.stringify(result)).not.toContain(key);
 

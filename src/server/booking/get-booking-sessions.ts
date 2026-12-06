@@ -30,7 +30,7 @@ export async function getBookingSessions(): Promise<BookingSessionsResult> {
     // 서비스 타입(SalesDisplayStatus)에는 NOT_PUBLIC이 있지만 API 계약(API_SPEC §4.3)상 공개 응답에는 오지 않는다.
     // 다른 상태로 바꾸지 않고, 만약 오면 그 회차는 공개 대상이 아니므로 목록에서 뺀다.
     const sessions = show.sessions.flatMap((x) => (isApiSession(x) ? [x] : []));
-    return { kind: "live", showId: show.id, showSlug: show.slug, showTitle: show.title, sessions: toBookingSessions({ ...show, sessions }), testData: source.testData };
+    return { kind: "live", showId: show.id, showSlug: show.slug, showTitle: show.title, sessions: toBookingSessions({ ...show, sessions }), testData: source.testData, prices: [...new Set(show.priceTable.map((t) => t.price))].sort((a, b) => a - b) };
   }
   return { kind: "not-connected" };
 }
