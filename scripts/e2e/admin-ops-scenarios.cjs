@@ -81,7 +81,7 @@ const num = (s) => Number(String(s).replace(/[^\d]/g, ''));
     ['state=EXPIRED', null, null, '예매 시간 만료'],
     ['state=ORDER_CANCELED', null, null, '결제 전 취소'],
     ['state=PAYMENT_UNKNOWN', /재결제나 환불을 안내하지/, 'q-03-payment-unknown', '결제 결과 미확정 — 자동 재조회 중, 재결제·환불 유도 없음'],
-    ['state=NEEDS_REVIEW', /승인 금액이 주문 금액과 다릅니다/, 'q-04-amount-mismatch', '별도 검토 필요(승인 금액 불일치) — 원인·현재 상태·해야 할 일·관련 화면'],
+    ['state=NEEDS_REVIEW', /실제 결제 금액이 주문 금액과 다릅니다/, 'q-04-amount-mismatch', '별도 검토 필요(승인 금액 불일치) — 원인·현재 상태·해야 할 일·관련 화면'],
     ['state=APPROVED_NOT_ISSUED', /점유 시간이 끝난 뒤/, 'q-05-approved-not-issued', '승인 후 발권 실패 — 좌석 해제 후 전액 반환 안내'],
     ['state=REFUND_PROCESSING', /다시 실행하지 마세요/, 'q-06-refund-verifying', '환불 결과 확인 중 — ‘PG 결과 확인’만 제공(재실행 없음)'],
     ['state=REFUND_FAILED', /같은 환불 건을 다시 처리/, 'q-07-refund-failed', '환불 실패 — 같은 건 다시 처리(새 환불 금지)'],

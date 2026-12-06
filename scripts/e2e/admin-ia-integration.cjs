@@ -62,7 +62,7 @@ const navCurrent = (p) => p.$$eval('a[aria-current=page]', (as) => as.map((a) =>
       await p.locator('#payments button', { hasText: '자세히' }).first().click();
       await p.waitForSelector('.adm-pay-extra');
       const ex = await p.locator('.adm-pay-extra').innerText();
-      ok(T(`${label}: 펼치면 요청·승인·검증·이력`), /요청 금액/.test(ex) && /승인 금액/.test(ex) && /최근 검증/.test(ex) && /상태 변경 이력/.test(ex), ex.slice(0, 120));
+      ok(T(`${label}: 펼치면 요청·승인·검증·이력`), /요청 금액/.test(ex) && /실제 결제 금액/.test(ex) && /최근 검증/.test(ex) && /상태 변경 이력/.test(ex), ex.slice(0, 120));
       ok(T(`${label}: 일반 화면에 내부 ID·기술 정보 없음`), (await p.locator('#adm-main details', { hasText: '기술 정보' }).count()) === 0 && !(await p.locator('#adm-main').innerText()).match(/[0-9a-f]{8}-[0-9a-f]{4}/));
       }
       if (wantCase) {

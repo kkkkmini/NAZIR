@@ -71,7 +71,8 @@ const validOf = async (p) => Number(((await p.locator('[data-testid=booking-fact
     await p.goto(D + '/orders?tab=canceled'); await listReady(p);
     await p.click('.adm-ftoggle'); await p.waitForSelector('.adm-fpanel');
     if (mob) {
-      const sheet = await p.evaluate(() => { const r = document.querySelector('.adm-fpanel').getBoundingClientRect(); return Math.abs(r.bottom - innerHeight) <= 2 && r.width >= innerWidth - 2; });
+      await p.waitForTimeout(400);
+      const sheet = await p.evaluate(() => { const r = document.querySelector('.adm-fpanel').getBoundingClientRect(); const s = document.querySelector('.adm-fpanel-scrim').getBoundingClientRect(); return Math.abs(r.bottom - s.bottom) <= 2 && Math.abs(r.width - s.width) <= 2 && r.left === s.left; });
       ok(T('모바일 상세 필터 = 하단 시트'), sheet);
       await shot(p, 'ux-03m-filter', 'R42 모바일(390) — 상세 필터 하단 시트(세부 상태·특수 상태·예매 기간, 초기화·결과 보기)');
     } else {

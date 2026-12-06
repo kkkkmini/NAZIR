@@ -1,7 +1,7 @@
 "use client";
 
 import { Select } from "../ui/select";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listKey, withFrom } from "../model/back";
 import { useOps } from "../api/context";
 import type { BookingFlag, BookingStateKey } from "../api/ops";
@@ -71,8 +71,20 @@ export function BookingSearch() {
   const offset = parseOffset(q.get("offset"));
   const [draft, setDraft] = useState(text);
   const [panel, setPanel] = useState(false);
+  // cacheComponents(Activity)로 목록이 숨겨졌다 다시 보일 때도 이 효과가 다시 실행된다 — 매 진입마다 복원 여부를 판정한다.
+  const keyRef = useRef(q.key);
+  const firstRef = useRef(true);
   useEffect(() => {
-    settleEntry(entry.restored, entry.legacy);
+    keyRef.current = q.key;
+  });
+  useEffect(() => {
+    const restored = (firstRef.current && entry.restored) || shouldRestore(keyRef.current);
+    firstRef.current = false;
+    if (!restored && !entry.legacy && mem.q) {
+      setText("");
+      setDraft("");
+    }
+    settleEntry(restored, entry.legacy);
   }, [entry]);
   // 예전 링크·북마크의 ?q= 는 한 번 읽어 메모리로 옮기고 주소에서 지운다.
   useEffect(() => {
