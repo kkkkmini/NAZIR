@@ -1,5 +1,24 @@
 # Track F — integration completion backlog
 
+## 2026-12-06 KST — 통합 QA용 실행 게이트 (현재)
+
+F 사전 준비 완료. A-1/A-2 개별 검토 결과를 기다린다. [CURRENT_STATE](CURRENT_STATE.md)의 실제 근거와 [HANDOFF](HANDOFF.md)의 착수 순서를 따른다. 이하 기존 F01–F10 기록은 구현/검증 이력; 해당 기록의 미완료 항목은 현재 코드·승인·실행 증거를 대조해 판단하며 자동으로 완료 처리하지 않는다.
+
+| 게이트 | 완료 조건 / 아직 없는 증거 |
+|---|---|
+| A 승인 및 통합 | A-1/A-2 최종 SHA·CI, 공동 디자인/UX, F 후보에 통합, exact SHA 전체 lint/type/build/unit/PG 회귀; 사용자 승인 전 병합 금지 |
+| 리허설 데이터 | B/A-1 최종 자료 및 승인된 200석×6회; 실제 운영 공개 여부/가격/예비석 별도 승인. 임시 데이터만 있는 현재 DB를 실운영 데이터로 오인하지 않음 |
+| 고객 | mock 본인확인→회차→좌석→주문(10매/7분/활성 1건/15분 cutoff)→Toss test window→결제 확인서·티켓, 실패/이탈/재진입·좌석 동시성 |
+| Toss | 실제 Sandbox 승인, MID/금액 검증, 모바일 TOSSPAY 복귀, 결제 조회·취소/환불/UNKNOWN 복구; 카드/토스페이 allowlist 응답만으로 성공 주장 금지 |
+| 관리자 | 배포 MFA/권한·감사, 실제 주문/결제/좌석/예비석/환불·증빙 및 재처리, 고객 데이터 정합성 |
+| Sheets | 실제 제한 runtime/승인한 isolated sheet·order, Outbox V1 private runner와 V2 Preview worker를 구분; V2는 별도 승인된 OrdersV2 대상 및 guard 검토, 키 로컬 보안 저장, write default off, retry/timeout/replay/idempotency·readback |
+| 백업 | 통합 QA 주문/결제/티켓/outbox 포함 DB에서 logical backup→별도 격리 restore→16개 테이블 full fingerprint·sequence 및 스키마/권한 확인. 빈 DB 복구나 이전 CI를 실제 Neon 복구 성공으로 간주하지 않음 |
+| 자동화 | 보호 Preview 제한 runtime role 및 인증 호출, 실제 만료/복구/일관성, 중첩·지연·재시작/감시기 자체 중단, 승인된 외부 알림 ack/retry 및 수신처 idempotency. QA 일회성 실행기 우선; 상시 스케줄 방식·비용·요금제/Production guard 별도 결정 |
+| 성능 | DB Singapore와 Vercel region 정합; 페이지 500ms, 주요 내부 단계 1초, 클릭 즉시 반응 목표; cold/warm/외부 provider 분리 실측. A 개선 보존 |
+| 출시 | 별도 Go/No-Go: 정식 Toss/NICE 계약, PG 보안/대사, 법률·환불 정책 승인(차등/할인 Phase2), 실제 공연 정보/공개·판매 시각, 운영 스케줄러 및 외부 수신처·복구, E 독립 QA. 12/12 홍보와 12/25 희망 예매는 운영 승인 아님 |
+
+---
+
 ## 2026-12-02 KST — D → F technical ownership accepted (current; overrides historical assignments)
 
 F is the sole technical owner of backend, Neon/Prisma and database permissions/backups/restore, Vercel/deployment/configuration/security, Google Sheets/Outbox, scheduling/monitoring/alerts, future Toss/NICE engineering and technical validation. D is business registration, foundation/seller entity, commercial contracts/screening and obtaining vendor requirements only; no technical delegation back to D. A-1 owns customer frontend plus B performance data; A-2 owns admin frontend; C remains independent pending owner discussion Dec 3; E independent final QA after F integration. No new policy decisions here. Plan A automatic PG remains primary, actual Toss/NICE activity deferred; Plan B bank transfer separate later, not started. Dec 6 target: one protected isolated test service using mock payment/identity, not public sales. Dec 12 publicity and Dec 25 sale remain conditional.

@@ -1,5 +1,19 @@
 # NAZIR — CURRENT STATE
 
+## 2026-12-06 KST — READY FOR INTEGRATION (현재 기준, 아래는 이력)
+
+**F 독립 개발/사전 검증 종료; A-1·A-2 최종 개별 검토 완료 보고 대기.** 실제 고객/관리자 통합 체험·운영 출시 완료가 아니다. 세션 진입점은 [HANDOFF](HANDOFF.md), 브랜치 분류·복구 SHA는 [BRANCH_REGISTER](BRANCH_REGISTER.md), 상세 실행 기록은 [F 보호 리허설](tracks/F_PROTECTED_REHEARSAL.md), 남은 검증은 [INTEGRATION_BACKLOG](INTEGRATION_BACKLOG.md)의 최신 절이다. 오래된 절의 현재/최신 문구와 담당 지정은 당시 이력이다.
+
+- 공식 integration `188cd74fbe1f49ff730d0774e2c65962605f34c8`; F 코드 검증 SHA `180f4b05b37bbe87d7426dee3c0840f999389d23`, CI [47499348607](https://github.com/kkkkmini/NAZIR/actions/runs/47499348607) check/db 성공 (보고 기준 1268 unit + 1017 PG = 2285). 문서 전용 이후 커밋은 새 CI 근거가 아니다.
+- A-1 `claude/nazir-a1-customer-frontend` @ `1b4ce9d3`; A-2 실제 원격 `claude/nazir-admin-frontend-l6iztz` @ `5c88e9a` 조사 스냅샷. A-2가 조사 중 이동했다. 최종 승인 SHA/CI를 재조회한다. 두 브랜치는 이번 정리에서 수정하거나 병합하지 않는다.
+- F: Neon PG16 Singapore 격리 테스트 DB 18 migrations / 35 tables, 실제 보호 Preview 카탈로그 read 확인, runtime과 owner 분리, backup 역할 35 tables read/0 write. DB는 임시 개발 시드이며 주문/결제/티켓 0건 정상. Vercel 보호 Preview 새 배포 READY, iad1; 최종 통합에서 DB와 가까운 sin1 및 실제 측정 검증.
+- Toss Sandbox로 전환 후 보호 Preview 결제수단 API 응답: PROVIDER_WINDOW, CARD (SHINHAN), TOSSPAY, providerActivation UNVERIFIED. 실제 승인/모바일 복귀/MID 대조/취소·환불 미검증. 테스트 키만, 본인확인은 Mock.
+- Work 보고: 기존 Google 서비스 계정으로 readonly OAuth 발급, TEST Orders 헤더 12개 정확히 일치, Windows 사용자 DPAPI에 키 안전 저장. Sheets 실제 Worker 전달/재시도/중복 및 Preview 자격증명 연결 미검증; 쓰기 flag off. 출시 전 기존 메일 보관 키 회전 및 폐기 별도 승인.
+- Work 보고: 로컬 실제 Neon **owner direct** 연결로 네 Cron 경로 무인증 401·인증 200, 무인증 원장 0, 인증 성공 원장 3. 주문/결제 복구 대상 0건. 56 관련 테스트 통과 및 임시 fixture 누락 감지, 중복 알림 방지, 내부 실패 판정, 잘못된 ack 후 RETRY, 같은 키로 SENT 검증. 외부 수신처/정기 schedule/제한 runtime 역할의 배포 경로 미검증. 모니터 자기 중단 감시와 수신처 idempotency는 출시 전 설계 필요.
+- F가 백엔드·통합·C 정책·인프라, A-1 고객/B 데이터, A-2 관리자, D 사업자·재단·외부 계약, E 독립 QA. A 개별 완료 → A-1/A-2 UX 공동 검수 → F 전체 통합 → 보호 Preview/실제 공연 리허설 데이터 → 전체 E2E 및 E 독립 QA → 사용자 체험/수정. 사용자 승인 전 A 병합 금지, 운영/실결제/유료 변경 금지. 12/12 홍보 공개, 12/25 희망 예매는 각각 별도 승인 및 출시 게이트.
+
+---
+
 ## 2026-12-03 KST — F protected rehearsal
 
 Track F now owns the inherited Track C operating policy and the technical infrastructure. Track D owns business, foundation and contracts. A-1 owns the customer experience and performance inventory. A-2 owns the admin experience. E performs independent QA after integration. See the [F protected rehearsal record](tracks/F_PROTECTED_REHEARSAL.md) for the local candidate and external verification gates.

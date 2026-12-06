@@ -1,5 +1,17 @@
 # NAZIR — SESSION HANDOFF
 
+## 2026-12-06 KST — 새 Track F 세션 시작점 (이전 절 superseded)
+
+새 세션은 이 파일과 [CURRENT_STATE](CURRENT_STATE.md), [INTEGRATION_BACKLOG](INTEGRATION_BACKLOG.md), [BRANCH_REGISTER](BRANCH_REGISTER.md) 최신 절부터 읽는다. 필요 시 [F_PROTECTED_REHEARSAL](tracks/F_PROTECTED_REHEARSAL.md)의 증거와 [DECISIONS](../DECISIONS.md), [API_SPEC](../API_SPEC.md), [DATABASE](../DATABASE.md), [TEST_PLAN](../TEST_PLAN.md), [ARCHITECTURE](../ARCHITECTURE.md), [PROVIDERS](../PROVIDERS.md)를 확인한다. 아래 절 및 과거 Step handoff는 이력이며 최신 지시를 덮어쓰지 않는다. 정책 충돌은 사용자 승인 기록과 DECISIONS로 해결하며 임의로 확정하지 않는다.
+
+**착수 조건:** 사용자가 A-1/A-2 최종 개별 검토 완료를 보고할 때까지 두 브랜치를 병합/수정하지 않는다. 최신 원격 이름과 SHA, CI, 승인된 A 디자인/데이터/인수인계를 확인한다. 후보 코드 기준 `180f4b05b37bbe87d7426dee3c0840f999389d23`, 기존 보호 Preview와 test DB/비밀 저장소를 재사용하되 새 후보의 exact SHA와 scope를 확인한다. 브랜치 조사 중 A-2 이동 확인; 스냅샷을 고정 승인이 아닌 조회 시점 정보로 취급한다.
+
+**실행:** ① A-1·A-2 디자인/UX 공동 검수 ② F 코드와 통합 후보 생성 및 충돌·API/DB 호환 검증 ③ 승인된 200석·6회 리허설 데이터와 same-region Preview ④ 고객+관리자 전체 예매 QA 및 E 독립 감사 ⑤ 결제/Sheets/backup/scheduler/성능/보안 실제 증거 확보. A 세션 승인 없이 새로운 기능 개발이나 정책 변경 금지. 보고는 큰 작업 묶음 단위로, 실제 실행/근거/실패/미실행/다음 작업을 분리한다. 반복 승인 및 불필요한 CI/push 최소화. 실결제/Production/보호 해제/유료 전환/비밀 노출 금지.
+
+**이관 후 첫 응답:** 최신 GitHub 상태와 세션의 A 승인 여부를 확인하고, 대기 상태라면 더 개발하지 않는다. 개별 완료 보고가 오면 승인된 SHA와 인수인계를 확인한 후 위 순서를 실행한다. 기존 Work에 미푸시 문서/코드가 있는지도 먼저 대조한다. 스케줄러/장애 수신처 상시 활성화는 별도 운영 결정.
+
+---
+
 ## 2026-12-03 KST — F 보호 리허설 후보
 
 [F 통합 정본과 보호 리허설](tracks/F_PROTECTED_REHEARSAL.md)에 SHA, 후보 변경, 검증 증거와 외부 격리 조건을 기록했다. F는 백엔드·C 운영 정책·인프라를 소유한다. D는 사업·재단·계약, A-1은 고객 화면·공연 좌석, A-2는 관리자 화면, E는 통합 후 독립 QA다.

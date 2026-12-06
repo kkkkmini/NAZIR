@@ -1,6 +1,6 @@
 # NAZIR
 
-뮤지컬·연극 티켓 예매 웹사이트. 설계 문서는 [`docs/`](docs/) — 시작점은 [`docs/CLAUDE_HANDOFF.md`](docs/CLAUDE_HANDOFF.md), 결정 사항은 [`docs/DECISIONS.md`](docs/DECISIONS.md).
+뮤지컬·연극 티켓 예매 웹사이트. 설계 문서는 [`docs/`](docs/) — 세션 시작점은 [`docs/project/HANDOFF.md`](docs/project/HANDOFF.md), 현재 상태는 [`CURRENT_STATE`](docs/project/CURRENT_STATE.md), 통합 QA는 [`INTEGRATION_BACKLOG`](docs/project/INTEGRATION_BACKLOG.md), 브랜치 이력은 [`BRANCH_REGISTER`](docs/project/BRANCH_REGISTER.md). 정책 정본은 [`docs/DECISIONS.md`](docs/DECISIONS.md); [`docs/CLAUDE_HANDOFF.md`](docs/CLAUDE_HANDOFF.md)는 이전 개발 이력.
 
 ## 요구 사항
 

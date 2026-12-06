@@ -1,5 +1,11 @@
 # Track F 통합 정본과 보호 리허설
 
+## 2026-12-06 KST — 최종 사전검증 증거 및 이관
+
+[CURRENT_STATE](../CURRENT_STATE.md)와 [INTEGRATION_BACKLOG](../INTEGRATION_BACKLOG.md)의 12/06 최신 절이 현행 판정이다. 이 파일 이하의 초기 계획/당시 미완료 항목은 실행 이력이다. F 독립 사전 준비는 종료, 실제 A 통합과 E2E/출시 승인은 미완료. 보호 Preview 배포와 DB read, Toss allowlist, Sheets readonly OAuth, owner direct Neon 스케줄러 smoke, backup role 권한 및 분리된 장애 fixture를 검증했다. 실제 Toss 승인·취소, 배포 runtime role MFA/Cron, Sheets Worker, populated Neon restore, 외부 알림·영구 스케줄러는 통합 후 검증. 12/06 Work 보고의 실행 원장 3건, 관련 테스트 56개 성공은 별도 로컬 증거이며 CI 2285에 합산하지 않는다. 비밀값·로컬 키 파일 경로는 저장소에 기록하지 않는다.
+
+---
+
 12월 6일 목표는 하나의 접근 보호된 테스트 환경에서 사용자가 실제 공연 좌석 기준으로 고객 예매와 관리자 운영을 직접 완주하는 것이다. 이번 리허설 대상은 자동결제 Plan A다.
 
 ## 소유권과 확인 근거
