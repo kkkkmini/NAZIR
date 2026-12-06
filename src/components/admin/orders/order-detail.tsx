@@ -12,6 +12,7 @@ import { RefundRequestDialog } from "../refunds/refund-request-dialog";
 import { RefundWorkflow } from "../refunds/refund-workflow";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
+import { HoldCountdown } from "../ui/hold-countdown";
 import Link from "../ui/link";
 import { ErrorState, freshLabel, LoadingBlock, PageHeader, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
 import { useSessionDirectory } from "../ui/sessions";
@@ -27,6 +28,7 @@ export function orderGuide(o: Order): string | null {
   if (inFlight.length > 0) return `환불 ${inFlight.length}건이 진행 중입니다. 아래 ‘환불’에서 다음 단계를 진행하세요. 검증이 끝나기 전에는 고객에게 환불 완료를 안내하지 마세요.`;
   switch (o.status) {
     case "PENDING":
+      if(o.holdExpiresAt&&o.serverNow&&Date.parse(o.holdExpiresAt)<=Date.parse(o.serverNow))return "좌석 점유 시간이 종료되었습니다. 서버가 만료 상태를 정리하는 중입니다.";
       return `고객이 결제를 진행 중입니다. 좌석은 ${formatDateTime(o.holdExpiresAt, true)}까지 임시 점유되며, 결제가 없으면 자동으로 풀립니다.`;
     case "PAYMENT_CONFIRMING":
       return null; // 정상 진행(3분 보호 중) — 안내 불필요
@@ -62,6 +64,8 @@ function LiveOrderDetail() {
   const { can } = useAdminSession();
   const toast = useToast();
   const [requesting, setRequesting] = useState(false);
+  const pending=detail.data?.status==="PENDING"||detail.data?.status==="PAYMENT_CONFIRMING"||detail.data?.status==="PAYMENT_UNKNOWN";
+  useEffect(()=>{if(!pending)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")detail.reload();},5000);return ()=>window.clearInterval(timer);},[pending,detail.reload]);
 
   useEffect(() => {
     if (detail.status === "ready" && focusRefund) document.getElementById(`refund-${focusRefund}`)?.scrollIntoView({ block: "center" });
@@ -103,6 +107,7 @@ function LiveOrderDetail() {
       />
       <StaleNotice state={detail} onRetry={detail.reload} what="주문 정보" />
       {guide && <p className="adm-next">{guide}</p>}
+      {o.status==="PENDING"&&o.holdExpiresAt&&o.serverNow&&<p className="adm-next">남은 좌석 확보 시간: <HoldCountdown key={`${o.id}:${o.holdExpiresAt}`} expiresAt={o.holdExpiresAt} serverNow={o.serverNow} onExpired={detail.reload}/></p>}
 
       <BookingFacts
         booking={[

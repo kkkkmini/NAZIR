@@ -23,7 +23,8 @@ const TARGET_LABEL: Record<string, string> = {
   OUTBOX_EVENT: "연동 이벤트",
 };
 
-function targetHref(type: string, id: string): string | undefined {
+function targetHref(type: string, id: string | null): string | undefined {
+  if(!id)return undefined;
   if (type === "ORDER") return `/admin/orders/${id}`;
   if (type === "REVIEW_CASE") return `/admin/review-cases/${id}`;
   return undefined;
@@ -81,7 +82,7 @@ function LiveAuditLogView() {
 
   return (
     <>
-      <PageHeader title="작업 기록" description="관리자 작업 기록입니다(최신순). 서버가 관리자 이름·사유·변경 전후를 주지 않아(BE-29) 이름은 ‘이름 확인 불가’와 관리자 ID로 표시합니다." />
+      <PageHeader title="작업 기록" description="관리자 작업 기록입니다(최신순). 좌석 작업의 사유와 상태 변경을 확인합니다." />
       <SettingsTabs />
       <form className="adm-filters" onSubmit={submit}>
         <Select className="adm-select" value={action ?? ""} onChange={(e) => qs.set({ action: e.target.value || null })} aria-label="작업 유형">
@@ -131,6 +132,7 @@ function LiveAuditLogView() {
                   <th>관리자</th>
                   <th>대상 유형</th>
                   <th>대상</th>
+                  <th>변경</th><th>사유</th>
                 </tr>
               </thead>
               <tbody>
@@ -139,15 +141,13 @@ function LiveAuditLogView() {
                     <td className="time">{formatDateTime(r.createdAt, true)}</td>
                     <td>{textOf(AUDIT_ACTION, r.action)}</td>
                     <td>
-                      <span className="muted">이름 확인 불가</span>{" "}
-                      <Link className="adm-link mono" href={`/admin/audit?adminId=${r.adminId}`} title={r.adminId}>
-                        {r.adminId.slice(0, 8)}
-                      </Link>
+                      {r.adminId ? <Link className="adm-link" href={`/admin/audit?adminId=${r.adminId}`} title={r.adminId}>{r.adminName ?? r.adminId.slice(0,8)}</Link> : <span className="muted">시스템</span>}
                     </td>
                     <td>{textOf(TARGET_LABEL, r.targetType)}</td>
                     <td>
                       <IdText id={r.targetId} href={targetHref(r.targetType, r.targetId)} />
                     </td>
+                    <td>{r.beforeStatus||r.afterStatus?`${r.beforeStatus??"—"} → ${r.afterStatus??"—"}`:"—"}</td><td>{r.reason??"—"}</td>
                   </tr>
                 ))}
               </tbody>

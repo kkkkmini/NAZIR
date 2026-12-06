@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { HoldCountdown } from "../ui/hold-countdown";
 import { useAdminApi, useAdminEnv, useOps } from "../api/context";
 import { MoveSeatDialog } from "../orders/booking-actions";
 import type { AdminSeat } from "../api/types";
@@ -73,10 +74,12 @@ export function SeatManager() {
   );
 }
 
-/** 예매의 현재 유효 좌석(발권·사용 티켓). 회차가 다르면 아무것도 고르지 않는다. */
-export function bookingSeatIds(order: { sessionId: string; items: { sessionSeatId: string; ticketStatus: string | null }[] }, sessionId: string, seatIds: Set<string>): string[] | null {
+/** 현재 유효한 티켓 또는 아직 유효한 주문의 임시 점유. */
+export function bookingSeatIds(order: { sessionId: string; status?: string; holdExpiresAt?: string|null; serverNow?: string; items: { sessionSeatId: string; ticketStatus: string | null; holdStatus?: string|null }[] }, sessionId: string, seatIds: Set<string>): string[] | null {
   if (order.sessionId !== sessionId) return null;
-  return order.items.filter((i) => (i.ticketStatus === "ISSUED" || i.ticketStatus === "USED") && seatIds.has(i.sessionSeatId)).map((i) => i.sessionSeatId);
+  const pending=order.status==="PENDING"&&!!order.holdExpiresAt&&!!order.serverNow&&Date.parse(order.holdExpiresAt)>Date.parse(order.serverNow);
+  const confirming=order.status==="PAYMENT_CONFIRMING"||order.status==="PAYMENT_UNKNOWN";
+  return order.items.filter((i) => seatIds.has(i.sessionSeatId)&&(i.ticketStatus==="ISSUED"||i.ticketStatus==="USED"||(i.ticketStatus===null&&((pending&&i.holdStatus==="ACTIVE")||(confirming&&i.holdStatus==="CONFIRMING"))))).map(i=>i.sessionSeatId);
 }
 
 function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; orderId: string | null; onChanged: () => void }) {
@@ -98,6 +101,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
   const [filter, setFilter] = useState<SeatView | "ALL">("ALL");
   const booking = useAsync(() => (orderId ? api.order(orderId) : Promise.resolve(null)), [orderId]);
   const [applied, setApplied] = useState<string | null>(null);
+  useEffect(()=>{if(env.mode!=="live")return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible"){data.reload();if(orderId)booking.reload();}},5000);return ()=>window.clearInterval(timer);},[env.mode,data.reload,booking.reload,orderId]);
 
   const seats = useMemo(() => data.data?.seats ?? [], [data.data]);
   const binding = useMemo(() => (data.data ? bindLayout(data.data.version, seats) : null), [data.data, seats]);
@@ -126,7 +130,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
   const reserveTargets = targets.filter((s) => s.reserve === true).length;
   const pick = booking.data && orderId ? bookingSeatIds(booking.data, sessionId, new Set(byId.keys())) : null;
   // 한 번만 적용: 이후 운영자가 해제·재선택해도 다시 덮어쓰지 않는다(비동기 재등장 방지).
-  if (booking.data && orderId && applied !== orderId) {
+  if (data.status === "ready" && booking.status === "ready" && booking.data && orderId && applied !== orderId) {
     setApplied(orderId);
     if (pick && pick.length > 0) {
       setSelected(new Set(pick));
@@ -192,7 +196,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
             {pick === null
               ? "— 이 회차의 예매가 아니어서 좌석을 선택하지 않았습니다."
               : pick.length === 0
-                ? "— 유효한 좌석이 없습니다(모두 취소·환불됨)."
+                ? "— 현재 유효한 점유 또는 발권 좌석이 없습니다(만료·취소·환불 등)."
                 : `— 현재 유효 좌석 ${pick.length}석을 선택했습니다.`}
           </span>
           <Link className="adm-link" href={`/admin/orders/${orderId}`}>
@@ -282,7 +286,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
               {moving.fromLabel}에서 옮길 판매 가능(흰색) 좌석을 누르세요.
             </Callout>
           )}
-          {focused && <SeatInfo key={focused.id} seat={focused} sessionId={sessionId} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
+          {focused && <SeatInfo key={focused.id} seat={focused} sessionId={sessionId} serverNow={data.data.serverNow} onExpired={data.reload} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
         </aside>
       </div>
 
@@ -440,7 +444,7 @@ function SeatOwner({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: st
   );
 }
 
-function SeatInfo({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: string; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
+function SeatInfo({ seat, sessionId, serverNow, onExpired, onMove }: { seat: AdminSeat; sessionId: string; serverNow?: string; onExpired:()=>void; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
   const ops = useOps();
   const v = seatView(seat);
   const check = canChangeSeat(seat, seat.status === "BLOCKED" ? "UNBLOCK" : "BLOCK");
@@ -461,6 +465,7 @@ function SeatInfo({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: str
           <dd>{formatWon(seat.price)}</dd>
           <dt>점유</dt>
           <dd>{seat.holdStatus ? `${seat.holdStatus === "CONFIRMING" ? "결제 확인 중" : "예매 진행 중"}${seat.holdExpiresAt ? ` · ${formatDateTime(seat.holdExpiresAt, true)} 만료` : ""}` : "없음"}</dd>
+          {seat.holdStatus==="ACTIVE"&&v==="HELD"&&seat.holdExpiresAt&&serverNow&&<><dt>남은 점유 시간</dt><dd><HoldCountdown key={`${seat.id}:${seat.holdExpiresAt}`} expiresAt={seat.holdExpiresAt} serverNow={serverNow} onExpired={onExpired}/></dd></>}
           <dt>작업</dt>
           <dd>{guide}</dd>
         </dl>

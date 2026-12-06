@@ -35,6 +35,7 @@ export interface OrderRow {
   currency: string;
   createdAt: string;
   holdExpiresAt: string | null;
+  serverNow?: string;
   paidAt: string | null;
   /** 서버 마스킹 값(첫 글자 + *). 복호화 실패·삭제 시 null. */
   customerName: string | null;
@@ -157,6 +158,7 @@ export interface AdminSeat {
 export interface AdminSessionSeats {
   session: AdminSessionInfo;
   seats: AdminSeat[];
+  serverNow?: string;
 }
 
 export interface SeatChangeResult {
@@ -167,10 +169,14 @@ export interface SeatChangeResult {
 
 export interface AuditRow {
   id: string;
-  adminId: string;
+  adminId: string | null;
+  adminName?: string | null;
+  reason?: string | null;
+  beforeStatus?: string | null;
+  afterStatus?: string | null;
   action: string;
   targetType: string;
-  targetId: string;
+  targetId: string | null;
   createdAt: string;
 }
 

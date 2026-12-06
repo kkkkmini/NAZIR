@@ -1,14 +1,22 @@
+import { AppError } from '../lib/errors';
 import type { Keyring } from '../lib/secrets';
 import { isValidToken } from '../lib/cookies';
 import { requireAdminInTx } from './session-store';
 import { type AdminRouteDeps,response,unauthorized,unavailable,failure,token } from './auth-route';
 import { type ListKind,parseList,listAdmin,adminDetail,adminSessionSeats } from './queries';
-export interface AdminReadDeps extends AdminRouteDeps { piiKeys:()=>Keyring }
+export interface AdminReadDeps extends AdminRouteDeps { piiKeys:()=>Keyring; expireDue?: (target:ReadTarget)=>Promise<void> }
 export type ReadTarget={kind:ListKind;id?:never}|{kind:Exclude<ListKind,'refunds'>|'seats';id:string};
 export async function handleAdminRead(request:Request,deps:AdminReadDeps,target:ReadTarget):Promise<Response>{
   try{
     if(!deps.allowPasswordOnly)return unavailable();
     const sessionToken=token(request);if(!isValidToken(sessionToken))return unauthorized();
+    // Rehearsal fallback only: auth and read validation before invoking expiry outside admin locks.
+    if(deps.expireDue&&(target.kind==='orders'||target.kind==='seats')){
+      if(target.id!==undefined&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(target.id))return failure(new AppError('VALIDATION_FAILED','조회 조건이 올바르지 않습니다.'));
+      if(target.id===undefined)parseList('orders',new URL(request.url).searchParams);
+      if(!await deps.tx(tx=>requireAdminInTx(tx,sessionToken,'READ',deps.allowPasswordOnly)))return unauthorized();
+      await deps.expireDue(target);
+    }
     const data=await deps.tx(async tx=>{
       if(!await requireAdminInTx(tx,sessionToken,'READ',deps.allowPasswordOnly))return null;
       if(target.kind==='seats')return adminSessionSeats(tx,target.id);

@@ -14,11 +14,11 @@ export async function listAudit(tx:SqlExecutor,params:URLSearchParams){
   for(const [key,col] of [['adminId','admin_id'],['targetId','target_id'],['action','action']] as const){
     const v=params.get(key);if(v===null)continue;
     if(key==='action'?!/^[A-Z_]{1,100}$/.test(v):!UUID.test(v))throw invalid();
-    values.push(v);where.push(`${col}=$${values.length}${key==='action'?'':'::uuid'}`);
+    values.push(v);where.push(`l.${col}=${values.length}${key==='action'?'':'::uuid'}`);
   }
   values.push(limit+1,offset);
-  // Do not return arbitrary evidence, before/after JSON, IP or user agent.
-  const rows=await tx(`SELECT id,admin_id AS "adminId",action,target_type AS "targetType",target_id AS "targetId",created_at AS "createdAt" FROM admin_audit_logs ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY created_at DESC,id DESC LIMIT $${values.length-1}::int OFFSET $${values.length}::int`,values);
+  // Explicit allowlist: seat statuses/reasons only; no other raw JSON/evidence/PII fields.
+  const rows=await tx(`SELECT l.id,l.admin_id AS "adminId",a.name AS "adminName",l.action,l.target_type AS "targetType",l.target_id AS "targetId",l.created_at AS "createdAt",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN l.before_data->>'status' END AS "beforeStatus",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN l.after_data->>'status' END AS "afterStatus",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN left(l.after_data->>'reason',200) END AS reason FROM admin_audit_logs l LEFT JOIN admins a ON a.id=l.admin_id ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY l.created_at DESC,l.id DESC LIMIT ${values.length-1}::int OFFSET ${values.length}::int`,values);
   return {items:rows.slice(0,limit),limit,offset,hasMore:rows.length>limit};
 }
 export async function handleAuditRead(request:Request,deps:AdminRouteDeps):Promise<Response>{

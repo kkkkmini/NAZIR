@@ -16,7 +16,7 @@ const statuses: Record<ListKind,readonly string[]> = {
 };
 const tables: Record<ListKind,string> = {orders:'orders',payments:'payments',refunds:'refunds','review-cases':'review_cases'};
 const projections: Record<ListKind,string> = {
-  orders:`t.id,t.order_number AS "orderNumber",t.show_session_id AS "sessionId",t.status,t.total_amount::text AS "totalAmount",t.currency,t.created_at AS "createdAt",t.hold_expires_at AS "holdExpiresAt",t.paid_at AS "paidAt",t.customer_name,t.customer_phone`,
+  orders:`t.id,t.order_number AS "orderNumber",t.show_session_id AS "sessionId",t.status,t.total_amount::text AS "totalAmount",t.currency,t.created_at AS "createdAt",t.hold_expires_at AS "holdExpiresAt",statement_timestamp() AS "serverNow",t.paid_at AS "paidAt",t.customer_name,t.customer_phone`,
   payments:`t.id,t.order_id AS "orderId",t.provider,t.status,t.role,t.method_type AS "methodType",t.requested_amount::text AS "requestedAmount",t.approved_amount::text AS "approvedAmount",t.refunded_amount::text AS "refundedAmount",t.currency,t.card_company AS "cardCompany",t.easy_pay_provider AS "easyPayProvider",t.approved_at AS "approvedAt",t.created_at AS "createdAt",t.last_verified_at AS "lastVerifiedAt"`,
   refunds:`t.id,t.order_id AS "orderId",t.payment_id AS "paymentId",t.refund_type AS "refundType",t.total_amount::text AS "totalAmount",t.status,t.provider,t.verified_at AS "verifiedAt",t.completed_at AS "completedAt",t.created_at AS "createdAt"`,
   'review-cases':`t.id,t.case_type AS "caseType",t.severity,t.status,t.order_id AS "orderId",t.payment_id AS "paymentId",t.refund_id AS "refundId",t.assigned_admin_id AS "assignedAdminId",t.resolution_action AS "resolutionAction",t.resolved_at AS "resolvedAt",t.created_at AS "createdAt"`,
@@ -63,7 +63,8 @@ export async function adminDetail(tx:SqlExecutor,kind:Exclude<ListKind,'refunds'
 }
 export async function adminSessionSeats(tx:SqlExecutor,id:string) {
   if(!UUID.test(id))throw invalid();
-  const [session]=await tx<Row>(`SELECT id,show_id AS "showId",starts_at AS "startsAt",ends_at AS "endsAt",sales_status AS "salesStatus" FROM show_sessions WHERE id=$1::uuid`,[id]);if(!session)throw missing();
+  const [session]=await tx<Row>(`SELECT id,statement_timestamp() AS "serverNow",show_id AS "showId",starts_at AS "startsAt",ends_at AS "endsAt",sales_status AS "salesStatus" FROM show_sessions WHERE id=$1::uuid`,[id]);if(!session)throw missing();
   const seats=await tx(`SELECT ss.id,ss.status,ss.reserve_release_eligible AS "reserveReleaseEligible",ss.price::text AS price,s.svg_seat_id AS "svgSeatId",s.section_name AS "sectionName",s.row_label AS "rowLabel",s.seat_number AS "seatNumber",s.seat_label AS "seatLabel",h.status AS "holdStatus",o.hold_expires_at AS "holdExpiresAt",CASE WHEN ss.status<>'AVAILABLE' THEN ss.status WHEN h.status='CONFIRMING' OR (h.status='ACTIVE' AND o.hold_expires_at>statement_timestamp()) THEN 'HELD' ELSE 'AVAILABLE' END AS "displayStatus",h.id IS NOT NULL AS "hasLiveHold" FROM session_seats ss JOIN seats s ON s.id=ss.seat_id LEFT JOIN seat_holds h ON h.session_seat_id=ss.id AND h.status IN ('ACTIVE','CONFIRMING') LEFT JOIN orders o ON o.id=h.order_id WHERE ss.show_session_id=$1::uuid ORDER BY s.section_name,s.row_label,s.seat_number,ss.id`,[id]);
-  return {session,seats};
+  const {serverNow,...info}=session;
+  return {session:info,seats,serverNow};
 }

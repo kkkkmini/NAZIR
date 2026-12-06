@@ -3,7 +3,7 @@ import { listAudit } from '../../../src/server/admin/audit-read';
 import type { SqlExecutor } from '../../../src/server/db/sql';
 describe('admin audit read',()=>{
   it('uses bounded parameterized filters and excludes sensitive fields',async()=>{
-    const exec:SqlExecutor=async <T>(sql:string,params:unknown[])=>{expect(sql).toContain('action=$1');expect(sql).not.toMatch(/evidence_note|before_data|after_data|ip_address|user_agent/);expect(params).toEqual(['REFUND_COMPLETE',2,0]);return [{id:'a'},{id:'b'}] as T[];};
+    const exec:SqlExecutor=async <T>(sql:string,params:unknown[])=>{expect(sql).toContain('action=$1');expect(sql).not.toMatch(/evidence_note|ip_address|user_agent/);expect(sql).toContain("CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE')");expect(params).toEqual(['REFUND_COMPLETE',2,0]);return [{id:'a'},{id:'b'}] as T[];};
     expect(await listAudit(exec,new URLSearchParams('action=REFUND_COMPLETE&limit=1'))).toEqual({items:[{id:'a'}],limit:1,offset:0,hasMore:true});
   });
   it('rejects duplicate, unbounded or unexpected filters',async()=>{

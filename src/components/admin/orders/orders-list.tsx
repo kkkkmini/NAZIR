@@ -3,7 +3,7 @@
 import { AppliedChips, FilterPanel, FilterToggle, QuickTabs, SearchField } from "./search-ui";
 import { withFrom } from "../model/back";
 import { Select } from "../ui/select";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAdminApi, useOps } from "../api/context";
 import { BookingSearch } from "./booking-search";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
@@ -38,6 +38,7 @@ function LiveOrdersList() {
   const [panel, setPanel] = useState(false);
 
   const list = useAsync(() => api.orders({ status, orderNumber, sessionId, offset, limit: PAGE_SIZE_DEFAULT }), [status, orderNumber, sessionId, offset]);
+  useEffect(()=>{const timer=window.setInterval(()=>{if(document.visibilityState==="visible")list.reload();},10000);return ()=>window.clearInterval(timer);},[list.reload]);
   const sessionLabel = (id: string) => {
     const s = dir.byId.get(id);
     return s ? `${s.index}회 · ${s.short}` : null;

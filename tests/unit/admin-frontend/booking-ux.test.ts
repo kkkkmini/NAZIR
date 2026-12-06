@@ -90,3 +90,5 @@ describe("GPT 3: 환불 상태 확인 ≠ 환불 실행", () => {
     expect(out.status).toBe("COMPLETED");
   });
 });
+
+it("R41 includes live pending holds but excludes expired holds and void tickets",()=>{const o={sessionId:"A",status:"PENDING",holdExpiresAt:"2027-01-10T03:07:00.000Z",serverNow:"2027-01-10T03:00:00.000Z",items:[{sessionSeatId:"s1",ticketStatus:null,holdStatus:"ACTIVE"},{sessionSeatId:"s2",ticketStatus:"VOID",holdStatus:"ACTIVE"}]};expect(bookingSeatIds(o,"A",new Set(["s1","s2"]))).toEqual(["s1"]);expect(bookingSeatIds({...o,serverNow:o.holdExpiresAt},"A",new Set(["s1","s2"]))).toEqual([]);});
