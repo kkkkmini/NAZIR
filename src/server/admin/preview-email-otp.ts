@@ -1,13 +1,15 @@
 /** Strictly isolated Preview alternative; email is not a production MFA factor. */
 import { createHmac } from 'node:crypto';
 import { rehearsalOperationsAllowed } from '../config/rehearsal-preview';
-export interface PreviewEmailOtpConfig {account:string;recipient:string;apiKey:string;allowTestOperations?:boolean}
+import {manualTransferPreviewAllowed} from '../config/manual-transfer-preview';
+export interface PreviewEmailOtpConfig {account:string;recipient:string;apiKey:string;allowTestOperations?:boolean;manualTransferTest?:boolean}
 const ACCOUNT='director-preview@example.test';
 export function previewEmailOtpConfig(env:Record<string,string|undefined>):PreviewEmailOtpConfig|null {
-  if(!rehearsalOperationsAllowed(env)||env.NAZIR_ADMIN_STRICT_MFA!=='true'||env.NAZIR_ADMIN_EMAIL_OTP_ENABLED!=='true')return null;
+  const manual=manualTransferPreviewAllowed(env);
+  if((!rehearsalOperationsAllowed(env)&&!manual)||env.NAZIR_ADMIN_STRICT_MFA!=='true'||env.NAZIR_ADMIN_EMAIL_OTP_ENABLED!=='true')return null;
   const recipient=env.NAZIR_ADMIN_EMAIL_OTP_RECIPIENT?.trim();const apiKey=env.RESEND_API_KEY?.trim();
-  if(!recipient||recipient.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)||recipient.endsWith('.test')||!apiKey)return null;
-  return {account:ACCOUNT,recipient,apiKey,...(env.NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS==='true'?{allowTestOperations:true}:{})};
+  if(!recipient||recipient.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)||recipient.endsWith('.test')||!apiKey||apiKey==='disabled-manual-transfer-preview')return null;
+  return {account:ACCOUNT,recipient,apiKey,...(manual?{manualTransferTest:true}:{}),...(env.NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS==='true'?{allowTestOperations:true}:{})};
 }
 interface EmailAccount {id:string;email:string;role:string;is_active:boolean;password_hash:string;mfa_secret_encrypted:string|null}
 export function matchesPreviewEmail(email:string,c:PreviewEmailOtpConfig):boolean{return email.trim().toLowerCase()===c.recipient.toLowerCase();}
@@ -28,11 +30,12 @@ export async function sendPreviewEmailOtp(config:PreviewEmailOtpConfig,recipient
 const TEST_ACTIONS=new Set(['SEAT_BLOCK','SEAT_UNBLOCK','REFUND_REQUEST','REFUND_WITHDRAW','REFUND_APPROVE','REFUND_RECORD','REFUND_VERIFY','REVIEW_GENERAL','AUDIT_READ']);
 export function previewEmailActionAllowed(c:PreviewEmailOtpConfig,role:string,action:string,requireMfa:boolean):boolean {
   if(action==='READ')return !requireMfa;
-  return c.allowTestOperations===true&&role==='SUPER_ADMIN'&&TEST_ACTIONS.has(action);
+  const transferAction=c.manualTransferTest===true&&['BANK_RECEIPT_READ','BANK_RECEIPT_RECORD','BANK_RECEIPT_APPROVE'].includes(action);
+  return c.allowTestOperations===true&&role==='SUPER_ADMIN'&&(TEST_ACTIONS.has(action)||transferAction);
 }
 
 /** Only the approved director in the isolated mock rehearsal can receive unmasked synthetic order data. */
 export function previewMockOrderContactAllowed(env:Record<string,string|undefined>,admin:{email:string;role:string}):boolean {
  const config=previewEmailOtpConfig(env);
- return !!config&&config.allowTestOperations===true&&admin.role==='SUPER_ADMIN'&&admin.email===config.account;
+ return !!config&&!config.manualTransferTest&&config.allowTestOperations===true&&admin.role==='SUPER_ADMIN'&&admin.email===config.account;
 }

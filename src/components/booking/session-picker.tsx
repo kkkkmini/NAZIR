@@ -27,7 +27,7 @@ function note(s: BookingSessionView): string | null {
   return null;
 }
 
-export function SessionPicker({ sessions, dev, showTitle, manualTransfer=false }: { sessions: BookingSessionView[]; dev: boolean; showTitle: string;manualTransfer?:boolean }) {
+export function SessionPicker({ sessions, dev, showTitle }: { sessions: BookingSessionView[]; dev: boolean; showTitle: string }) {
   const { byDay, days, months } = useMemo(() => {
     const byDay = new Map<string, BookingSessionView[]>();
     for (const s of [...sessions].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
@@ -69,7 +69,7 @@ export function SessionPicker({ sessions, dev, showTitle, manualTransfer=false }
     if (!selected) return;
     saveSelectedSessionId(selected.id);
     // 본인인증 순서 개선(2026-12-04): 회차 → 희망 좌석 → 본인인증 → 좌석 확보.
-    router.push(manualTransfer?"/booking/verify":`/booking/seats?session=${encodeURIComponent(selected.id)}`);
+    router.push(`/booking/seats?session=${encodeURIComponent(selected.id)}`);
   }
 
   const selDate = selected ? new Date(selected.startsAt) : null;

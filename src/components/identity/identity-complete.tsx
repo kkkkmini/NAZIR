@@ -180,7 +180,7 @@ function LiveComplete(
     return (
       <Result status="success" title="본인인증이 완료되었습니다" body={`${name}${until}까지 예매를 진행할 수 있으며, 이 시간은 연장되지 않습니다.`}>
         <SessionInfo showTitle={showTitle} sessions={sessions} dev={devData} editable={false} heading="예매 정보" />
-        {props.manualTransfer ? <Link href={selectedId?`/booking/seats?session=${encodeURIComponent(selectedId)}`:"/booking"} className={primary}>좌석 선택으로 이동</Link> : <AutoHoldStep selectedId={selectedId} />}
+        {props.manualTransfer ? <ManualTransferContinue selectedId={selectedId} /> : <AutoHoldStep selectedId={selectedId} />}
       </Result>
     );
   }
@@ -487,4 +487,12 @@ function AutoHoldStep({ selectedId }: { selectedId: string | null | undefined })
       {step.s === "redirect" && step.to === "seats" ? "좌석 상태가 바뀌어 좌석 화면으로 이동합니다…" : step.s === "redirect" ? "주문 확인 화면으로 이동합니다…" : "고른 좌석을 확보하고 있습니다…"}
     </p>
   );
+}
+
+/** Return to the selected seats, recheck availability, then enter contact. No order or hold at authentication. */
+function ManualTransferContinue({selectedId}:{selectedId:string|null|undefined}){
+ const [wish,setWish]=useState<boolean|null>(null);
+ useEffect(()=>{const t=window.setTimeout(()=>setWish(Boolean(selectedId&&readWish(selectedId)?.seats.length)),0);return()=>clearTimeout(t);},[selectedId]);
+ if(selectedId===undefined||wish===null)return <p role="status">선택한 좌석 확인 중…</p>;
+ return <Link href={selectedId?`/booking/seats?session=${encodeURIComponent(selectedId)}`:"/booking"} className={primary}>{wish?"선택한 좌석 확인 및 계속":"좌석 선택으로 이동"}</Link>;
 }
