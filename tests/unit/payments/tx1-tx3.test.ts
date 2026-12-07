@@ -65,7 +65,7 @@ function fakeDeps(w: World) {
     if (/FROM "purchase_quotas" .*FOR UPDATE/.test(s)) return [{ seat_limit: 4, counted_seats: 2, version: 1, locked: 1 }];
     if (/^SELECT "id", "status", "total_amount"/.test(s))
       return [{ id: ORDER, status: w.orderStatus, total_amount: "200000", hold_expires_at: w.holdExpiresAt, confirm_protected_until: w.confirmProtectedUntil, confirmed_payment_id: null }];
-    if (/^SELECT "status", "order_number", \("hold_expires_at" <= now\(\)\)/.test(s)) return [{ status: w.orderStatus, order_number: "NZ-1", due: w.due }];
+    if (/^SELECT "status", "order_number", \("hold_expires_at" <= clock_timestamp\(\)\)/.test(s)) return [{ status: w.orderStatus, order_number: "NZ-1", due: w.due, payment_mode:"PG",deposit_reported_at:null }];
     if (/^SELECT "id", "provider", "status"/.test(s))
       return [{ id: PAY, provider: w.provider, status: w.paymentStatus, role: null, merchant_payment_ref: REF, provider_payment_id: w.storedKey, requested_amount: "200000", requested_method_type: "CARD" }];
     if (/^SELECT "id", "status" FROM "payments"/.test(s)) return [{ id: PAY, status: w.paymentStatus }];

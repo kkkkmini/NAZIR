@@ -31,7 +31,7 @@ it("rejects late reports, other accounts, timer extension and PG payment creatio
  await expect(reportTransferInTx(exec(c),o.id,w.u1.id)).rejects.toMatchObject({code:"HOLD_EXPIRED"});
  await expectDbError(c,"UPDATE orders SET hold_expires_at=hold_expires_at+interval '1 second' WHERE id=$1",[o.id],{code:"23001"});
  await c.query("SAVEPOINT pg_guard");
- await expect(mkPayment(c,o.id)).rejects.toMatchObject({code:"23514"});
+ await expect(mkPayment(c,o.id,{requested_amount:40000})).rejects.toMatchObject({code:"23514"});
  await c.query("ROLLBACK TO SAVEPOINT pg_guard");await c.query("RELEASE SAVEPOINT pg_guard");
 }));
 
@@ -56,4 +56,15 @@ it("allocates verified bank evidence once, issues real ticket and keeps PG field
  expect((await c.query("SELECT status FROM session_seats WHERE id=$1",[w.s1a.id])).rows[0].status).toBe("SOLD");
  const second=await fixture(c,660000);
  expect(await approveBankReceiptInTx(exec(c),admin.id,second.o.id,r.receiptId,"test-account")).toMatchObject({kind:"exception",reason:"RECEIPT_ALLOCATED"});
+}));
+
+it("rejects wrong account, late payment and expired unreported orders without issuing a ticket",()=>db.rolledBack(async c=>{
+ const {o}=await fixture(c,660000);const admin=await mkAdmin(c);
+ const r=await recordBankReceiptInTx(exec(c),admin.id,{accountAlias:"test-account",transactionReference:"late-bank-reference",amountWon:40000,receivedAt:new Date(Date.now()-1000).toISOString()});
+ expect(await approveBankReceiptInTx(exec(c),admin.id,o.id,r.receiptId,"other-account")).toMatchObject({kind:"exception",reason:"ACCOUNT_MISMATCH"});
+ expect(await approveBankReceiptInTx(exec(c),admin.id,o.id,r.receiptId,"test-account")).toMatchObject({kind:"exception",reason:"LATE"});
+ const expired=await fixture(c,1260000);
+ const timely=await recordBankReceiptInTx(exec(c),admin.id,{accountAlias:"test-account",transactionReference:"unreported-bank-reference",amountWon:40000,receivedAt:new Date(Date.now()-1000000).toISOString()});
+ expect(await approveBankReceiptInTx(exec(c),admin.id,expired.o.id,timely.receiptId,"test-account")).toMatchObject({kind:"exception",reason:"SEATS_RELEASED"});
+ expect((await c.query("SELECT count(*)::int AS n FROM payments WHERE order_id=ANY($1::uuid[])",[[o.id,expired.o.id]])).rows[0].n).toBe(0);
 }));

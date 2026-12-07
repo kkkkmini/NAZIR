@@ -825,7 +825,7 @@ model BankReceipt {
   amount BigInt
   receivedAt DateTime @map("received_at") @db.Timestamptz(6)
   verifiedByAdminId String @map("verified_by_admin_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
   verifiedBy Admin @relation(fields:[verifiedByAdminId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"bank_receipts_admin_fk")
   payment Payment?
   @@unique([accountAlias,referenceHash],map:"bank_receipts_reference_uq")
