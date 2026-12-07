@@ -279,6 +279,7 @@ export const CHECKS: CheckSpec[] = [
   { name: "identity_verifications_verified_subject_ck", table: "identity_verifications", columns: ["status", "identity_subject_id"] },
   { name: "purchase_quotas_seat_limit_ck", table: "purchase_quotas", columns: ["seat_limit"], rule: "11" },
   { name: "purchase_quotas_counted_seats_ck", table: "purchase_quotas", columns: ["counted_seats"], rule: "11: nonnegative accounting" },
+  { name:"orders_deposit_sender_mode_ck",table:"orders",columns:["payment_mode","deposit_sender_name"] },
   { name: "orders_payment_mode_ck", table: "orders", columns: ["payment_mode"], vocab: ["PG","MANUAL_TRANSFER"] },
   { name: "orders_transfer_window_ck", table: "orders", columns: ["payment_mode","deposit_due_at","hold_expires_at","created_at","deposit_reported_at"] },
   { name: "orders_total_amount_ck", table: "orders", columns: ["total_amount"] },

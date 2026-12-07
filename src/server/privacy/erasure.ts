@@ -91,7 +91,7 @@ export function eraseSubjectKey(tx: SqlExecutor, subjectId: string, reason: stri
   );
 }
 
-export const ORDER_CUSTOMER_FIELDS = ["customer_name", "customer_phone", "customer_email"] as const;
+export const ORDER_CUSTOMER_FIELDS = ["customer_name", "customer_phone", "customer_email", "deposit_sender_name"] as const;
 
 /** Chosen customer contact fields of one order; the order, its items and payments are untouched. */
 export function eraseOrderCustomerPii(

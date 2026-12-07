@@ -29,7 +29,8 @@ import { randomBytes } from "node:crypto";
 import type { PolicyName, RateLimitPolicy } from "../rate-limit/policies";
 import { RateLimiter, RateLimitUnavailableError } from "../rate-limit/service";
 import type { SqlExecutor } from "../db/sql";
-import { sha256Hex } from "../lib/crypto/hmac";
+import { sha256Hex, mac } from "../lib/crypto/hmac";
+import {parseTransferContact,requireKakaoBookingIdentity,type TransferContact} from "./manual-transfer-customer";
 import { decryptPii, encryptPii } from "../lib/crypto/pii";
 import { POLICY } from "../lib/clock";
 import { SALES_CUTOFF_SQL } from "../catalog/sales-cutoff";
@@ -87,6 +88,8 @@ export interface OrderCreatedBody {
   orderNumber: string;
   status: "PENDING";
   holdExpiresAt: string;
+  paymentMode?: "MANUAL_TRANSFER";
+  depositDueAt?: string;
   items: { sessionSeatId: string; seatLabel: string; price: number }[];
   totalAmount: number;
 }
@@ -110,6 +113,7 @@ export interface CreateOrderDeps {
   piiKeys: Keyring;
   rateLimit: { keys: Keyring; policies: Map<PolicyName, RateLimitPolicy> };
   random?: (n: number) => Buffer;
+  allowManualTransfer?: boolean;
 }
 
 export interface CreateOrderInput {
@@ -117,6 +121,7 @@ export interface CreateOrderInput {
   bindingHash: string;
   idempotencyKeyHash: string;
   request: CreateOrderRequest;
+  transferContact?: TransferContact;
 }
 
 export function accessCookieName(orderId: string): string {
@@ -223,6 +228,9 @@ async function preCleanup(deps: CreateOrderDeps, input: CreateOrderInput): Promi
 }
 
 export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput): Promise<CreateOrderResult> {
+  const transfer=input.transferContact===undefined?null:parseTransferContact(input.transferContact);
+  if(transfer&&!deps.allowManualTransfer)throw new AppError("INVALID_STATE_TRANSITION","계좌이체 예매가 활성화되지 않았습니다.");
+  const cutoff=transfer?"interval '30 minutes'":SALES_CUTOFF_SQL; // test candidate only; release cutoff pending policy
   await preCleanup(deps, input);
   const random = deps.random ?? randomBytes;
   const req = input.request;
@@ -235,12 +243,13 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       const s = await lockBookingSession(tx, input.sessionTokenHash, input.bindingHash);
       if (s.purpose !== "BOOKING") throw new AppError("SESSION_PURPOSE_MISMATCH", "예매용 본인인증이 필요합니다.");
 
+      if(transfer)await requireKakaoBookingIdentity(tx,s);
       // 2. idempotency
       const idem = await acquireIdempotency(tx, {
-        scope: ORDER_SCOPE,
+        scope: transfer?"POST /manual-transfer/orders":ORDER_SCOPE,
         ownerKeyHash: idempotencyOwnerHash(s.identity_subject_id, input.bindingHash),
         keyHash: input.idempotencyKeyHash,
-        requestHash: createOrderRequestHash(req),
+        requestHash: transfer?requestHash({sessionId:req.sessionId,sessionSeatIds:req.sessionSeatIds,contactDigest:mac(deps.rateLimit.keys.keys.get(deps.rateLimit.keys.currentVersion)!,"manual-order-idempotency",JSON.stringify(transfer)).toString("hex")}):createOrderRequestHash(req),
       });
       if (idem.kind === "replay") {
         const access = idem.resourceId ? await renewAccess(tx, idem.resourceId, input.bindingHash, random) : null;
@@ -259,7 +268,7 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       const [sale] = await tx<{ show_status: string; sales_status: string; window_open: boolean; not_started: boolean }>(
         `SELECT sh."status" AS "show_status", ss."sales_status",
                 ((sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= c.t) AND (sh."sales_closes_at" IS NULL OR c.t < sh."sales_closes_at")) AS "window_open",
-                (ss."starts_at" - ${SALES_CUTOFF_SQL} > c.t) AS "not_started"
+                (ss."starts_at" - ${cutoff} > c.t) AS "not_started"
            FROM "show_sessions" ss JOIN "shows" sh ON sh."id" = ss."show_id"
            CROSS JOIN (SELECT clock_timestamp() AS t) c
           WHERE ss."id" = $1::uuid`,
@@ -308,25 +317,33 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       });
       const total = items.reduce((a, b) => a + b.price, BigInt(0));
 
-      const [v] = await tx<{ verified_name: string | null; verified_phone: string | null }>(
-        `SELECT "verified_name", "verified_phone" FROM "identity_verifications" WHERE "id" = $1::uuid`,
-        [s.identity_verification_id],
-      );
-      if (!v?.verified_name || !v.verified_phone) throw new AppError("IDENTITY_VERIFICATION_FAILED", "본인인증을 확인할 수 없습니다. 다시 인증해 주세요.");
-      const customerName = encryptPii(deps.piiKeys, "orders.customer_name", decryptPii(deps.piiKeys, "identity_verifications.verified_name", v.verified_name));
-      const customerPhone = encryptPii(deps.piiKeys, "orders.customer_phone", decryptPii(deps.piiKeys, "identity_verifications.verified_phone", v.verified_phone));
-
+      let customerName:string,customerPhone:string;
+      if(transfer){
+        customerName=encryptPii(deps.piiKeys,"orders.customer_name",transfer.customerName);
+        customerPhone=encryptPii(deps.piiKeys,"orders.customer_phone",transfer.customerPhone);
+      }else{
+        const [v] = await tx<{ verified_name: string | null; verified_phone: string | null }>(
+          `SELECT "verified_name", "verified_phone" FROM "identity_verifications" WHERE "id" = $1::uuid`,[s.identity_verification_id]);
+        if(!v?.verified_name||!v.verified_phone)throw new AppError("IDENTITY_VERIFICATION_FAILED","본인인증을 확인할 수 없습니다. 다시 인증해 주세요.");
+        customerName=encryptPii(deps.piiKeys,"orders.customer_name",decryptPii(deps.piiKeys,"identity_verifications.verified_name",v.verified_name));
+        customerPhone=encryptPii(deps.piiKeys,"orders.customer_phone",decryptPii(deps.piiKeys,"identity_verifications.verified_phone",v.verified_phone));
+      }
       // A request waiting on quota/seat locks must not cross the sales boundary unnoticed.
       const [freshSale] = await tx<{open:boolean}>(
         `SELECT (sh."status"='PUBLISHED' AND ss."sales_status"='ON_SALE'
           AND (sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= c.t)
           AND (sh."sales_closes_at" IS NULL OR c.t < sh."sales_closes_at")
-          AND c.t < ss."starts_at" - ${SALES_CUTOFF_SQL}) AS open
+          AND c.t < ss."starts_at" - ${cutoff}) AS open
           FROM "show_sessions" ss JOIN "shows" sh ON sh."id"=ss."show_id"
           CROSS JOIN (SELECT clock_timestamp() AS t) c WHERE ss."id"=$1::uuid`, [req.sessionId]);
       if (!freshSale?.open) throw new AppError("SALES_NOT_OPEN", "지금은 이 회차를 예매할 수 없습니다.");
       const orderNumber = await nextOrderNumber(tx);
-      const [order] = await tx<{ id: string; hold_expires_ms: unknown }>(
+      const [order] = transfer ? await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms:unknown}>(
+        `WITH decision AS MATERIALIZED (SELECT clock_timestamp() AS t)
+         INSERT INTO orders(order_number,show_session_id,identity_subject_id,identity_session_id,status,customer_name,customer_phone,total_amount,hold_expires_at,refund_policy_version,payment_mode,created_at,deposit_due_at,deposit_sender_name)
+         SELECT $1,$2::uuid,$3::uuid,$4::uuid,'PENDING',$5,$6,$7::bigint,t+interval '20 minutes',$8,'MANUAL_TRANSFER',t,t+interval '10 minutes',$9 FROM decision
+         RETURNING id,floor(extract(epoch FROM hold_expires_at)*1000)::bigint AS hold_expires_ms,floor(extract(epoch FROM deposit_due_at)*1000)::bigint AS deposit_due_ms`,
+        [orderNumber,req.sessionId,s.identity_subject_id,s.id,customerName,customerPhone,total.toString(),REFUND_POLICY_VERSION,encryptPii(deps.piiKeys,"orders.deposit_sender_name",transfer.depositSenderName)]) : await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms?:unknown}>(
         `INSERT INTO "orders" ("order_number", "show_session_id", "identity_subject_id", "identity_session_id", "status",
                                "customer_name", "customer_phone", "total_amount", "hold_expires_at", "refund_policy_version")
          VALUES ($1, $2::uuid, $3::uuid, $4::uuid, 'PENDING', $5, $6, $7::bigint, now() + $8::int * interval '1 millisecond', $9)
@@ -366,6 +383,7 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
         orderNumber,
         status: "PENDING",
         holdExpiresAt: new Date(Number(order.hold_expires_ms)).toISOString(),
+        ...(transfer?{paymentMode:"MANUAL_TRANSFER" as const,depositDueAt:new Date(Number(order.deposit_due_ms)).toISOString()}:{}),
         items: items.map((i) => ({ sessionSeatId: i.sessionSeatId, seatLabel: i.seatLabel, price: Number(i.price) })),
         totalAmount: Number(total),
       };

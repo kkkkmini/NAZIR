@@ -105,6 +105,7 @@ export const PII_ERASURE_FIELD = [
   "customer_name",
   "customer_phone",
   "customer_email",
+  "deposit_sender_name",
 ] as const;
 
 export const MAX_SEATS_PER_IDENTITY = 4;

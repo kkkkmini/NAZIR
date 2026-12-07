@@ -259,6 +259,7 @@ model Order {
   paymentMode           String    @default("PG") @map("payment_mode") @db.VarChar(20)
   depositDueAt          DateTime? @map("deposit_due_at") @db.Timestamptz(6)
   depositReportedAt     DateTime? @map("deposit_reported_at") @db.Timestamptz(6)
+  depositSenderName     String? @map("deposit_sender_name")
   holdExpiresAt         DateTime  @map("hold_expires_at") @db.Timestamptz(6) // single source of truth for hold expiry (A-007)
   confirmProtectedUntil DateTime? @map("confirm_protected_until") @db.Timestamptz(6)
   confirmedPaymentId    String?   @map("confirmed_payment_id") @db.Uuid
