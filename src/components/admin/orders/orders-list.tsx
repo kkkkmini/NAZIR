@@ -48,7 +48,7 @@ function LiveOrdersList() {
 
   function search() {
     const v = draft.trim();
-    if(v.length>60||(v.length===1)){setDraftError("검색어는 2~60자로 입력하세요. 전화번호는 4자리 이상 입력하세요.");return;}
+    if(v.length>60||v.length===1||(/^[\d\s()+-]+$/.test(v)&&v.replace(/\D/g,"").length<4)){setDraftError("검색어는 2~60자로 입력하세요. 전화번호는 4자리 이상 입력하세요.");return;}
     setDraftError(null);
     if(/^NZ-[0-9]{6}-[0-9]+$/i.test(v)&&ORDER_NUMBER_RE.test(v)){setContactQuery("");q.set({orderNumber:v.toUpperCase()});}
     else{setContactQuery(v);q.set({orderNumber:null,offset:null});}

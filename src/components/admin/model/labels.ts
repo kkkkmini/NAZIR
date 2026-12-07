@@ -138,6 +138,7 @@ export const INTAKE_PHYSICAL_LABEL: Record<string, string> = {
 };
 
 export const AUDIT_ACTION: Record<string, string> = {
+  ORDER_CONTACT_SEARCH: "예매자 검색",
   ADMIN_LOGIN: "로그인",
   ADMIN_LOGOUT: "로그아웃",
   ADMIN_MFA_ENROLL: "MFA 등록",

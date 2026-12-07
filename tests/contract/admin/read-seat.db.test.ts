@@ -1,7 +1,7 @@
 import { afterAll,beforeAll,describe,expect,inject,it } from 'vitest';
 import { cloneTestDb,destroyTestDb,resolveTestServer,type TestDb } from '../schema/helpers/pg';
 import { mkWorld,mkAdmin,mkOrder,mkOrderItem,mkHold,mkPayment } from '../schema/helpers/fixtures';
-import { adminDetail,adminSessionSeats,listAdmin,parseList } from '../../../src/server/admin/queries';
+import { adminDetail,adminSessionSeats,listAdmin,parseList,parseMockContactSearch,searchMockContacts } from '../../../src/server/admin/queries';
 import { changeSeat } from '../../../src/server/admin/seat-mutations';
 import { encryptPii } from '../../../src/server/lib/crypto/pii';
 import type { SqlExecutor } from '../../../src/server/db/sql';
@@ -68,3 +68,14 @@ describe('seat lock competition',()=>{
 });
 
 it('does not reopen a blocked seat lacking both reserve approval and operator history',()=>db.rolledBack(async c=>{const w=await mkWorld(c),a=await mkAdmin(c);await c.query("UPDATE session_seats SET status='BLOCKED',reserve_release_eligible=false WHERE id=$1",[w.s1a.id]);await expect(changeSeat(exec(c),w.s1a.id,'SEAT_UNBLOCK',a.id,'no approval')).rejects.toMatchObject({details:{reason:'RESERVE_NOT_APPROVED'}});}));
+
+it('finds encrypted mock contacts across DB rows before paging and filters by session',()=>db.rolledBack(async c=>{
+ const w=await mkWorld(c);
+ const name=encryptPii(keys,'orders.customer_name','검수고객');
+ const a=await mkOrder(c,w.ref(w.u1,w.is1),{customer_name:name,customer_phone:encryptPii(keys,'orders.customer_phone','01012345678')});
+ await mkOrder(c,w.ref(w.u2,w.is2,w.s2),{customer_name:name,customer_phone:encryptPii(keys,'orders.customer_phone','01012345679')});
+ const p=parseMockContactSearch({q:'검수',sessionId:w.s1.id,limit:1});
+ const result=await searchMockContacts(exec(c),p.query,p.params,()=>keys);
+ expect(result.items).toEqual([expect.objectContaining({id:a.id,customerName:'검수고객',contactUnmasked:true})]);expect(result.hasMore).toBe(false);
+ const phone=parseMockContactSearch({q:'5678'});expect((await searchMockContacts(exec(c),phone.query,phone.params,()=>keys)).items.map(x=>x.id)).toEqual([a.id]);
+}));

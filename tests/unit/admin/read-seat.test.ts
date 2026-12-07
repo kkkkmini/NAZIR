@@ -1,7 +1,7 @@
 import { describe,expect,it } from 'vitest';
 import { parseList,listAdmin,maskAdminName,maskAdminPhone,parseMockContactSearch,searchMockContacts,matchesMockContact,MOCK_CONTACT_SCAN_MAX } from '../../../src/server/admin/queries';
 import { changeSeat } from '../../../src/server/admin/seat-mutations';
-import { handleAdminRead,type AdminReadDeps } from '../../../src/server/admin/read-route';
+import { handleAdminRead,handleMockContactSearch,type AdminReadDeps } from '../../../src/server/admin/read-route';
 import { handleAdminSeat } from '../../../src/server/admin/seat-route';
 import { encryptPii } from '../../../src/server/lib/crypto/pii';
 import type { SqlExecutor } from '../../../src/server/db/sql';
@@ -57,4 +57,10 @@ it('filters encrypted mock contact data before pagination; phone formatting and 
  const p=parseMockContactSearch({q:'홍길',limit:1,offset:1});
  const result=await searchMockContacts(tx,p.query,p.params,()=>keys);expect(result.items.map(r=>r.id)).toEqual(['2']);expect(result.hasMore).toBe(false);
  expect(matchesMockContact(rows[0],keys,'010-1234-5670')).toBe(true);expect(matchesMockContact(rows[0],keys,'5670')).toBe(true);expect(matchesMockContact(rows[0],keys,'010')).toBe(false);
+});
+
+it('does not scan contacts in disabled environments or without authentication',async()=>{
+ const req=new Request('https://example.test',{method:'POST',body:'{"q":"테스트"}'});
+ expect((await handleMockContactSearch(req,deps)).status).toBe(503);
+ expect((await handleMockContactSearch(req,{...deps,expireDue:async()=>forbidden(),limitContactSearch:async()=>forbidden()})).status).toBe(401);
 });

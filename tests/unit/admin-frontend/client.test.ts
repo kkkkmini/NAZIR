@@ -106,3 +106,10 @@ describe("admin API client", () => {
     expect(buildQuery({})).toBe("");
   });
 });
+
+it("sends contact search only in the CSRF-protected POST body",async()=>{
+ const f=fakeFetch(url=>url.endsWith("/bootstrap")?json(200,{csrfToken:"t"}):json(200,{items:[]}));
+ await adminApi(createAdminClient({fetch:f.fetch,base:"/api/v1"})).orders({q:"테스트고객",limit:30,offset:0});
+ const post=f.calls.find(x=>x.init.method==="POST")!;
+ expect(post.url).toBe("/api/v1/admin/orders");expect(JSON.parse(String(post.init.body))).toEqual({q:"테스트고객",limit:30,offset:0});expect((post.init.headers as Record<string,string>)["X-CSRF-Token"]).toBe("t");
+});
