@@ -1,3 +1,7 @@
+# 2026-12-07 — latest manual-transfer resume pointer
+
+**Read [F_MANUAL_TRANSFER_RESUME](tracks/F_MANUAL_TRANSFER_RESUME.md) first.** It is the current single-session handoff. Earlier entries below are historical. Query current remote SHA/CI before modifying code.
+
 # 2026-12-07 — active transition handoff
 
 For the manual-transfer candidate, read [F_MANUAL_TRANSFER_LAUNCH_20261207](tracks/F_MANUAL_TRANSFER_LAUNCH_20261207.md) first. It overrides earlier release dates and provider choices. Historical PG/NICE work below is preserved. Do not activate sales until all gates pass.

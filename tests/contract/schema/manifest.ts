@@ -276,6 +276,7 @@ export const CHECKS: CheckSpec[] = [
   { name: "show_sessions_max_seats_per_order_ck", table: "show_sessions", columns: ["max_seats_per_order"], rule: "D-006: 10 per order" },
   { name: "session_seats_price_ck", table: "session_seats", columns: ["price"] },
   { name: "session_seats_sold_owner_ck", table: "session_seats", columns: ["status", "sold_order_item_id"], rule: "6: SOLD <=> owner item" },
+  { name:"identity_verifications_kakao_callback_ck",table:"identity_verifications",columns:["provider","kakao_callback_claimed_at","created_at","expires_at","verified_name","verified_phone"] },
   { name: "identity_verifications_verified_subject_ck", table: "identity_verifications", columns: ["status", "identity_subject_id"] },
   { name: "purchase_quotas_seat_limit_ck", table: "purchase_quotas", columns: ["seat_limit"], rule: "11" },
   { name: "purchase_quotas_counted_seats_ck", table: "purchase_quotas", columns: ["counted_seats"], rule: "11: nonnegative accounting" },

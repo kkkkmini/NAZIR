@@ -167,6 +167,7 @@ model IdentityVerification {
   providerTransactionId    String?   @map("provider_transaction_id") @db.VarChar(200)
   browserBindingHash       String    @map("browser_binding_hash") @db.VarChar(255)
   stateNonceHash           String    @map("state_nonce_hash") @db.VarChar(255)
+  kakaoCallbackClaimedAt DateTime? @map("kakao_callback_claimed_at") @db.Timestamptz(6)
   providerContextEncrypted String?   @map("provider_context_encrypted") // per-transaction temporary context only (A-028)
   status                   String    @db.VarChar(20) // CHECK: PENDING | VERIFIED | CONSUMED | FAILED | EXPIRED
   identitySubjectId        String?   @map("identity_subject_id") @db.Uuid

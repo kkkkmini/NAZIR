@@ -1,0 +1,34 @@
+import {randomBytes} from "node:crypto";
+import {Pool} from "pg";
+import {beforeAll,afterAll,expect,it,inject,vi} from "vitest";
+import {cloneTestDb,destroyTestDb,resolveTestServer,type TestDb} from "./helpers/pg";
+import type {TxRunner} from "../../../src/server/db/sql";
+import {beginKakaoAttempt,handleKakaoCallback,type KakaoFlowDeps} from "../../../src/server/identity/kakao-flow";
+import {sha256Hex} from "../../../src/server/lib/crypto/hmac";
+import {BINDING_COOKIE} from "../../../src/server/lib/cookies";
+import {testRing} from "./helpers/booking";
+let db:TestDb;let pool:Pool;
+beforeAll(async()=>{db=await cloneTestDb(resolveTestServer(),inject("templateDb"));pool=new Pool({connectionString:db.url});});
+afterAll(async()=>{await pool?.end();if(db)await destroyTestDb(db);});
+const tx:TxRunner=async fn=>{const c=await pool.connect();try{await c.query("BEGIN");const result=await fn(async(sql,p)=>(await c.query(sql,p)).rows);await c.query("COMMIT");return result;}catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}};
+const origin="https://example.test";
+const config={appId:"1683353",restApiKey:"test",clientSecret:"test",redirectUri:origin+"/api/v1/identity-verifications/callback/kakao"};
+const ring=testRing("K");
+const random=()=>randomBytes(32).toString("base64url");
+const deps=(fetcher:typeof fetch):KakaoFlowDeps=>({enabled:()=>true,config:()=>config,security:()=>({appOrigin:origin,csrfKeys:ring}),rateLimit:()=>{throw Error("not used");},tx,subjectKeys:()=>ring,fetcher});
+const callback=(state:string,binding:string)=>new Request(config.redirectUri+"?state="+state+"&code=synthetic",{headers:{cookie:BINDING_COOKIE+"="+binding}});
+it("exchanges only once under concurrent callback, records no verified contact or tokens",async()=>{
+ const binding=random(),state=random();const v=await tx(e=>beginKakaoAttempt(e,sha256Hex(binding),"BOOKING",sha256Hex(state)));
+ const fake=vi.fn<typeof fetch>().mockImplementation(async url=>Response.json(String(url).includes("/oauth/token")?{access_token:"fake"}:{app_id:1683353,id:12345,expires_in:30}));
+ const d=deps(fake);
+ await Promise.all([handleKakaoCallback(callback(state,binding),d),handleKakaoCallback(callback(state,binding),d)]);
+ expect(fake).toHaveBeenCalledTimes(2);
+ const [r]=(await db.query("SELECT v.status,v.verified_name,v.verified_phone,v.provider_context_encrypted,v.kakao_callback_claimed_at,s.subject_key_type FROM identity_verifications v JOIN identity_subjects s ON s.id=v.identity_subject_id WHERE v.id=$1",[v.id])).rows;
+ expect(r).toMatchObject({status:"VERIFIED",verified_name:null,verified_phone:null,provider_context_encrypted:null,subject_key_type:"KAKAO"});expect(r.kakao_callback_claimed_at).not.toBeNull();
+});
+it("does not exchange a callback copied to another browser or a superseded state",async()=>{
+ const binding=random(),state=random();await tx(e=>beginKakaoAttempt(e,sha256Hex(binding),"LOOKUP",sha256Hex(state)));
+ const fake=vi.fn<typeof fetch>();const d=deps(fake);await handleKakaoCallback(callback(state,random()),d);
+ await tx(e=>beginKakaoAttempt(e,sha256Hex(binding),"LOOKUP",sha256Hex(random())));
+ await handleKakaoCallback(callback(state,binding),d);expect(fake).not.toHaveBeenCalled();
+});
