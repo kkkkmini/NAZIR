@@ -47,6 +47,7 @@ type SeatPickerProps = {
    * 본인인증 순서 개선(2026-12-04): 예매용 본인인증 세션이 없으면 그 사유. 이때 고른 좌석은 "희망 좌석"이며
    * 서버에 확보 요청을 보내지 않는다. 버튼은 희망 좌석을 이 탭에 기억하고 본인인증으로 보낸다.
    */
+  manualTransfer?:boolean;
   identityRequired?: "missing" | "lookup-only" | "other-browser" | null;
 } & ({ readOnly?: false; quota: QuotaView } | { readOnly: true; quota: null; seatLimit: number });
 
@@ -162,6 +163,7 @@ export function SeatPicker(props: SeatPickerProps) {
       router.push("/booking/verify");
       return;
     }
+    if(props.manualTransfer){saveWishSeats(sessionId,selected.map(s=>({id:s.sessionSeatId,label:s.label,price:s.price})));router.push(`/booking/transfer?session=${encodeURIComponent(sessionId)}`);return;}
     clearWishSeats();
     const ids = selected.map((s) => s.sessionSeatId);
     const labels = new Map(seats.map((s) => [s.sessionSeatId, s.label]));
@@ -247,7 +249,7 @@ export function SeatPicker(props: SeatPickerProps) {
         (size === "lg" ? "min-h-[3.25rem] w-full px-6 text-base" : "min-h-12 px-6 text-[0.9375rem]")
       }
     >
-      {needsIdentity ? "본인인증하고 좌석 확보" : pending ? "좌석 확보 중…" : "좌석 확보"}
+      {props.manualTransfer?(needsIdentity?"카카오 로그인":"예매자 정보 입력"):needsIdentity ? "본인인증하고 좌석 확보" : pending ? "좌석 확보 중…" : "좌석 확보"}
       {dev && !pending && <span className="ml-2 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">DEV</span>}
     </button>
     );

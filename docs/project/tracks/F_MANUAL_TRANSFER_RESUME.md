@@ -10,3 +10,6 @@ Read F_MANUAL_TRANSFER_LAUNCH_20261207.md then F_MANUAL_TRANSFER_CUSTOMER_202612
 ## Context recovery prompt
 “NAZIR Track F 계속. track-f/manual-transfer-launch의 docs/project/tracks/F_MANUAL_TRANSFER_RESUME.md와 최신 remote HEAD/CI를 확인하고, 남은 작업부터 이어서 진행해. 기존 환경 보존, 미검증 결과 완료 주장 금지, 실제 Preview 중심.” 
 Update this checkpoint each meaningful batch; do not store secrets, real PII or duplicate lengthy history. Record exact tested SHA and unresolved blockers, protect existing environments.
+
+## Customer UI batch (pending CI)
+Kakao start button wired on booking route, manual session selection authenticates first, callback returns to seats without legacy auto-hold, seat picker stores wish only then contact form creates order, /booking/transfer polls server state and reports, displays ticket numbers after PAID. All local/test-only and synthetic account guidance; no real payment instructions. Lookup UI, final brand/copy, resume after reauthentication, admin UI, Vercel/Neon and actual browser validation outstanding. Last green 45e6d94 CI 47815291467; 8071b8c check passed, DB 1030 passed/1 failed in old TX2E-19 lock concurrency, investigate/retest (do not weaken test).

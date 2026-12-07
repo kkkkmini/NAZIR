@@ -1,0 +1,13 @@
+import {Suspense} from "react";
+import {connection} from "next/server";
+import {notFound} from "next/navigation";
+import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
+import {ManualTransferCheckout} from "@/components/order/manual-transfer-checkout";
+import {BookingStepHeader} from "@/components/booking/booking-step-header";
+import {nazir} from "@/content/nazir";
+export default function Page(props:PageProps<"/booking/transfer">){return <Suspense fallback={<p>예매 정보 확인 중…</p>}><Loader searchParams={props.searchParams}/></Suspense>;}
+async function Loader({searchParams}:{searchParams:PageProps<"/booking/transfer">["searchParams"]}){
+ await connection();if(!manualTransferDevEnabled(process.env))notFound();
+ const p=await searchParams;
+ return <div className="theme-a flex flex-1 flex-col"><BookingStepHeader current={4} showTitle={nazir.title} tone="light"/><main className="mx-auto w-full max-w-2xl px-5 py-8"><ManualTransferCheckout sessionId={typeof p.session==="string"?p.session:""} orderId={typeof p.orderId==="string"?p.orderId:""}/></main></div>;
+}

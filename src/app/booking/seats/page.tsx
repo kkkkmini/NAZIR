@@ -1,3 +1,4 @@
+import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -128,6 +129,7 @@ async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking
           showTitle={`뮤지컬 ${nazir.title}`}
           seats={map.seats}
           quota={map.quota}
+          manualTransfer={manualTransferDevEnabled(process.env)}
           identityRequired={map.identity === "verified" ? null : map.identity.required}
           live={{ version: map.layout.version, cells: map.layout.cells }}
           dev={false}

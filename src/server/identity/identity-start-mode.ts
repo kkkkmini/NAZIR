@@ -1,4 +1,5 @@
 import "server-only";
+import {manualTransferDevEnabled} from "../booking/manual-transfer-customer";
 import { connection } from "next/server";
 import { getRuntimeConfig } from "@/server/config/server-config";
 import type { RuntimeConfig } from "@/server/config/runtime-config";
@@ -21,6 +22,7 @@ type ModeConfig = Pick<RuntimeConfig, "runtimeEnv" | "identity">;
 /** 순수 판단 함수(테스트용). config가 null이면 설정 오류 → not-ready. */
 export function resolveIdentityStartMode(config: ModeConfig | null, securityReady: boolean, env: Record<string, string | undefined>): IdentityStartMode {
   if (!config) return "not-ready";
+  if(manualTransferDevEnabled(env))return securityReady?"live":"not-ready";
   const dev = config.runtimeEnv === "local" || config.runtimeEnv === "test";
   if (!dev) return "not-ready"; // NICE 미구현, Mock 금지(D-013·A-024)
   if (env.NAZIR_IDENTITY_FLOW?.trim() === "live" && config.identity.kind === "mock" && securityReady) return "live";

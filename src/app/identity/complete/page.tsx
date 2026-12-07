@@ -1,3 +1,4 @@
+import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { IdentityCompleteScreen } from "@/components/identity/identity-complete";
@@ -57,6 +58,7 @@ async function CompleteLoader({ searchParams }: { searchParams: PageProps<"/iden
     return (
       <IdentityCompleteScreen
         kind="live"
+        manualTransfer={manualTransferDevEnabled(process.env)}
         vid={vid && UUID.test(vid) ? vid : null}
         showTitle={nazir.title}
         sessions={sessions.kind === "not-connected" ? null : sessions.sessions}

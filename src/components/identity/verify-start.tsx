@@ -39,7 +39,9 @@ export function VerifyStart({
   mode,
   showTitle,
   sessions,
+  manualTransfer=false,
 }: {
+  manualTransfer?:boolean;
   mode: IdentityStartMode;
   showTitle: string;
   sessions: BookingSessionView[] | null;
@@ -75,7 +77,7 @@ export function VerifyStart({
   async function startLive() {
     inFlight.current = true;
     try {
-      const r = await startVerification("BOOKING");
+      const r = await startVerification("BOOKING",manualTransfer);
       saveStartedPurpose("BOOKING");
       window.location.assign(r.launch.url);
     } catch (e) {
@@ -104,7 +106,7 @@ export function VerifyStart({
   }
 
   const canStart = active && hasSession && view !== "starting";
-  const label = mode === "not-ready" ? "본인인증 준비 중" : view === "starting" ? "인증 화면으로 이동 중…" : "휴대전화 본인인증";
+  const label = mode === "not-ready" ? "본인인증 준비 중" : view === "starting" ? "인증 화면으로 이동 중…" : manualTransfer?"카카오 로그인":"휴대전화 본인인증";
   const error =
     view === "error-provider"
       ? "휴대전화 본인확인 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
@@ -146,7 +148,7 @@ export function VerifyStart({
               본인인증이 필요한 이유
             </h2>
             <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-char-2 md:text-[0.9375rem]">
-              <li>· 고른 좌석을 확보하기 전에 휴대전화 본인인증이 필요합니다. 인증을 마치면 고른 좌석을 바로 확보하고 결제 화면으로 이동합니다. 회원가입 없이 비회원으로 예매할 수 있습니다.</li>
+              <li>{manualTransfer?"· 카카오 계정으로 예매자를 식별합니다. 좌석은 입금 안내 요청 시 확보되며, 이름과 전화번호는 직접 입력합니다.":"· 고른 좌석을 확보하기 전에 휴대전화 본인인증이 필요합니다. 인증을 마치면 고른 좌석을 바로 확보하고 결제 화면으로 이동합니다. 회원가입 없이 비회원으로 예매할 수 있습니다."}</li>
               <li>· 같은 회차에는 본인인증 정보 기준으로 결제 전 주문을 하나만 진행할 수 있습니다.</li>
             </ul>
           </section>
@@ -156,7 +158,7 @@ export function VerifyStart({
               진행 순서
             </h2>
             <ol className="grid border-t border-rule sm:grid-cols-4 sm:border-t-0">
-              {STEPS.map((s, i) => (
+              {(manualTransfer?["카카오 로그인","카카오 계정 확인","예매 사이트로 복귀","좌석 선택"]:STEPS).map((s, i) => (
                 <li
                   key={s}
                   className="flex items-baseline gap-3 border-b border-rule py-2.5 text-sm text-char-2 sm:flex-col sm:gap-1.5 sm:border-b-0 sm:border-t-2 sm:border-t-rule sm:py-0 sm:pr-4 sm:pt-3 first:sm:border-t-char"
@@ -173,7 +175,7 @@ export function VerifyStart({
               유의사항
             </h2>
             <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-char-2 md:text-[0.9375rem]">
-              {NOTES.map((n, i) => (
+              {(manualTransfer?["예매 내역은 동일한 카카오 계정으로 확인해 주세요.","이 인증은 실명·전화번호 본인확인이 아닙니다.","인증을 시작한 브라우저에서 진행해 주세요."]:NOTES).map((n, i) => (
                 <li key={n} className={i < 2 ? "font-medium text-char" : ""}>
                   · {n}
                 </li>

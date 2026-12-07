@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -43,6 +45,7 @@ export default function OrderPage(props: PageProps<"/booking/order">) {
 async function OrderLoader({ searchParams }: { searchParams: PageProps<"/booking/order">["searchParams"] }) {
   const { hold, orderId } = await searchParams;
   await connection();
+  if (typeof orderId === "string" && manualTransferDevEnabled(process.env))redirect(`/booking/transfer?orderId=${encodeURIComponent(orderId)}`);
   if (typeof orderId === "string" && catalogSource().kind === "db") return <LiveOrder orderId={orderId} />;
   const [result, methods] = await Promise.all([getOrderView(typeof hold === "string" ? hold : undefined), getPaymentMethods()]);
 

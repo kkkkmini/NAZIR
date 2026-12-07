@@ -34,7 +34,7 @@ type Props =
     }
   | { kind: "not-ready"; showTitle: string }
   /** 실제 흐름: vid로 claim → 세션 조회로 발급을 확인한 뒤에만 성공을 표시한다. vid가 없거나 형식이 틀리면 null. */
-  | { kind: "live"; vid: string | null; showTitle: string; sessions: BookingSessionView[] | null; devData: boolean };
+  | { kind: "live"; vid: string | null; showTitle: string; sessions: BookingSessionView[] | null; devData: boolean; manualTransfer?:boolean };
 
 const FAILURE: Record<Exclude<PreviewCallbackResult, "success">, { title: string; body: string }> = {
   failed: { title: "본인인증에 실패했습니다", body: "인증 정보를 확인하지 못했습니다. 다시 인증해 주세요." },
@@ -180,7 +180,7 @@ function LiveComplete(
     return (
       <Result status="success" title="본인인증이 완료되었습니다" body={`${name}${until}까지 예매를 진행할 수 있으며, 이 시간은 연장되지 않습니다.`}>
         <SessionInfo showTitle={showTitle} sessions={sessions} dev={devData} editable={false} heading="예매 정보" />
-        <AutoHoldStep selectedId={selectedId} />
+        {props.manualTransfer ? <Link href={selectedId?`/booking/seats?session=${encodeURIComponent(selectedId)}`:"/booking"} className={primary}>좌석 선택으로 이동</Link> : <AutoHoldStep selectedId={selectedId} />}
       </Result>
     );
   }

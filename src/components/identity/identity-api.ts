@@ -87,8 +87,8 @@ export function apiPost<T>(path: string, body: unknown, headers: Record<string, 
   return post<T>(path, body, headers);
 }
 
-export async function startVerification(purpose: ApiIdentityPurpose): Promise<ApiStartVerificationResponse> {
-  const r = await post<ApiStartVerificationResponse>("/identity-verifications", { purpose });
+export async function startVerification(purpose: ApiIdentityPurpose, kakao=false): Promise<ApiStartVerificationResponse> {
+  const r = await post<ApiStartVerificationResponse>(kakao?"/identity-verifications/kakao/start":"/identity-verifications", { purpose });
   if (!r || r.launch?.type !== "redirect" || typeof r.launch.url !== "string") throw new IdentityApiError(NETWORK, 0, "본인인증을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.");
   return r;
 }
