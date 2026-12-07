@@ -56,7 +56,7 @@ export function approvalAllowList(cfg: PaymentMethodsConfig): MethodAllowList {
 export function approvalPolicyFor(rc: Pick<RuntimeConfig, "payment">): ApprovalPolicy {
   return {
     allowList: approvalAllowList(rc.payment.methods),
-    expectedMerchantIds: rc.payment.kind === "toss" ? (rc.payment.toss?.expectedMerchantIds ?? []) : [MOCK_MERCHANT_ID],
+    expectedMerchantIds: rc.payment.kind === "toss" ? (rc.payment.toss?.expectedMerchantIds ?? []) : rc.payment.kind==="mock"?[MOCK_MERCHANT_ID]:[],
   };
 }
 

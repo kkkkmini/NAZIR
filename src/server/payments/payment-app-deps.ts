@@ -17,6 +17,7 @@ import type { RecoveryJobDeps } from "./recovery-route";
 /** Application wiring of the payment start API, resolved per request (fail closed: invalid config throws). */
 export function startPaymentDeps(): StartPaymentDeps {
   const rc = getRuntimeConfig();
+  if(rc.payment.kind==="manual_transfer")throw new AppError("PROVIDER_UNAVAILABLE","PG 결제는 활성화되지 않았습니다.");
   const security = getSecurityConfig();
   let rateLimit: StartPaymentDeps["rateLimit"];
   try {

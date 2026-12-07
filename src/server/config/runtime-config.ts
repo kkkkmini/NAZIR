@@ -1,3 +1,4 @@
+import {isManualTransferPreviewBranch,manualTransferPreviewAllowed} from "./manual-transfer-preview";
 /**
  * Runtime configuration and provider stage guard.
  *
@@ -19,8 +20,8 @@
 export const RUNTIME_ENVS = ["local", "test", "staging", "production"] as const;
 export type RuntimeEnv = (typeof RUNTIME_ENVS)[number];
 
-export type PaymentProviderKind = "mock" | "toss";
-export type IdentityProviderKind = "mock" | "nice";
+export type PaymentProviderKind = "mock" | "toss" | "manual_transfer";
+export type IdentityProviderKind = "mock" | "nice" | "kakao";
 export type ProviderStage = "MOCK" | "SANDBOX" | "LIVE";
 
 export interface TossConfig {
@@ -251,6 +252,11 @@ export function loadRuntimeConfig(env: Env = process.env): RuntimeConfig {
   const violations: string[] = [];
   const { runtimeEnv, assumed } = resolveRuntimeEnv(env);
 
+  // Isolated deployed rehearsal: no fallback to inherited PG/NICE or mock.
+  if(isManualTransferPreviewBranch(env)){
+    if(!manualTransferPreviewAllowed(env))throw new ConfigError(["manual transfer Preview must use its exact isolated runtime database and explicit providers"]);
+    return {runtimeEnv:"test",runtimeEnvAssumed:false,payment:{kind:"manual_transfer",stage:"SANDBOX",toss:null,methods:{enabled:[],cardCompanies:[]}},identity:{kind:"kakao",stage:"SANDBOX",nice:null},mockControlRoutesEnabled:false};
+  }
   const paymentRaw = read(env, "PAYMENT_PROVIDER") ?? defaultKind(runtimeEnv, "mock");
   const identityRaw = read(env, "IDENTITY_PROVIDER") ?? defaultKind(runtimeEnv, "mock");
 

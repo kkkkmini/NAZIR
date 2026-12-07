@@ -74,6 +74,7 @@ async function readJson(request: Request): Promise<unknown> {
 
 export async function handleCreateOrder(request: Request, deps: OrderRouteDeps, manual=false): Promise<Response> {
   try {
+    if(!manual&&manualTransferDevEnabled(process.env))throw new AppError("INVALID_STATE_TRANSITION","계좌이체 예매 경로를 사용해 주세요.");
     const cookies = request.headers.get("cookie");
     const binding = readCookie(cookies, BINDING_COOKIE);
     if (!isValidBindingValue(binding ?? undefined))

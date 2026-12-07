@@ -1,3 +1,4 @@
+import {manualTransferPreviewAllowed} from "../config/manual-transfer-preview";
 /** Separate execution gates. No default-on behavior, no Production or staging activation.
  * The V2 delivery adapter remains experimental: require a specifically approved synthetic order
  * and a different spreadsheet from the legacy pilot.
@@ -9,7 +10,7 @@ type Env=Record<string,string|undefined>;
 export function operationalEnvironment(env:Env):"local"|"test"|"preview"|"production"{
   if(env.VERCEL_ENV==="production")return "production";
   if(env.VERCEL_ENV==="preview")return env.NAZIR_RUNTIME_ENV==="test" &&
-    (env.VERCEL_GIT_COMMIT_REF===INTEGRATION_BRANCH || rehearsalOperationsAllowed(env))?"preview":"production";
+    (env.VERCEL_GIT_COMMIT_REF===INTEGRATION_BRANCH || rehearsalOperationsAllowed(env) || manualTransferPreviewAllowed(env))?"preview":"production";
   if(env.VERCEL_ENV)return "production";
   return env.NAZIR_RUNTIME_ENV==="local"||env.NAZIR_RUNTIME_ENV==="test"?env.NAZIR_RUNTIME_ENV:"production";
 }

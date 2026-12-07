@@ -1,3 +1,4 @@
+import {manualTransferPreviewAllowed} from "../config/manual-transfer-preview";
 import {AppError} from "../lib/errors";
 import type {SqlExecutor} from "../db/sql";
 export interface TransferContact {customerName:string;customerPhone:string;depositSenderName:string}
@@ -17,5 +18,6 @@ export async function requireKakaoBookingIdentity(tx:SqlExecutor,session:{identi
  if(!r?.ok)throw new AppError("IDENTITY_VERIFICATION_FAILED","카카오 계정 인증이 필요합니다.");
 }
 export function manualTransferDevEnabled(env:Record<string,string|undefined>):boolean{
+ if(env.VERCEL||env.VERCEL_ENV)return manualTransferPreviewAllowed(env);
  return env.NAZIR_MANUAL_TRANSFER_DEV_ENABLED==="true"&&!env.VERCEL&&!env.VERCEL_ENV&&(env.NAZIR_RUNTIME_ENV==="local"||env.NAZIR_RUNTIME_ENV==="test");
 }
