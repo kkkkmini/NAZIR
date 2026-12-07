@@ -425,6 +425,7 @@ model Payment {
   id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   orderId             String    @map("order_id") @db.Uuid
   provider            String    @db.VarChar(50)
+  bankReceiptId       String?   @map("bank_receipt_id") @db.Uuid
   merchantPaymentRef  String    @map("merchant_payment_ref") @db.VarChar(64)
   providerPaymentId   String?   @map("provider_payment_id") @db.VarChar(200)
   pgTransactionId     String?   @map("pg_transaction_id") @db.VarChar(200)
@@ -440,7 +441,7 @@ model Payment {
   approvedAmount      BigInt?   @map("approved_amount") // CHECK NULL or >= 0
   refundedAmount      BigInt    @default(0) @map("refunded_amount") // CHECK 0 <= refunded <= COALESCE(approved, 0)
   currency            String    @default("KRW") @db.Char(3)
-  returnNonceHash     String    @map("return_nonce_hash") @db.VarChar(255)
+  returnNonceHash     String?   @map("return_nonce_hash") @db.VarChar(255)
   checkoutExpiresAt   DateTime  @map("checkout_expires_at") @db.Timestamptz(6)
   confirmStartedAt    DateTime? @map("confirm_started_at") @db.Timestamptz(6)
   unknownSince        DateTime? @map("unknown_since") @db.Timestamptz(6)
@@ -459,12 +460,14 @@ model Payment {
   order Order @relation("PaymentOrder", fields: [orderId, requestedAmount], references: [id, totalAmount], onDelete: Restrict, onUpdate: Restrict, map: "payments_order_total_fk")
 
   // DB enforces 1:1 via orders.confirmed_payment_id UNIQUE
+  bankReceipt BankReceipt? @relation(fields:[bankReceiptId], references:[id], onDelete:Restrict,onUpdate:Restrict,map:"payments_bank_receipt_fk")
   confirmedForOrders Order[]               @relation("OrderConfirmedPayment")
   webhookEvents      PaymentWebhookEvent[]
   statusLogs         PaymentStatusLog[]
   refunds            Refund[]
   reviewCases        ReviewCase[]
 
+  @@unique([bankReceiptId], map: "payments_bank_receipt_uq")
   @@unique([merchantPaymentRef], map: "payments_merchant_payment_ref_uq")
   @@unique([provider, pgTransactionId], map: "payments_provider_pg_txn_uq")
   @@unique([provider, providerPaymentId], map: "payments_provider_payment_id_uq")
@@ -608,6 +611,7 @@ model Admin {
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  bankReceipts        BankReceipt[]
   sessions            AdminSession[]
   auditLogs           AdminAuditLog[]
   orderStatusLogs     OrderStatusLog[]
@@ -811,4 +815,19 @@ model PgReconciliationRun {
  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
  @@index([scopeHash,createdAt],map:"pg_reconciliation_runs_scope_idx")
  @@map("pg_reconciliation_runs")
+}
+
+// Observed bank receipt, independent of any booking. Immutable, one allocation at most.
+model BankReceipt {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountAlias String @map("account_alias") @db.VarChar(40)
+  referenceHash String @map("reference_hash") @db.VarChar(64)
+  amount BigInt
+  receivedAt DateTime @map("received_at") @db.Timestamptz(6)
+  verifiedByAdminId String @map("verified_by_admin_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  verifiedBy Admin @relation(fields:[verifiedByAdminId],references:[id],onDelete:Restrict,onUpdate:Restrict,map:"bank_receipts_admin_fk")
+  payment Payment?
+  @@unique([accountAlias,referenceHash],map:"bank_receipts_reference_uq")
+  @@map("bank_receipts")
 }

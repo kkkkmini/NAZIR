@@ -55,9 +55,9 @@ export const PAYMENT_ROLE = ["PRIMARY", "EXCESS"] as const;
  * USER REQUESTED (always one of PAYMENT_REQUEST_METHOD_TYPE). When the PG reports that an APPROVED payment used
  * something else, the adapter sets OTHER; the DB only allows OTHER together with status SUCCEEDED + role EXCESS.
  */
-export const PAYMENT_METHOD_TYPE = ["CARD", "EASY_PAY", "OTHER"] as const;
+export const PAYMENT_METHOD_TYPE = ["CARD", "EASY_PAY", "OTHER", "BANK_TRANSFER"] as const;
 /** Methods a server may create a payment with (D-005, D-011). Never OTHER. */
-export const PAYMENT_REQUEST_METHOD_TYPE = ["CARD", "EASY_PAY"] as const;
+export const PAYMENT_REQUEST_METHOD_TYPE = ["CARD", "EASY_PAY", "BANK_TRANSFER"] as const;
 export const WEBHOOK_EVENT_STATUS = ["RECEIVED", "PROCESSING", "PROCESSED", "FAILED", "IGNORED", "UNMATCHED"] as const;
 
 export const REFUND_TYPE = ["SEAT", "PAYMENT_EXCESS"] as const;
