@@ -20,7 +20,7 @@ export function nextIdleExpiry(session: AdminSessionSnapshot, now: number): numb
  * Verification lookup is not approval/execution; settlement and unresolved actions remain separately gated.
  * Unknown capabilities fail closed. This matrix does not activate any unwired route. */
 const STAFF = new Set(['READ', 'SEAT_BLOCK', 'PAYMENT_REQUERY', 'REFUND_REQUEST', 'REFUND_VERIFY', 'REFUND_WITHDRAW', 'REVIEW_GENERAL', 'OUTBOX_RETRY']);
-const SUPER = new Set(['SEAT_UNBLOCK', 'REVIEW_WITH_EVIDENCE', 'ADMIN_MANAGE', 'REFUND_RECORD', 'REFUND_APPROVE', 'REFUND_EXECUTE', 'SALES_CONTROL', 'CATALOG_EDIT', 'PII_REVEAL', 'AUDIT_READ']);
+const SUPER = new Set(['SEAT_UNBLOCK', 'REVIEW_WITH_EVIDENCE', 'ADMIN_MANAGE', 'REFUND_RECORD', 'REFUND_APPROVE', 'REFUND_EXECUTE', 'SALES_CONTROL', 'CATALOG_EDIT', 'PII_REVEAL', 'AUDIT_READ', 'BANK_RECEIPT_READ', 'BANK_RECEIPT_RECORD', 'BANK_RECEIPT_APPROVE']);
 export function adminCan(role: string, action: string): boolean {
   return (role === 'STAFF' || role === 'SUPER_ADMIN') && (STAFF.has(action) || (role === 'SUPER_ADMIN' && SUPER.has(action)));
 }
