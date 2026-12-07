@@ -34,9 +34,7 @@ import type { SqlExecutor } from "../db/sql";
 import { AppError } from "../lib/errors";
 import {
   appendOrderEvent,
-  newTicketNumber,
   openPaymentReviewCase,
-  orderPaidPayload,
   orderPaymentExcessPayload,
   orderReviewRequiredPayload,
   type ReviewCaseRef,
@@ -45,6 +43,7 @@ import { decideApproval, evidenceGaps, orderPaymentInconsistencies, type Approva
 import { settleExcessApproval, validExcessInput, type ExcessApprovalInput, type ExcessOutcome } from "./tx2-excess";
 import { allowListFromSnapshot } from "./policy-snapshot";
 import { lockOrderForPayment, lockOrderPayments, readOrderHolds } from "./tx-common";
+import { finalizeLockedSale } from "./finalize-locked-sale";
 
 export type SaleInput = ExcessApprovalInput;
 
@@ -173,43 +172,7 @@ async function body(tx: SqlExecutor, input: SaleInput, policy: ApprovalPolicy): 
     return { kind: "review", orderId: order.id, paymentId: payment.id, reasons: d.reasons, reviewCases };
   }
 
-  // ── SELL (§11.7), in lock order: seats → holds → payment → order → tickets → logs → outbox ──
-  const itemBySeat = new Map(d.seats.map((s) => [s.id, s.soldOrderItemId]));
-  for (const seatId of [...itemBySeat.keys()].sort()) {
-    const r = await tx<{ id: string }>(
-      `UPDATE "session_seats" SET "status" = 'SOLD', "sold_order_item_id" = $2::uuid, "updated_at" = now()
-        WHERE "id" = $1::uuid AND "status" = 'AVAILABLE' AND "sold_order_item_id" IS NULL RETURNING "id"`,
-      [seatId, itemBySeat.get(seatId)],
-    );
-    if (r.length !== 1) throw new Error("tx2-sale: seat precondition lost under lock");
-  }
-  const h = await tx<{ id: string }>(`UPDATE "seat_holds" SET "status" = 'CONVERTED', "ended_at" = now(), "updated_at" = now() WHERE "order_id" = $1::uuid AND "status" = 'CONFIRMING' RETURNING "id"`, [order.id]);
-  const planned = new Set(d.holds.map((x) => x.id));
-  if (h.length !== planned.size || h.some((x) => !planned.has(x.id))) throw new Error("tx2-sale: hold set changed under lock");
-  await approve("PRIMARY");
-  const [paid] = await tx<{ paid_at: Date }>(
-    `UPDATE "orders" SET "status" = 'PAID', "confirmed_payment_id" = $3::uuid, "paid_at" = now(), "closed_at" = now(), "updated_at" = now()
-      WHERE "id" = $1::uuid AND "status" = $2 AND "confirmed_payment_id" IS NULL RETURNING "paid_at"`,
-    [order.id, order.status, payment.id],
-  );
-  if (!paid) throw new Error("tx2-sale: order precondition lost under lock");
-  const tickets: { id: string; ticketNumber: string; orderItemId: string }[] = [];
-  for (const t of d.ticketsFor) {
-    const ticketNumber = newTicketNumber();
-    const [row] = await tx<{ id: string }>(
-      `INSERT INTO "tickets" ("ticket_number", "order_item_id", "session_seat_id", "status", "issued_at") VALUES ($1, $2::uuid, $3::uuid, 'ISSUED', now()) RETURNING "id"`,
-      [ticketNumber, t.orderItemId, t.sessionSeatId],
-    );
-    tickets.push({ id: row.id, ticketNumber, orderItemId: t.orderItemId });
-  }
-  await tx(`INSERT INTO "order_status_logs" ("order_id", "from_status", "to_status", "source", "note") VALUES ($1::uuid, $2, 'PAID', $3, 'sale confirmed')`, [order.id, order.status, input.source]);
-  for (const s of d.seats)
-    await tx(`INSERT INTO "seat_status_logs" ("session_seat_id", "from_status", "to_status", "order_item_id", "reason", "actor_type") VALUES ($1::uuid, 'AVAILABLE', 'SOLD', $2::uuid, 'sale confirmed', 'SYSTEM')`, [
-      s.id,
-      s.soldOrderItemId,
-    ]);
-  await appendOrderEvent(tx, order.id, "ORDER_PAID", orderPaidPayload({ orderNumber: locked.orderNumber, seatCount: tickets.length, totalAmount: order.totalAmount, paidAt: paid.paid_at }));
-  return { kind: "sold", orderId: order.id, paymentId: payment.id, tickets };
+  return finalizeLockedSale(tx,{orderId:order.id,orderStatus:order.status,orderNumber:locked.orderNumber,totalAmount:order.totalAmount,paymentId:payment.id,seats:d.seats,holds:d.holds,ticketsFor:d.ticketsFor,source:input.source,recordPrimary:()=>approve("PRIMARY")});
 }
 
 /**

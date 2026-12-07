@@ -265,7 +265,7 @@ describe("ERASE selective personal-data erasure", () => {
 });
 
 it("Kakao namespace is separate from DI and app ID; concurrent lookups and rotation preserve ownership",async()=>{
- const uid=String(BigInt("0x"+randomBytes(7).toString("hex"))+1n);
+ const uid=String(BigInt("0x"+randomBytes(7).toString("hex"))+BigInt(1));
  const a=await Promise.all(Array.from({length:4},()=>tx(e=>resolveKakaoSubjectInTx(e,V1,"1683353",uid))));
  expect(new Set(a.map(x=>x.id)).size).toBe(1);
  const r=await tx(e=>resolveKakaoSubjectInTx(e,V12,"1683353",uid));expect(r.id).toBe(a[0].id);expect(r.rekeyed).toBe(true);
