@@ -1,5 +1,10 @@
 # NAZIR — CURRENT STATE
 
+## 2026-12-07 — manual transfer launch direction (supersedes prior release dates)
+
+Track F leads the separate manual-transfer launch candidate; see [transition contract](tracks/F_MANUAL_TRANSFER_LAUNCH_20261207.md). Dec 12 development/design target, Dec 13 user and independent QA, Dec 14 full actual sales conditional on explicit Go. Dec 25 is retired. Existing NICE/Toss branches and DB remain preserved. No production activation.
+
+
 ## 2026-12-06 KST — Track F 단일 총괄 및 통합 후보 (현재)
 
 A-1·A-2 독립 개발은 종료했다. 로컬 통합 후보와 BE-01~37 대조는 [F 통합 후보](tracks/F_INTEGRATED_PREVIEW.md)를 기준으로 본다. 보호 Preview 및 DB 기반 전체 검증은 진행 중이다. 아래 개별 검토 대기 기록은 인수 전 이력이다.

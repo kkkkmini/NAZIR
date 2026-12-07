@@ -1,3 +1,7 @@
+# 2026-12-07 — active transition handoff
+
+For the manual-transfer candidate, read [F_MANUAL_TRANSFER_LAUNCH_20261207](tracks/F_MANUAL_TRANSFER_LAUNCH_20261207.md) first. It overrides earlier release dates and provider choices. Historical PG/NICE work below is preserved. Do not activate sales until all gates pass.
+
 # NAZIR — SESSION HANDOFF
 
 ## 2026-12-06 KST — Track F 단일 총괄 및 통합 후보 (현재)

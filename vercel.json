@@ -4,7 +4,8 @@
   "git": {
     "deploymentEnabled": {
       "track-f/protected-rehearsal-candidate": false,
-      "track-f/integrated-preview": false
+      "track-f/integrated-preview": false,
+      "track-f/manual-transfer-launch": false
     }
   }
 }
