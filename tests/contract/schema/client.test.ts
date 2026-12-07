@@ -95,7 +95,14 @@ describe("DB-02 timestamp sources", () => {
        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.table_name <> '_prisma_migrations'
          AND c.column_name IN ('created_at', 'updated_at', 'received_at', 'last_received_at')`);
     expect(rows.length).toBeGreaterThanOrEqual(45);
-    const wrong = rows.filter((r) => r.column_default !== "CURRENT_TIMESTAMP" || r.is_nullable !== "NO");
+    // Bank receipt time must be explicit evidence, not a default; ledger creation uses the statement clock.
+    const receiptTimes=rows.filter(r=>r.table_name==="bank_receipts");
+    expect(receiptTimes).toEqual(expect.arrayContaining([
+      expect.objectContaining({column_name:"received_at",column_default:null,is_nullable:"NO"}),
+      expect.objectContaining({column_name:"created_at",column_default:"clock_timestamp()",is_nullable:"NO"}),
+    ]));
+    expect(receiptTimes).toHaveLength(2);
+    const wrong = rows.filter((r) => r.table_name!=="bank_receipts" && (r.column_default !== "CURRENT_TIMESTAMP" || r.is_nullable !== "NO"));
     expect(wrong).toEqual([]);
     expect(rows.filter((r) => r.column_name === "updated_at")).toHaveLength(21); // includes operational_alert_deliveries
   });

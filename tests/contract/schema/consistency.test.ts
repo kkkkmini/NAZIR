@@ -355,9 +355,9 @@ describe("S4 — an order must have its purchase_quotas row", () => {
 // ───────────────────────────────────────── Q-022 ─────────────────────────────────────────
 
 describe("Q-022 — payments.method_type OTHER", () => {
-  it("vocabulary: CARD / EASY_PAY / OTHER; a payment is REQUESTED only as CARD or EASY_PAY", () => {
-    expect([...PAYMENT_METHOD_TYPE]).toEqual(["CARD", "EASY_PAY", "OTHER"]);
-    expect([...PAYMENT_REQUEST_METHOD_TYPE]).toEqual(["CARD", "EASY_PAY"]);
+  it("PG vocabulary stays intact; BANK_TRANSFER is a separate manual evidence method", () => {
+    expect([...PAYMENT_METHOD_TYPE]).toEqual(["CARD", "EASY_PAY", "OTHER", "BANK_TRANSFER"]);
+    expect([...PAYMENT_REQUEST_METHOD_TYPE]).toEqual(["CARD", "EASY_PAY", "BANK_TRANSFER"]);
   });
 
   it("an approved payment with an unallowed method / issuer is recorded as it happened (SUCCEEDED + EXCESS + OTHER)", () =>
@@ -373,7 +373,8 @@ describe("Q-022 — payments.method_type OTHER", () => {
         easy_pay_provider: "NOT_A_PHASE1_WALLET",
       });
       expect(p).toMatchObject({ method_type: "OTHER", role: "EXCESS", status: "SUCCEEDED" });
-      for (const m of PAYMENT_REQUEST_METHOD_TYPE) await mkPayment(c, order.id, { status: "FAILED", method_type: m });
+      for (const m of ["CARD","EASY_PAY"] as const) await mkPayment(c, order.id, { status: "FAILED", method_type: m });
+      await expectInsertError(c,()=>mkPayment(c,order.id,{status:"FAILED",method_type:"BANK_TRANSFER",requested_method_type:"BANK_TRANSFER"}),{code:PG.checkViolation,constraint:"payments_bank_evidence_ck"});
     }));
 
   it("the transition READY(CARD) -> approved OTHER is one UPDATE; the method cannot change on its own", () =>
