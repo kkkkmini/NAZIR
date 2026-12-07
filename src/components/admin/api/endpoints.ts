@@ -45,6 +45,7 @@ export interface ListQuery {
   status?: string | null;
 }
 export interface OrderListQuery extends ListQuery {
+  q?: string | null;
   orderNumber?: string | null;
   sessionId?: string | null;
 }
@@ -79,7 +80,7 @@ export function adminApi(c: AdminClient = adminClient()) {
     mfaFinish: (input: { password: string; challenge: string; newCode: string; currentCode?: string }) =>
       c.request<{ enrolled: true; reauthenticationRequired: true }>("/admin/auth/mfa/finish", { method: "POST", body: input }),
 
-    orders: (q: OrderListQuery) => c.request<Page<OrderRow>>(`/admin/orders${buildQuery({ ...q })}`),
+    orders: ({q,...filters}: OrderListQuery) => q ? c.request<Page<OrderRow>>("/admin/orders",{method:"POST",body:{q,status:filters.status,sessionId:filters.sessionId,limit:filters.limit,offset:filters.offset}}) : c.request<Page<OrderRow>>(`/admin/orders${buildQuery({...filters})}`),
     ticketSales: () => c.request<Pick<OpsSummary, "trend" | "todaySales" | "ticketSales">>("/admin/stats/ticket-sales"),
     order: (id: string) => c.request<OrderDetail>(`/admin/orders/${enc(id)}`),
     revealPii: (orderId: string, field: "customerName" | "customerPhone", reason: PiiReason) =>

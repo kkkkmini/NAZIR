@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { parseList,listAdmin,maskAdminName,maskAdminPhone } from '../../../src/server/admin/queries';
+import { parseList,listAdmin,maskAdminName,maskAdminPhone,parseMockContactSearch,searchMockContacts,matchesMockContact,MOCK_CONTACT_SCAN_MAX } from '../../../src/server/admin/queries';
 import { changeSeat } from '../../../src/server/admin/seat-mutations';
 import { handleAdminRead,type AdminReadDeps } from '../../../src/server/admin/read-route';
 import { handleAdminSeat } from '../../../src/server/admin/seat-route';
@@ -46,3 +46,15 @@ describe('seat mutation safety',()=>{
 it('reopens proven operator blocks but not unknown restricted seats',async()=>{const yes=seatExec('BLOCKED',false,null,false,true);expect((await changeSeat(yes.tx,id,'SEAT_UNBLOCK',id,'operator reopen')).changed).toBe(true);const no=seatExec('BLOCKED');await expect(changeSeat(no.tx,id,'SEAT_UNBLOCK',id,'operator reopen')).rejects.toMatchObject({details:{reason:'RESERVE_NOT_APPROVED'}});});
 
 it('unmasks only mock orders when the caller has explicit rehearsal access',async()=>{const row={id,customer_name:encryptPii(keys,'orders.customer_name','테스트'),customer_phone:encryptPii(keys,'orders.customer_phone','01012345678')};const tx:SqlExecutor=async<T>()=>[{...row,mockContact:true},{...row,mockContact:false}] as T[];const p=parseList('orders',new URLSearchParams());const full=await listAdmin(tx,'orders',p,()=>keys,true);expect(full.items[0]).toMatchObject({customerName:'테스트',customerPhone:'01012345678',contactUnmasked:true});expect(full.items[1]).toMatchObject({customerName:'테**',customerPhone:'*******5678'});const masked=await listAdmin(tx,'orders',p,()=>keys);expect(masked.items[0]).not.toHaveProperty('contactUnmasked');expect(masked.items[0]).toMatchObject({customerName:'테**'});});
+
+it('validates private contact query and does not accept arbitrary fields',()=>{
+ expect(parseMockContactSearch({q:' 홍길동 ',limit:10,offset:1}).query).toBe('홍길동');
+ for(const value of [{q:'x'},{q:'abc',limit:'10'},{q:'abc',raw:true},{q:'a\nb'},{q:'abc',limit:101}])expect(()=>parseMockContactSearch(value)).toThrow();
+});
+it('filters encrypted mock contact data before pagination; phone formatting and partial names',async()=>{
+ const rows=['홍길동','김테스트','홍길순'].map((name,i)=>({id:String(i),orderNumber:'NZ-'+i,mockContact:true,customer_name:encryptPii(keys,'orders.customer_name',name),customer_phone:encryptPii(keys,'orders.customer_phone','0101234567'+i)}));
+ const tx:SqlExecutor=async<T>(sql:string,params:unknown[])=>{expect(sql).toContain("v.provider='MOCK'");expect(sql).not.toContain('홍길');expect(params).toEqual([MOCK_CONTACT_SCAN_MAX+1]);return rows as T[];};
+ const p=parseMockContactSearch({q:'홍길',limit:1,offset:1});
+ const result=await searchMockContacts(tx,p.query,p.params,()=>keys);expect(result.items.map(r=>r.id)).toEqual(['2']);expect(result.hasMore).toBe(false);
+ expect(matchesMockContact(rows[0],keys,'010-1234-5670')).toBe(true);expect(matchesMockContact(rows[0],keys,'5670')).toBe(true);expect(matchesMockContact(rows[0],keys,'010')).toBe(false);
+});

@@ -34,11 +34,13 @@ function LiveOrdersList() {
   const sessionId = UUID_RE.test(q.get("sessionId")) ? q.get("sessionId") : null;
   const offset = parseOffset(q.get("offset"));
   const [draft, setDraft] = useState(orderNumber ?? "");
+  // Contact search text lives only in component memory, never URL or persistent storage.
+  const [contactQuery,setContactQuery]=useState("");
   const [draftError, setDraftError] = useState<string | null>(null);
   const [panel, setPanel] = useState(false);
 
-  const list = useAsync(() => api.orders({ status, orderNumber, sessionId, offset, limit: PAGE_SIZE_DEFAULT }), [status, orderNumber, sessionId, offset]);
-  useEffect(()=>{const timer=window.setInterval(()=>{if(document.visibilityState==="visible")list.reload();},10000);return ()=>window.clearInterval(timer);},[list.reload]);
+  const list = useAsync(() => api.orders({ status, orderNumber:contactQuery?null:orderNumber, q:contactQuery||null,sessionId, offset, limit: PAGE_SIZE_DEFAULT }), [status, orderNumber,contactQuery, sessionId, offset]);
+  useEffect(()=>{if(contactQuery)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")list.reload();},10000);return ()=>window.clearInterval(timer);},[list.reload,contactQuery]);
   const sessionLabel = (id: string) => {
     const s = dir.byId.get(id);
     return s ? `${s.index}회 · ${s.short}` : null;
@@ -46,19 +48,17 @@ function LiveOrdersList() {
 
   function search() {
     const v = draft.trim();
-    if (v && !ORDER_NUMBER_RE.test(v)) {
-      setDraftError("주문번호는 영문·숫자·-·_ 40자 이내입니다.");
-      return;
-    }
+    if(v.length>60||(v.length===1)){setDraftError("검색어는 2~60자로 입력하세요. 전화번호는 4자리 이상 입력하세요.");return;}
     setDraftError(null);
-    q.set({ orderNumber: v || null });
+    if(/^NZ-[0-9]{6}-[0-9]+$/i.test(v)&&ORDER_NUMBER_RE.test(v)){setContactQuery("");q.set({orderNumber:v.toUpperCase()});}
+    else{setContactQuery(v);q.set({orderNumber:null,offset:null});}
   }
 
   return (
     <>
       <PageHeader
         title="예매 관리"
-        description="예매번호로 찾거나 상태·회차로 좁혀 봅니다. 이름·연락처 검색은 서버 검색 기능(BE-20·BE-36) 연결 후 제공합니다."
+        description="이름·전화번호·예매번호로 찾고 상태·회차로 좁혀 봅니다. 연락처 검색은 승인된 테스트 관리자에게 제공됩니다."
         actions={
           <>
             <span className="adm-fresh" style={{ alignSelf: "center" }}>
@@ -79,10 +79,11 @@ function LiveOrdersList() {
             onClear={() => {
               setDraft("");
               setDraftError(null);
+              setContactQuery("");
               q.set({ orderNumber: null });
             }}
-            placeholder="예매번호 검색 (이름·연락처 검색은 서버 지원 후)"
-            label="예매번호 검색"
+            placeholder="이름, 전화번호, 예매번호 검색"
+            label="예매 검색"
           >
             <FilterToggle count={status && !LIVE_TAB_STATUS.includes(status) ? 1 : 0} open={panel} onToggle={() => setPanel(!panel)} />
           </SearchField>
@@ -98,7 +99,7 @@ function LiveOrdersList() {
                 ))}
               </Select>
             </div>
-            <p className="muted adm-fpanel-note">운영 서버는 예매번호·주문 상태·회차 조회만 지원합니다. 예매 기간·특수 상태·‘처리 필요’ 통합 조회는 서버 기능(BE-34·BE-36) 연결 후 제공합니다.</p>
+            <p className="muted adm-fpanel-note">예매 기간·특수 상태 통합 조회는 후속 기능입니다.</p>
           </FilterPanel>
         </div>
         <div className="adm-finder-bar">
@@ -125,11 +126,13 @@ function LiveOrdersList() {
         </div>
         <AppliedChips
           items={[
-            ...(orderNumber ? [{ key: "n", label: `예매번호: ${orderNumber}`, onRemove: () => (setDraft(""), q.set({ orderNumber: null })) }] : []),
+            ...(contactQuery ? [{key:"q",label:"연락처·예매 검색",onRemove:()=>{setDraft("");setContactQuery("");q.set({offset:null});}}] : []),
+            ...(orderNumber&&!contactQuery ? [{ key: "n", label: `예매번호: ${orderNumber}`, onRemove: () => (setDraft(""), q.set({ orderNumber: null })) }] : []),
             ...(status && !LIVE_TAB_STATUS.includes(status) ? [{ key: "s", label: `상태: ${labelOf(ORDER_STATUS, status).label}`, onRemove: () => q.set({ status: null }) }] : []),
           ]}
           onReset={() => {
             setDraft("");
+            setContactQuery("");
             q.set({ status: null, orderNumber: null, sessionId: null });
           }}
         />
@@ -145,7 +148,7 @@ function LiveOrdersList() {
         <LoadingRows cols={7} />
       ) : list.data.items.length === 0 ? (
         <div className="adm-table-wrap">
-          <EmptyState title="조건에 맞는 주문이 없습니다">{orderNumber ? "주문번호는 정확히 일치해야 합니다. 이름·전화번호로는 찾을 수 없습니다." : null}</EmptyState>
+          <EmptyState title="조건에 맞는 주문이 없습니다">{orderNumber||contactQuery ? "검색어와 회차·상태 조건을 확인하세요." : null}</EmptyState>
         </div>
       ) : (
         <>

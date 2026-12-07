@@ -40,6 +40,8 @@ export const POLICY_DRAFTS = {
   // Account security actions retain the existing attempt limits in independent buckets.
   "admin.control.ip": { limit: 60, windowSec: 600 },
   "admin.control.actor": { limit: 5, windowSec: 600 },
+  // Rehearsal-only bounded synthetic contact search; query itself is never a limiter key.
+  "admin.contact_search.actor": { limit: 30, windowSec: 60 },
 } as const satisfies Record<string, { limit: number; windowSec: number } | null>;
 
 /** Policies whose numbers are confirmed (A-047). The rest are drafts (Q-013). */

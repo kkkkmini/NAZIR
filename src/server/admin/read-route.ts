@@ -2,10 +2,10 @@ import { AppError } from '../lib/errors';
 import type { Keyring } from '../lib/secrets';
 import { isValidToken } from '../lib/cookies';
 import { requireAdminInTx } from './session-store';
-import { type AdminRouteDeps,response,unauthorized,unavailable,failure,token } from './auth-route';
-import { type ListKind,parseList,listAdmin,adminDetail,adminSessionSeats } from './queries';
+import { type AdminRouteDeps,response,unauthorized,unavailable,failure,token,csrf,limitedText } from './auth-route';
+import { type ListKind,parseList,listAdmin,adminDetail,adminSessionSeats,parseMockContactSearch,searchMockContacts } from './queries';
 import { previewMockOrderContactAllowed } from './preview-email-otp';
-export interface AdminReadDeps extends AdminRouteDeps { piiKeys:()=>Keyring; expireDue?: (target:ReadTarget)=>Promise<void> }
+export interface AdminReadDeps extends AdminRouteDeps { piiKeys:()=>Keyring; expireDue?: (target:ReadTarget)=>Promise<void>; limitContactSearch?: (adminId:string)=>Promise<void> }
 export type ReadTarget={kind:ListKind;id?:never}|{kind:Exclude<ListKind,'refunds'>|'seats';id:string};
 export async function handleAdminRead(request:Request,deps:AdminReadDeps,target:ReadTarget):Promise<Response>{
   try{
@@ -27,4 +27,29 @@ export async function handleAdminRead(request:Request,deps:AdminReadDeps,target:
     });
     return data===null?unauthorized():response(data,200);
   }catch(error){return failure(error);}
+}
+
+/** POST only: never put a contact query in URL, audit payload, or log. */
+export async function handleMockContactSearch(request:Request,deps:AdminReadDeps):Promise<Response>{
+ try{
+  if(!deps.allowPasswordOnly||!deps.expireDue||!deps.limitContactSearch)return unavailable();
+  const sessionToken=token(request);if(!isValidToken(sessionToken))return unauthorized();
+  csrf(request,deps);
+  let body:unknown;try{body=JSON.parse(await limitedText(request));}catch{throw new AppError('VALIDATION_FAILED','검색 조건이 올바르지 않습니다.');}
+  const {query,params}=parseMockContactSearch(body);
+  const actor=await deps.tx(tx=>requireAdminInTx(tx,sessionToken,'READ',deps.allowPasswordOnly));
+  if(!actor)return unauthorized();
+  if(!previewMockOrderContactAllowed(process.env,actor))return response({error:{code:'ADMIN_PERMISSION_DENIED',message:'이 검색은 승인된 테스트 관리자만 사용할 수 있습니다.',details:{}}},403);
+  await deps.limitContactSearch(actor.id);
+  await deps.expireDue({kind:'orders'});
+  const result=await deps.tx(async tx=>{
+   const admin=await requireAdminInTx(tx,sessionToken,'READ',deps.allowPasswordOnly);
+   if(!admin||!previewMockOrderContactAllowed(process.env,admin))return null;
+   const data=await searchMockContacts(tx,query,params,deps.piiKeys);
+   // Record access without the search term or returned personal data.
+   await tx("INSERT INTO admin_audit_logs(admin_id,action,target_type,after_data) VALUES($1::uuid,'ORDER_CONTACT_SEARCH','ORDER',jsonb_build_object('resultCount',$2::int)) RETURNING id",[admin.id,data.items.length]);
+   return data;
+  });
+  return result===null?unauthorized():response(result,200);
+ }catch(error){return failure(error);}
 }

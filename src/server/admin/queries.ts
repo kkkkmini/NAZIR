@@ -73,3 +73,38 @@ export async function adminSessionSeats(tx:SqlExecutor,id:string) {
   const {serverNow,...info}=session;
   return {session:info,seats,serverNow};
 }
+
+/** Bounded rehearsal-only contact search. No plaintext index, no query in SQL/logs.
+ * Caller MUST authorize the director in the isolated rehearsal before invoking this.
+ * Do not silently return incomplete results when the scan limit is exceeded.
+ */
+export const MOCK_CONTACT_SCAN_MAX=5000;
+export function parseMockContactSearch(value:unknown):{query:string;params:ListParams}{
+ if(!value||typeof value!=='object'||Array.isArray(value))throw invalid();
+ const obj=value as Record<string,unknown>;
+ if(Object.keys(obj).some(k=>!['q','status','sessionId','limit','offset'].includes(k)))throw invalid();
+ if(typeof obj.q!=='string'||obj.q.length>60||/[\x00-\x1f\x7f]/u.test(obj.q))throw invalid();
+ const query=obj.q.trim().normalize('NFKC');if(query.length<2||query.length>60)throw invalid();
+ const params=new URLSearchParams();
+ for(const key of ['status','sessionId','limit','offset']){const v=obj[key];if(v===null||v===undefined)continue;if((key==='limit'||key==='offset')?typeof v!=='number'||!Number.isInteger(v):typeof v!=='string')throw invalid();params.set(key,String(v));}
+ return {query,params:parseList('orders',params)};
+}
+export function matchesMockContact(row:Row,keys:Keyring,query:string):boolean {
+ const text=query.normalize('NFKC').trim().toLowerCase();
+ const name=contact(keys,'orders.customer_name',row.customer_name)?.normalize('NFKC').toLowerCase()??'';
+ const order=typeof row.orderNumber==='string'?row.orderNumber.toLowerCase():'';
+ const phone=contact(keys,'orders.customer_phone',row.customer_phone)?.replace(/\D/g,'')??'';
+ const digits=text.replace(/[\s()+-]/g,'');
+ return order.includes(text)||name.includes(text)||(/^\d{4,15}$/.test(digits)&&phone.includes(digits));
+}
+export async function searchMockContacts(tx:SqlExecutor,query:string,p:ListParams,keys:()=>Keyring) {
+ const values:unknown[]=[];const where=["EXISTS (SELECT 1 FROM identity_sessions i JOIN identity_verifications v ON v.id=i.identity_verification_id WHERE i.id=t.identity_session_id AND v.provider='MOCK')"];
+ if(p.status){values.push(p.status);where.push('t.status=$'+values.length);}
+ if(p.sessionId){values.push(p.sessionId);where.push('t.show_session_id=$'+values.length+'::uuid');}
+ values.push(MOCK_CONTACT_SCAN_MAX+1);
+ const rows=await tx<Row>(`SELECT ${projections.orders},true AS "mockContact" FROM orders t WHERE ${where.join(' AND ')} ORDER BY t.created_at DESC,t.id DESC LIMIT $${values.length}::int`,values);
+ if(rows.length>MOCK_CONTACT_SCAN_MAX)throw new AppError('INVALID_STATE_TRANSITION','검색 범위가 너무 넓습니다. 회차 또는 상태를 선택해 주세요.');
+ const keyring=keys();const found=rows.filter(row=>matchesMockContact(row,keyring,query));
+ const page=found.slice(p.offset,p.offset+p.limit);
+ return {items:page.map(row=>publicOrder(row,keyring,true)),limit:p.limit,offset:p.offset,hasMore:found.length>p.offset+p.limit};
+}

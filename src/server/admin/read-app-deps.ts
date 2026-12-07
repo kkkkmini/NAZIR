@@ -7,6 +7,7 @@ import type { AdminReadDeps,ReadTarget } from './read-route';
 import { rehearsalOperationsAllowed } from '../config/rehearsal-preview';
 import { expireOrder } from '../booking/order-lifecycle';
 import { runExpiryBatch } from '../booking/expiry-job';
+import { getRateLimit } from '../rate-limit/app-deps';
 async function expireDue(target:ReadTarget){
   const deps=bookingTxDeps();
   if(target.kind==='orders'&&target.id!==undefined){
@@ -20,5 +21,5 @@ async function expireDue(target:ReadTarget){
   await runExpiryBatch(deps,20);
 }
 export function adminReadDeps(request:Request):AdminReadDeps {
-  return {...adminRouteDeps(request),tx:fn=>runBookingTx(bookingTxDeps(),{name:'admin.read',fn}),piiKeys:()=>loadKeyring(process.env,'NAZIR_PII_ENC'),...(rehearsalOperationsAllowed(process.env)?{expireDue}:{})};
+  return {...adminRouteDeps(request),tx:fn=>runBookingTx(bookingTxDeps(),{name:'admin.read',fn}),piiKeys:()=>loadKeyring(process.env,'NAZIR_PII_ENC'),...(rehearsalOperationsAllowed(process.env)?{expireDue,limitContactSearch:async(adminId:string)=>{await getRateLimit().limiter.enforce('admin.contact_search.actor',[['adminId',adminId]]);}}:{})};
 }
