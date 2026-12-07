@@ -69,7 +69,7 @@ export function isActive(pathname: string, href: string): boolean {
 }
 
 /** 콘솔 화면 틀(메뉴·상단바). 세션은 바깥 프로바이더(실서버: AdminSessionProvider, 데모: FixedSessionProvider)가 준다. */
-export function ConsoleShell({ children, banner, topbarExtra }: { children: ReactNode; banner?: ReactNode; topbarExtra?: ReactNode }) {
+export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=false }: { children: ReactNode; banner?: ReactNode; topbarExtra?: ReactNode;manualTransfer?:boolean }) {
   const { me, logout } = useAdminSession();
   const { base } = useAdminEnv();
   const toast = useToast();
@@ -83,7 +83,8 @@ export function ConsoleShell({ children, banner, topbarExtra }: { children: Reac
     setNavPath(pathname);
     setOpen(false);
   }
-  const current = ALL_ITEMS.find((i) => isActive(pathname, i.href));
+  const nav=manualTransfer?[...NAV_ITEMS,{href:"/admin/deposits",label:"입금 관리",icon:"card" as const}]:NAV_ITEMS;
+  const current = [...nav,SETTINGS_ITEM].find((i) => isActive(pathname, i.href));
   const doLogout = async () => {
     setLoggingOut(true);
     try {
@@ -109,7 +110,7 @@ export function ConsoleShell({ children, banner, topbarExtra }: { children: Reac
         </div>
         <nav className="adm-nav" aria-label="주요 메뉴">
           <div className="adm-nav-group">
-            {NAV_ITEMS.map((i) => (
+            {nav.map((i) => (
               <Link key={i.href} href={i.href} aria-current={isActive(pathname, i.href) ? "page" : undefined}>
                 <NavIcon name={i.icon} />
                 {i.label}
@@ -159,7 +160,7 @@ export function ConsoleShell({ children, banner, topbarExtra }: { children: Reac
   );
 }
 
-export function AdminConsole({ children }: { children: ReactNode }) {
+export function AdminConsole({ children,manualTransfer=false }: { children: ReactNode;manualTransfer?:boolean }) {
   return (
     <ToastProvider>
       <AdminSessionProvider
@@ -182,7 +183,7 @@ export function AdminConsole({ children }: { children: ReactNode }) {
           )
         }
       >
-        <ConsoleShell>{children}</ConsoleShell>
+        <ConsoleShell manualTransfer={manualTransfer}>{children}</ConsoleShell>
       </AdminSessionProvider>
     </ToastProvider>
   );

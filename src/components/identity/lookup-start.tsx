@@ -35,7 +35,7 @@ const NOTES = [
   "인증을 취소하거나 인증에 실패하면 이 화면으로 돌아와 다시 인증할 수 있습니다.",
 ];
 
-export function LookupStart({ mode }: { mode: IdentityStartMode }) {
+export function LookupStart({ mode,manualTransfer=false }: { mode: IdentityStartMode;manualTransfer?:boolean }) {
   const router = useRouter();
   const dev = mode === "dev-preview";
   const live = mode === "live";
@@ -76,7 +76,7 @@ export function LookupStart({ mode }: { mode: IdentityStartMode }) {
   async function startLive() {
     inFlight.current = true;
     try {
-      const r = await startVerification("LOOKUP");
+      const r = await startVerification("LOOKUP",manualTransfer);
       saveStartedPurpose("LOOKUP");
       window.location.assign(r.launch.url);
     } catch (e) {
@@ -104,7 +104,7 @@ export function LookupStart({ mode }: { mode: IdentityStartMode }) {
   }
 
   const canStart = !verified && active && view !== "starting";
-  const label = verified ? "본인인증 완료" : mode === "not-ready" ? "본인인증 준비 중" : view === "starting" ? "인증 화면으로 이동 중…" : "휴대전화 본인인증";
+  const label = verified ? "본인인증 완료" : mode === "not-ready" ? "본인인증 준비 중" : view === "starting" ? "인증 화면으로 이동 중…" : manualTransfer?"카카오 로그인":"휴대전화 본인인증";
   const error =
     view === "error-provider"
       ? "휴대전화 본인확인 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
@@ -142,7 +142,7 @@ export function LookupStart({ mode }: { mode: IdentityStartMode }) {
               조회 방법
             </h2>
             <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-char-2 md:text-[0.9375rem]">
-              <li>· 회원가입 없이, 예매할 때 인증한 본인 명의 휴대전화로 본인인증하면 내 예매를 조회할 수 있습니다.</li>
+              <li>{manualTransfer?"· 예매할 때 사용한 카카오 계정으로 로그인하면 내 예매를 조회할 수 있습니다.":"· 회원가입 없이, 예매할 때 인증한 본인 명의 휴대전화로 본인인증하면 내 예매를 조회할 수 있습니다."}</li>
               <li>· 전화번호 입력이나 주문 번호만으로는 조회할 수 없습니다.</li>
               <li>· 예매한 기기가 아니어도 이 화면에서 인증하면 조회할 수 있습니다.</li>
             </ul>
@@ -153,7 +153,7 @@ export function LookupStart({ mode }: { mode: IdentityStartMode }) {
               진행 순서
             </h2>
             <ol className="grid border-t border-rule sm:grid-cols-4 sm:border-t-0">
-              {STEPS.map((s, i) => (
+              {(manualTransfer?["카카오 로그인","계정 확인","사이트 복귀","내 예매 확인"]:STEPS).map((s, i) => (
                 <li
                   key={s}
                   className="flex items-baseline gap-3 border-b border-rule py-2.5 text-sm text-char-2 sm:flex-col sm:gap-1.5 sm:border-b-0 sm:border-t-2 sm:border-t-rule sm:py-0 sm:pr-4 sm:pt-3 first:sm:border-t-char"
@@ -181,7 +181,7 @@ export function LookupStart({ mode }: { mode: IdentityStartMode }) {
               유의사항
             </h2>
             <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-char-2 md:text-[0.9375rem]">
-              {NOTES.map((n, i) => (
+              {(manualTransfer?["예매할 때 사용한 동일한 카카오 계정으로 로그인해 주세요.","카카오 로그인은 실명·전화번호 인증이 아닙니다."]:NOTES).map((n, i) => (
                 <li key={n} className={i < 2 ? "font-medium text-char" : ""}>
                   · {n}
                 </li>
