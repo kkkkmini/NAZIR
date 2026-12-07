@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {apiPost,IdentityApiError} from "@/components/identity/identity-api";
@@ -16,7 +16,7 @@ export function ManualTransferCheckout({sessionId,orderId}:{sessionId:string;ord
  const [name,setName]=useState(""),[phone,setPhone]=useState(""),[payer,setPayer]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const inFlight=useRef(false);
- useEffect(()=>{setWish(readWish(sessionId));},[sessionId]);
+ useEffect(()=>{const t=window.setTimeout(()=>setWish(readWish(sessionId)),0);return ()=>clearTimeout(t);},[sessionId]);
  if(orderId)return <TransferStatus key={orderId} orderId={orderId}/>;
  async function submit(){
  if(!wish||inFlight.current)return;
@@ -43,16 +43,18 @@ export function ManualTransferCheckout({sessionId,orderId}:{sessionId:string;ord
 function TransferStatus({orderId}:{orderId:string}){
  const [order,setOrder]=useState<OrderView|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const inFlight=useRef(false);
- async function load(signal?:AbortSignal){
+ const requestSequence=useRef(0);
+ const load=useCallback(async (signal?:AbortSignal)=>{
+ const seq=++requestSequence.current;
  try{
  const res=await fetch("/api/v1/orders/"+encodeURIComponent(orderId),{cache:"no-store",credentials:"same-origin",signal});
  if(!res.ok)throw Error("예매 정보를 확인할 수 없습니다. 동일 카카오 계정으로 다시 인증해 주세요.");
  const r=await res.json() as OrderView;
  if(r.paymentMode!=="MANUAL_TRANSFER"||r.orderId!==orderId)throw Error("계좌이체 주문을 확인할 수 없습니다.");
- setOrder(r);setError("");
- }catch(e){if(!signal?.aborted)setError(e instanceof Error?e.message:"상태 조회 실패");}
- }
- useEffect(()=>{const c=new AbortController();void load(c.signal);const t=window.setInterval(()=>{if(document.visibilityState==="visible")void load(c.signal);},5000);const visible=()=>{if(document.visibilityState==="visible")void load(c.signal);};document.addEventListener("visibilitychange",visible);return()=>{c.abort();clearInterval(t);document.removeEventListener("visibilitychange",visible);};},[orderId]);
+ if(!signal?.aborted&&seq===requestSequence.current){setOrder(r);setError("");}
+ }catch(e){if(!signal?.aborted&&seq===requestSequence.current){setOrder(null);setError(e instanceof Error?e.message:"상태 조회 실패");}}
+ },[orderId]);
+ useEffect(()=>{const c=new AbortController();const first=window.setTimeout(()=>void load(c.signal),0);const t=window.setInterval(()=>{if(document.visibilityState==="visible")void load(c.signal);},5000);const visible=()=>{if(document.visibilityState==="visible")void load(c.signal);};document.addEventListener("visibilitychange",visible);return()=>{c.abort();clearTimeout(first);clearInterval(t);document.removeEventListener("visibilitychange",visible);};},[load]);
  async function report(){
  if(inFlight.current)return;inFlight.current=true;setBusy(true);
  try{await apiPost("/manual-transfer/orders/"+encodeURIComponent(orderId)+"/report",{});await load();}catch(e){setError(msg(e));}finally{inFlight.current=false;setBusy(false);}
