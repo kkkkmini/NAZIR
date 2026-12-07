@@ -49,6 +49,8 @@ interface LockedOrder {
   status: string;
   order_number: string;
   due: boolean;
+  payment_mode: string;
+  deposit_reported_at: Date | null;
 }
 
 /** Steps 0–2: lock quota then order; returns the order re-read under the locks (null if it does not exist). */
@@ -60,7 +62,7 @@ async function lockOrder(tx: SqlExecutor, orderId: string): Promise<(LockedOrder
     [ref.identity_subject_id, ref.show_session_id],
   );
   const [o] = await tx<LockedOrder>(
-    `SELECT "status", "order_number", ("hold_expires_at" <= now()) AS "due" FROM "orders" WHERE "id" = $1::uuid FOR UPDATE`,
+    `SELECT "status", "order_number", ("hold_expires_at" <= clock_timestamp()) AS "due", "payment_mode", "deposit_reported_at" FROM "orders" WHERE "id" = $1::uuid FOR UPDATE`,
     [orderId],
   );
   return o ? { ...o, ...ref } : null;
@@ -127,7 +129,7 @@ async function expireInTx(tx: SqlExecutor, orderId: string, source: OrderEndSour
   const o = await lockOrder(tx, orderId);
   if (!o) return { kind: "not_found", orderId };
   if (o.status !== "PENDING") return { kind: "not_pending", orderId, status: o.status };
-  if (!o.due) return { kind: "not_due", orderId };
+  if (!o.due || o.deposit_reported_at != null) return { kind: "not_due", orderId };
   const p = await lockPayments(tx, orderId);
   if ("blocked" in p) return { kind: "needs_review", orderId, reason: p.blocked };
   const seats = await endPending(tx, orderId, o, p.ready, "EXPIRED", source);
@@ -167,6 +169,8 @@ export async function cancelOrder(deps: BookingTxDeps, orderId: string, session:
       if (o.status === "PAYMENT_CONFIRMING" || o.status === "PAYMENT_UNKNOWN" || o.status === "REVIEW_REQUIRED")
         throw new AppError("PAYMENT_IN_PROGRESS", "결제 확인 중인 주문은 취소할 수 없습니다.");
       if (o.status !== "PENDING") throw new AppError("INVALID_STATE_TRANSITION", "이 주문은 취소할 수 없습니다. 환불은 고객센터로 문의해 주세요.");
+      // Cancellation after bank instructions is still a policy decision; fail closed until a transfer-specific flow exists.
+      if(o.payment_mode==="MANUAL_TRANSFER")throw new AppError("PAYMENT_IN_PROGRESS","계좌이체 주문 취소는 관리자에게 문의해 주세요.");
       const p = await lockPayments(tx, orderId);
       if ("blocked" in p) {
         console.error(`[order-cancel] order left untouched: ${p.blocked} order=${orderId}`);

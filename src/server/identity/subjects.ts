@@ -20,8 +20,9 @@
  * An instance that does not know the new version cannot see rows already moved to it and would create a duplicate.
  */
 import type { SqlExecutor } from "../db/sql";
-import { SUBJECT_KEY_TYPE, subjectKeyCandidates } from "../lib/crypto/subject-key";
+import { SUBJECT_KEY_TYPE, subjectKeyCandidates, type SubjectKeyCandidate } from "../lib/crypto/subject-key";
 import type { Keyring } from "../lib/secrets";
+import { KAKAO_SUBJECT_KEY_TYPE,kakaoSubjectKeyCandidates } from "../lib/crypto/kakao-subject-key";
 
 export class SubjectKeyConflictError extends Error {
   constructor() {
@@ -38,18 +39,23 @@ export interface ResolvedSubject {
 }
 
 export async function resolveSubjectInTx(tx: SqlExecutor, ring: Keyring, di: unknown): Promise<ResolvedSubject> {
-  const candidates = subjectKeyCandidates(ring, di); // throws DiUnavailableError, no fallback
+  return resolveCandidatesInTx(tx,SUBJECT_KEY_TYPE,subjectKeyCandidates(ring,di));
+}
+export async function resolveKakaoSubjectInTx(tx:SqlExecutor,ring:Keyring,appId:string,userId:string):Promise<ResolvedSubject>{
+  return resolveCandidatesInTx(tx,KAKAO_SUBJECT_KEY_TYPE,kakaoSubjectKeyCandidates(ring,appId,userId));
+}
+async function resolveCandidatesInTx(tx:SqlExecutor,keyType:"DI"|"KAKAO",candidates:SubjectKeyCandidate[]):Promise<ResolvedSubject>{
   const current = candidates.find((c) => c.current)!;
   const lockOrder = [...candidates].sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
   for (const c of lockOrder) {
-    await tx(`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtextextended($1, 0))` /* not the void value itself: Prisma cannot decode a void column */, [`identity_subject:${SUBJECT_KEY_TYPE}:${c.hash}`]);
+    await tx(`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtextextended($1, 0))` /* not the void value itself: Prisma cannot decode a void column */, [`identity_subject:${keyType}:${c.hash}`]);
   }
   const rows = await tx<{ id: string; key_version: number }>(
     `SELECT s."id", s."key_version" FROM "identity_subjects" s
        JOIN unnest($2::smallint[], $3::text[]) AS c(v, h) ON s."key_version" = c.v AND s."subject_key_hash" = c.h
       WHERE s."subject_key_type" = $1
       FOR UPDATE OF s`,
-    [SUBJECT_KEY_TYPE, candidates.map((c) => c.version), candidates.map((c) => c.hash)],
+    [keyType, candidates.map((c) => c.version), candidates.map((c) => c.hash)],
   );
   if (rows.length > 1) throw new SubjectKeyConflictError();
   if (rows.length === 1) {
@@ -63,7 +69,7 @@ export async function resolveSubjectInTx(tx: SqlExecutor, ring: Keyring, di: unk
   }
   const inserted = await tx<{ id: string }>(
     `INSERT INTO "identity_subjects" ("subject_key_type", "key_version", "subject_key_hash") VALUES ($1, $2, $3) RETURNING "id"`,
-    [SUBJECT_KEY_TYPE, current.version, current.hash],
+    [keyType, current.version, current.hash],
   );
   return { id: inserted[0].id, created: true, rekeyed: false };
 }

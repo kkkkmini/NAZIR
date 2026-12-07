@@ -273,6 +273,8 @@ export const CHECKS: CheckSpec[] = [
   { name: "identity_verifications_verified_subject_ck", table: "identity_verifications", columns: ["status", "identity_subject_id"] },
   { name: "purchase_quotas_seat_limit_ck", table: "purchase_quotas", columns: ["seat_limit"], rule: "11" },
   { name: "purchase_quotas_counted_seats_ck", table: "purchase_quotas", columns: ["counted_seats"], rule: "11: nonnegative accounting" },
+  { name: "orders_payment_mode_ck", table: "orders", columns: ["payment_mode"], vocab: ["PG","MANUAL_TRANSFER"] },
+  { name: "orders_transfer_window_ck", table: "orders", columns: ["payment_mode","deposit_due_at","hold_expires_at","created_at","deposit_reported_at"] },
   { name: "orders_total_amount_ck", table: "orders", columns: ["total_amount"] },
   { name: "orders_paid_requires_confirmed_payment_ck", table: "orders", columns: ["status", "confirmed_payment_id"], rule: "9" },
   { name: "orders_confirm_protected_until_ck", table: "orders", columns: ["status", "confirm_protected_until"], rule: "D-003" },
@@ -367,6 +369,8 @@ export const NON_UUID_ID_COLUMNS = new Set([
 
 /** pg_trigger.tgtype bits: ROW(1) | BEFORE(2) | DELETE(8) | UPDATE(16); an AFTER trigger has no BEFORE bit */
 export const IMMUTABLE_TRIGGERS = [
+  {name:"orders_transfer_window_immutable",table:"orders",tgtype:1 | 2 | 16,function:"orders_guard_transfer_window"},
+  {name:"payments_manual_transfer_guard",table:"payments",tgtype:1 | 2 | 4 | 16,function:"payments_reject_unwired_manual_transfer"},
  {name:"operational_alert_deliveries_no_delete",table:"operational_alert_deliveries",tgtype:1 | 2 | 8,function:"ledger_reject_delete"},
  {name:"pg_reconciliation_runs_no_update",table:"pg_reconciliation_runs",tgtype:1 | 2 | 16,function:"ledger_reject_update"},
  {name:"pg_reconciliation_runs_no_delete",table:"pg_reconciliation_runs",tgtype:1 | 2 | 8,function:"ledger_reject_delete"},

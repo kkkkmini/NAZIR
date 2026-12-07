@@ -145,7 +145,7 @@ model SessionSeat {
 model IdentitySubject {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   subjectKeyHash String?  @map("subject_key_hash") @db.VarChar(255) // HMAC only, never the raw DI/CI/phone. NULL only when erased (A-048)
-  subjectKeyType String   @map("subject_key_type") @db.VarChar(20) // CHECK: DI | CI | PHONE
+  subjectKeyType String   @map("subject_key_type") @db.VarChar(20) // CHECK: DI | CI | PHONE | KAKAO
   keyVersion     Int      @map("key_version") @db.SmallInt
   erasedAt       DateTime? @map("erased_at") @db.Timestamptz(6) // A-048: DI HMAC erased (row kept for order FKs)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -256,6 +256,9 @@ model Order {
   refundPolicyVersion   String?   @map("refund_policy_version") @db.VarChar(64) // immutable internal binding; NULL = legacy unknown
   totalAmount           BigInt    @map("total_amount") // CHECK >= 0
   currency              String    @default("KRW") @db.Char(3)
+  paymentMode           String    @default("PG") @map("payment_mode") @db.VarChar(20)
+  depositDueAt          DateTime? @map("deposit_due_at") @db.Timestamptz(6)
+  depositReportedAt     DateTime? @map("deposit_reported_at") @db.Timestamptz(6)
   holdExpiresAt         DateTime  @map("hold_expires_at") @db.Timestamptz(6) // single source of truth for hold expiry (A-007)
   confirmProtectedUntil DateTime? @map("confirm_protected_until") @db.Timestamptz(6)
   confirmedPaymentId    String?   @map("confirmed_payment_id") @db.Uuid

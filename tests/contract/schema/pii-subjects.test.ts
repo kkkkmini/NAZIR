@@ -9,7 +9,7 @@ import type { SqlExecutor } from "../../../src/server/db/sql";
 import { encryptPii, decryptPii } from "../../../src/server/lib/crypto/pii";
 import { DiUnavailableError } from "../../../src/server/lib/crypto/subject-key";
 import { parseKeyring, type Keyring } from "../../../src/server/lib/secrets";
-import { SubjectKeyConflictError, resolveSubjectInTx } from "../../../src/server/identity/subjects";
+import { SubjectKeyConflictError, resolveSubjectInTx, resolveKakaoSubjectInTx } from "../../../src/server/identity/subjects";
 import { eraseOrderCustomerPii, eraseSubjectKey, eraseVerificationPii } from "../../../src/server/privacy/erasure";
 import { mkAdmin, mkIdentitySession, mkOrder, mkVenue, mkShow, mkSession, mkSubject } from "./helpers/fixtures";
 import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from "./helpers/pg";
@@ -262,4 +262,14 @@ describe("ERASE selective personal-data erasure", () => {
     expect(await tx((e) => eraseVerificationPii(e, id, "RETENTION_EXPIRED", { type: "SYSTEM" }))).toEqual({ found: false, erased: [] });
     expect(await logs(id)).toHaveLength(0);
   });
+});
+
+it("Kakao namespace is separate from DI and app ID; concurrent lookups and rotation preserve ownership",async()=>{
+ const uid=String(BigInt("0x"+randomBytes(7).toString("hex"))+1n);
+ const a=await Promise.all(Array.from({length:4},()=>tx(e=>resolveKakaoSubjectInTx(e,V1,"1683353",uid))));
+ expect(new Set(a.map(x=>x.id)).size).toBe(1);
+ const r=await tx(e=>resolveKakaoSubjectInTx(e,V12,"1683353",uid));expect(r.id).toBe(a[0].id);expect(r.rekeyed).toBe(true);
+ expect(await subjectRow(r.id)).toMatchObject({subject_key_type:"KAKAO",key_version:2});
+ expect((await tx(e=>resolveKakaoSubjectInTx(e,V12,"1683354",uid))).id).not.toBe(r.id);
+ expect((await tx(e=>resolveSubjectInTx(e,V12,"1683353:"+uid))).id).not.toBe(r.id);
 });

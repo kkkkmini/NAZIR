@@ -14,7 +14,7 @@ export const SESSION_SALES_STATUS = ["ON_SALE", "PAUSED", "CLOSED", "CANCELED"] 
 /** `HELD` is never stored; it is derived from live holds (DATABASE.md §11.1). */
 export const SESSION_SEAT_STATUS = ["AVAILABLE", "SOLD", "BLOCKED"] as const;
 
-export const IDENTITY_SUBJECT_KEY_TYPE = ["DI", "CI", "PHONE"] as const;
+export const IDENTITY_SUBJECT_KEY_TYPE = ["DI", "CI", "PHONE", "KAKAO"] as const;
 export const IDENTITY_PURPOSE = ["BOOKING", "LOOKUP"] as const;
 export const IDENTITY_VERIFICATION_STATUS = ["PENDING", "VERIFIED", "CONSUMED", "FAILED", "EXPIRED"] as const;
 export const SESSION_STATUS = ["ACTIVE", "REVOKED", "EXPIRED"] as const;

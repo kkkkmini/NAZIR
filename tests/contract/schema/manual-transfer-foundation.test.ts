@@ -1,0 +1,35 @@
+import {afterAll,beforeAll,expect,inject,it} from "vitest";
+import {cloneTestDb,destroyTestDb,resolveTestServer,type TestDb} from "./helpers/pg";
+import {mkWorld,mkOrder,mkOrderItem,mkHold,expectDbError,mkPayment} from "./helpers/fixtures";
+import {reportTransferInTx} from "../../../src/server/booking/manual-transfer-report";
+import type {SqlExecutor} from "../../../src/server/db/sql";
+import type {PoolClient} from "pg";
+let db:TestDb;
+beforeAll(async()=>{db=await cloneTestDb(resolveTestServer(),inject("templateDb"));});
+afterAll(async()=>{if(db)await destroyTestDb(db);});
+const exec=(c:PoolClient):SqlExecutor=>async<T>(sql:string,params:unknown[]) =>(await c.query(sql,params)).rows as T[];
+async function fixture(c:PoolClient,elapsed:number){
+ const w=await mkWorld(c);const at=new Date(Date.now()-elapsed);
+ const o=await mkOrder(c,w.ref(w.u1,w.is1),{payment_mode:"MANUAL_TRANSFER",created_at:at,deposit_due_at:new Date(at.getTime()+600000),hold_expires_at:new Date(at.getTime()+1200000)});
+ const i=await mkOrderItem(c,{orderId:o.id,sessionId:w.s1.id,sessionSeatId:w.s1a.id});
+ await mkHold(c,{orderId:o.id,orderItemId:i.id,sessionSeatId:w.s1a.id});
+ return {w,o};
+}
+it("accepts a report in grace, protects seats and does not create payment or ticket",()=>db.rolledBack(async c=>{
+ const {w,o}=await fixture(c,660000);
+ const first=await reportTransferInTx(exec(c),o.id,w.u1.id);
+ expect(first.changed).toBe(true);
+ expect(await reportTransferInTx(exec(c),o.id,w.u1.id)).toEqual({...first,changed:false});
+ const {rows:[r]}=await c.query("SELECT o.status,o.deposit_reported_at,h.status AS hold,(SELECT count(*)::int FROM payments WHERE order_id=o.id) AS payments,(SELECT count(*)::int FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=o.id) AS tickets FROM orders o JOIN seat_holds h ON h.order_id=o.id WHERE o.id=$1",[o.id]);
+ expect(r).toMatchObject({status:"PENDING",hold:"CONFIRMING",payments:0,tickets:0});
+ await expectDbError(c,"UPDATE orders SET deposit_reported_at=NULL WHERE id=$1",[o.id],{code:"23001"});
+}));
+it("rejects late reports, other accounts, timer extension and PG payment creation",()=>db.rolledBack(async c=>{
+ const {w,o}=await fixture(c,1260000);
+ await expect(reportTransferInTx(exec(c),o.id,w.u2.id)).rejects.toMatchObject({code:"NOT_FOUND"});
+ await expect(reportTransferInTx(exec(c),o.id,w.u1.id)).rejects.toMatchObject({code:"HOLD_EXPIRED"});
+ await expectDbError(c,"UPDATE orders SET hold_expires_at=hold_expires_at+interval '1 second' WHERE id=$1",[o.id],{code:"23001"});
+ await c.query("SAVEPOINT pg_guard");
+ await expect(mkPayment(c,o.id)).rejects.toMatchObject({code:"23514"});
+ await c.query("ROLLBACK TO SAVEPOINT pg_guard");await c.query("RELEASE SAVEPOINT pg_guard");
+}));

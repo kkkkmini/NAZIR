@@ -201,7 +201,7 @@ async function preCleanup(deps: CreateOrderDeps, input: CreateOrderInput): Promi
             `WITH s AS (SELECT "identity_subject_id" FROM "identity_sessions"
                          WHERE "token_hash" = $1 AND "browser_binding_hash" = $2 AND "status" = 'ACTIVE' AND "expires_at" > now() AND "purpose" = 'BOOKING')
              SELECT o."id" FROM "orders" o
-              WHERE EXISTS (SELECT 1 FROM s) AND o."status" = 'PENDING' AND o."hold_expires_at" <= now()
+              WHERE EXISTS (SELECT 1 FROM s) AND o."status" = 'PENDING' AND o."deposit_reported_at" IS NULL AND o."hold_expires_at" <= now()
                 AND ((o."identity_subject_id" IN (SELECT "identity_subject_id" FROM s) AND o."show_session_id" = $3::uuid)
                      OR o."id" IN (SELECT h."order_id" FROM "seat_holds" h WHERE h."session_seat_id" = ANY($4::uuid[]) AND h."status" = 'ACTIVE'))
               ORDER BY o."id" LIMIT $5::int`,

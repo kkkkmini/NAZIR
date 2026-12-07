@@ -33,7 +33,7 @@ export async function runExpiryBatch(deps: BookingTxDeps, batchSize = EXPIRY_BAT
     fn: async (tx) =>
       (
         await tx<{ id: string }>(
-          `SELECT "id" FROM "orders" WHERE "status" = 'PENDING' AND "hold_expires_at" <= now() ORDER BY "hold_expires_at", "id" LIMIT $1::int`,
+          `SELECT "id" FROM "orders" WHERE "status" = 'PENDING' AND "deposit_reported_at" IS NULL AND "hold_expires_at" <= now() ORDER BY "hold_expires_at", "id" LIMIT $1::int`,
           [batchSize],
         )
       ).map((r) => r.id),

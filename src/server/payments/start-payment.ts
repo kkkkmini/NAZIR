@@ -135,9 +135,10 @@ async function body(tx: SqlExecutor, deps: StartPaymentDeps, input: StartPayment
   if (idem.kind === "replay") return { status: idem.responseStatus, body: idem.responseBody as StartPaymentBody };
 
   // Ownership is decided before any lock on the order's rows (no lock on another buyer's quota / order).
-  const [ref] = await tx<{ identity_subject_id: string }>(`SELECT "identity_subject_id" FROM "orders" WHERE "id" = $1::uuid`, [input.orderId]);
+  const [ref] = await tx<{ identity_subject_id: string; payment_mode: string }>(`SELECT "identity_subject_id", "payment_mode" FROM "orders" WHERE "id" = $1::uuid`, [input.orderId]);
   if (!ref || ref.identity_subject_id !== s.identity_subject_id) throw new AppError("NOT_FOUND", "주문을 찾을 수 없습니다.");
 
+  if(ref.payment_mode==="MANUAL_TRANSFER")throw new AppError("INVALID_STATE_TRANSITION","계좌이체 주문은 PG 결제를 시작할 수 없습니다.");
   const locked = await lockOrderForPayment(tx, input.orderId);
   if (!locked) throw new AppError("NOT_FOUND", "주문을 찾을 수 없습니다.");
   const order = locked.snapshot;
