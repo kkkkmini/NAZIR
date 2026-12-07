@@ -252,7 +252,7 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
         requestHash: transfer?requestHash({sessionId:req.sessionId,sessionSeatIds:req.sessionSeatIds,contactDigest:mac(deps.rateLimit.keys.keys.get(deps.rateLimit.keys.currentVersion)!,"manual-order-idempotency",JSON.stringify(transfer)).toString("hex")}):createOrderRequestHash(req),
       });
       if (idem.kind === "replay") {
-        const access = idem.resourceId ? await renewAccess(tx, idem.resourceId, input.bindingHash, random) : null;
+        const access = !transfer && idem.resourceId ? await renewAccess(tx, idem.resourceId, input.bindingHash, random) : null;
         return { status: 201, body: idem.responseBody as OrderCreatedBody, replayed: true, access };
       }
 
@@ -369,7 +369,7 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       await tx(`INSERT INTO "order_status_logs" ("order_id", "from_status", "to_status", "source") VALUES ($1::uuid, NULL, 'PENDING', 'API')`, [order.id]);
 
       const token = random(32).toString("base64url");
-      const [acc] = await tx<{ max_age: unknown }>(
+      const [acc] = transfer ? [] : await tx<{ max_age: unknown }>(
         `INSERT INTO "order_access_sessions" ("order_id", "token_hash", "browser_binding_hash", "scope", "status", "expires_at")
          SELECT $1::uuid, $2, $3, 'CONFIRMATION_VIEW', 'ACTIVE',
                 LEAST(COALESCE(ss."ends_at", ss."starts_at") + $5::bigint * interval '1 millisecond', now() + $6::bigint * interval '1 millisecond')
@@ -397,7 +397,7 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
         status: 201,
         body,
         replayed: false,
-        access: { cookieName: accessCookieName(order.id), token, maxAgeSeconds: Math.max(1, Number(acc.max_age)) },
+        access: transfer ? null : { cookieName: accessCookieName(order.id), token, maxAgeSeconds: Math.max(1, Number(acc.max_age)) },
       };
     },
   });

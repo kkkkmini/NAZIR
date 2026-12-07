@@ -21,6 +21,9 @@ import { AppError, retryAfterHeader, toErrorResponse } from "../lib/errors";
 import type { SecurityConfig } from "../lib/secrets";
 import { createOrder, parseCreateOrderBody, type CreateOrderDeps } from "./create-order";
 import { idempotencyKeyHash, parseIdempotencyKey } from "./idempotency";
+import {parseTransferContact,manualTransferDevEnabled} from "./manual-transfer-customer";
+import {reportTransfer} from "./manual-transfer-report";
+import {normalizeOrderId} from "./order-read-access";
 
 export const MAX_ORDER_BODY_BYTES = 4096;
 
@@ -69,7 +72,7 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-export async function handleCreateOrder(request: Request, deps: OrderRouteDeps): Promise<Response> {
+export async function handleCreateOrder(request: Request, deps: OrderRouteDeps, manual=false): Promise<Response> {
   try {
     const cookies = request.headers.get("cookie");
     const binding = readCookie(cookies, BINDING_COOKIE);
@@ -81,17 +84,38 @@ export async function handleCreateOrder(request: Request, deps: OrderRouteDeps):
     if (!isValidToken(token)) throw new AppError("IDENTITY_SESSION_REQUIRED", "본인인증이 필요합니다.");
     await deps.limitRequest?.(request,sha256Hex(token),sha256Hex(binding!));
     const key = parseIdempotencyKey(request.headers.get("idempotency-key"));
-    const body = parseCreateOrderBody(await readJson(request));
+    const raw=await readJson(request);
+    let transferContact:ReturnType<typeof parseTransferContact>|undefined;
+    let body;
+    if(manual){
+      if(!manualTransferDevEnabled(process.env))throw new AppError("INVALID_STATE_TRANSITION","계좌이체 예매가 활성화되지 않았습니다.");
+      if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new AppError("VALIDATION_FAILED","요청 형식이 올바르지 않습니다.");
+      const {customerName,customerPhone,depositSenderName,...booking}=raw as Record<string,unknown>;
+      transferContact=parseTransferContact({customerName,customerPhone,depositSenderName});body=parseCreateOrderBody(booking);
+    }else body=parseCreateOrderBody(raw);
 
-    const result = await createOrder(deps.order(), {
+    const result = await createOrder({...deps.order(),allowManualTransfer:manual}, {
       sessionTokenHash: sha256Hex(token),
       bindingHash: sha256Hex(binding!),
       idempotencyKeyHash: idempotencyKeyHash(key),
       request: body,
+      transferContact,
     });
     const cookie = result.access ? serializeHostCookie(result.access.cookieName, result.access.token, result.access.maxAgeSeconds) : undefined;
     return respond(result.body, result.status, {}, cookie);
   } catch (e) {
     return fail(e);
   }
+}
+
+export async function handleTransferReport(request:Request,deps:OrderRouteDeps,rawId:string):Promise<Response>{
+ try{
+ if(!manualTransferDevEnabled(process.env))throw new AppError("INVALID_STATE_TRANSITION","계좌이체 예매가 활성화되지 않았습니다.");
+ const id=normalizeOrderId(rawId);const cookies=request.headers.get("cookie");const binding=readCookie(cookies,BINDING_COOKIE);
+ if(!isValidBindingValue(binding??undefined))throw new AppError("BROWSER_BINDING_REQUIRED","브라우저 확인이 필요합니다.");
+ const security=deps.security();assertCsrf(request.headers,security.appOrigin,security.csrfKeys,binding);
+ const token=readCookie(cookies,IDENTITY_SESSION_COOKIE);if(!isValidToken(token))throw new AppError("IDENTITY_SESSION_REQUIRED","카카오 인증이 필요합니다.");
+ const tokenHash=sha256Hex(token),bindingHash=sha256Hex(binding!);await deps.limitRequest?.(request,tokenHash,bindingHash);
+ return respond(await reportTransfer(deps.order().tx,id,{tokenHash,bindingHash}),200);
+ }catch(e){return fail(e);}
 }

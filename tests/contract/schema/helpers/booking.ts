@@ -63,14 +63,14 @@ export function bookingFixtures(db: TestDb, prisma: () => PrismaClient, piiKeys:
     return { sessionId: s.id, seats };
   }
 
-  async function person(o: { subjectId?: string; expiresInMs?: number } = {}): Promise<BookingPerson> {
+  async function person(o: { subjectId?: string; expiresInMs?: number; provider?:"MOCK"|"KAKAO" } = {}): Promise<BookingPerson> {
     const subjectId = o.subjectId ?? (await mkSubject(db)).id;
     const token = randomBytes(32).toString("base64url");
     const binding = randomBytes(32).toString("base64url");
     const [s] = await q<{ id: string }>(
       `WITH v AS (
          INSERT INTO identity_verifications (purpose, provider, provider_transaction_id, browser_binding_hash, state_nonce_hash, status, identity_subject_id, expires_at, verified_name, verified_phone, verified_at)
-         VALUES ('BOOKING', 'MOCK', $1, $2, $3, 'CONSUMED', $4, now() + interval '10 min', $5, $6, now()) RETURNING id)
+         VALUES ('BOOKING', $9, $1, $2, $3, 'CONSUMED', $4, now() + interval '10 min', $5, $6, now()) RETURNING id)
        INSERT INTO identity_sessions (identity_verification_id, identity_subject_id, purpose, token_hash, browser_binding_hash, status, expires_at)
        SELECT v.id, $4, 'BOOKING', $7, $2, 'ACTIVE', now() + $8::int * interval '1 millisecond' FROM v RETURNING id`,
       [
@@ -78,10 +78,11 @@ export function bookingFixtures(db: TestDb, prisma: () => PrismaClient, piiKeys:
         sha256Hex(binding),
         `n-${randomUUID()}`,
         subjectId,
-        encryptPii(piiKeys, "identity_verifications.verified_name", "홍길동"),
-        encryptPii(piiKeys, "identity_verifications.verified_phone", "01012345678"),
+        o.provider==="KAKAO"?null:encryptPii(piiKeys, "identity_verifications.verified_name", "홍길동"),
+        o.provider==="KAKAO"?null:encryptPii(piiKeys, "identity_verifications.verified_phone", "01012345678"),
         sha256Hex(token),
         o.expiresInMs ?? 30 * 60_000,
+        o.provider??"MOCK",
       ],
     );
     return { subjectId, sessionId: s.id, token, binding };

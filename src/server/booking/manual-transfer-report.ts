@@ -4,6 +4,7 @@ import { lockOrderForPayment,lockOrderPayments,UUID } from "../payments/tx-commo
 import { lockBookingSession } from "./session-lock";
 import { runBookingTx,type BookingTxDeps } from "./tx";
 import { lockSeatsSorted } from "./locks";
+import {requireKakaoBookingIdentity} from "./manual-transfer-customer";
 
 /** Internal domain operation. Caller must authenticate; not an HTTP route and does NOT approve a payment. */
 export async function reportTransferInTx(tx:SqlExecutor,orderId:string,subjectId:string){
@@ -33,6 +34,7 @@ export async function reportTransfer(deps:BookingTxDeps,orderId:string,session:{
  return runBookingTx(deps,{name:"transfer.report",fn:async tx=>{
  const s=await lockBookingSession(tx,session.tokenHash,session.bindingHash);
  if(s.purpose!=="BOOKING")throw new AppError("SESSION_PURPOSE_MISMATCH","예매 인증이 필요합니다.");
+ await requireKakaoBookingIdentity(tx,s);
  return reportTransferInTx(tx,orderId,s.identity_subject_id);
  }});
 }

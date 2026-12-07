@@ -73,7 +73,7 @@ export async function requireOrderReadAccess(tx: SqlExecutor, c: ReadCredentials
     const rows = await tx<{ id: string }>(
       "UPDATE order_access_sessions SET last_used_at = now(), updated_at = now() " +
       "WHERE order_id = $1::uuid AND token_hash = $2 AND browser_binding_hash = $3 " +
-      "AND scope = 'CONFIRMATION_VIEW' AND status = 'ACTIVE' AND expires_at > now() RETURNING id",
+      "AND scope = 'CONFIRMATION_VIEW' AND status = 'ACTIVE' AND expires_at > now() AND EXISTS (SELECT 1 FROM orders o WHERE o.id=order_access_sessions.order_id AND o.payment_mode='PG') RETURNING id",
       [orderId, c.accessHash, c.bindingHash],
     );
     if (rows.length === 1) return "ORDER_ACCESS";

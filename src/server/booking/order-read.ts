@@ -25,6 +25,10 @@ export interface OrderView {
   totalAmount: number;
   currency: string;
   holdExpiresAt: string;
+  paymentMode?: "MANUAL_TRANSFER";
+  depositDueAt?: string;
+  depositReportedAt?: string|null;
+  transferPhase?: "DEPOSIT_OPEN"|"REPORT_ONLY"|"RELEASE_DUE"|"REPORTED"|"CLOSED";
   serverNow: string;
   createdAt: string;
   paidAt: string | null;
@@ -90,11 +94,11 @@ const projection = (detail: boolean) => `SELECT jsonb_build_object(
     'price', oi.price, 'ticketNumber', t.ticket_number, 'ticketStatus', t.status) ORDER BY oi.session_seat_id)
     FROM order_items oi JOIN session_seats seat ON seat.id = oi.session_seat_id
     JOIN seats s ON s.id = seat.seat_id LEFT JOIN tickets t ON t.order_item_id = oi.id
-    WHERE oi.order_id = o.id), '[]'::jsonb)) AS body,
-  (o.status = 'PENDING' AND o.hold_expires_at > statement_timestamp()
+    WHERE oi.order_id = o.id), '[]'::jsonb)) || CASE WHEN o.payment_mode='MANUAL_TRANSFER' THEN jsonb_build_object('paymentMode','MANUAL_TRANSFER','depositDueAt',o.deposit_due_at,'depositReportedAt',o.deposit_reported_at,'transferPhase',CASE WHEN o.status<>'PENDING' THEN 'CLOSED' WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END) ELSE '{}'::jsonb END AS body,
+  (o.payment_mode='PG' AND o.status = 'PENDING' AND o.hold_expires_at > statement_timestamp()
     AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.status IN ('CONFIRMING','UNKNOWN','SUCCEEDED'))
     AND NOT EXISTS (SELECT 1 FROM seat_holds h WHERE h.order_id = o.id AND h.status = 'CONFIRMING')) AS can_cancel,
-  (o.status = 'PENDING'
+  (o.payment_mode='PG' AND o.status = 'PENDING'
     AND o.hold_expires_at >= statement_timestamp() + ${MIN_HOLD_REMAINING_FOR_START_MS} * interval '1 millisecond'
     AND sh.status = 'PUBLISHED' AND ss.sales_status = 'ON_SALE' AND ss.starts_at > statement_timestamp()
     AND (sh.sales_opens_at IS NULL OR sh.sales_opens_at <= statement_timestamp())
@@ -107,7 +111,7 @@ const projection = (detail: boolean) => `SELECT jsonb_build_object(
   (SELECT jsonb_build_object('paymentId', p.id, 'status', p.status) FROM payments p
     WHERE p.order_id = o.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS latest_payment,
   CASE WHEN o.status = 'PAID' THEN (SELECT jsonb_build_object(
-    'methodLabel', CASE WHEN p.method_type = 'CARD' THEN '신용·체크카드'
+    'methodLabel', CASE WHEN p.method_type='BANK_TRANSFER' THEN '계좌이체' WHEN p.method_type = 'CARD' THEN '신용·체크카드'
       WHEN p.easy_pay_provider = 'TOSSPAY' THEN '토스페이'
       WHEN p.easy_pay_provider = 'NAVERPAY' THEN '네이버페이'
       ELSE '간편결제' END, 'paidAt', o.paid_at)
