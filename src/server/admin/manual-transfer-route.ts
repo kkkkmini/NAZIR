@@ -8,6 +8,7 @@ import {claimExceptionReturn,verifyExceptionReturn} from "./manual-transfer-exce
 import {expireManualTransferInTx,cancelUnpaidManualTestInTx,rejectUnfundedReportInTx} from "../booking/order-lifecycle";
 import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
 import {setManualTestSales} from "./manual-transfer-sales";
+import {readManualHealth} from "./manual-transfer-health";
 import {readManualCashReport,readManualMirrorStatus,manualCashCsv} from "./manual-transfer-cash";
 import {WORKLIST_JOINS,WORKLIST_FILTERS,readManualWorkCounts} from "./manual-transfer-worklist";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
@@ -222,5 +223,14 @@ export async function handleManualCash(request:Request,deps:TransferAdminDeps):P
  if(data===null)return unauthorized();
  if(format==="csv")return new Response(manualCashCsv(data.items),{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=NAZIR-test-cash.csv","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
  return response(data,200);
+ }catch(e){return failure(e);}
+}
+
+export async function handleManualHealth(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ const session=token(request);if(!isValidToken(session))return unauthorized();
+ const data=await deps.tx(async tx=>await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true)?readManualHealth(tx):null);
+ return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }

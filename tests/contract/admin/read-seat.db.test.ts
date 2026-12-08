@@ -2,6 +2,7 @@ import { afterAll,beforeAll,describe,expect,inject,it } from 'vitest';
 import { cloneTestDb,destroyTestDb,resolveTestServer,type TestDb } from '../schema/helpers/pg';
 import { mkWorld,mkAdmin,mkOrder,mkOrderItem,mkHold,mkPayment } from '../schema/helpers/fixtures';
 import { adminDetail,adminSessionSeats,listAdmin,parseList,parseMockContactSearch,searchMockContacts } from '../../../src/server/admin/queries';
+import {readManualHealth} from "../../../src/server/admin/manual-transfer-health";
 import {setManualTestSales} from "../../../src/server/admin/manual-transfer-sales";
 import {readManualWorkCounts} from "../../../src/server/admin/manual-transfer-worklist";
 import { changeSeat } from '../../../src/server/admin/seat-mutations';
@@ -101,4 +102,11 @@ it("manual session pause/resume changes only the sales setting and records audit
  expect(await setManualTestSales(exec(c),a.id,w.s1.id,"PAUSED")).toMatchObject({changed:false});
  expect(await setManualTestSales(exec(c),a.id,w.s1.id,"ON_SALE")).toMatchObject({changed:true,salesStatus:"ON_SALE"});
  expect((await c.query("SELECT count(*)::int AS n FROM admin_audit_logs WHERE target_id=$1 AND action='MANUAL_SALES_CONTROL'",[w.s1.id])).rows[0].n).toBe(2);
+}));
+
+it("manual health reports known inconsistent order/hold/history and never mutates state",()=>db.rolledBack(async c=>{
+ const w=await mkWorld(c),at=new Date(Date.now()-1260000);
+ const o=await mkOrder(c,w.ref(w.u1,w.is1),{payment_mode:"MANUAL_TRANSFER",created_at:at,deposit_due_at:new Date(at.getTime()+600000),hold_expires_at:new Date(at.getTime()+1200000)});
+ expect(await readManualHealth(exec(c))).toMatchObject({orderMismatch:1,missingHistory:1,dueUnreported:1,protectedReported:0});
+ expect((await c.query("SELECT status FROM orders WHERE id=$1",[o.id])).rows[0].status).toBe("PENDING");
 }));
