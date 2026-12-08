@@ -30,6 +30,11 @@ it("creates one real manual order with immutable 10/20 window, report, bank appr
  expect(await confirmBankReceipt(fx.txDeps(),admin.id,a.body.orderId,evidence)).toMatchObject({kind:"sold",tickets:[expect.objectContaining({ticketNumber:expect.stringMatching(/^NZR-/)})]});
  expect(await confirmBankReceipt(fx.txDeps(),admin.id,a.body.orderId,evidence)).toMatchObject({kind:"already_applied"});
  const [counts]=await fx.q("SELECT count(*)::int AS n FROM payments WHERE order_id=$1",[a.body.orderId]);expect(counts.n).toBe(1);
+ const extra={...evidence,transactionReference:randomUUID()};
+ expect(await confirmBankReceipt(fx.txDeps(),admin.id,a.body.orderId,extra)).toMatchObject({kind:"exception",reason:"ALREADY_PAID"});
+ expect(await listTransferReceiptReviews(fx.q,a.body.orderId)).toMatchObject({items:[{reason:"ALREADY_PAID",allocation:"UNALLOCATED",amountWon:"40000"}]});
+ const [after]=await fx.q("SELECT count(*)::int AS n FROM payments WHERE order_id=$1",[a.body.orderId]);expect(after.n).toBe(1);
+ const [ticketCount]=await fx.q("SELECT count(*)::int AS n FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1",[a.body.orderId]);expect(ticketCount.n).toBe(1);
  expect((await fx.state(a.body.orderId)).status).toBe("PAID");
 });
 it("refuses manual create through legacy identity and when server opt-in is absent",async()=>{

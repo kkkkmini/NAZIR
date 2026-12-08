@@ -32,7 +32,7 @@ export function ManualTransferPanel({orderId,onChanged}:{orderId:string;onChange
  </div></section>;
 }
 function ConfirmReceipt({row,done}:{row:Row;done:(m:string)=>void}){
- const [ref,setRef]=useState(""),[amount,setAmount]=useState(row.total_amount),[time,setTime]=useState(""),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [ref,setRef]=useState(""),[amount,setAmount]=useState(row.status==="PENDING"?row.total_amount:""),[time,setTime]=useState(""),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const inFlight=useRef(false);
  const [completed,setCompleted]=useState(false);
  async function confirm(){
@@ -40,8 +40,9 @@ function ConfirmReceipt({row,done}:{row:Row;done:(m:string)=>void}){
  try{
  const receivedAt=time.length===16?time+":00+09:00":time+"+09:00";
  const r=await adminClient().request<Result>("/admin/manual-transfer/confirm",{method:"POST",body:{orderId:row.id,amountWon:Number(amount),receivedAt,transactionReference:ref}});
- if(r.kind==="sold"||r.kind==="already_applied"){setCompleted(true);done("입금 확인 및 예매 확정이 완료되었습니다.");}
- else if(r.kind==="exception"){setVerified(false);const message=(REASON[r.reason??""]??"검토 필요")+" · 입금 기록은 보존했으며 자동 발권하지 않았습니다.";setError(message);done(message);}
+ if(r.kind==="sold"){setCompleted(true);done("입금 확인 및 예매 확정이 완료되었습니다.");}
+ else if(r.kind==="already_applied"){setCompleted(true);done("이미 이 주문의 결제에 연결된 거래입니다. 새 발권이나 환불을 실행하지 않았습니다.");}
+ else if(r.kind==="exception"){setVerified(false);const message=(REASON[r.reason??""]??"검토 필요")+" · 입금 기록은 보존했으며 자동 발권하지 않았습니다.";done(message);}
  else throw Error("처리 결과를 확인하지 못했습니다.");
  }catch(e){setError(errorText(e)+" 같은 거래 정보로 다시 확인할 수 있습니다.");}finally{setBusy(false);inFlight.current=false;}}
  return <form className="flex flex-col gap-3" onSubmit={e=>{e.preventDefault();void confirm();}}>
