@@ -65,3 +65,6 @@ A18 0d8f518d0669497b0326089ae94fe3417bdc3cf2 pushed. Manual service status now s
 
 ## A20: Sheets config CI correction
 A17 3d34720c178dc17c9e211003d781a0876e5b29cf CI 48052135091 passed both jobs. A18 CI 48052304816 DB passed, check failed one new unit test due to double-escaped numeric regex in manual Sheets target validation. Corrected three regex literals without changing permissions or validation intent. A19 b97791f80614887669c2e8481e9e605e816ac2c0 CI 48052723088 pending at inspection. No deploy or external writes. Exact SHA from commit, CI pending.
+
+## A21: manual admin order workspace redesign
+A20 2fc6713b613d9524e23cc8995450efdde11e7650 CI 48052847411 success (including A19). Owner chose GPT UX/layout/frontend through complete 1st pass, Claude final review/polish only. A21 replaces manual order detail's stacked duplicate cards with financial summary, contextual buyer/session/seats and one action workspace (receipt/cancel, ticket refund, history). Initial tab follows worklist/refund context; retain drafts across tab change. Primary receipt action before exception/support; refresh child views from parent, preserve authorization and server APIs, no fake evidence. Legacy pages remain. New scoped CSS uses current tokens. No deployment/browser QA yet. Exact SHA from commit, CI pending.

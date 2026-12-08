@@ -10,10 +10,10 @@ const won=(v:string|number)=>Number(v).toLocaleString("ko-KR")+"원";
 const kst=(v:string)=>new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"});
 const iso=(v:string)=>new Date((v.length===16?v+":00":v)+"+09:00").toISOString();
 const err=(e:unknown)=>e instanceof Error?e.message:"요청을 처리하지 못했습니다.";
-export function ManualRefundPanel({orderId,onChanged}:{orderId:string;onChanged:()=>void}){
+export function ManualRefundPanel({orderId,onChanged,refreshKey}:{orderId:string;onChanged:()=>void;refreshKey?:number|null}){
  const {me}=useAdminSession();
  const [view,setView]=useState<View|null>(null),[revision,setRevision]=useState(0),[error,setError]=useState(""),[notice,setNotice]=useState("");
- useEffect(()=>{if(me.role!=="SUPER_ADMIN")return;const c=new AbortController();const timer=window.setTimeout(async()=>{try{const v=await adminClient().request<View>(path+"?orderId="+encodeURIComponent(orderId),{signal:c.signal});if(!c.signal.aborted){setView(v);setError("");}}catch(e){if(!c.signal.aborted){setView(null);setError(err(e));}}},0);return()=>{clearTimeout(timer);c.abort();};},[orderId,revision,me.role]);
+ useEffect(()=>{if(me.role!=="SUPER_ADMIN")return;const c=new AbortController();const timer=window.setTimeout(async()=>{try{const v=await adminClient().request<View>(path+"?orderId="+encodeURIComponent(orderId),{signal:c.signal});if(!c.signal.aborted){setView(v);setError("");}}catch(e){if(!c.signal.aborted){setView(null);setError(err(e));}}},0);return()=>{clearTimeout(timer);c.abort();};},[orderId,revision,me.role,refreshKey]);
  const done=(message:string)=>{setNotice(message);setRevision(n=>n+1);onChanged();};
  return <section className="adm-panel" aria-label="수동 환불"><div className="adm-panel-head"><h2>환불 처리</h2><span className="adm-spacer"/><button className="adm-btn adm-btn-sm" type="button" onClick={()=>setRevision(n=>n+1)}>새로고침</button></div><div className="adm-panel-body flex flex-col gap-3">
  <p>격리 테스트 전용 · 실제 송금 금지. 기존 테스트 전액 환불 기준이며 반환 좌석은 재판매 전 확인이 필요합니다.</p>
