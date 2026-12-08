@@ -19,6 +19,7 @@ const TARGET_LABEL: Record<string, string> = {
   ORDER: "주문",
   REFUND: "환불",
   BANK_RECEIPT:"입금 증빙",
+  SHOW_SESSION:"공연 회차",
   REVIEW_CASE: "확인 필요 사안",
   SESSION_SEAT: "회차 좌석",
   OUTBOX_EVENT: "연동 이벤트",
@@ -26,6 +27,7 @@ const TARGET_LABEL: Record<string, string> = {
 
 function targetHref(type: string, id: string | null): string | undefined {
   if(!id)return undefined;
+  if (type === "SHOW_SESSION") return `/admin/seats?session=${id}`;
   if (type === "ORDER") return `/admin/orders/${id}`;
   if (type === "REVIEW_CASE") return `/admin/review-cases/${id}`;
   return undefined;

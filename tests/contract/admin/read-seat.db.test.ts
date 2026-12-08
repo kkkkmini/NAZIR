@@ -2,6 +2,7 @@ import { afterAll,beforeAll,describe,expect,inject,it } from 'vitest';
 import { cloneTestDb,destroyTestDb,resolveTestServer,type TestDb } from '../schema/helpers/pg';
 import { mkWorld,mkAdmin,mkOrder,mkOrderItem,mkHold,mkPayment } from '../schema/helpers/fixtures';
 import { adminDetail,adminSessionSeats,listAdmin,parseList,parseMockContactSearch,searchMockContacts } from '../../../src/server/admin/queries';
+import {setManualTestSales} from "../../../src/server/admin/manual-transfer-sales";
 import {readManualWorkCounts} from "../../../src/server/admin/manual-transfer-worklist";
 import { changeSeat } from '../../../src/server/admin/seat-mutations';
 import { encryptPii } from '../../../src/server/lib/crypto/pii';
@@ -91,4 +92,13 @@ it("isolated manual contact search and work counts exclude PG and preserve maske
  expect(await adminDetail(exec(c),"orders",order.id,()=>keys)).toMatchObject({customerName:"테****"});
  expect(await adminDetail(exec(c),"orders",order.id,()=>keys,false,true)).toMatchObject({customerName:"테스트관리",paymentMode:"MANUAL_TRANSFER"});
  expect(await readManualWorkCounts(exec(c))).toMatchObject({pending:1,due:1,reported:0,unresolved:0,refunds:0,requests:0});
+}));
+
+it("manual session pause/resume changes only the sales setting and records audit once",()=>db.rolledBack(async c=>{
+ const w=await mkWorld(c),a=await mkAdmin(c);
+ await c.query("UPDATE show_sessions SET starts_at=clock_timestamp()+interval '2 days',ends_at=clock_timestamp()+interval '2 days 2 hours' WHERE id=$1",[w.s1.id]);
+ expect(await setManualTestSales(exec(c),a.id,w.s1.id,"PAUSED")).toMatchObject({changed:true,salesStatus:"PAUSED"});
+ expect(await setManualTestSales(exec(c),a.id,w.s1.id,"PAUSED")).toMatchObject({changed:false});
+ expect(await setManualTestSales(exec(c),a.id,w.s1.id,"ON_SALE")).toMatchObject({changed:true,salesStatus:"ON_SALE"});
+ expect((await c.query("SELECT count(*)::int AS n FROM admin_audit_logs WHERE target_id=$1 AND action='MANUAL_SALES_CONTROL'",[w.s1.id])).rows[0].n).toBe(2);
 }));

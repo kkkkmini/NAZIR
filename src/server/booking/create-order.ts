@@ -328,6 +328,8 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
         customerName=encryptPii(deps.piiKeys,"orders.customer_name",decryptPii(deps.piiKeys,"identity_verifications.verified_name",v.verified_name));
         customerPhone=encryptPii(deps.piiKeys,"orders.customer_phone",decryptPii(deps.piiKeys,"identity_verifications.verified_phone",v.verified_phone));
       }
+      // Serialize manual starts against an operator pause before the final clock/state recheck.
+      if(transfer)await tx(`SELECT id FROM show_sessions WHERE id=$1::uuid FOR SHARE`,[req.sessionId]);
       // A request waiting on quota/seat locks must not cross the sales boundary unnoticed.
       const [freshSale] = await tx<{open:boolean}>(
         `SELECT (sh."status"='PUBLISHED' AND ss."sales_status"='ON_SALE'

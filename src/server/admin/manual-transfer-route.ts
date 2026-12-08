@@ -7,6 +7,7 @@ import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} fro
 import {claimExceptionReturn,verifyExceptionReturn} from "./manual-transfer-exception-return";
 import {expireManualTransferInTx,cancelUnpaidManualTestInTx,rejectUnfundedReportInTx} from "../booking/order-lifecycle";
 import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
+import {setManualTestSales} from "./manual-transfer-sales";
 import {WORKLIST_JOINS,WORKLIST_FILTERS,readManualWorkCounts} from "./manual-transfer-worklist";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
 import {requireAdminInTx} from "./session-store";
@@ -178,6 +179,28 @@ export async function handleManualWorkCounts(request:Request,deps:TransferAdminD
  if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
  const session=token(request);if(!isValidToken(session))return unauthorized();
  const data=await deps.tx(async tx=>await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true)?readManualWorkCounts(tx):null);
+ return data===null?unauthorized():response(data,200);
+ }catch(e){return failure(e);}
+}
+
+export async function handleManualSales(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ const session=token(request);if(!isValidToken(session))return unauthorized();
+ if(request.method==="GET"){
+ const data=await deps.tx(async tx=>await requireAdminInTx(tx,session,"SALES_CONTROL",deps.allowPasswordOnly,true)?tx(`SELECT ss.id,ss.sales_status AS "salesStatus" FROM show_sessions ss JOIN shows sh ON sh.id=ss.show_id WHERE sh.status='PUBLISHED' ORDER BY ss.starts_at,ss.id`,[]):null);
+ return data===null?unauthorized():response({items:data},200);
+ }
+ csrf(request,deps);
+ if(request.method!=="POST"||(request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).sort().join(",")!=="salesStatus,sessionId")throw invalid();
+ const {sessionId,salesStatus}=raw as Record<string,unknown>;
+ if(typeof sessionId!=="string"||!UUID.test(sessionId)||(salesStatus!=="PAUSED"&&salesStatus!=="ON_SALE"))throw invalid();
+ const data=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"SALES_CONTROL",deps.allowPasswordOnly,true);
+ return admin?setManualTestSales(tx,admin.id,sessionId,salesStatus):null;
+ });
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }

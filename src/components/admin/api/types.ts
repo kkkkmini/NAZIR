@@ -151,6 +151,9 @@ export interface AdminSeat {
   holdStatus: string | null;
   holdExpiresAt: string | null;
   displayStatus: SeatDisplayStatus;
+  orderId?:string|null;
+  paymentMode?:string|null;
+  depositReportedAt?:string|null;
   /** ACTIVE/CONFIRMING hold 행이 있음(만료됐지만 아직 정리되지 않은 hold 포함). */
   hasLiveHold: boolean;
   reserveReleaseEligible?: boolean;

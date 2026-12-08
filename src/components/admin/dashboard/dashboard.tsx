@@ -111,6 +111,7 @@ function LiveDashboard({manualTransfer}:{manualTransfer:boolean}) {
         <section>
           <div className="adm-sec-head">
             <h2>회차별 판매 현황</h2>
+            <Link className="adm-link" href="/admin/shows">회차 관리</Link>
           </div>
           {dir.status === "error" && !dir.data ? (
             <ErrorState error={dir.error} onRetry={dir.reload} title="회차 현황을 불러오지 못했습니다" />

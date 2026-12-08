@@ -139,6 +139,7 @@ export const INTAKE_PHYSICAL_LABEL: Record<string, string> = {
 
 export const AUDIT_ACTION: Record<string, string> = {
   ORDER_CONTACT_SEARCH: "예매자 검색",
+  MANUAL_SALES_CONTROL:"회차 판매 상태 변경",
   BANK_RECEIPT_RECORDED:"입금 증빙 기록",
   BANK_RECEIPT_APPROVED:"입금 확인·발권",
   BANK_RECEIPT_REVIEW_REQUIRED:"입금 예외 기록",

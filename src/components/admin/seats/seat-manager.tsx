@@ -441,7 +441,7 @@ function SeatInfo({ seat, sessionId, serverNow, onExpired, onMove }: { seat: Adm
           <dt>가격</dt>
           <dd>{formatWon(seat.price)}</dd>
           <dt>점유</dt>
-          <dd>{seat.holdStatus ? `${seat.holdStatus === "CONFIRMING" ? "결제 확인 중" : "예매 진행 중"}${seat.holdExpiresAt ? ` · ${formatDateTime(seat.holdExpiresAt, true)} 만료` : ""}` : "없음"}</dd>
+          <dd>{seat.holdStatus ? seat.paymentMode==="MANUAL_TRANSFER"&&seat.depositReportedAt?"입금 신고 · 관리자 확인까지 보호":`${seat.holdStatus === "CONFIRMING" ? "결제 확인 중" : "예매 진행 중"}${seat.holdExpiresAt&&seat.holdStatus==="ACTIVE" ? ` · ${formatDateTime(seat.holdExpiresAt, true)} 만료` : ""}` : "없음"}</dd>
           {seat.holdStatus==="ACTIVE"&&v==="HELD"&&seat.holdExpiresAt&&serverNow&&<><dt>남은 점유 시간</dt><dd><HoldCountdown key={`${seat.id}:${seat.holdExpiresAt}`} expiresAt={seat.holdExpiresAt} serverNow={serverNow} onExpired={onExpired}/></dd></>}
           <dt>작업</dt>
           <dd>{guide}</dd>
@@ -449,8 +449,8 @@ function SeatInfo({ seat, sessionId, serverNow, onExpired, onMove }: { seat: Adm
         {ops && seat.status === "SOLD" && <SeatOwner key={seat.id} seat={seat} sessionId={sessionId} onMove={onMove} />}
         {!ops && (seat.status === "SOLD" || v === "HELD") && (
           <p style={{ margin: "10px 0 0", fontSize: 12.5 }}>
-            <Link className="adm-link" href={`/admin/orders?sessionId=${sessionId}`}>
-              이 회차의 예매 보기
+            <Link className="adm-link" href={seat.orderId?`/admin/orders/${seat.orderId}?from=${encodeURIComponent(`/admin/seats?session=${sessionId}`)}`:`/admin/orders?sessionId=${sessionId}`}>
+              {seat.orderId?"해당 예매 상세":"이 회차의 예매 보기"}
             </Link>
           </p>
         )}
