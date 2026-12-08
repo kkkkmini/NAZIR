@@ -45,6 +45,6 @@ export function manualTransferDeliveryConfig(env:Env){
  const clientEmail=env.NAZIR_TRANSFER_SHEETS_CLIENT_EMAIL,privateKey=env.NAZIR_TRANSFER_SHEETS_PRIVATE_KEY;
  if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(orderId)||orderId===env.NAZIR_SHEETS_OP_ORDER_ID||orderId===env.NAZIR_SHEETS_PILOT_ORDER_ID||
  !/^[A-Za-z0-9_-]+$/.test(spreadsheetId)||spreadsheetId!==env.NAZIR_TRANSFER_SHEETS_APPROVED_SPREADSHEET_ID||[env.GOOGLE_SHEETS_SPREADSHEET_ID,env.NAZIR_SHEETS_PILOT_APPROVED_SPREADSHEET_ID,env.NAZIR_SHEETS_OP_APPROVED_SPREADSHEET_ID,env.NAZIR_SHEETS_OP_SPREADSHEET_ID].includes(spreadsheetId)||
- !/^\\d{1,15}$/.test(tab)||!Number.isSafeInteger(Number(tab))||!/^\\d{1,6}$/.test(cap)||Number(cap)<1||Number(cap)>100000||! /^[1-9]\\d{0,17}$/.test(seq)||!clientEmail||!privateKey)throw Error("TRANSFER_SHEETS_TARGET_INVALID");
+ !/^\d{1,15}$/.test(tab)||!Number.isSafeInteger(Number(tab))||!/^\d{1,6}$/.test(cap)||Number(cap)<1||Number(cap)>100000||!/^[1-9]\d{0,17}$/.test(seq)||!clientEmail||!privateKey)throw Error("TRANSFER_SHEETS_TARGET_INVALID");
  return {orderId,dbName:db.database,spreadsheetId,sheetId:Number(tab),sheetName:"ManualOrdersV2",rowCapacity:Number(cap),firstSequence:BigInt(seq),clientEmail,privateKey,timeoutMs:5000,schema:"v2" as const,environment:"preview" as const};
 }
