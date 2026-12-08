@@ -48,7 +48,18 @@ async function audit(tx:SqlExecutor,adminId:string,action:string,targetType:stri
  * No provider calls inside this function. No writes on inconsistent ownership; preserve VERIFYING for review.
  * Converted hold history remains immutable in meaning: completed refund_items remove it from derived quota.
  */
-export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:string,observation:CancelObservation,policy:SeatReturnPolicy,event: SettlementEventSink,expectedExcess?:{paymentId:string;cancelId:string;totalAmount:string;executedBy:string;refundType?:'SEAT'|'PAYMENT_EXCESS'}){
+type ExpectedRefund={paymentId:string;cancelId:string;totalAmount:string;executedBy:string;refundType?:'SEAT'|'PAYMENT_EXCESS'};
+type SettlementProof={kind:"PG";observation:CancelObservation;expectedExcess?:ExpectedRefund}|{kind:"MANUAL_TEST";referenceHash:string};
+export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:string,observation:CancelObservation,policy:SeatReturnPolicy,event: SettlementEventSink,expectedExcess?:ExpectedRefund){
+  return completeRefundWithProof(tx,id,adminId,{kind:"PG",observation,expectedExcess},policy,event);
+}
+/** Internal manual-transfer rehearsal only. Proof must already be persisted under the order lock.
+ * No PG identifiers or provider success flags are synthesized. */
+export async function completeManualTestRefund(tx:SqlExecutor,id:string,adminId:string,referenceHash:string,event:SettlementEventSink){
+  return completeRefundWithProof(tx,id,adminId,{kind:"MANUAL_TEST",referenceHash},"BLOCKED",event);
+}
+async function completeRefundWithProof(tx:SqlExecutor,id:string,adminId:string,proof:SettlementProof,policy:SeatReturnPolicy,event:SettlementEventSink){
+  const expectedExcess=proof.kind==="PG"?proof.expectedExcess:undefined;
   if((policy!=='AVAILABLE'&&policy!=='BLOCKED')||typeof event!=='function')throw conflict('INTEGRATION_NOT_CONFIGURED');
   const [ref]=await tx<{order_id:string}>(`SELECT order_id FROM refunds WHERE id=$1::uuid`,[id]);if(!ref)throw missing();
   const {order:o,payments,quota}=await lockOrder(tx,ref.order_id);
@@ -56,12 +67,19 @@ export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:st
   const r=refunds.find(x=>x.id===id);if(!r)throw missing();
   if(expectedExcess&&(r.refund_type!==(expectedExcess.refundType??'PAYMENT_EXCESS')||r.payment_id!==expectedExcess.paymentId||r.provider_refund_id!==expectedExcess.cancelId||String(r.total_amount)!==expectedExcess.totalAmount||r.pg_executed_by_admin_id!==expectedExcess.executedBy))throw conflict('REFUND_CHANGED');
   const p=payments.find(x=>x.id===r.payment_id);
-  if(!p||p.status!=='SUCCEEDED'||p.approved_amount===null||!p.provider_payment_id||r.provider!==p.provider||!r.provider_refund_id||r.pg_executed_by_admin_id===null)throw conflict('PAYMENT_NOT_VERIFIABLE');
+  if(!p||p.status!=='SUCCEEDED'||p.approved_amount===null||r.provider!==p.provider)throw conflict('PAYMENT_NOT_VERIFIABLE');
   if(r.refund_type!=='SEAT'&&r.refund_type!=='PAYMENT_EXCESS'||p.role!==(r.refund_type==='SEAT'?'PRIMARY':'EXCESS'))throw conflict('ROLE_MISMATCH');
-  const linked=await tx<{provider_refund_id:string}>(`SELECT provider_refund_id FROM refunds WHERE provider=$1 AND provider_refund_id=$2 AND id<>$3::uuid`,[p.provider,r.provider_refund_id,id]);
   const total=BigInt(r.total_amount);
-  const decision=assessCancelEvidence({provider:p.provider,paymentKey:p.provider_payment_id,merchantRef:p.merchant_payment_ref,currency:p.currency,total,providerRefundId:r.provider_refund_id,alreadyLinkedIds:linked.map(x=>x.provider_refund_id)},observation);
-  if(decision.kind!=='MATCHED')throw conflict('REFUND_EVIDENCE_NOT_MATCHED');
+  if(proof.kind==="PG"){
+    if(p.provider==="MANUAL_TRANSFER"||!p.provider_payment_id||!r.provider_refund_id||r.pg_executed_by_admin_id===null)throw conflict('PAYMENT_NOT_VERIFIABLE');
+    const linked=await tx<{provider_refund_id:string}>(`SELECT provider_refund_id FROM refunds WHERE provider=$1 AND provider_refund_id=$2 AND id<>$3::uuid`,[p.provider,r.provider_refund_id,id]);
+    const decision=assessCancelEvidence({provider:p.provider,paymentKey:p.provider_payment_id,merchantRef:p.merchant_payment_ref,currency:p.currency,total,providerRefundId:r.provider_refund_id,alreadyLinkedIds:linked.map(x=>x.provider_refund_id)},proof.observation);
+    if(decision.kind!=='MATCHED')throw conflict('REFUND_EVIDENCE_NOT_MATCHED');
+  }else{
+    if(p.provider!=="MANUAL_TRANSFER"||r.refund_type!=="SEAT"||p.provider_payment_id!==null||r.provider_refund_id!==null||r.pg_executed_by_admin_id!==null||!/^[a-f0-9]{64}$/.test(proof.referenceHash))throw conflict('MANUAL_REFUND_NOT_VERIFIABLE');
+    const facts=await tx(`SELECT id FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=$1::uuid AND action='MANUAL_REFUND_OUTGOING_VERIFIED' AND after_data->>'referenceHash'=$2 AND after_data->>'amountWon'=$3 AND after_data->>'paymentId'=$4`,[id,proof.referenceHash,total.toString(),p.id]);
+    if(facts.length!==1)throw conflict('REFUND_EVIDENCE_NOT_MATCHED');
+  }
   if(r.status==='COMPLETED')return {id,status:'COMPLETED' as const,changed:false,orderStatus:o.status,releasedSeats:0};
   if(r.status!=='VERIFYING')throw conflict('REFUND_NOT_VERIFYING');
   const completed=refunds.filter(x=>x.payment_id===p.id&&x.status==='COMPLETED').reduce((n,x)=>n+BigInt(x.total_amount),BigInt(0));
@@ -78,7 +96,7 @@ export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:st
     if(holds.length!==items.length||holds.some(h=>h.status!=='CONVERTED'))throw conflict('HOLD_INCONSISTENT');
     const tickets=await tx<{id:string;order_item_id:string;status:string}>(`SELECT id,order_item_id,status FROM tickets WHERE order_item_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,[items.map(i=>i.id)]);
     if(tickets.length!==items.length||tickets.some(t=>t.status!=='ISSUED'))throw conflict('TICKET_NOT_ELIGIBLE');
-    if(expectedExcess?.refundType==='SEAT')await verifyRecordedSeatIntake(tx,id);
+    if(expectedExcess?.refundType==='SEAT'||proof.kind==="MANUAL_TEST")await verifyRecordedSeatIntake(tx,id);
     // Never return inventory to sale after closure or performance start. A caller's
     // AVAILABLE request is only an upper bound; paper-ticket eligibility remains external.
     const [sale]=await tx<{sellable:boolean}>(`SELECT (ss.sales_status='ON_SALE' AND c.t<ss.starts_at-${SALES_CUTOFF_SQL}

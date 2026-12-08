@@ -32,13 +32,14 @@ export function checkRefundBudget(p:RefundPaymentSnapshot,type:RefundRequest['re
 }
 export function refundTotal(r:RefundRequest):bigint{return r.refundType==='SEAT'?r.items.reduce((s,i)=>s+BigInt(i.amount),BigInt(0)):BigInt(r.amount);}
 /** Authenticate outside this function in the same tx. Order -> payment locks, then validation. */
-export async function createRefundRequest(tx:SqlExecutor,orderId:string,r:RefundRequest,adminId:string){
+export async function createRefundRequest(tx:SqlExecutor,orderId:string,r:RefundRequest,adminId:string,mode:"PG"|"MANUAL_TRANSFER_TEST"="PG"){
   if(!UUID.test(orderId))throw invalid();
   const [order]=await tx<{status:string;confirmed_payment_id:string|null}>(`SELECT status,confirmed_payment_id FROM orders WHERE id=$1::uuid FOR UPDATE`,[orderId]);
   if(!order)throw new AppError('NOT_FOUND','주문을 찾을 수 없습니다.');
   const [p]=await tx<{id:string;provider:string;status:string;role:string|null;approved_amount:bigint|null;refunded_amount:bigint}>(`SELECT id,provider,status,role,approved_amount,refunded_amount FROM payments WHERE id=$1::uuid AND order_id=$2::uuid FOR UPDATE`,[r.paymentId,orderId]);
   if(!p)throw new AppError('NOT_FOUND','결제를 찾을 수 없습니다.');
-  if(p.provider==='MANUAL_TRANSFER')throw new RefundLimitError('MANUAL_TRANSFER_REQUIRES_DEDICATED_REFUND');
+  if(p.provider==='MANUAL_TRANSFER'&&mode!=="MANUAL_TRANSFER_TEST")throw new RefundLimitError('MANUAL_TRANSFER_REQUIRES_DEDICATED_REFUND');
+  if(mode==="MANUAL_TRANSFER_TEST"&&(p.provider!=='MANUAL_TRANSFER'||r.refundType!=='SEAT'))throw new RefundLimitError('MANUAL_TRANSFER_SEAT_ONLY');
   const [sums]=await tx<{completed:bigint;in_progress:bigint}>(`SELECT coalesce(sum(total_amount) FILTER (WHERE status='COMPLETED'),0)::bigint AS completed,coalesce(sum(total_amount) FILTER (WHERE status IN ('REQUESTED','VERIFYING')),0)::bigint AS in_progress FROM refunds WHERE payment_id=$1::uuid`,[p.id]);
   const total=refundTotal(r);
   checkRefundBudget({status:p.status,role:p.role,approved:p.approved_amount===null?null:BigInt(p.approved_amount),refunded:BigInt(p.refunded_amount),completed:BigInt(sums.completed),inProgress:BigInt(sums.in_progress)},r.refundType,total);

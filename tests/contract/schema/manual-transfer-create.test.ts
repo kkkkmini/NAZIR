@@ -11,6 +11,7 @@ import {sha256Hex} from "../../../src/server/lib/crypto/hmac";
 import {reportTransfer} from "../../../src/server/booking/manual-transfer-report";
 import {recordTransferIntake,listTransferIntakes} from "../../../src/server/admin/manual-transfer-intake";
 import {runBookingTx} from "../../../src/server/booking/tx";
+import {prepareManualTestRefund,claimManualTestRefund,verifyManualTestRefund} from "../../../src/server/admin/manual-transfer-refund";
 import {createRefundRequest} from "../../../src/server/admin/refund-request";
 import {listTransferReceiptReviews} from "../../../src/server/admin/manual-transfer-review-read";
 import {confirmBankReceipt} from "../../../src/server/booking/manual-transfer-settlement";
@@ -41,6 +42,24 @@ it("creates one real manual order with immutable 10/20 window, report, bank appr
  expect((await fx.state(a.body.orderId)).status).toBe("PAID");
  const [paid]=await fx.q("SELECT id FROM payments WHERE order_id=$1",[a.body.orderId]);
  await expect(createRefundRequest(fx.q,a.body.orderId,{paymentId:paid.id,refundType:"PAYMENT_EXCESS",amount:1,reason:"test"},admin.id)).rejects.toMatchObject({reason:"MANUAL_TRANSFER_REQUIRES_DEDICATED_REFUND"});
+ const [item]=await fx.q("SELECT id FROM order_items WHERE order_id=$1",[a.body.orderId]);
+ const [clock]=await fx.q("SELECT date_trunc('milliseconds',clock_timestamp())+interval '1 millisecond' AS t");
+ // Wait until the exact receipt timestamp is not in the DB's future.
+ await fx.q("SELECT pg_sleep(0.01)");
+ const req={paymentId:paid.id,refundType:"SEAT",items:[{orderItemId:item.id,amount:40000}],reason:"rehearsal"};
+ const intake={receivedAt:new Date(clock.t).toISOString(),channel:"EMAIL",physicalStatus:"NOT_COLLECTED_CONFIRMED",customerVerified:true};
+ const refund=await runBookingTx(fx.txDeps(),{name:"test.manual.refund.prepare",fn:tx=>prepareManualTestRefund(tx,a.body.orderId,admin.id,req,intake)});
+ const claim=()=>runBookingTx(fx.txDeps(),{name:"test.manual.refund.claim",fn:tx=>claimManualTestRefund(tx,refund.id,admin.id)});
+ expect(await claim()).toMatchObject({status:"VERIFYING",changed:true});
+ expect(await claim()).toMatchObject({status:"VERIFYING",changed:false});
+ await fx.q("SELECT pg_sleep(0.01)");
+ const outgoing={transactionReference:randomUUID(),amountWon:40000,sentAt:new Date().toISOString()};
+ const verify=(input:typeof outgoing)=>runBookingTx(fx.txDeps(),{name:"test.manual.refund.verify",fn:tx=>verifyManualTestRefund(tx,refund.id,admin.id,"test",input)});
+ await expect(verify({...outgoing,amountWon:39999})).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+ expect(await verify(outgoing)).toMatchObject({status:"COMPLETED",changed:true,orderStatus:"REFUNDED",releasedSeats:1});
+ expect(await verify(outgoing)).toMatchObject({status:"COMPLETED",changed:false,releasedSeats:0});
+ const [money]=await fx.q("SELECT refunded_amount::text,provider_payment_id FROM payments WHERE id=$1",[paid.id]);expect(money).toMatchObject({refunded_amount:"40000",provider_payment_id:null});
+ const [done]=await fx.q("SELECT provider_refund_id,pg_executed_by_admin_id,status FROM refunds WHERE id=$1",[refund.id]);expect(done).toMatchObject({provider_refund_id:null,pg_executed_by_admin_id:null,status:"COMPLETED"});
 });
 it("refuses manual create through legacy identity and when server opt-in is absent",async()=>{
  const w=await fx.world();const p=await fx.person();const input={sessionTokenHash:sha256Hex(p.token),bindingHash:sha256Hex(p.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:w.sessionId,sessionSeatIds:[w.seats[0]]}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"}};
