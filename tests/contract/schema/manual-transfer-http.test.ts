@@ -90,7 +90,7 @@ it("isolated director email authentication through API handlers, receipt confirm
  const expire=()=>handleManualExpiryBatch(request(root+"/expire-batch",{confirm:true}),deps);
  expect(await (await expire()).json()).toMatchObject({scanned:1,expired:1,releasedSeats:1,failed:0,authorizationEnded:false});
  expect(await (await expire()).json()).toMatchObject({scanned:0,expired:0});
- expect(await fx.state(due)).toMatchObject({status:"EXPIRED",holds:["RELEASED"]});
+ expect(await fx.state(due)).toMatchObject({status:"EXPIRED",holds:["EXPIRED"]});
  expect(await fx.state(protectedId)).toMatchObject({status:"PENDING",holds:["CONFIRMING"]});
  expect((await handleAdminLogout(request("/api/v1/admin/auth/logout",{}),deps)).status).toBe(204);
  expect((await handleManualCash(request(root+"/cash"),deps)).status).toBe(401);
