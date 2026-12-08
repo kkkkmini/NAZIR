@@ -8,7 +8,7 @@ type Reviews={items:Review[];hasMore:boolean};
 const ALLOCATION:Record<Review["allocation"],string>={UNALLOCATED:"결제 미연결",THIS_ORDER:"이 주문의 결제에 연결됨",OTHER_ORDER:"다른 주문의 결제에 연결됨"};
 type Result={kind:"sold"|"already_applied"|"exception";reason?:string;receiptId?:string};
 const PHASE:Record<string,string>={REPORTED:"입금 신고 접수 · 실제 입금 확인 필요",DEPOSIT_OPEN:"입금 대기",REPORT_ONLY:"입금 시간 종료 · 신고만 가능",RELEASE_DUE:"좌석 반환 대상",CLOSED:"처리 종료"};
-const REASON:Record<string,string>={LATE:"입금 기한 경과",EARLY:"주문 생성 이전 입금",UNDERPAID:"입금 금액 부족",OVERPAID:"입금 금액 초과",SEATS_RELEASED:"좌석 보호 종료 또는 발권 불가",ALREADY_PAID:"이미 결제된 주문",RECEIPT_ALLOCATED:"다른 주문에 연결된 거래",ACCOUNT_MISMATCH:"수납 계좌 불일치",FUTURE:"미래 입금 시각"};
+const REASON:Record<string,string>={LATE:"입금 기한 경과",EARLY:"주문 생성 이전 입금",UNDERPAID:"입금 금액 부족",OVERPAID:"입금 금액 초과",SEATS_RELEASED:"좌석 보호 종료 또는 발권 불가",ALREADY_PAID:"이미 결제된 주문",RECEIPT_ALLOCATED:"다른 주문에 연결된 거래",ACCOUNT_MISMATCH:"수납 계좌 불일치",RECEIPT_REVIEW_OTHER_ORDER:"다른 주문에서도 검토된 거래 · 자동 승인 불가",FUTURE:"미래 입금 시각"};
 const won=(v:string)=>Number(v).toLocaleString("ko-KR")+"원";
 const date=(v:string)=>new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"});
 const errorText=(e:unknown)=>e instanceof Error?e.message:"요청을 처리하지 못했습니다.";

@@ -9,6 +9,7 @@ import {createOrder,parseCreateOrderBody} from "../../../src/server/booking/crea
 import {idempotencyKeyHash} from "../../../src/server/booking/idempotency";
 import {sha256Hex} from "../../../src/server/lib/crypto/hmac";
 import {reportTransfer} from "../../../src/server/booking/manual-transfer-report";
+import {createRefundRequest} from "../../../src/server/admin/refund-request";
 import {listTransferReceiptReviews} from "../../../src/server/admin/manual-transfer-review-read";
 import {confirmBankReceipt} from "../../../src/server/booking/manual-transfer-settlement";
 let db:TestDb;let prisma:PrismaClient;let fx:ReturnType<typeof bookingFixtures>;
@@ -36,6 +37,8 @@ it("creates one real manual order with immutable 10/20 window, report, bank appr
  const [after]=await fx.q("SELECT count(*)::int AS n FROM payments WHERE order_id=$1",[a.body.orderId]);expect(after.n).toBe(1);
  const [ticketCount]=await fx.q("SELECT count(*)::int AS n FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1",[a.body.orderId]);expect(ticketCount.n).toBe(1);
  expect((await fx.state(a.body.orderId)).status).toBe("PAID");
+ const [paid]=await fx.q("SELECT id FROM payments WHERE order_id=$1",[a.body.orderId]);
+ await expect(createRefundRequest(fx.q,a.body.orderId,{paymentId:paid.id,refundType:"PAYMENT_EXCESS",amount:1,reason:"test"},admin.id)).rejects.toMatchObject({reason:"MANUAL_TRANSFER_REQUIRES_DEDICATED_REFUND"});
 });
 it("refuses manual create through legacy identity and when server opt-in is absent",async()=>{
  const w=await fx.world();const p=await fx.person();const input={sessionTokenHash:sha256Hex(p.token),bindingHash:sha256Hex(p.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:w.sessionId,sessionSeatIds:[w.seats[0]]}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"}};
@@ -55,4 +58,8 @@ it("records mismatched observed receipts without sale or duplicated review recor
  expect(review).toMatchObject({hasMore:false,items:[{reason:"UNDERPAID",amountWon:"30000",allocation:"UNALLOCATED",receiptId:(result as {receiptId:string}).receiptId}]});
  expect(Object.keys(review.items[0]).sort()).toEqual(["allocation","amountWon","id","reason","receiptId","receivedAt","recordedAt"].sort());
  expect(await listTransferReceiptReviews(fx.q,randomUUID())).toEqual({items:[],hasMore:false});
+ const other=await fx.world({prices:[30000]});const otherSubject=await mkSubject(db,{subject_key_type:"KAKAO"});const otherPerson=await fx.person({subjectId:otherSubject.id,provider:"KAKAO"});
+ const b=await createOrder({...fx.orderDeps(),allowManualTransfer:true},{sessionTokenHash:sha256Hex(otherPerson.token),bindingHash:sha256Hex(otherPerson.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:other.sessionId,sessionSeatIds:other.seats}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"}});
+ expect(await confirmBankReceipt(fx.txDeps(),admin.id,b.body.orderId,evidence)).toMatchObject({kind:"exception",reason:"RECEIPT_REVIEW_OTHER_ORDER"});
+ expect((await fx.state(b.body.orderId)).status).toBe("PENDING");
 });

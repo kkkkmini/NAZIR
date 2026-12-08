@@ -44,21 +44,23 @@ export async function handleTransferAdminWrite(request:Request,deps:TransferAdmi
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }
-type QueueRow={id:string;status:string;order_number:string;total_amount:string;deposit_due_at:Date;hold_expires_at:Date;deposit_reported_at:Date|null;server_now:Date;customer_name:string|null;customer_phone:string|null;deposit_sender_name:string|null;seat_count:number;show_session_id:string;starts_at:Date;phase:string};
+type QueueRow={id:string;status:string;order_number:string;total_amount:string;deposit_due_at:Date;hold_expires_at:Date;deposit_reported_at:Date|null;server_now:Date;customer_name:string|null;customer_phone:string|null;deposit_sender_name:string|null;seat_count:number;show_session_id:string;starts_at:Date;phase:string;review_count:number};
 export async function handleTransferAdminQueue(request:Request,deps:TransferAdminDeps):Promise<Response>{
  try{
  if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
  const session=token(request);if(!isValidToken(session))return unauthorized();
- const qs=new URL(request.url).searchParams;const limit=qs.get("limit")??"50",offset=qs.get("offset")??"0",orderId=qs.get("orderId");
- if(orderId!==null&&(!UUID.test(orderId)||qs.getAll("orderId").length!==1||qs.has("limit")||qs.has("offset")))throw invalid();
- if([...qs.keys()].some(k=>k!=="limit"&&k!=="offset"&&k!=="orderId")||qs.getAll("limit").length>1||qs.getAll("offset").length>1||!/^\d{1,3}$/.test(limit)||!/^\d{1,5}$/.test(offset)||Number(limit)<1||Number(limit)>100)throw invalid();
+ const qs=new URL(request.url).searchParams;const limit=qs.get("limit")??"50",offset=qs.get("offset")??"0",orderId=qs.get("orderId"),view=qs.get("view")??"pending";
+ if(orderId!==null&&(!UUID.test(orderId)||qs.getAll("orderId").length!==1||qs.has("limit")||qs.has("offset")||qs.has("view")))throw invalid();
+ if([...qs.keys()].some(k=>k!=="limit"&&k!=="offset"&&k!=="orderId"&&k!=="view")||qs.getAll("view").length>1||!["pending","exceptions"].includes(view)||qs.getAll("limit").length>1||qs.getAll("offset").length>1||!/^\d{1,3}$/.test(limit)||!/^\d{1,5}$/.test(offset)||Number(limit)<1||Number(limit)>100)throw invalid();
  const result=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);if(!admin)return null;
  const rows=await tx<QueueRow>(`SELECT o.id,o.status,o.order_number,o.total_amount::text,o.deposit_due_at,o.hold_expires_at,o.deposit_reported_at,statement_timestamp() AS server_now,o.customer_name,o.customer_phone,o.deposit_sender_name,o.show_session_id,s.starts_at,
- (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count,
+ (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count, reviews.n AS review_count,
  CASE WHEN o.status<>'PENDING' THEN 'CLOSED' WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END AS phase
- FROM orders o JOIN show_sessions s ON s.id=o.show_session_id WHERE o.payment_mode='MANUAL_TRANSFER' AND (($3::uuid IS NULL AND o.status='PENDING') OR o.id=$3::uuid)
- ORDER BY (o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset),orderId]);
+ FROM orders o JOIN show_sessions s ON s.id=o.show_session_id
+ CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM admin_audit_logs l WHERE l.target_type='ORDER' AND l.target_id=o.id AND l.action='BANK_RECEIPT_REVIEW_REQUIRED') reviews
+ WHERE o.payment_mode='MANUAL_TRANSFER' AND (($3::uuid IS NULL AND (($4::text='pending' AND o.status='PENDING') OR ($4::text='exceptions' AND reviews.n>0))) OR o.id=$3::uuid)
+ ORDER BY (o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset),orderId,view]);
  const keys=deps.piiKeys();
  const clear=(field:PiiField,value:string|null)=>{if(value===null)return null;try{return decryptPii(keys,field,value);}catch{return null;}};
  const items=rows.slice(0,Number(limit)).map(({customer_name,customer_phone,deposit_sender_name,...r})=>({...r,customerName:clear("orders.customer_name",customer_name),customerPhone:clear("orders.customer_phone",customer_phone),depositSenderName:clear("orders.deposit_sender_name",deposit_sender_name),contactVerified:false}));

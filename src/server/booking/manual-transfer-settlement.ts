@@ -29,7 +29,7 @@ export async function recordBankReceiptInTx(tx:SqlExecutor,adminId:string,input:
  if(created)await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'BANK_RECEIPT_RECORDED','BANK_RECEIPT',$2::uuid,jsonb_build_object('amount',$3::text)) RETURNING id`,[adminId,existing.id,checked.amount.toString()]);
  return {receiptId:existing.id,changed:!!created};
 }
-export type ManualApproval={kind:"sold";orderId:string;paymentId:string;tickets:{id:string;ticketNumber:string;orderItemId:string}[]}|{kind:"already_applied";orderId:string;paymentId:string}|{kind:"exception";orderId:string;receiptId:string;reason:ReceiptDecision|"RECEIPT_ALLOCATED"|"ACCOUNT_MISMATCH"};
+export type ManualApproval={kind:"sold";orderId:string;paymentId:string;tickets:{id:string;ticketNumber:string;orderItemId:string}[]}|{kind:"already_applied";orderId:string;paymentId:string}|{kind:"exception";orderId:string;receiptId:string;reason:ReceiptDecision|"RECEIPT_ALLOCATED"|"ACCOUNT_MISMATCH"|"RECEIPT_REVIEW_OTHER_ORDER"};
 /** Caller must enforce a dedicated admin capability in the SAME transaction. No HTTP exposure yet.
  * Lock order: authenticated admin -> quota -> order -> payment -> receipt -> seats -> holds. */
 export async function approveBankReceiptInTx(tx:SqlExecutor,adminId:string,orderId:string,receiptId:string,expectedAccountAlias:string):Promise<ManualApproval>{
@@ -45,6 +45,9 @@ export async function approveBankReceiptInTx(tx:SqlExecutor,adminId:string,order
  if(r.account_alias!==expectedAccountAlias)return exception("ACCOUNT_MISMATCH");
  const [used]=await tx<{id:string;order_id:string}>(`SELECT id,order_id FROM payments WHERE bank_receipt_id=$1::uuid`,[receiptId]);
  if(used)return used.order_id===orderId?{kind:"already_applied",orderId,paymentId:used.id}:exception("RECEIPT_ALLOCATED");
+ // The receipt row is locked, so concurrent confirmation attempts cannot bypass this association check.
+ const priorOther=await tx<{id:string}>(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND action='BANK_RECEIPT_REVIEW_REQUIRED' AND after_data->>'receiptId'=$1 AND target_id<>$2::uuid LIMIT 1`,[receiptId,orderId]);
+ if(priorOther.length)return exception("RECEIPT_REVIEW_OTHER_ORDER");
  if(payments.length)return exception("ALREADY_PAID");
  const items=await tx<{id:string;session_seat_id:string;price:bigint}>(`SELECT id,session_seat_id,price FROM order_items WHERE order_id=$1::uuid ORDER BY session_seat_id`,[orderId]);
  const seats=items.length?await lockSeatsSorted(tx,items.map(x=>x.session_seat_id)):[];
