@@ -105,3 +105,6 @@ Financial contract caveat: current immutable bank receipt reference uniqueness a
 
 ## A31: operator feedback and HTTP test expectation
 A30 CI 48072604173 check passed; HTTP integration proceeded through receipt, partial refund, cash/health and batch expiry; test asserted RELEASED instead of existing EXPIRED hold state. Correct assertion to existing lifecycle contract. No runtime policy change. CI pending.
+
+## A32: operator-first navigation and compact order workspace
+A31 b9455d98a6b33d09c752a23eb43236e3125e1416 CI 48073711731 success. Owner clarifies small performance operations, simplicity over high-volume processing, order list and work queue overlap, detail too complicated and insufficient visual priority. Manual order list becomes customer lookup with name/phone/order number grouped, seat labels, simple statuses, link to work. Work queue defaults to three priority cards (receipt/refund/exception), moves historical and secondary views behind other tasks, clear highlighted task rows and action labels. Detail becomes one compact customer/session/seat/amount summary and single task area, secondary ticket and intake details collapsed. No fabricated bank evidence, no quick approval API yet; existing receipt/return safety unchanged. CI pending, no deploy. Exact SHA from commit.

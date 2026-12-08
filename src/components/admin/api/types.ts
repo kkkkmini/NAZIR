@@ -40,6 +40,7 @@ export interface OrderRow {
   paymentMode?: "PG"|"MANUAL_TRANSFER";
   depositDueAt?: string|null;
   depositReportedAt?: string|null;
+  seatLabels?: string[];
   /** 서버 마스킹 값(첫 글자 + *). 복호화 실패·삭제 시 null. */
   customerName: string | null;
   /** Explicit server authorization for synthetic rehearsal contact display only. */
