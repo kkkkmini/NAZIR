@@ -120,3 +120,6 @@ A34 e321de1b49d67a4aa8b8058d4e786f5375877227 pushed. Keep reported orders with u
 
 ## A36: register attestation schema contract
 A33 48078329502 check passed, DB 1036/1041 passed with five migration-contract failures for unlisted new table, three checks, two immutable triggers. New HTTP handler test did not fail. Register actual schema objects, unique indexes, bigint amount, evidence constraint column in existing contract, no weakening of assertions. A34/A35 CI in progress at writing. No preview deployment yet; exact SHA from commit.
+
+## A37: migration table count
+A36 48079066947 check passed and DB 1040/1041 passed; remaining failure was the exact expected table count (35→36). Update that assertion only; live schema checks and all new HTTP approval/worklist tests passed. CI pending. No deployment until green.
