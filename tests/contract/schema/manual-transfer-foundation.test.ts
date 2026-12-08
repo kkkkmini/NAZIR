@@ -3,7 +3,7 @@ import {cloneTestDb,destroyTestDb,resolveTestServer,type TestDb} from "./helpers
 import {mkWorld,mkOrder,mkOrderItem,mkHold,expectDbError,mkPayment,mkAdmin,checkAtCommit} from "./helpers/fixtures";
 import {expireManualTransferInTx,rejectUnfundedReportInTx} from "../../../src/server/booking/order-lifecycle";
 import {reportTransferInTx} from "../../../src/server/booking/manual-transfer-report";
-import {recordBankReceiptInTx,approveBankReceiptInTx} from "../../../src/server/booking/manual-transfer-settlement";
+import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} from "../../../src/server/booking/manual-transfer-settlement";
 import type {SqlExecutor} from "../../../src/server/db/sql";
 import type {PoolClient} from "pg";
 let db:TestDb;
@@ -102,4 +102,18 @@ it("reported orders are released only by explicit due bank recheck, preserving t
  expect(state).toMatchObject({status:"CANCELED",reported:true,hold:"RELEASED",counted_seats:0});
  await c.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1,'BANK_RECEIPT_REVIEW_REQUIRED','ORDER',$2,'{}')",[admin.id,fresh.o.id]);
  await expect(rejectUnfundedReportInTx(exec(c),fresh.o.id,admin.id)).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+}));
+
+it("reported mismatch closes only with explicitly checked unallocated receipt, and never issues a ticket",()=>db.rolledBack(async c=>{
+ const admin=await mkAdmin(c),{w,o}=await fixture(c,1260000);
+ await c.query("UPDATE orders SET deposit_reported_at=created_at+interval '1 minute' WHERE id=$1",[o.id]);
+ await c.query("UPDATE seat_holds SET status='CONFIRMING' WHERE order_id=$1",[o.id]);
+ await c.query("UPDATE purchase_quotas SET counted_seats=1 WHERE identity_subject_id=$1 AND show_session_id=$2",[w.u1.id,w.s1.id]);
+ const observation={accountAlias:"test-account",transactionReference:"partial-historical",amountWon:30000,receivedAt:new Date(Date.now()-1000000).toISOString()};
+ expect(await confirmBankReceiptInTx(exec(c),admin.id,o.id,observation)).toMatchObject({kind:"exception",reason:"UNDERPAID"});
+ await expect(rejectUnfundedReportInTx(exec(c),o.id,admin.id)).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+ await expect(rejectUnfundedReportInTx(exec(c),o.id,admin.id,"other-account")).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+ expect(await rejectUnfundedReportInTx(exec(c),o.id,admin.id,"test-account")).toEqual({status:"CANCELED",releasedSeats:1,changed:true});
+ expect(await rejectUnfundedReportInTx(exec(c),o.id,admin.id,"test-account")).toEqual({status:"CANCELED",releasedSeats:0,changed:false});
+ expect((await c.query("SELECT count(*)::int AS n FROM payments WHERE order_id=$1",[o.id])).rows[0].n).toBe(0);
 }));

@@ -214,15 +214,28 @@ export async function cancelUnpaidManualTestInTx(tx:SqlExecutor,orderId:string,a
 /** Explicit isolated operator resolution after the full protection window and a bank recheck.
  * A timely report is immutable and never released by a timer. This path cannot run on a payment
  * or a known receipt; that needs a separate financial decision. Caller authorizes in the same tx. */
-export async function rejectUnfundedReportInTx(tx:SqlExecutor,orderId:string,adminId:string){
+export async function rejectUnfundedReportInTx(tx:SqlExecutor,orderId:string,adminId:string,exceptionAccountAlias?:string){
  const o=await lockOrder(tx,orderId);
  if(!o||o.payment_mode!=="MANUAL_TRANSFER")throw new AppError("NOT_FOUND","계좌이체 주문을 찾을 수 없습니다.");
  const conflict=()=>new AppError("INVALID_STATE_TRANSITION","신고 주문의 은행 내역 및 좌석 상태를 다시 확인해 주세요.");
- const [prior]=await tx<{id:string}>(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action='MANUAL_TRANSFER_REPORT_REJECTED'`,[orderId]);
+ const action=exceptionAccountAlias?"MANUAL_TRANSFER_EXCEPTION_CLOSED":"MANUAL_TRANSFER_REPORT_REJECTED";
+ const [prior]=await tx<{id:string}>(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action=$2`,[orderId,action]);
  if(prior&&o.status==="CANCELED")return {status:"CANCELED",releasedSeats:0,changed:false};
  if(o.status!=="PENDING"||!o.deposit_reported_at||!o.due)throw conflict();
- if((await tx(`SELECT id FROM payments WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[orderId])).length||
- (await tx(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action IN ('BANK_RECEIPT_REVIEW_REQUIRED','BANK_RECEIPT_APPROVED')`,[orderId])).length)throw conflict();
+ if((await tx(`SELECT id FROM payments WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[orderId])).length)throw conflict();
+ const evidence=await tx<{receipt_id:string|null;reason:string|null;action:string}>(`SELECT after_data->>'receiptId' AS receipt_id,after_data->>'reason' AS reason,action FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action IN ('BANK_RECEIPT_REVIEW_REQUIRED','BANK_RECEIPT_APPROVED')`,[orderId]);
+ if(!exceptionAccountAlias&&evidence.length)throw conflict();
+ if(exceptionAccountAlias){
+   // Only known, attributable mismatches; ambiguous or allocated evidence needs human investigation.
+   if(!evidence.length||evidence.some(e=>e.action!=="BANK_RECEIPT_REVIEW_REQUIRED"||!e.receipt_id||!["UNDERPAID","OVERPAID","LATE"].includes(e.reason??"")))throw conflict();
+   const ids=[...new Set(evidence.map(e=>e.receipt_id!))].sort();
+   for(const id of ids){
+    const [r]=await tx<{id:string;account_alias:string}>(`SELECT id,account_alias FROM bank_receipts WHERE id::text=$1 FOR UPDATE`,[id]);
+    if(!r||r.account_alias!==exceptionAccountAlias)throw conflict();
+    if((await tx(`SELECT id FROM payments WHERE bank_receipt_id=$1::uuid`,[r.id])).length||
+    (await tx(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND target_id<>$1::uuid AND action='BANK_RECEIPT_REVIEW_REQUIRED' AND after_data->>'receiptId'=$2`,[orderId,r.id])).length)throw conflict();
+   }
+ }
  const items=await tx<{id:string;session_seat_id:string}>(`SELECT id,session_seat_id FROM order_items WHERE order_id=$1::uuid ORDER BY session_seat_id`,[orderId]);
  if(items.length<1||items.length>10)throw conflict();
  const seats=await lockSeatsSorted(tx,items.map(i=>i.session_seat_id));
@@ -238,7 +251,7 @@ export async function rejectUnfundedReportInTx(tx:SqlExecutor,orderId:string,adm
  const changed=await tx(`UPDATE orders SET status='CANCELED',closed_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1::uuid AND status='PENDING' RETURNING id`,[orderId]);
  if(changed.length!==1)throw conflict();
  await tx(`INSERT INTO order_status_logs(order_id,from_status,to_status,source,admin_id) VALUES($1::uuid,'PENDING','CANCELED','ADMIN',$2::uuid) RETURNING id`,[orderId,adminId]);
- await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_TRANSFER_REPORT_REJECTED','ORDER',$2::uuid,jsonb_build_object('bankChecked',true,'releasedSeats',$3::int)) RETURNING id`,[adminId,orderId,n]);
+ await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,$4,'ORDER',$2::uuid,jsonb_build_object('bankChecked',true,'releasedSeats',$3::int)) RETURNING id`,[adminId,orderId,n,action]);
  await tx(`INSERT INTO outbox_events(event_type,aggregate_type,aggregate_id,aggregate_version,payload,status) SELECT 'ORDER_CANCELED','ORDER',$1::uuid,coalesce(max(aggregate_version),0)+1,$2::jsonb,'PENDING' FROM outbox_events WHERE aggregate_type='ORDER' AND aggregate_id=$1::uuid`,[orderId,JSON.stringify({orderNumber:o.order_number,status:"CANCELED",releasedSeats:n})]);
  return {status:"CANCELED",releasedSeats:n,changed:true};
 }

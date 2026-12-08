@@ -157,7 +157,7 @@ export async function handleTransferCancel(request:Request,deps:TransferAdminDep
 }
 
 /** Explicit operator bank recheck, never automatic. Only isolated rehearsal. */
-export async function handleRejectUnfundedReport(request:Request,deps:TransferAdminDeps):Promise<Response>{
+export async function handleRejectUnfundedReport(request:Request,deps:TransferAdminDeps,exception=false):Promise<Response>{
  try{
  if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
  csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
@@ -168,7 +168,7 @@ export async function handleRejectUnfundedReport(request:Request,deps:TransferAd
  if(typeof orderId!=="string"||!UUID.test(orderId)||bankChecked!==true)throw invalid();
  const data=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
- return rejectUnfundedReportInTx(tx,orderId,admin.id);
+ return rejectUnfundedReportInTx(tx,orderId,admin.id,exception?deps.accountAlias():undefined);
  });
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}

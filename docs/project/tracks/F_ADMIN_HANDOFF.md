@@ -50,3 +50,6 @@ A13 9d4fce774e53468582428745dcec4d4299a38d09 pushed. A14 replaces legacy PG task
 
 ## A15: rehearsal sales pause/resume and direct seat-to-order navigation
 A14 1bcfe718464de9424c25fbfe8f2bfde81f779a61 pushed. Isolated super-admin sales control only: pauses/resumes new orders, existing holds/tickets untouched; final manual create acquires session share lock before state/time recheck. No production activation; retains 30-minute rehearsal cutoff for resume, no cutoff policy decision. Dashboard links to session control. Seat read returns associated order id and report timestamp; direct order link and no misleading expiry on protected report. Audit labels and tests. Must check isolated DB runtime role grants for show_sessions UPDATE before deploy; never widen production role. CI pending. Exact SHA from commit.
+
+## A16: reported mismatch closure rehearsal
+Adds explicit closure for a due reported order with only known unallocated under/over/late receipt(s), same receiving alias, no payment/ticket, no competing association. Lock receipt rows before seats, preserve report, release seats and audit separately; return after closure is separate verified evidence. No real policy approval, no auto closure, no ambiguity/wrong approval override. Added contract test; CI pending. A15 3589564c3419fd8d7b61da9dbb6f1727c9fb3947 preceding. Exact SHA from commit.
