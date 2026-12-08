@@ -2,6 +2,7 @@ import "server-only";
 import {getPrisma} from "../db/client";
 import type {SqlExecutor} from "../db/sql";
 import type {OperationalDeps} from "./operations";
+import {operationalCronSecret,isManualJobCandidate} from "../jobs/manual-job-config";
 import {manualTransferPreviewAllowed} from "../config/manual-transfer-preview";
 import {operationalEnvironment,consistencyEnabled,operationalDeliveryConfig} from "./operational-config";
 import {GoogleServiceAuth} from "./google-service-auth";
@@ -11,10 +12,10 @@ import {RecoverableOutboxRepository} from "./failure-repository";
 import {projectOrderEvent} from "./projection";
 const sql:SqlExecutor=(query,params)=>getPrisma().$queryRawUnsafe(query,...params);
 export const operationalAppDeps:OperationalDeps={
-  cronSecret:()=>process.env.CRON_SECRET,
+  cronSecret:()=>operationalCronSecret(process.env),
   sql:()=>sql,
   environment:()=>operationalEnvironment(process.env),
-  enabled:kind=>kind==="consistency"?consistencyEnabled(process.env):kind==="outbox"&&operationalEnvironment(process.env)==="preview"&&(manualTransferPreviewAllowed(process.env)?process.env.NAZIR_TRANSFER_SHEETS_ENABLED==="true":process.env.NAZIR_SHEETS_OP_ENABLED==="true"),
+  enabled:kind=>kind==="consistency"?!isManualJobCandidate(process.env)&&consistencyEnabled(process.env):kind==="outbox"&&operationalEnvironment(process.env)==="preview"&&(manualTransferPreviewAllowed(process.env)?process.env.NAZIR_TRANSFER_SHEETS_ENABLED==="true":process.env.NAZIR_SHEETS_OP_ENABLED==="true"),
   delivery:async()=>{
     const c=operationalDeliveryConfig(process.env);
     if(!c)return null;
