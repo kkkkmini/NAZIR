@@ -1,5 +1,6 @@
 "use client";
 import {useState,useEffect,useRef} from "react";
+import {QuickReceiptApproval} from "./quick-receipt-approval";
 import {adminClient} from "../api/client";
 import {useAdminSession} from "../shell/session";
 type Row={id:string;status:string;order_number:string;total_amount:string;customerName:string|null;customerPhone:string|null;depositSenderName:string|null;deposit_due_at:string;hold_expires_at:string;deposit_reported_at:string|null;server_now:string;phase:string};
@@ -10,7 +11,7 @@ type Intake={id:string;kind:"CANCELLATION"|"REFUND";receivedAt:string;recordedAt
 type Intakes={items:Intake[];hasMore:boolean};
 type Result={kind:"sold"|"already_applied"|"exception";reason?:string;receiptId?:string};
 const PHASE:Record<string,string>={REPORTED:"입금 확인 대기",DEPOSIT_OPEN:"입금 대기",REPORT_ONLY:"입금 기한 종료 · 완료 요청 대기",RELEASE_DUE:"좌석 반환 대상",CLOSED:"처리 종료"};
-const REASON:Record<string,string>={LATE:"입금 기한 경과",EARLY:"주문 생성 이전 입금",UNDERPAID:"입금 금액 부족",OVERPAID:"입금 금액 초과",SEATS_RELEASED:"좌석 보호 종료 또는 발권 불가",ALREADY_PAID:"이미 결제된 주문",RECEIPT_ALLOCATED:"다른 주문에 연결된 거래",ACCOUNT_MISMATCH:"수납 계좌 불일치",RECEIPT_REVIEW_OTHER_ORDER:"다른 주문에서도 검토된 거래 · 자동 승인 불가",RECEIPT_RETURN_CLAIMED:"반환 처리 시작된 입금 · 발권 금지",FUTURE:"미래 입금 시각"};
+const REASON:Record<string,string>={ATTESTED_ORDER_REVIEW:"관리자 확인 주문 · 기존 거래와 중복 여부 확인 필요",LATE:"입금 기한 경과",EARLY:"주문 생성 이전 입금",UNDERPAID:"입금 금액 부족",OVERPAID:"입금 금액 초과",SEATS_RELEASED:"좌석 보호 종료 또는 발권 불가",ALREADY_PAID:"이미 결제된 주문",RECEIPT_ALLOCATED:"다른 주문에 연결된 거래",ACCOUNT_MISMATCH:"수납 계좌 불일치",RECEIPT_REVIEW_OTHER_ORDER:"다른 주문에서도 검토된 거래 · 자동 승인 불가",RECEIPT_RETURN_CLAIMED:"반환 처리 시작된 입금 · 발권 금지",FUTURE:"미래 입금 시각"};
 const won=(v:string)=>Number(v).toLocaleString("ko-KR")+"원";
 const date=(v:string)=>new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"});
 const errorText=(e:unknown)=>e instanceof Error?e.message:"요청을 처리하지 못했습니다.";
@@ -23,9 +24,8 @@ export function ManualTransferPanel({orderId,onChanged,refreshKey}:{orderId:stri
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {!row&&!error&&<p>계좌이체 주문 정보를 확인 중입니다.</p>}
  {row&&<><div className="adm-receipt-focus" data-attention={row.status==="PENDING"&&row.phase==="REPORTED"}><strong>{row.status==="PAID"?"입금 확인 완료":PHASE[row.phase]??row.status}</strong><div className="adm-receipt-focus-data"><div><span>입금자명</span><b>{row.depositSenderName??"—"}</b></div><div><span>입금 예정 금액</span><b>{won(row.total_amount)}</b></div></div>{row.status==="PENDING"&&<p className="muted">입금 기한 {date(row.deposit_due_at)}{row.deposit_reported_at?" · 완료 요청 접수":""}</p>}</div>
- {row.status==="PENDING"&&row.phase==="REPORTED"&&reviews?.items.length===0?<ConfirmReceipt key={row.id} row={row} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>:<>
- <p>{row.status==="PAID"?"이미 발권된 주문입니다. 추가 입금은 예외로 기록합니다.":row.status==="PENDING"?"은행에서 거래를 확인한 경우에만 입금 정보를 기록하세요.":"종료된 주문의 입금은 예외로 기록하며 발권하지 않습니다."}</p>
- <details><summary>{row.status==="PENDING"?"은행 입금 확인":"추가·지연 입금 기록"}</summary><ConfirmReceipt key={row.id} row={row} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/></details></>}
+ {row.status==="PENDING"&&row.phase!=="RELEASE_DUE"&&reviews?.items.length===0&&intakes?.items.length===0&&<QuickReceiptApproval orderId={row.id} amount={row.total_amount} payer={row.depositSenderName} deadline={row.deposit_due_at} onDone={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
+ <details><summary>{row.status==="PENDING"?"입금 내역 불일치 또는 거래 증빙 입력":"추가·지연 입금 기록"}</summary><ConfirmReceipt key={row.id} row={row} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/></details>
  {reviews&&reviews.items.length>0&&<section aria-label="입금 예외 기록" className="flex flex-col gap-2">
  <h3 className="font-semibold">입금 예외 기록</h3><p>확인한 입금 예외입니다. 미연결 거래의 반환은 티켓 환불과 별개입니다.</p>
  {reviews.items.map(r=><article key={r.id} className="rounded border p-3"><strong>{REASON[r.reason]??"입금 검토 필요"} · {won(r.amountWon)}</strong><p>입금 {date(r.receivedAt)} · 기록 {date(r.recordedAt)}</p><p>{ALLOCATION[r.allocation]??"결제 연결 상태 확인 필요"}</p><details><summary>내부 기록 번호</summary><p className="muted break-all">{r.receiptId}</p></details>{reviews.items.find(x=>x.receiptId===r.receiptId)?.id===r.id&&<ExceptionReturn key={r.receiptId+":"+r.returnStatus} orderId={row.id} review={r} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}</article>)}
