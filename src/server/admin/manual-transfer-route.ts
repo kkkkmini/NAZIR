@@ -7,6 +7,7 @@ import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} fro
 import {claimExceptionReturn,verifyExceptionReturn} from "./manual-transfer-exception-return";
 import {expireManualTransferInTx,cancelUnpaidManualTestInTx,rejectUnfundedReportInTx} from "../booking/order-lifecycle";
 import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
+import {WORKLIST_JOINS,WORKLIST_FILTERS,readManualWorkCounts} from "./manual-transfer-worklist";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
 import {requireAdminInTx} from "./session-store";
 import {csrf,failure,limitedText,response,token,unauthorized,unavailable,type AdminRouteDeps} from "./auth-route";
@@ -54,22 +55,15 @@ export async function handleTransferAdminQueue(request:Request,deps:TransferAdmi
  const session=token(request);if(!isValidToken(session))return unauthorized();
  const qs=new URL(request.url).searchParams;const limit=qs.get("limit")??"50",offset=qs.get("offset")??"0",orderId=qs.get("orderId"),view=qs.get("view")??"pending";
  if(orderId!==null&&(!UUID.test(orderId)||qs.getAll("orderId").length!==1||qs.has("limit")||qs.has("offset")||qs.has("view")))throw invalid();
- if([...qs.keys()].some(k=>k!=="limit"&&k!=="offset"&&k!=="orderId"&&k!=="view")||qs.getAll("view").length>1||!["pending","reported","due","exceptions","refunds","requests"].includes(view)||qs.getAll("limit").length>1||qs.getAll("offset").length>1||!/^\d{1,3}$/.test(limit)||!/^\d{1,5}$/.test(offset)||Number(limit)<1||Number(limit)>100)throw invalid();
+ if([...qs.keys()].some(k=>k!=="limit"&&k!=="offset"&&k!=="orderId"&&k!=="view")||qs.getAll("view").length>1||!Object.keys(WORKLIST_FILTERS).includes(view)||qs.getAll("limit").length>1||qs.getAll("offset").length>1||!/^\d{1,3}$/.test(limit)||!/^\d{1,5}$/.test(offset)||Number(limit)<1||Number(limit)>100)throw invalid();
  const result=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);if(!admin)return null;
  const rows=await tx<QueueRow>(`SELECT o.id,o.status,o.order_number,o.total_amount::text,o.deposit_due_at,o.hold_expires_at,o.deposit_reported_at,statement_timestamp() AS server_now,o.customer_name,o.customer_phone,o.deposit_sender_name,o.show_session_id,s.starts_at,
  (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count, reviews.n AS review_count,reviews.unresolved AS unresolved_count,refunds.n AS refund_count,requests.n AS request_count,
  CASE WHEN o.status<>'PENDING' THEN 'CLOSED' WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END AS phase
  FROM orders o JOIN show_sessions s ON s.id=o.show_session_id
- CROSS JOIN LATERAL (SELECT count(DISTINCT l.after_data->>'receiptId')::int AS n,
- count(DISTINCT l.after_data->>'receiptId') FILTER(WHERE NOT EXISTS(SELECT 1 FROM admin_audit_logs v WHERE v.target_type='BANK_RECEIPT' AND v.action='BANK_EXCEPTION_RETURN_VERIFIED' AND v.target_id::text=l.after_data->>'receiptId' AND v.after_data->>'orderId'=o.id::text)
- AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.bank_receipt_id::text=l.after_data->>'receiptId'))::int AS unresolved
- FROM admin_audit_logs l WHERE l.target_type='ORDER' AND l.target_id=o.id AND l.action='BANK_RECEIPT_REVIEW_REQUIRED') reviews
- CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM refunds r WHERE r.order_id=o.id AND r.provider='MANUAL_TRANSFER' AND r.status IN ('REQUESTED','VERIFYING')) refunds
- CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM admin_audit_logs l WHERE l.target_type='ORDER' AND l.target_id=o.id AND l.action='MANUAL_TRANSFER_REQUEST_RECEIVED') requests
- WHERE o.payment_mode='MANUAL_TRANSFER' AND (($3::uuid IS NULL AND (($4::text='pending' AND o.status='PENDING') OR ($4::text='reported' AND o.status='PENDING' AND o.deposit_reported_at IS NOT NULL)
- OR ($4::text='due' AND o.status='PENDING' AND o.deposit_reported_at IS NULL AND o.hold_expires_at<=statement_timestamp())
- OR ($4::text='exceptions' AND reviews.n>0) OR ($4::text='refunds' AND refunds.n>0) OR ($4::text='requests' AND requests.n>0))) OR o.id=$3::uuid)
+ ${WORKLIST_JOINS}
+ WHERE o.payment_mode='MANUAL_TRANSFER' AND (($3::uuid IS NULL AND (${Object.entries(WORKLIST_FILTERS).map(([k,v])=>`($4::text='${k}' AND ${v})`).join(" OR ")})) OR o.id=$3::uuid)
  ORDER BY (CASE WHEN $4::text='exceptions' THEN reviews.unresolved=0 ELSE false END),(o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset),orderId,view]);
  const keys=deps.piiKeys();
  const clear=(field:PiiField,value:string|null)=>{if(value===null)return null;try{return decryptPii(keys,field,value);}catch{return null;}};
@@ -175,6 +169,15 @@ export async function handleRejectUnfundedReport(request:Request,deps:TransferAd
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
  return rejectUnfundedReportInTx(tx,orderId,admin.id);
  });
+ return data===null?unauthorized():response(data,200);
+ }catch(e){return failure(e);}
+}
+
+export async function handleManualWorkCounts(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ const session=token(request);if(!isValidToken(session))return unauthorized();
+ const data=await deps.tx(async tx=>await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true)?readManualWorkCounts(tx):null);
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }

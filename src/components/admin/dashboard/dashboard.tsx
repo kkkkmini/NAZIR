@@ -2,7 +2,8 @@
 
 import { useAdminApi, useOps } from "../api/context";
 import { OpsDashboard, SalesMetrics } from "./ops-dashboard";
-import { SessionSalesTable } from "./parts";
+import { adminClient } from "../api/client";
+import { SessionSalesTable,TaskList } from "./parts";
 import { PAGE_SIZE_MAX } from "../api/endpoints";
 import type { Page } from "../api/types";
 import { boundedCount } from "../model/format";
@@ -44,13 +45,13 @@ function QueueRow({ q }: { q: Queue }) {
  * 대시보드. 실서버는 공개 카탈로그의 회차별 정확 좌석 수만 쓴다(판매량·예매율·회차표).
  * 판매액·기간 그래프는 인증된 티켓 집계를 사용한다.
  */
-export function Dashboard() {
+export function Dashboard({manualTransfer=false}:{manualTransfer?:boolean}={}) {
   const ops = useOps();
-  return ops ? <OpsDashboard /> : <LiveDashboard />;
+  return ops ? <OpsDashboard /> : <LiveDashboard manualTransfer={manualTransfer}/>;
 }
 
-function LiveDashboard() {
-  const { can } = useAdminSession();
+function LiveDashboard({manualTransfer}:{manualTransfer:boolean}) {
+  const { can,me } = useAdminSession();
   const api = useAdminApi();
   const dir = useSessionDirectory();
   const queues: Queue[] = [
@@ -73,7 +74,9 @@ function LiveDashboard() {
   const sessions = dir.sessions;
   const total = sessions.reduce((a, s) => ({ sold: a.sold + s.seats.sold, open: a.open + s.seats.total - s.seats.blocked }), { sold: 0, open: 0 });
   const sales = useAsync(() => api.ticketSales(), [api]);
+  const work=useAsync(()=>manualTransfer&&me.role==="SUPER_ADMIN"?adminClient().request<{reported:number;due:number;unresolved:number;refunds:number;pending:number;requests:number}>("/admin/manual-transfer/work-counts"):Promise.resolve(null),[manualTransfer,me.role]);
   const reload = () => {
+    work.reload();
     dir.reload();
     sales.reload();
   };
@@ -121,13 +124,13 @@ function LiveDashboard() {
           <div className="adm-sec-head">
             <h2>처리 필요 업무</h2>
           </div>
-          <ul className="adm-tasks">
+          {manualTransfer?<>{me.role!=="SUPER_ADMIN"?<p>입금 업무는 테스트 최고관리자에게 제공됩니다.</p>:work.status==="error"?<ErrorState error={work.error} onRetry={work.reload}/>:!work.data?<LoadingRows rows={4} cols={2}/>:<TaskList tasks={([{key:"reported",label:"입금 신고 확인"},{key:"due",label:"미입금 만료 대상"},{key:"unresolved",label:"미정리 입금 예외"},{key:"refunds",label:"환불 진행"}] as const).filter(t=>work.data![t.key]>0).map(t=>({key:t.key,label:t.label,hint:null,count:work.data![t.key],tone:t.key==="unresolved"?"red":"gray",href:"/admin/deposits?view="+t.key}))}/>}</>:<ul className="adm-tasks">
             {queues
               .filter((q) => q.show !== false)
               .map((q) => (
                 <QueueRow key={q.key} q={q} />
               ))}
-          </ul>
+          </ul>}
         </section>
       </div>
     </>
