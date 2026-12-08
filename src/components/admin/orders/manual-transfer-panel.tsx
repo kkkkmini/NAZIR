@@ -29,6 +29,7 @@ export function ManualTransferPanel({orderId,onChanged}:{orderId:string;onChange
  {reviews.hasMore&&<p>최근 50건만 표시합니다. 추가 기록은 감사 로그에서 확인해 주세요.</p>}</section>}
  <RequestIntake key={"intake:"+row.id} row={row} intakes={intakes} done={m=>{setNotice(m);setRefresh(n=>n+1);}}/>
  {row.status==="PENDING"&&!row.deposit_reported_at&&reviews?.items.length===0&&intakes?.items.some(i=>i.kind==="CANCELLATION")&&<CancelUnpaid orderId={row.id} intakes={intakes.items.filter(i=>i.kind==="CANCELLATION")} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
+ {row.status==="PENDING"&&row.phase==="REPORTED"&&Date.parse(row.server_now)>=Date.parse(row.hold_expires_at)&&reviews?.items.length===0&&<RejectUnfundedReport orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
  {row.status==="PENDING"&&row.phase==="RELEASE_DUE"&&<ExpireDue orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
  {row.status==="PENDING"?<ConfirmReceipt key={row.id} row={row} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>:<>
  <p>{row.status==="PAID"?"이미 발권된 주문입니다. 추가 입금은 예외로 기록하고 자동 발권하지 않습니다.":"종료된 주문에 대한 입금은 예외로 기록하며 좌석을 다시 확보하거나 발권하지 않습니다."}</p>
@@ -116,4 +117,11 @@ function CancelUnpaid({orderId,intakes,done}:{orderId:string;intakes:Intake[];do
  async function cancel(){if(lock.current||!checked||!intakes[0])return;lock.current=true;setBusy(true);setError("");
  try{const r=await adminClient().request<{status:string;releasedSeats:number;changed:boolean}>("/admin/manual-transfer/cancel",{method:"POST",body:{orderId,intakeId:intakes[0].id,bankChecked:true}});done(r.changed?`미입금 주문 ${r.status==="EXPIRED"?"만료":"취소"} · ${r.releasedSeats}석 반환 완료`:"이미 종료된 주문입니다.");}catch(e){setError(errorText(e));}finally{lock.current=false;setBusy(false);}}
  return <details className="rounded border p-3"><summary>미입금 주문 취소 (테스트)</summary><div className="flex flex-col gap-2 pt-2"><p>고객 취소 요청 접수 · {date(intakes[0].receivedAt)}. 은행 내역에 입금이 없는 경우만 처리합니다. 이후 입금은 별도 예외 처리합니다.</p><label><input type="checkbox" checked={checked} disabled={busy} onChange={e=>setChecked(e.target.checked)}/> 고객 요청과 미입금 내역을 확인했습니다.</label><button className="adm-btn" disabled={busy||!checked} type="button" onClick={()=>void cancel()}>{busy?"처리 중…":"미입금 주문 취소 및 좌석 반환"}</button>{error&&<p role="alert">{error}</p>}</div></details>;
+}
+
+function RejectUnfundedReport({orderId,done}:{orderId:string;done:(m:string)=>void}){
+ const [checked,setChecked]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");const lock=useRef(false);
+ async function reject(){if(lock.current||!checked)return;lock.current=true;setBusy(true);setError("");
+ try{const r=await adminClient().request<{changed:boolean;releasedSeats:number}>("/admin/manual-transfer/reject-report",{method:"POST",body:{orderId,bankChecked:true}});done(r.changed?"미입금 확인 · 신고 주문 취소 및 "+r.releasedSeats+"석 반환 완료":"이미 처리된 주문입니다.");}catch(e){setError(errorText(e));}finally{lock.current=false;setBusy(false);}}
+ return <details className="rounded border p-3"><summary>입금 신고 후 실제 미입금 확인 (테스트)</summary><div className="flex flex-col gap-2 pt-2"><p>보호 시간이 지났지만 신고로 좌석이 유지된 주문입니다. 입금이 불확실하거나 금액이 다르면 취소하지 말고 입금 예외로 기록하세요.</p><label><input type="checkbox" checked={checked} disabled={busy} onChange={e=>setChecked(e.target.checked)}/> 은행 전체 거래 내역을 대조했고 실제 입금이 없음을 확인했습니다.</label><button className="adm-btn" disabled={busy||!checked} type="button" onClick={()=>void reject()}>{busy?"처리 중…":"미입금 확정 및 주문 취소"}</button>{error&&<p role="alert">{error}</p>}</div></details>;
 }

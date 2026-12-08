@@ -23,6 +23,7 @@
  */
 import type { SqlExecutor } from "../db/sql";
 import { AppError } from "../lib/errors";
+import { lockSeatsSorted } from "./locks";
 import { lockBookingSession } from "./session-lock";
 import { runBookingTx, type BookingTxDeps } from "./tx";
 
@@ -208,4 +209,36 @@ export async function cancelUnpaidManualTestInTx(tx:SqlExecutor,orderId:string,a
  const releasedSeats=await endPending(tx,orderId,o,[],to,"SYSTEM");
  await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_TRANSFER_UNPAID_CANCELED','ORDER',$2::uuid,jsonb_build_object('intakeId',$3::text,'bankChecked',true,'status',$4::text,'releasedSeats',$5::int)) RETURNING id`,[adminId,orderId,intakeId,to,releasedSeats]);
  return {status:to,releasedSeats,changed:true};
+}
+
+/** Explicit isolated operator resolution after the full protection window and a bank recheck.
+ * A timely report is immutable and never released by a timer. This path cannot run on a payment
+ * or a known receipt; that needs a separate financial decision. Caller authorizes in the same tx. */
+export async function rejectUnfundedReportInTx(tx:SqlExecutor,orderId:string,adminId:string){
+ const o=await lockOrder(tx,orderId);
+ if(!o||o.payment_mode!=="MANUAL_TRANSFER")throw new AppError("NOT_FOUND","계좌이체 주문을 찾을 수 없습니다.");
+ const conflict=()=>new AppError("INVALID_STATE_TRANSITION","신고 주문의 은행 내역 및 좌석 상태를 다시 확인해 주세요.");
+ const [prior]=await tx<{id:string}>(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action='MANUAL_TRANSFER_REPORT_REJECTED'`,[orderId]);
+ if(prior&&o.status==="CANCELED")return {status:"CANCELED",releasedSeats:0,changed:false};
+ if(o.status!=="PENDING"||!o.deposit_reported_at||!o.due)throw conflict();
+ if((await tx(`SELECT id FROM payments WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[orderId])).length||
+ (await tx(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action IN ('BANK_RECEIPT_REVIEW_REQUIRED','BANK_RECEIPT_APPROVED')`,[orderId])).length)throw conflict();
+ const items=await tx<{id:string;session_seat_id:string}>(`SELECT id,session_seat_id FROM order_items WHERE order_id=$1::uuid ORDER BY session_seat_id`,[orderId]);
+ if(items.length<1||items.length>10)throw conflict();
+ const seats=await lockSeatsSorted(tx,items.map(i=>i.session_seat_id));
+ if(seats.length!==items.length||seats.some(s=>s.status!=="AVAILABLE"||s.soldOrderItemId!==null||s.showSessionId!==o.show_session_id))throw conflict();
+ const holds=await tx<{id:string;status:string;order_item_id:string;session_seat_id:string}>(`SELECT id,status,order_item_id,session_seat_id FROM seat_holds WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[orderId]);
+ if(holds.length!==items.length||items.some(i=>!holds.some(h=>h.status==="CONFIRMING"&&h.order_item_id===i.id&&h.session_seat_id===i.session_seat_id)))throw conflict();
+ if((await tx(`SELECT t.id FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1::uuid`,[orderId])).length)throw conflict();
+ const n=items.length;
+ const q=await tx(`UPDATE purchase_quotas SET counted_seats=counted_seats-$3::int,version=version+1,updated_at=clock_timestamp() WHERE identity_subject_id=$1::uuid AND show_session_id=$2::uuid AND counted_seats >= $3::int RETURNING counted_seats`,[o.identity_subject_id,o.show_session_id,n]);
+ if(q.length!==1)throw conflict();
+ const ended=await tx(`UPDATE seat_holds SET status='RELEASED',released_reason='ADMIN_RESOLVED',ended_at=clock_timestamp(),updated_at=clock_timestamp() WHERE order_id=$1::uuid AND status='CONFIRMING' RETURNING id`,[orderId]);
+ if(ended.length!==n)throw conflict();
+ const changed=await tx(`UPDATE orders SET status='CANCELED',closed_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1::uuid AND status='PENDING' RETURNING id`,[orderId]);
+ if(changed.length!==1)throw conflict();
+ await tx(`INSERT INTO order_status_logs(order_id,from_status,to_status,source,admin_id) VALUES($1::uuid,'PENDING','CANCELED','ADMIN',$2::uuid) RETURNING id`,[orderId,adminId]);
+ await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_TRANSFER_REPORT_REJECTED','ORDER',$2::uuid,jsonb_build_object('bankChecked',true,'releasedSeats',$3::int)) RETURNING id`,[adminId,orderId,n]);
+ await tx(`INSERT INTO outbox_events(event_type,aggregate_type,aggregate_id,aggregate_version,payload,status) SELECT 'ORDER_CANCELED','ORDER',$1::uuid,coalesce(max(aggregate_version),0)+1,$2::jsonb,'PENDING' FROM outbox_events WHERE aggregate_type='ORDER' AND aggregate_id=$1::uuid`,[orderId,JSON.stringify({orderNumber:o.order_number,status:"CANCELED",releasedSeats:n})]);
+ return {status:"CANCELED",releasedSeats:n,changed:true};
 }

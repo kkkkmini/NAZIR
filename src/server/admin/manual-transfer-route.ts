@@ -5,7 +5,7 @@ import type {Keyring} from "../lib/secrets";
 import {UUID} from "../payments/tx-common";
 import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} from "../booking/manual-transfer-settlement";
 import {claimExceptionReturn,verifyExceptionReturn} from "./manual-transfer-exception-return";
-import {expireManualTransferInTx,cancelUnpaidManualTestInTx} from "../booking/order-lifecycle";
+import {expireManualTransferInTx,cancelUnpaidManualTestInTx,rejectUnfundedReportInTx} from "../booking/order-lifecycle";
 import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
 import {requireAdminInTx} from "./session-store";
@@ -156,6 +156,24 @@ export async function handleTransferCancel(request:Request,deps:TransferAdminDep
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
  const actor=await requireAdminInTx(tx,session,"REFUND_REQUEST",deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
  return cancelUnpaidManualTestInTx(tx,orderId,admin.id,intakeId);
+ });
+ return data===null?unauthorized():response(data,200);
+ }catch(e){return failure(e);}
+}
+
+/** Explicit operator bank recheck, never automatic. Only isolated rehearsal. */
+export async function handleRejectUnfundedReport(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
+ if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).sort().join(",")!=="bankChecked,orderId")throw invalid();
+ const {orderId,bankChecked}=raw as Record<string,unknown>;
+ if(typeof orderId!=="string"||!UUID.test(orderId)||bankChecked!==true)throw invalid();
+ const data=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
+ return rejectUnfundedReportInTx(tx,orderId,admin.id);
  });
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}

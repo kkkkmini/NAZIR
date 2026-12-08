@@ -1,7 +1,7 @@
 import {afterAll,beforeAll,expect,inject,it} from "vitest";
 import {cloneTestDb,destroyTestDb,resolveTestServer,type TestDb} from "./helpers/pg";
 import {mkWorld,mkOrder,mkOrderItem,mkHold,expectDbError,mkPayment,mkAdmin,checkAtCommit} from "./helpers/fixtures";
-import {expireManualTransferInTx} from "../../../src/server/booking/order-lifecycle";
+import {expireManualTransferInTx,rejectUnfundedReportInTx} from "../../../src/server/booking/order-lifecycle";
 import {reportTransferInTx} from "../../../src/server/booking/manual-transfer-report";
 import {recordBankReceiptInTx,approveBankReceiptInTx} from "../../../src/server/booking/manual-transfer-settlement";
 import type {SqlExecutor} from "../../../src/server/db/sql";
@@ -87,4 +87,19 @@ it("operator expiry releases only due unreported manual orders and is idempotent
  expect((await c.query("SELECT status FROM seat_holds WHERE order_id=$1",[reported.o.id])).rows[0].status).toBe("CONFIRMING");
  const pg=await mkOrder(c,fresh.w.ref(fresh.w.u2,fresh.w.is2),{hold_expires_at:new Date(Date.now()-1000)});
  expect(await expireManualTransferInTx(exec(c),pg.id,admin.id)).toMatchObject({kind:"not_found"});
+}));
+
+it("reported orders are released only by explicit due bank recheck, preserving the report and audit",()=>db.rolledBack(async c=>{
+ const admin=await mkAdmin(c);
+ const setup=async(elapsed:number)=>{const f=await fixture(c,elapsed);await c.query("UPDATE orders SET deposit_reported_at=created_at+interval '1 minute' WHERE id=$1",[f.o.id]);await c.query("UPDATE seat_holds SET status='CONFIRMING' WHERE order_id=$1",[f.o.id]);await c.query("UPDATE purchase_quotas SET counted_seats=1 WHERE identity_subject_id=$1 AND show_session_id=$2",[f.w.u1.id,f.w.s1.id]);return f;};
+ const fresh=await setup(660000);
+ await expect(rejectUnfundedReportInTx(exec(c),fresh.o.id,admin.id)).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+ const due=await setup(1260000);
+ expect(await expireManualTransferInTx(exec(c),due.o.id,admin.id)).toMatchObject({kind:"not_due"});
+ expect(await rejectUnfundedReportInTx(exec(c),due.o.id,admin.id)).toEqual({status:"CANCELED",releasedSeats:1,changed:true});
+ expect(await rejectUnfundedReportInTx(exec(c),due.o.id,admin.id)).toEqual({status:"CANCELED",releasedSeats:0,changed:false});
+ const {rows:[state]}=await c.query("SELECT o.status,o.deposit_reported_at IS NOT NULL AS reported,h.status AS hold,q.counted_seats FROM orders o JOIN seat_holds h ON h.order_id=o.id JOIN purchase_quotas q ON q.identity_subject_id=o.identity_subject_id AND q.show_session_id=o.show_session_id WHERE o.id=$1",[due.o.id]);
+ expect(state).toMatchObject({status:"CANCELED",reported:true,hold:"RELEASED",counted_seats:0});
+ await c.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1,'BANK_RECEIPT_REVIEW_REQUIRED','ORDER',$2,'{}')",[admin.id,fresh.o.id]);
+ await expect(rejectUnfundedReportInTx(exec(c),fresh.o.id,admin.id)).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
 }));
