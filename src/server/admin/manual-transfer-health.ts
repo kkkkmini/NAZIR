@@ -9,7 +9,7 @@ export async function readManualHealth(tx:SqlExecutor){
  UNION SELECT o.id FROM manual o WHERE o.status='PENDING' AND (SELECT count(*) FROM order_items i WHERE i.order_id=o.id)<>(SELECT count(*) FROM seat_holds h WHERE h.order_id=o.id AND h.status IN ('ACTIVE','CONFIRMING'))),
  ticket_bad AS (SELECT DISTINCT o.id FROM manual o JOIN order_items i ON i.order_id=o.id LEFT JOIN tickets t ON t.order_item_id=i.id LEFT JOIN session_seats s ON s.id=i.session_seat_id
  WHERE (t.status IN ('ISSUED','USED') AND (o.status<>'PAID' OR s.status<>'SOLD' OR s.sold_order_item_id IS DISTINCT FROM i.id))
- OR (o.status='PAID' AND (t.id IS NULL OR t.status NOT IN ('ISSUED','USED','VOIDED')))
+ OR (o.status='PAID' AND (t.id IS NULL OR t.status NOT IN ('ISSUED','USED','VOID')))
  OR (s.sold_order_item_id=i.id AND (t.id IS NULL OR t.status NOT IN ('ISSUED','USED')))),
  qscope AS (SELECT DISTINCT identity_subject_id,show_session_id FROM manual),
  quota_bad AS (SELECT q.identity_subject_id,q.show_session_id FROM qscope q LEFT JOIN purchase_quotas p USING(identity_subject_id,show_session_id)

@@ -3,7 +3,7 @@ import {isValidToken} from "../lib/cookies";
 import {decryptPii,type PiiField} from "../lib/crypto/pii";
 import type {Keyring} from "../lib/secrets";
 import {UUID} from "../payments/tx-common";
-import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} from "../booking/manual-transfer-settlement";
+import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx,attestManualReceiptInTx} from "../booking/manual-transfer-settlement";
 import {claimExceptionReturn,verifyExceptionReturn} from "./manual-transfer-exception-return";
 import {expireManualTransferInTx,cancelUnpaidManualTestInTx,rejectUnfundedReportInTx} from "../booking/order-lifecycle";
 import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
@@ -51,7 +51,7 @@ export async function handleTransferAdminWrite(request:Request,deps:TransferAdmi
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }
-type QueueRow={id:string;status:string;order_number:string;total_amount:string;deposit_due_at:Date;hold_expires_at:Date;deposit_reported_at:Date|null;server_now:Date;customer_name:string|null;customer_phone:string|null;deposit_sender_name:string|null;seat_count:number;show_session_id:string;starts_at:Date;phase:string;review_count:number;unresolved_count:number;refund_count:number;request_count:number};
+type QueueRow={id:string;status:string;order_number:string;total_amount:string;deposit_due_at:Date;hold_expires_at:Date;deposit_reported_at:Date|null;server_now:Date;customer_name:string|null;customer_phone:string|null;deposit_sender_name:string|null;seat_count:number;show_session_id:string;starts_at:Date;phase:string;review_count:number;unresolved_count:number;refund_count:number;refund_requested:number;refund_verifying:number;refund_amount:string;request_count:number;completed_at:Date|null};
 export async function handleTransferAdminQueue(request:Request,deps:TransferAdminDeps):Promise<Response>{
  try{
  if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
@@ -62,12 +62,12 @@ export async function handleTransferAdminQueue(request:Request,deps:TransferAdmi
  const result=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);if(!admin)return null;
  const rows=await tx<QueueRow>(`SELECT o.id,o.status,o.order_number,o.total_amount::text,o.deposit_due_at,o.hold_expires_at,o.deposit_reported_at,statement_timestamp() AS server_now,o.customer_name,o.customer_phone,o.deposit_sender_name,o.show_session_id,s.starts_at,
- (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count, reviews.n AS review_count,reviews.unresolved AS unresolved_count,refunds.n AS refund_count,requests.n AS request_count,
+ (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count, reviews.n AS review_count,reviews.unresolved AS unresolved_count,refunds.n AS refund_count,refunds.requested AS refund_requested,refunds.verifying AS refund_verifying,refunds.amount AS refund_amount,requests.n AS request_count,completed.at AS completed_at,
  CASE WHEN o.status<>'PENDING' THEN 'CLOSED' WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END AS phase
  FROM orders o JOIN show_sessions s ON s.id=o.show_session_id
  ${WORKLIST_JOINS}
  WHERE o.payment_mode='MANUAL_TRANSFER' AND (($3::uuid IS NULL AND (${Object.entries(WORKLIST_FILTERS).map(([k,v])=>`($4::text='${k}' AND ${v})`).join(" OR ")})) OR o.id=$3::uuid)
- ORDER BY (CASE WHEN $4::text='exceptions' THEN reviews.unresolved=0 ELSE false END),(o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset),orderId,view]);
+ ORDER BY (CASE WHEN $4::text='completed' THEN completed.at END) DESC NULLS LAST,(CASE WHEN $4::text='exceptions' THEN reviews.unresolved=0 ELSE false END),(o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset),orderId,view]);
  const keys=deps.piiKeys();
  const clear=(field:PiiField,value:string|null)=>{if(value===null)return null;try{return decryptPii(keys,field,value);}catch{return null;}};
  const items=rows.slice(0,Number(limit)).map(({customer_name,customer_phone,deposit_sender_name,...r})=>({...r,customerName:clear("orders.customer_name",customer_name),customerPhone:clear("orders.customer_phone",customer_phone),depositSenderName:clear("orders.deposit_sender_name",deposit_sender_name),contactVerified:false}));
@@ -231,6 +231,55 @@ export async function handleManualHealth(request:Request,deps:TransferAdminDeps)
  if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
  const session=token(request);if(!isValidToken(session))return unauthorized();
  const data=await deps.tx(async tx=>await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true)?readManualHealth(tx):null);
+ return data===null?unauthorized():response(data,200);
+ }catch(e){return failure(e);}
+}
+
+/** Bounded, explicitly initiated operator fallback. Never a scheduled invocation.
+ * Authorize each isolated transaction; a failed order cannot roll back the others. */
+export async function handleManualExpiryBatch(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ if(request.method!=="POST")throw invalid();
+ csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
+ if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).length!==1||(raw as Record<string,unknown>).confirm!==true)throw invalid();
+ const ids=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
+ return tx<{id:string}>(`SELECT id FROM orders WHERE payment_mode='MANUAL_TRANSFER' AND status='PENDING' AND deposit_reported_at IS NULL AND hold_expires_at<=clock_timestamp() ORDER BY hold_expires_at,id LIMIT 20`,[]);
+ });
+ if(ids===null)return unauthorized();
+ const summary={scanned:ids.length,expired:0,releasedSeats:0,skipped:0,failed:0,authorizationEnded:false};
+ for(const {id} of ids){
+  try{
+   const outcome=await deps.tx(async tx=>{
+    const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);
+    return admin?expireManualTransferInTx(tx,id,admin.id):null;
+   });
+   if(outcome===null){summary.authorizationEnded=true;break;}
+   if(outcome.kind==="expired"){summary.expired++;summary.releasedSeats+=outcome.seats;}else summary.skipped++;
+  }catch{summary.failed++;}
+ }
+ return response(summary,200);
+ }catch(e){return failure(e);}
+}
+
+export async function handleManualAttest(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ if(request.method!=="POST")throw invalid();
+ csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
+ if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).sort().join(",")!=="amountWon,assertion,orderId")throw invalid();
+ const {orderId,amountWon,assertion}=raw as Record<string,unknown>;
+ if(typeof orderId!=="string"||!UUID.test(orderId)||typeof amountWon!=="number"||!Number.isSafeInteger(amountWon)||amountWon<=0||assertion!=="MATCHED_TIMELY_UNUSED_DEPOSIT")throw invalid();
+ const data=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
+ const recorder=await requireAdminInTx(tx,session,"BANK_RECEIPT_RECORD",deps.allowPasswordOnly,true);if(!recorder||recorder.id!==admin.id)return null;
+ return attestManualReceiptInTx(tx,admin.id,orderId,deps.accountAlias(),amountWon);
+ });
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }

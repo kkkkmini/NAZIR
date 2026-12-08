@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {parseTransferAdminBody} from "../../src/server/admin/manual-transfer-route";
+import {handleManualExpiryBatch,parseTransferAdminBody} from "../../src/server/admin/manual-transfer-route";
 import {parseManualRefundAction} from "../../src/server/admin/manual-transfer-refund-route";
 import {adminCan} from "../../src/server/admin/session-policy";
 it("rejects caller-provided account, actor or payment-success fields",()=>{
@@ -26,4 +26,10 @@ it("manual refund action rejects client amount and identifiers on preparation, r
  const verify={action:"verify",orderId,refundId:item,amountWon:40000,sentAt:"2026-12-07T10:00:00Z",transactionReference:"test-ref"};
  expect(parseManualRefundAction(verify)).toMatchObject(verify);
  expect(()=>parseManualRefundAction({...verify,success:true})).toThrow();
+});
+
+it("manual batch expiry is unavailable without isolated runtime and rejects unauthorized requests before DB",async()=>{
+ const request=()=>new Request("https://test.example/api/v1/admin/manual-transfer/expire-batch",{method:"POST",headers:{"content-type":"application/json"},body:'{"confirm":true}'});
+ const deps={enabled:()=>false,allowPasswordOnly:true,tx:()=>{throw Error("must not access DB");}} as unknown as Parameters<typeof handleManualExpiryBatch>[1];
+ expect((await handleManualExpiryBatch(request(),deps)).status).toBe(503);
 });
