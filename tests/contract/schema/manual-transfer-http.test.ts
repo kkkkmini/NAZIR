@@ -16,6 +16,10 @@ import {issuePreviewEmailOtp} from "../../../src/server/admin/session-store";
 import {previewEmailOtpConfig} from "../../../src/server/admin/preview-email-otp";
 import {handleAdminLogin,handleAdminLogout} from "../../../src/server/admin/auth-route";
 import {handleManualAttest,handleTransferAdminQueue,handleTransferAdminWrite,handleManualCash,handleManualHealth,handleManualWorkCounts,handleManualExpiryBatch,type TransferAdminDeps} from "../../../src/server/admin/manual-transfer-route";
+import {MockMirrorAdapter} from "../../../src/server/outbox/adapter";
+import {RecoverableOutboxRepository} from "../../../src/server/outbox/failure-repository";
+import {runOutboxBatch} from "../../../src/server/outbox/worker";
+import {handleExceptionReturn,} from "../../../src/server/admin/manual-transfer-route";
 import {handleManualRefund} from "../../../src/server/admin/manual-transfer-refund-route";
 
 let db:TestDb,prisma:PrismaClient,fx:ReturnType<typeof bookingFixtures>;
@@ -89,6 +93,42 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(await (await handleManualCash(request(root+"/cash"),deps)).json()).toMatchObject({totals:{receiptCount:1,receivedWon:"80000",attestedCount:1,attestedWon:"40000",attestedNetWon:"40000"},items:expect.arrayContaining([expect.objectContaining({evidenceKind:"OPERATOR_ATTESTATION",receivedAt:null,receivedWon:"40000"})])});
  expect(await (await handleManualWorkCounts(request(root+"/work-counts"),deps)).json()).toMatchObject({reported:0,refunds:0,completed:2});
  expect(await (await handleTransferAdminQueue(request(root+"/queue?view=completed"),deps)).json()).toMatchObject({items:expect.arrayContaining([expect.objectContaining({id,completed_at:expect.any(String)}),expect.objectContaining({id:quick.orderId,completed_at:expect.any(String)})])});
+ // The new human-confirmation path must also support an entire refund lifecycle.
+ const qview=await (await handleManualRefund(request(refundPath+"?orderId="+quick.orderId),deps)).json();
+ expect(qview.seats).toHaveLength(1);
+ await fx.q("SELECT pg_sleep(0.02)");
+ const qprep=await handleManualRefund(request(refundPath,{...prepare,orderId:quick.orderId,orderItemIds:[qview.seats[0].id],intake:{...prepare.intake,receivedAt:new Date().toISOString()}},{"idempotency-key":randomUUID()}),deps);
+ expect(qprep.status).toBe(200);const qr=await qprep.json();
+ const qc={action:"claim",orderId:quick.orderId,refundId:qr.id};
+ expect(await (await handleManualRefund(request(refundPath,qc),deps)).json()).toMatchObject({status:"VERIFYING",changed:true});
+ expect(await (await handleManualRefund(request(refundPath,qc),deps)).json()).toMatchObject({status:"VERIFYING",changed:false});
+ expect(await (await handleManualWorkCounts(request(root+"/work-counts"),deps)).json()).toMatchObject({refunds:1});
+ await fx.q("SELECT pg_sleep(0.02)");
+ const qverify={...qc,action:"verify",transactionReference:randomUUID(),amountWon:40000,sentAt:new Date().toISOString()};
+ expect((await handleManualRefund(request(refundPath,{...qverify,transactionReference:verify.transactionReference}),deps)).ok).toBe(false);
+ expect(await (await handleManualRefund(request(refundPath,qverify),deps)).json()).toMatchObject({status:"COMPLETED",changed:true,orderStatus:"REFUNDED",releasedSeats:1});
+ expect(await (await handleManualRefund(request(refundPath,qverify),deps)).json()).toMatchObject({status:"COMPLETED",changed:false});
+ expect(await (await handleManualCash(request(root+"/cash"),deps)).json()).toMatchObject({totals:{receivedWon:"80000",recordedNetWon:"40000",attestedWon:"40000",attestedRefundedWon:"40000",attestedNetWon:"0",inconsistentCount:0}});
+ expect(await (await handleManualHealth(request(root+"/health"),deps)).json()).toMatchObject({orderMismatch:0,holdMismatch:0,ticketMismatch:0,quotaMismatch:0,missingHistory:0});
+ // A later bank observation might be the original human-confirmed deposit. Never automatically return it.
+ const qbank={orderId:quick.orderId,transactionReference:randomUUID(),amountWon:40000,receivedAt:new Date().toISOString()};
+ const ambiguous=await (await handleTransferAdminWrite(request(root+"/confirm",qbank),deps,"confirm")).json();
+ expect(ambiguous).toMatchObject({kind:"exception",reason:"ATTESTED_ORDER_REVIEW"});
+ expect((await handleExceptionReturn(request(root+"/exception-return",{action:"claim",orderId:quick.orderId,receiptId:ambiguous.receiptId}),deps)).ok).toBe(false);
+ expect(await fx.state(quick.orderId)).toMatchObject({status:"REFUNDED",holds:["CONVERTED"]});
+ // No external Sheets access: exercise the same real scoped outbox repository and a mock transport.
+ const domain=async()=>({state:await fx.state(quick.orderId),payments:await fx.q("SELECT id,status,approved_amount,refunded_amount FROM payments WHERE order_id=$1",[quick.orderId]),tickets:await fx.q("SELECT t.id,t.status FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1",[quick.orderId])});
+ const before=await domain(),policy={leaseMs:60000,maxAttempts:3,baseDelayMs:60000,maxDelayMs:120000};
+ const repo=new RecoverableOutboxRepository(fx.q,quick.orderId);
+ expect(await runOutboxBatch(repo,{async apply(){throw new Error("simulated external outage");}},policy,10)).toMatchObject({claimed:1,retry:1});
+ expect(await domain()).toEqual(before);
+ await fx.q("UPDATE outbox_events SET next_retry_at=clock_timestamp()-interval '1 second' WHERE aggregate_id=$1 AND status='RETRY'",[quick.orderId]);
+ const mirror=new MockMirrorAdapter();
+ expect(await runOutboxBatch(repo,mirror,policy,10)).toMatchObject({claimed:3,sent:3});
+ expect(mirror.read(o2.body.orderNumber)).toMatchObject({version:BigInt(3),fields:{status:"REFUNDED",originalSeatCount:1,refundedSeatCount:1,validTicketCount:0,primaryApproved:40000,primaryRefunded:40000,primaryRemaining:0}});
+ expect(await runOutboxBatch(repo,mirror,policy,10)).toMatchObject({claimed:0});
+ expect(await domain()).toEqual(before);
+ expect(await fx.q("SELECT status FROM outbox_events WHERE aggregate_id=$1 ORDER BY aggregate_version",[id])).toEqual([{status:"PENDING"},{status:"PENDING"},{status:"PENDING"}]);
  // Historical fixtures only; do not alter immutable timestamps of a created order.
  async function historical(reported:boolean){
   const w=await mkWorld(db),at=new Date(Date.now()-1260000);
@@ -104,6 +144,8 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(await (await expire()).json()).toMatchObject({scanned:0,expired:0});
  expect(await fx.state(due)).toMatchObject({status:"EXPIRED",holds:["EXPIRED"]});
  expect(await fx.state(protectedId)).toMatchObject({status:"PENDING",holds:["CONFIRMING"]});
+ expect((await handleManualAttest(request(root+"/attest",{...quick,orderId:due}),deps)).ok).toBe(false);
+ expect(await fx.state(due)).toMatchObject({status:"EXPIRED",holds:["EXPIRED"]});
  expect((await handleAdminLogout(request("/api/v1/admin/auth/logout",{}),deps)).status).toBe(204);
  expect((await handleManualCash(request(root+"/cash"),deps)).status).toBe(401);
  }finally{vi.unstubAllEnvs();}

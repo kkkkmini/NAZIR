@@ -22,6 +22,7 @@ export async function handleExpireOrdersJob(request: Request, deps: ExpiryJobDep
     if (auth.status === 503) console.error("[order-expiry-job] CRON_SECRET is not configured (or too short): job not run");
     return Response.json({ error: { code: auth.code, message: auth.status === 401 ? "unauthorized" : "job unavailable", details: {} } }, { status: auth.status, headers: NO_STORE });
   }
+  if(request.method!=="GET")return Response.json({error:{code:"METHOD_NOT_ALLOWED"}},{status:405,headers:NO_STORE});
   try {
     const scope=deps.scope?.()??"all";
     if(scope==="disabled")return Response.json({error:{code:"JOB_UNAVAILABLE",message:"job unavailable",details:{}}},{status:503,headers:NO_STORE});
