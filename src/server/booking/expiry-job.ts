@@ -26,15 +26,15 @@ export interface ExpiryRunSummary {
   failed: number;
 }
 
-export async function runExpiryBatch(deps: BookingTxDeps, batchSize = EXPIRY_BATCH_DEFAULT): Promise<ExpiryRunSummary> {
+export async function runExpiryBatch(deps: BookingTxDeps, batchSize = EXPIRY_BATCH_DEFAULT, manualOnly=false): Promise<ExpiryRunSummary> {
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > EXPIRY_BATCH_MAX) throw new Error("invalid expiry batch size");
   const ids = await runBookingTx(deps, {
     name: "order.expire.scan",
     fn: async (tx) =>
       (
         await tx<{ id: string }>(
-          `SELECT "id" FROM "orders" WHERE "status" = 'PENDING' AND "deposit_reported_at" IS NULL AND "hold_expires_at" <= now() ORDER BY "hold_expires_at", "id" LIMIT $1::int`,
-          [batchSize],
+          `SELECT "id" FROM "orders" WHERE "status" = 'PENDING' AND "deposit_reported_at" IS NULL AND "hold_expires_at" <= now() AND (NOT $2::boolean OR "payment_mode"='MANUAL_TRANSFER') ORDER BY "hold_expires_at", "id" LIMIT $1::int`,
+          [batchSize,manualOnly],
         )
       ).map((r) => r.id),
   });
@@ -42,7 +42,7 @@ export async function runExpiryBatch(deps: BookingTxDeps, batchSize = EXPIRY_BAT
   for (const id of ids) {
     let r: ExpireOutcome;
     try {
-      r = await expireOrder(deps, id, "EXPIRY_JOB");
+      r = await expireOrder(deps, id, "EXPIRY_JOB", manualOnly);
     } catch (e) {
       s.failed++;
       const reason = e instanceof AppError ? e.code : (classifyDbError(e)?.kind ?? (e instanceof Error ? e.name : typeof e));

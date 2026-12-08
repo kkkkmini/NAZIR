@@ -141,8 +141,8 @@ async function expireInTx(tx: SqlExecutor, orderId: string, source: OrderEndSour
  * expireOrder(orderId): idempotent, safe to run concurrently (callers serialise on the quota and order locks; the
  * second one sees the order no longer PENDING). Never expires a PENDING order before its hold_expires_at (DB time).
  */
-export async function expireOrder(deps: BookingTxDeps, orderId: string, source: OrderEndSource = "EXPIRY_JOB"): Promise<ExpireOutcome> {
-  const outcome = await runBookingTx(deps, { name: "order.expire", fn: (tx) => expireInTx(tx, orderId, source) });
+export async function expireOrder(deps: BookingTxDeps, orderId: string, source: OrderEndSource = "EXPIRY_JOB", manualOnly=false): Promise<ExpireOutcome> {
+  const outcome = await runBookingTx(deps, { name: "order.expire", fn: (tx) => expireInTx(tx, orderId, source, manualOnly) });
   if (outcome.kind === "needs_review") console.error(`[order-expire] order left untouched: ${outcome.reason} order=${orderId}`);
   return outcome;
 }
