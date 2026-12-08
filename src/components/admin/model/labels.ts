@@ -139,6 +139,17 @@ export const INTAKE_PHYSICAL_LABEL: Record<string, string> = {
 
 export const AUDIT_ACTION: Record<string, string> = {
   ORDER_CONTACT_SEARCH: "예매자 검색",
+  BANK_RECEIPT_RECORDED:"입금 증빙 기록",
+  BANK_RECEIPT_APPROVED:"입금 확인·발권",
+  BANK_RECEIPT_REVIEW_REQUIRED:"입금 예외 기록",
+  BANK_EXCEPTION_RETURN_CLAIMED:"예외 입금 반환 시작",
+  BANK_EXCEPTION_RETURN_VERIFIED:"예외 입금 반환 완료",
+  MANUAL_TRANSFER_REQUEST_RECEIVED:"취소·환불 접수",
+  MANUAL_TRANSFER_EXPIRED:"미입금 만료 처리",
+  MANUAL_TRANSFER_UNPAID_CANCELED:"미입금 주문 취소",
+  MANUAL_TRANSFER_REPORT_REJECTED:"미입금 신고 종료",
+  MANUAL_REFUND_CLAIMED:"계좌이체 환불 시작",
+  MANUAL_REFUND_OUTGOING_VERIFIED:"계좌이체 환불 증빙 확인",
   ADMIN_LOGIN: "로그인",
   ADMIN_LOGOUT: "로그아웃",
   ADMIN_MFA_ENROLL: "MFA 등록",

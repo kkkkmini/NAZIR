@@ -16,7 +16,7 @@ const statuses: Record<ListKind,readonly string[]> = {
 };
 const tables: Record<ListKind,string> = {orders:'orders',payments:'payments',refunds:'refunds','review-cases':'review_cases'};
 const projections: Record<ListKind,string> = {
-  orders:`t.id,t.order_number AS "orderNumber",t.show_session_id AS "sessionId",t.status,t.total_amount::text AS "totalAmount",t.currency,t.created_at AS "createdAt",t.hold_expires_at AS "holdExpiresAt",statement_timestamp() AS "serverNow",t.paid_at AS "paidAt",t.customer_name,t.customer_phone`,
+  orders:`t.id,t.order_number AS "orderNumber",t.show_session_id AS "sessionId",t.status,t.total_amount::text AS "totalAmount",t.currency,t.created_at AS "createdAt",t.hold_expires_at AS "holdExpiresAt",statement_timestamp() AS "serverNow",t.paid_at AS "paidAt",t.payment_mode AS "paymentMode",t.deposit_due_at AS "depositDueAt",t.deposit_reported_at AS "depositReportedAt",t.customer_name,t.customer_phone`,
   payments:`t.id,t.order_id AS "orderId",t.provider,t.status,t.role,t.method_type AS "methodType",t.requested_amount::text AS "requestedAmount",t.approved_amount::text AS "approvedAmount",t.refunded_amount::text AS "refundedAmount",t.currency,t.card_company AS "cardCompany",t.easy_pay_provider AS "easyPayProvider",t.approved_at AS "approvedAt",t.created_at AS "createdAt",t.last_verified_at AS "lastVerifiedAt"`,
   refunds:`t.id,t.order_id AS "orderId",t.payment_id AS "paymentId",t.refund_type AS "refundType",t.total_amount::text AS "totalAmount",t.status,t.provider,t.verified_at AS "verifiedAt",t.completed_at AS "completedAt",t.created_at AS "createdAt"`,
   'review-cases':`t.id,t.case_type AS "caseType",t.severity,t.status,t.order_id AS "orderId",t.payment_id AS "paymentId",t.refund_id AS "refundId",t.assigned_admin_id AS "assignedAdminId",t.resolution_action AS "resolutionAction",t.resolved_at AS "resolvedAt",t.created_at AS "createdAt"`,
@@ -41,21 +41,21 @@ const mockContactProjection=`, EXISTS (SELECT 1 FROM identity_sessions i JOIN id
 function contact(keys:Keyring,field:'orders.customer_name'|'orders.customer_phone',stored:unknown):string|null {
  if(stored==null)return null;try{return decryptPii(keys,field,stored);}catch{return null;}
 }
-function publicOrder(row:Row,keys:Keyring,showMockContact=false):Row {
+function publicOrder(row:Row,keys:Keyring,showMockContact=false,showManualContact=false):Row {
   const {customer_name,customer_phone,mockContact,...rest}=row;
-  if(showMockContact&&mockContact===true)return {...rest,customerName:contact(keys,'orders.customer_name',customer_name),customerPhone:contact(keys,'orders.customer_phone',customer_phone),contactUnmasked:true};
+  if((showMockContact&&mockContact===true)||(showManualContact&&row.paymentMode==="MANUAL_TRANSFER"))return {...rest,customerName:contact(keys,'orders.customer_name',customer_name),customerPhone:contact(keys,'orders.customer_phone',customer_phone),contactUnmasked:true};
   return {...rest,customerName:masked(keys,'orders.customer_name',customer_name),customerPhone:masked(keys,'orders.customer_phone',customer_phone)};
 }
-export async function listAdmin(tx:SqlExecutor,kind:ListKind,p:ListParams,keys:()=>Keyring,showMockContact=false) {
+export async function listAdmin(tx:SqlExecutor,kind:ListKind,p:ListParams,keys:()=>Keyring,showMockContact=false,showManualContact=false) {
   const values:unknown[]=[];const where:string[]=[];
   function add(col:string,value:string|null,cast=''){if(value!==null){values.push(value);where.push(`t.${col}=$${values.length}${cast}`);}}
   add('status',p.status);add('order_number',p.orderNumber);add('show_session_id',p.sessionId,'::uuid');add('role',p.role);add('order_id',p.orderId,'::uuid');add('severity',p.severity);
   values.push(p.limit+1,p.offset);
   const rows=await tx<Row>(`SELECT ${projections[kind]}${kind==='orders'&&showMockContact?mockContactProjection:''} FROM ${tables[kind]} t ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY t.created_at DESC,t.id DESC LIMIT $${values.length-1}::int OFFSET $${values.length}::int`,values);
-  const page=rows.slice(0,p.limit);const items=kind==='orders'?page.map(r=>publicOrder(r,keys(),showMockContact)):page;
+  const page=rows.slice(0,p.limit);const items=kind==='orders'?page.map(r=>publicOrder(r,keys(),showMockContact,showManualContact)):page;
   return {items,limit:p.limit,offset:p.offset,hasMore:rows.length>p.limit};
 }
-export async function adminDetail(tx:SqlExecutor,kind:Exclude<ListKind,'refunds'>,id:string,keys:()=>Keyring,showMockContact=false) {
+export async function adminDetail(tx:SqlExecutor,kind:Exclude<ListKind,'refunds'>,id:string,keys:()=>Keyring,showMockContact=false,showManualContact=false) {
   if(!UUID.test(id))throw invalid();
   const [row]=await tx<Row>(`SELECT ${projections[kind]}${kind==='orders'&&showMockContact?mockContactProjection:''} FROM ${tables[kind]} t WHERE t.id=$1::uuid`,[id]);if(!row)throw missing();
   if(kind==='review-cases')return row; // arbitrary detail/resolution notes are intentionally withheld pending redaction contract
@@ -64,7 +64,7 @@ export async function adminDetail(tx:SqlExecutor,kind:Exclude<ListKind,'refunds'
   const payments=await tx(`SELECT ${projections.payments} FROM payments t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
   const refunds=await tx(`SELECT ${projections.refunds} FROM refunds t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
   const logs=await tx(`SELECT id,from_status AS "fromStatus",to_status AS "toStatus",source,admin_id AS "adminId",created_at AS "createdAt" FROM order_status_logs WHERE order_id=$1::uuid ORDER BY created_at,id`,[id]);
-  return {...publicOrder(row,keys(),showMockContact),items,payments,refunds,logs};
+  return {...publicOrder(row,keys(),showMockContact,showManualContact),items,payments,refunds,logs};
 }
 export async function adminSessionSeats(tx:SqlExecutor,id:string) {
   if(!UUID.test(id))throw invalid();
@@ -97,8 +97,8 @@ export function matchesMockContact(row:Row,keys:Keyring,query:string):boolean {
  const digits=text.replace(/[\s()+-]/g,'');
  return order.includes(text)||name.includes(text)||(/^\d{4,15}$/.test(digits)&&phone.includes(digits));
 }
-export async function searchMockContacts(tx:SqlExecutor,query:string,p:ListParams,keys:()=>Keyring) {
- const values:unknown[]=[];const where=["EXISTS (SELECT 1 FROM identity_sessions i JOIN identity_verifications v ON v.id=i.identity_verification_id WHERE i.id=t.identity_session_id AND v.provider='MOCK')"];
+export async function searchMockContacts(tx:SqlExecutor,query:string,p:ListParams,keys:()=>Keyring,manual=false) {
+ const values:unknown[]=[];const where=[manual?"t.payment_mode=\'MANUAL_TRANSFER\'":"EXISTS (SELECT 1 FROM identity_sessions i JOIN identity_verifications v ON v.id=i.identity_verification_id WHERE i.id=t.identity_session_id AND v.provider='MOCK')"];
  if(p.status){values.push(p.status);where.push('t.status=$'+values.length);}
  if(p.sessionId){values.push(p.sessionId);where.push('t.show_session_id=$'+values.length+'::uuid');}
  values.push(MOCK_CONTACT_SCAN_MAX+1);
@@ -106,5 +106,5 @@ export async function searchMockContacts(tx:SqlExecutor,query:string,p:ListParam
  if(rows.length>MOCK_CONTACT_SCAN_MAX)throw new AppError('INVALID_STATE_TRANSITION','검색 범위가 너무 넓습니다. 회차 또는 상태를 선택해 주세요.');
  const keyring=keys();const found=rows.filter(row=>matchesMockContact(row,keyring,query));
  const page=found.slice(p.offset,p.offset+p.limit);
- return {items:page.map(row=>publicOrder(row,keyring,true)),limit:p.limit,offset:p.offset,hasMore:found.length>p.offset+p.limit};
+ return {items:page.map(row=>publicOrder(row,keyring,!manual,manual)),limit:p.limit,offset:p.offset,hasMore:found.length>p.offset+p.limit};
 }

@@ -18,6 +18,7 @@ const TARGET_LABEL: Record<string, string> = {
   ADMIN_SESSION: "관리자 세션",
   ORDER: "주문",
   REFUND: "환불",
+  BANK_RECEIPT:"입금 증빙",
   REVIEW_CASE: "확인 필요 사안",
   SESSION_SEAT: "회차 좌석",
   OUTBOX_EVENT: "연동 이벤트",
@@ -70,11 +71,11 @@ function LiveAuditLogView() {
 
   return (
     <>
-      <PageHeader title="작업 기록" description="관리자 작업 기록입니다(최신순). 좌석 작업의 사유와 상태 변경을 확인합니다." />
+      <PageHeader title="작업 기록" description="관리자 작업 기록입니다(최신순). 입금·환불·취소 및 좌석 변경을 확인합니다." />
       <SettingsTabs />
       <form className="adm-searchbar" onSubmit={submit}>
         <input type="search" className="adm-input adm-search-input" placeholder="관리자 이름, 작업 사유, 예매번호, 좌석" aria-label="작업 기록 검색" value={draft} maxLength={60} onChange={e=>setDraft(e.target.value)} />
-        <Select className="adm-select" value={action ?? ""} onChange={(e) => qs.set({ action: e.target.value || null })} aria-label="작업 유형">
+        <Select className="adm-select" value={action ?? ""} onChange={(e) => qs.set({ action: e.target.value || null,offset:null })} aria-label="작업 유형">
           <option value="">모든 작업</option>
           {Object.entries(AUDIT_ACTION).map(([k, v]) => (
             <option key={k} value={k}>

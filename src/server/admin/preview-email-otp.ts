@@ -39,3 +39,9 @@ export function previewMockOrderContactAllowed(env:Record<string,string|undefine
  const config=previewEmailOtpConfig(env);
  return !!config&&!config.manualTransferTest&&config.allowTestOperations===true&&admin.role==='SUPER_ADMIN'&&admin.email===config.account;
 }
+
+/** Only the configured director in exact isolated manual transfer Preview. No production PII grant. */
+export function previewManualOrderContactAllowed(env:Record<string,string|undefined>,admin:{email:string;role:string}):boolean {
+ const config=previewEmailOtpConfig(env);
+ return !!config&&config.manualTransferTest===true&&config.allowTestOperations===true&&admin.role==="SUPER_ADMIN"&&admin.email===config.account;
+}

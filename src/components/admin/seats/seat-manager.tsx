@@ -56,10 +56,10 @@ export function SeatManager() {
 }
 
 /** 현재 유효한 티켓 또는 아직 유효한 주문의 임시 점유. */
-export function bookingSeatIds(order: { sessionId: string; status?: string; holdExpiresAt?: string|null; serverNow?: string; items: { sessionSeatId: string; ticketStatus: string | null; holdStatus?: string|null }[] }, sessionId: string, seatIds: Set<string>): string[] | null {
+export function bookingSeatIds(order: { sessionId: string; status?: string; holdExpiresAt?: string|null; serverNow?: string; paymentMode?:string; depositReportedAt?:string|null; items: { sessionSeatId: string; ticketStatus: string | null; holdStatus?: string|null }[] }, sessionId: string, seatIds: Set<string>): string[] | null {
   if (order.sessionId !== sessionId) return null;
   const pending=order.status==="PENDING"&&!!order.holdExpiresAt&&!!order.serverNow&&Date.parse(order.holdExpiresAt)>Date.parse(order.serverNow);
-  const confirming=order.status==="PAYMENT_CONFIRMING"||order.status==="PAYMENT_UNKNOWN";
+  const confirming=order.status==="PAYMENT_CONFIRMING"||order.status==="PAYMENT_UNKNOWN"||(order.status==="PENDING"&&order.paymentMode==="MANUAL_TRANSFER"&&!!order.depositReportedAt);
   return order.items.filter((i) => seatIds.has(i.sessionSeatId)&&(i.ticketStatus==="ISSUED"||i.ticketStatus==="USED"||(i.ticketStatus===null&&((pending&&i.holdStatus==="ACTIVE")||(confirming&&i.holdStatus==="CONFIRMING"))))).map(i=>i.sessionSeatId);
 }
 
