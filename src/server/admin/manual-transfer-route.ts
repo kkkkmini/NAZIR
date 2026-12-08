@@ -3,7 +3,7 @@ import {isValidToken} from "../lib/cookies";
 import {decryptPii,type PiiField} from "../lib/crypto/pii";
 import type {Keyring} from "../lib/secrets";
 import {UUID} from "../payments/tx-common";
-import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} from "../booking/manual-transfer-settlement";
+import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx,attestManualReceiptInTx} from "../booking/manual-transfer-settlement";
 import {claimExceptionReturn,verifyExceptionReturn} from "./manual-transfer-exception-return";
 import {expireManualTransferInTx,cancelUnpaidManualTestInTx,rejectUnfundedReportInTx} from "../booking/order-lifecycle";
 import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
@@ -262,5 +262,24 @@ export async function handleManualExpiryBatch(request:Request,deps:TransferAdmin
   }catch{summary.failed++;}
  }
  return response(summary,200);
+ }catch(e){return failure(e);}
+}
+
+export async function handleManualAttest(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ if(request.method!=="POST")throw invalid();
+ csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
+ if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).sort().join(",")!=="amountWon,assertion,orderId")throw invalid();
+ const {orderId,amountWon,assertion}=raw as Record<string,unknown>;
+ if(typeof orderId!=="string"||!UUID.test(orderId)||typeof amountWon!=="number"||!Number.isSafeInteger(amountWon)||amountWon<=0||assertion!=="MATCHED_TIMELY_UNUSED_DEPOSIT")throw invalid();
+ const data=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
+ const recorder=await requireAdminInTx(tx,session,"BANK_RECEIPT_RECORD",deps.allowPasswordOnly,true);if(!recorder||recorder.id!==admin.id)return null;
+ return attestManualReceiptInTx(tx,admin.id,orderId,deps.accountAlias(),amountWon);
+ });
+ return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }

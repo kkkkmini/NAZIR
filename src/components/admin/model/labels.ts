@@ -142,6 +142,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   MANUAL_SALES_CONTROL:"회차 판매 상태 변경",
   BANK_RECEIPT_RECORDED:"입금 증빙 기록",
   BANK_RECEIPT_APPROVED:"입금 확인·발권",
+  MANUAL_RECEIPT_ATTESTED:"관리자 입금 확인·발권",
   BANK_RECEIPT_REVIEW_REQUIRED:"입금 예외 기록",
   BANK_RECEIPT_RETURN_CONFLICT:"반환 중인 입금 재사용 차단",
   BANK_EXCEPTION_RETURN_CLAIMED:"예외 입금 반환 시작",

@@ -18,6 +18,7 @@ async function lockReceipt(tx:SqlExecutor,orderId:string,receiptId:string,alias:
  const links=await tx<{target_id:string}>(`SELECT DISTINCT target_id FROM admin_audit_logs WHERE target_type='ORDER' AND action='BANK_RECEIPT_REVIEW_REQUIRED' AND after_data->>'receiptId'=$1`,[receiptId]);
  if(links.length!==1||links[0].target_id!==orderId)throw conflict("AMBIGUOUS_ORDER_ASSOCIATION");
  if((await tx(`SELECT id FROM payments WHERE bank_receipt_id=$1::uuid`,[receiptId])).length)throw conflict("RECEIPT_ALLOCATED");
+ if((await tx(`SELECT id FROM payments WHERE order_id=$1::uuid AND manual_attestation_id IS NOT NULL`,[orderId])).length)throw conflict("ATTESTED_ORDER_REVIEW");
  return r;
 }
 async function fact(tx:SqlExecutor,id:string,action:string){

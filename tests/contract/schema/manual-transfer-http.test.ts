@@ -15,7 +15,7 @@ import {encryptMfaSecret} from "../../../src/server/admin/mfa-secret";
 import {issuePreviewEmailOtp} from "../../../src/server/admin/session-store";
 import {previewEmailOtpConfig} from "../../../src/server/admin/preview-email-otp";
 import {handleAdminLogin,handleAdminLogout} from "../../../src/server/admin/auth-route";
-import {handleTransferAdminQueue,handleTransferAdminWrite,handleManualCash,handleManualHealth,handleManualWorkCounts,handleManualExpiryBatch,type TransferAdminDeps} from "../../../src/server/admin/manual-transfer-route";
+import {handleManualAttest,handleTransferAdminQueue,handleTransferAdminWrite,handleManualCash,handleManualHealth,handleManualWorkCounts,handleManualExpiryBatch,type TransferAdminDeps} from "../../../src/server/admin/manual-transfer-route";
 import {handleManualRefund} from "../../../src/server/admin/manual-transfer-refund-route";
 
 let db:TestDb,prisma:PrismaClient,fx:ReturnType<typeof bookingFixtures>;
@@ -77,6 +77,15 @@ it("isolated director email authentication through API handlers, receipt confirm
  const csv=await handleManualCash(request(root+"/cash?format=csv"),deps);expect(csv.headers.get("content-type")).toContain("text/csv");expect(await csv.text()).not.toContain("01012345678");
  const health=await handleManualHealth(request(root+"/health"),deps);expect(health.status).toBe(200);expect(await health.json()).toMatchObject({orderMismatch:0,holdMismatch:0,ticketMismatch:0,quotaMismatch:0,missingHistory:0});
 
+ // Human attestation does not manufacture bank receipt identity or time.
+ const w2=await fx.world({prices:[40000]}),s2=await mkSubject(db,{subject_key_type:"KAKAO"}),p2=await fx.person({subjectId:s2.id,provider:"KAKAO"});
+ const o2=await createOrder({...fx.orderDeps(),allowManualTransfer:true},{...input,sessionTokenHash:sha256Hex(p2.token),bindingHash:sha256Hex(p2.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:w2.sessionId,sessionSeatIds:w2.seats})});
+ const quick={orderId:o2.body.orderId,amountWon:40000,assertion:"MATCHED_TIMELY_UNUSED_DEPOSIT"};
+ expect((await handleManualAttest(request(root+"/attest",{...quick,amountWon:39999}),deps)).ok).toBe(false);
+ expect((await handleManualAttest(request(root+"/attest",quick,{"x-csrf-token":"wrong"}),deps)).status).toBe(403);
+ const approvals=await Promise.all([1,2].map(()=>handleManualAttest(request(root+"/attest",quick),deps)));
+ expect((await Promise.all(approvals.map(x=>x.json()))).map(x=>x.kind).sort()).toEqual(["already_applied","sold"]);
+ const [proof2]=await fx.q("SELECT p.bank_receipt_id,p.manual_attestation_id,a.order_id,a.amount::text AS amount FROM payments p JOIN manual_payment_attestations a ON a.id=p.manual_attestation_id WHERE p.order_id=$1",[quick.orderId]);expect(proof2).toMatchObject({bank_receipt_id:null,manual_attestation_id:expect.any(String),order_id:quick.orderId,amount:"40000"});
  // Historical fixtures only; do not alter immutable timestamps of a created order.
  async function historical(reported:boolean){
   const w=await mkWorld(db),at=new Date(Date.now()-1260000);

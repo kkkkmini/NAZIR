@@ -280,6 +280,7 @@ model Order {
   confirmedPayment Payment?        @relation("OrderConfirmedPayment", fields: [confirmedPaymentId, id], references: [id, orderId], onDelete: Restrict, onUpdate: Restrict, map: "orders_confirmed_payment_fk")
 
   payments       Payment[]            @relation("PaymentOrder")
+  manualAttestation ManualPaymentAttestation?
   items          OrderItem[]
   statusLogs     OrderStatusLog[]
   accessSessions OrderAccessSession[]
@@ -428,6 +429,7 @@ model Payment {
   orderId             String    @map("order_id") @db.Uuid
   provider            String    @db.VarChar(50)
   bankReceiptId       String?   @map("bank_receipt_id") @db.Uuid
+  manualAttestationId String? @map("manual_attestation_id") @db.Uuid
   merchantPaymentRef  String    @map("merchant_payment_ref") @db.VarChar(64)
   providerPaymentId   String?   @map("provider_payment_id") @db.VarChar(200)
   pgTransactionId     String?   @map("pg_transaction_id") @db.VarChar(200)
@@ -463,6 +465,7 @@ model Payment {
 
   // DB enforces 1:1 via orders.confirmed_payment_id UNIQUE
   bankReceipt BankReceipt? @relation(fields:[bankReceiptId], references:[id], onDelete:Restrict,onUpdate:Restrict,map:"payments_bank_receipt_fk")
+  manualAttestation ManualPaymentAttestation? @relation(fields:[manualAttestationId], references:[id], onDelete:Restrict,onUpdate:Restrict,map:"payments_manual_attestation_fk")
   confirmedForOrders Order[]               @relation("OrderConfirmedPayment")
   webhookEvents      PaymentWebhookEvent[]
   statusLogs         PaymentStatusLog[]
@@ -470,6 +473,7 @@ model Payment {
   reviewCases        ReviewCase[]
 
   @@unique([bankReceiptId], map: "payments_bank_receipt_uq")
+  @@unique([manualAttestationId], map: "payments_manual_attestation_uq")
   @@unique([merchantPaymentRef], map: "payments_merchant_payment_ref_uq")
   @@unique([provider, pgTransactionId], map: "payments_provider_pg_txn_uq")
   @@unique([provider, providerPaymentId], map: "payments_provider_payment_id_uq")
@@ -614,6 +618,7 @@ model Admin {
   updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   bankReceipts        BankReceipt[]
+  manualAttestations ManualPaymentAttestation[]
   sessions            AdminSession[]
   auditLogs           AdminAuditLog[]
   orderStatusLogs     OrderStatusLog[]
@@ -832,4 +837,18 @@ model BankReceipt {
   payment Payment?
   @@unique([accountAlias,referenceHash],map:"bank_receipts_reference_uq")
   @@map("bank_receipts")
+}
+
+model ManualPaymentAttestation {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ orderId String @unique @map("order_id") @db.Uuid
+ accountAlias String @map("account_alias") @db.VarChar(40)
+ amount BigInt
+ approvedByAdminId String @map("approved_by_admin_id") @db.Uuid
+ approvedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("approved_at") @db.Timestamptz(6)
+ assertion String @db.VarChar(40)
+ order Order @relation(fields:[orderId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ approvedBy Admin @relation(fields:[approvedByAdminId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ payment Payment?
+ @@map("manual_payment_attestations")
 }
