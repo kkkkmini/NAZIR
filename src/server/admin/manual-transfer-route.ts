@@ -5,7 +5,7 @@ import type {Keyring} from "../lib/secrets";
 import {UUID} from "../payments/tx-common";
 import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} from "../booking/manual-transfer-settlement";
 import {claimExceptionReturn,verifyExceptionReturn} from "./manual-transfer-exception-return";
-import {expireManualTransferInTx} from "../booking/order-lifecycle";
+import {expireManualTransferInTx,cancelUnpaidManualTestInTx} from "../booking/order-lifecycle";
 import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
 import {requireAdminInTx} from "./session-store";
@@ -130,6 +130,25 @@ export async function handleExceptionReturn(request:Request,deps:TransferAdminDe
  const recorder=await requireAdminInTx(tx,session,"REFUND_RECORD",deps.allowPasswordOnly,true);if(!recorder||recorder.id!==admin.id)return null;
  const verifier=await requireAdminInTx(tx,session,action==="claim"?"REFUND_APPROVE":"REFUND_VERIFY",deps.allowPasswordOnly,true);if(!verifier||verifier.id!==admin.id)return null;
  return action==="claim"?claimExceptionReturn(tx,admin.id,orderId,receiptId,deps.accountAlias()):verifyExceptionReturn(tx,admin.id,orderId,receiptId,deps.accountAlias(),{amountWon:amountWon as number,sentAt:sentAt as string,transactionReference:transactionReference as string});
+ });
+ return data===null?unauthorized():response(data,200);
+ }catch(e){return failure(e);}
+}
+
+/** Test-only cancellation of an unreported order after recorded customer request and bank check. */
+export async function handleTransferCancel(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
+ if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).sort().join(",")!=="bankChecked,intakeId,orderId")throw invalid();
+ const {orderId,intakeId,bankChecked}=raw as Record<string,unknown>;
+ if(typeof orderId!=="string"||!UUID.test(orderId)||typeof intakeId!=="string"||!UUID.test(intakeId)||bankChecked!==true)throw invalid();
+ const data=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
+ const actor=await requireAdminInTx(tx,session,"REFUND_REQUEST",deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
+ return cancelUnpaidManualTestInTx(tx,orderId,admin.id,intakeId);
  });
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}

@@ -190,3 +190,22 @@ export async function expireManualTransferInTx(tx:SqlExecutor,orderId:string,adm
  if(result.kind==="expired")await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_TRANSFER_EXPIRED','ORDER',$2::uuid,jsonb_build_object('releasedSeats',$3::int)) RETURNING id`,[adminId,orderId,result.seats]);
  return result;
 }
+
+/** Isolated operator rehearsal only, not customer self-cancellation policy.
+ * The authenticated operator has verified the customer's request AND checked the bank.
+ * A report, observed receipt, or payment prevents this no-funds path. */
+export async function cancelUnpaidManualTestInTx(tx:SqlExecutor,orderId:string,adminId:string,intakeId:string){
+ const o=await lockOrder(tx,orderId);
+ if(!o||o.payment_mode!=="MANUAL_TRANSFER")throw new AppError("NOT_FOUND","계좌이체 주문을 찾을 수 없습니다.");
+ const [intake]=await tx<{id:string}>(`SELECT id FROM admin_audit_logs WHERE id=$1::uuid AND target_type='ORDER' AND target_id=$2::uuid AND action='MANUAL_TRANSFER_REQUEST_RECEIVED' AND after_data->>'kind'='CANCELLATION'`,[intakeId,orderId]);
+ if(!intake)throw new AppError("INVALID_STATE_TRANSITION","해당 주문의 고객 취소 요청 기록이 필요합니다.");
+ if(o.status==="CANCELED"||o.status==="EXPIRED")return {status:o.status,releasedSeats:0,changed:false};
+ if(o.status!=="PENDING"||o.deposit_reported_at!==null)throw new AppError("INVALID_STATE_TRANSITION","입금 신고 또는 결제된 주문은 미입금 취소로 처리할 수 없습니다.");
+ const p=await lockPayments(tx,orderId);
+ if("blocked" in p||p.ready.length||(await tx(`SELECT id FROM payments WHERE order_id=$1::uuid`,[orderId])).length||(await tx(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action IN ('BANK_RECEIPT_REVIEW_REQUIRED','BANK_RECEIPT_APPROVED')`,[orderId])).length)
+ throw new AppError("INVALID_STATE_TRANSITION","입금 또는 결제 기록이 있어 별도 확인이 필요합니다.");
+ const to=o.due?"EXPIRED":"CANCELED";
+ const releasedSeats=await endPending(tx,orderId,o,[],to,"SYSTEM");
+ await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_TRANSFER_UNPAID_CANCELED','ORDER',$2::uuid,jsonb_build_object('intakeId',$3::text,'bankChecked',true,'status',$4::text,'releasedSeats',$5::int)) RETURNING id`,[adminId,orderId,intakeId,to,releasedSeats]);
+ return {status:to,releasedSeats,changed:true};
+}

@@ -10,6 +10,7 @@ import {idempotencyKeyHash} from "../../../src/server/booking/idempotency";
 import {sha256Hex} from "../../../src/server/lib/crypto/hmac";
 import {reportTransfer} from "../../../src/server/booking/manual-transfer-report";
 import {claimExceptionReturn,verifyExceptionReturn} from "../../../src/server/admin/manual-transfer-exception-return";
+import {cancelUnpaidManualTestInTx} from "../../../src/server/booking/order-lifecycle";
 import {recordTransferIntake,listTransferIntakes} from "../../../src/server/admin/manual-transfer-intake";
 import {runBookingTx} from "../../../src/server/booking/tx";
 import {prepareManualTestRefund,claimManualTestRefund,verifyManualTestRefund} from "../../../src/server/admin/manual-transfer-refund";
@@ -105,4 +106,17 @@ it("records mismatched observed receipts without sale or duplicated review recor
  expect(await listTransferIntakes(fx.q,a.body.orderId)).toEqual({items:[],hasMore:false});
  expect((await fx.state(b.body.orderId)).status).toBe("PENDING");
  const [refunds]=await fx.q("SELECT count(*)::int AS n FROM refunds WHERE order_id=$1",[b.body.orderId]);expect(refunds.n).toBe(0);
+});
+
+it("cancels only unreported manual orders with a bound customer request and no observed receipt",async()=>{
+ const w=await fx.world({prices:[40000]});const subject=await mkSubject(db,{subject_key_type:"KAKAO"});const p=await fx.person({subjectId:subject.id,provider:"KAKAO"});
+ const a=await createOrder({...fx.orderDeps(),allowManualTransfer:true},{sessionTokenHash:sha256Hex(p.token),bindingHash:sha256Hex(p.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:w.sessionId,sessionSeatIds:w.seats}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"}});
+ const admin=await mkAdmin(db);
+ const cancel=(id:string)=>runBookingTx(fx.txDeps(),{name:"test.cancel.manual",fn:tx=>cancelUnpaidManualTestInTx(tx,a.body.orderId,admin.id,id)});
+ await expect(cancel(randomUUID())).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+ const intake=await runBookingTx(fx.txDeps(),{name:"test.cancel.intake",fn:tx=>recordTransferIntake(tx,admin.id,{orderId:a.body.orderId,kind:"CANCELLATION",receivedAt:new Date().toISOString()})});
+ expect(await cancel(intake.id)).toMatchObject({status:"CANCELED",releasedSeats:1,changed:true});
+ expect(await cancel(intake.id)).toMatchObject({status:"CANCELED",releasedSeats:0,changed:false});
+ expect(await fx.state(a.body.orderId)).toMatchObject({status:"CANCELED",holds:["RELEASED"]});
+ expect(await confirmBankReceipt(fx.txDeps(),admin.id,a.body.orderId,{accountAlias:"test",transactionReference:randomUUID(),amountWon:40000,receivedAt:new Date().toISOString()})).toMatchObject({kind:"exception",reason:"SEATS_RELEASED"});
 });
