@@ -26,7 +26,7 @@ export default function OrdersPage(props: PageProps<"/orders">) {
         <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
           <div className="flex flex-col gap-1.5">
             <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">예매 확인</h1>
-            <p className="text-sm text-char-2">휴대전화 본인인증으로 내 예매를 조회합니다.</p>
+            <p className="text-sm text-char-2">예매에 사용한 계정 또는 인증 정보로 예매 내역을 확인합니다.</p>
           </div>
           <Suspense fallback={<div className="h-72 animate-pulse bg-wash motion-reduce:animate-none" />}>
             <OrdersEntry searchParams={props.searchParams} />
@@ -48,7 +48,7 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
   if (list.kind === "live") {
     return (
       <div className="flex flex-col gap-6 md:gap-9">
-        {devPreviewEnabled() && <DevNote>테스트 환경의 실제 주문 목록입니다(테스트 DB·Mock 본인인증). 실제 예매가 아닙니다.</DevNote>}
+        {devPreviewEnabled() && <DevNote>테스트 환경의 실제 주문 목록입니다(테스트 DB). 실제 예매가 아닙니다.</DevNote>}
         <OrderList view={list} dev={false} />
       </div>
     );

@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { connection } from "next/server";
+import { manualTransferDevEnabled } from "@/server/booking/manual-transfer-customer";
 import { Suspense } from "react";
 import { BOOKING_NOTICE, BookingCta } from "@/components/landing/booking-cta";
 import { BookingEntry } from "@/components/landing/booking-entry";
@@ -181,23 +183,14 @@ export default function Home() {
                   <BookingEntry />
                 </Suspense>
               </div>
-              <p className="text-xs leading-relaxed text-char-3">{BOOKING_NOTICE}</p>
+              <Suspense fallback={null}><RuntimeBookingNotice /></Suspense>
             </section>
 
             <section aria-labelledby="summary-title" className="hidden flex-col gap-3 border-t border-rule pt-5 lg:flex">
               <h2 id="summary-title" className="text-sm font-bold text-char">
                 예매 전 확인
               </h2>
-              <ul className="flex flex-col gap-2 text-sm text-char-2">
-                {bookingSummary.map((s) => (
-                  <li key={s} className="flex gap-2">
-                    <span aria-hidden className="text-char-3">
-                      ·
-                    </span>
-                    {s}
-                  </li>
-                ))}
-              </ul>
+              <Suspense fallback={null}><RuntimeBookingSummary /></Suspense>
               <a href="#guide" className="mt-1 flex items-center gap-0.5 self-start text-[0.8125rem] text-char-3 hover:text-char">
                 상세 예매 안내
                 <ChevronRightIcon className="h-3.5 w-3.5" />
@@ -261,33 +254,7 @@ export default function Home() {
           </Section>
 
           <Section id="guide" title="예매 안내" last>
-            <ol className="grid border-t border-rule md:grid-cols-5 md:border-t-0">
-              {bookingSteps.map((s, i) => (
-                <li
-                  key={s.title}
-                  className="grid grid-cols-[2rem_1fr] gap-x-3 border-b border-rule py-3.5 md:flex md:flex-col md:gap-2 md:border-b-0 md:border-t-2 md:border-t-rule md:py-0 md:pr-5 md:pt-4 first:md:border-t-char"
-                >
-                  <span className="text-[0.8125rem] font-semibold tabular-nums text-char-3">{String(i + 1).padStart(2, "0")}</span>
-                  <div className="flex flex-col gap-1">
-                    <p className="text-[0.9375rem] font-semibold text-char">{s.title}</p>
-                    <p className="text-[0.8125rem] leading-relaxed text-char-2 md:text-sm">{s.body}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-8 flex flex-col gap-3 md:mt-10">
-              <h3 className="text-sm font-semibold text-char">예매 전에 확인해 주세요</h3>
-              <ul className="flex flex-col gap-2 text-[0.8125rem] leading-relaxed text-char-2 md:text-sm">
-                {bookingNotes.map((n) => (
-                  <li key={n} className="flex gap-2">
-                    <span aria-hidden className="text-char-3">
-                      ·
-                    </span>
-                    <span>{n}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <Suspense fallback={null}><RuntimeBookingGuide /></Suspense>
           </Section>
         </div>
       </main>
@@ -306,4 +273,75 @@ export default function Home() {
       />
     </div>
   );
+}
+
+async function RuntimeBookingNotice() {
+  await connection();
+  return <p className="text-xs leading-relaxed text-char-3">{manualTransferDevEnabled(process.env) ? "좌석을 고른 뒤 카카오 계정으로 로그인합니다." : BOOKING_NOTICE}</p>;
+}
+
+async function RuntimeBookingSummary() {
+  await connection();
+  const summary = manualTransferDevEnabled(process.env) ? [
+    "최대 10석 · 같은 회차의 진행 중인 주문 1건",
+    "주문 생성 후 10분 이내 입금",
+    "입금 신고 접수 후 관리자 확인",
+  ] : bookingSummary;
+  return (
+    <ul className="flex flex-col gap-2 text-sm text-char-2">
+      {summary.map((s) => (
+        <li key={s} className="flex gap-2">
+          <span aria-hidden className="text-char-3">
+            ·
+          </span>
+          {s}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+async function RuntimeBookingGuide() {
+  await connection();
+  const manual = manualTransferDevEnabled(process.env);
+  const steps = manual ? [
+    ...bookingSteps.slice(0, 2),
+    { title: "카카오 로그인", body: "선택한 좌석의 상태를 확인한 뒤 예매자 정보를 입력합니다." },
+    { title: "계좌이체 및 신고", body: "주문 생성 후 10분 이내에 입금하고 입금완료를 신고합니다." },
+    { title: "예매 확정", body: "관리자가 입금을 확인하면 내 예매에서 확인서와 티켓을 볼 수 있습니다." },
+  ] : bookingSteps;
+  const notes = manual ? [
+    "입금 기한이 지난 다음 10분 동안은 이미 입금한 경우에만 신고할 수 있습니다.",
+    "기한 내 신고하면 관리자 확인까지 좌석이 보호됩니다.",
+    "같은 카카오 계정으로 내 예매에 접속하면 진행 중인 주문과 입금 안내를 다시 확인할 수 있습니다.",
+  ] : bookingNotes;
+  return <>
+    <ol className="grid border-t border-rule md:grid-cols-5 md:border-t-0">
+      {steps.map((s, i) => (
+        <li
+          key={s.title}
+          className="grid grid-cols-[2rem_1fr] gap-x-3 border-b border-rule py-3.5 md:flex md:flex-col md:gap-2 md:border-b-0 md:border-t-2 md:border-t-rule md:py-0 md:pr-5 md:pt-4 first:md:border-t-char"
+        >
+          <span className="text-[0.8125rem] font-semibold tabular-nums text-char-3">{String(i + 1).padStart(2, "0")}</span>
+          <div className="flex flex-col gap-1">
+            <p className="text-[0.9375rem] font-semibold text-char">{s.title}</p>
+            <p className="text-[0.8125rem] leading-relaxed text-char-2 md:text-sm">{s.body}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+    <div className="mt-8 flex flex-col gap-3 md:mt-10">
+      <h3 className="text-sm font-semibold text-char">예매 전에 확인해 주세요</h3>
+      <ul className="flex flex-col gap-2 text-[0.8125rem] leading-relaxed text-char-2 md:text-sm">
+        {notes.map((n) => (
+          <li key={n} className="flex gap-2">
+            <span aria-hidden className="text-char-3">
+              ·
+            </span>
+            <span>{n}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </>;
 }

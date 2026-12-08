@@ -1,3 +1,4 @@
+import { manualTransferDevEnabled } from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -47,14 +48,15 @@ async function DetailLoader({ params }: { params: PageProps<"/orders/[orderId]">
   );
 
   if (result.kind === "identity-required") {
+    const manual = manualTransferDevEnabled(process.env);
     return (
       <>
         {header}
         <section className="flex flex-col items-start gap-2.5 border-y border-rule py-12 md:py-16" data-detail-unavailable="identity-required">
-          <h2 className="text-xl font-bold text-char">본인인증 후 확인할 수 있습니다</h2>
-          <p className="text-[0.9375rem] text-char-2">예매할 때 사용한 휴대전화 번호로 본인인증하면 예매 상세와 확인서를 볼 수 있습니다.</p>
+          <h2 className="text-xl font-bold text-char">{manual ? "카카오 로그인 후 확인할 수 있습니다" : "본인인증 후 확인할 수 있습니다"}</h2>
+          <p className="text-[0.9375rem] text-char-2">{manual ? "예매에 사용한 카카오 계정으로 로그인해 주세요." : "예매할 때 사용한 휴대전화 번호로 본인인증하면 예매 상세와 확인서를 볼 수 있습니다."}</p>
           <Link href="/orders" className="text-sm font-medium text-char underline underline-offset-4" data-action="go-lookup">
-            본인인증하고 예매 확인하기
+            {manual ? "카카오 로그인하고 예매 확인하기" : "본인인증하고 예매 확인하기"}
           </Link>
         </section>
       </>
