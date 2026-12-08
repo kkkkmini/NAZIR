@@ -61,7 +61,8 @@ export async function verifyManualTestRefund(tx:SqlExecutor,id:string,adminId:st
  if(existing&&(existing.reference_hash!==hash||existing.sent_at!==checked.receivedAt.toISOString()))throw conflict("OUTGOING_EVIDENCE_ALREADY_BOUND");
  if(!existing){
   if(r.status==="COMPLETED")throw conflict("OUTGOING_EVIDENCE_MISSING");
-  await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_REFUND_OUTGOING_VERIFIED','REFUND',$2::uuid,jsonb_build_object('referenceHash',$3::text,'amountWon',$4::text,'paymentId',$5::text,'sentAt',$6::text)) RETURNING id`,[adminId,id,hash,r.total_amount,r.payment_id,checked.receivedAt.toISOString()]);
+  const inserted=await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_REFUND_OUTGOING_VERIFIED','REFUND',$2::uuid,jsonb_build_object('referenceHash',$3::text,'amountWon',$4::text,'paymentId',$5::text,'sentAt',$6::text)) ON CONFLICT DO NOTHING RETURNING id`,[adminId,id,hash,r.total_amount,r.payment_id,checked.receivedAt.toISOString()]);
+  if(inserted.length!==1)throw conflict("OUTGOING_REFERENCE_ALREADY_USED");
  }
  return completeManualTestRefund(tx,id,adminId,hash,appendSettlementEvent);
 }

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useAdminApi, useOps } from "../api/context";
 import { BookingDetailView } from "./booking-detail";
 import {ManualTransferPanel} from "./manual-transfer-panel";
+import {ManualRefundPanel} from "./manual-refund-panel";
 import type { OrderDetail as Order } from "../api/types";
 import { formatDateTime, formatWon } from "../model/format";
 import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, textOf } from "../model/labels";
@@ -166,7 +167,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
             </div>
           </section>
 
-          <section className="adm-panel">
+          {manualTransfer?<ManualRefundPanel key={o.id} orderId={o.id} onChanged={detail.reload}/>:<section className="adm-panel">
             <div className="adm-panel-head">
               <h2>환불</h2>
               <span className="muted">{o.refunds.length}건</span>
@@ -178,11 +179,11 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
               )}
             </div>
             {o.refunds.length === 0 ? (
-              <div className="adm-panel-body muted">{manualTransfer?"수동 계좌이체 환불 처리는 개발 중입니다.":"환불 요청이 없습니다."}</div>
+              <div className="adm-panel-body muted">환불 요청이 없습니다.</div>
             ) : (
-              manualTransfer?<div className="adm-panel-body">수동 계좌이체 환불 처리는 개발 중입니다.</div>:o.refunds.map((r) => <RefundWorkflow key={r.id} refund={r} onChanged={detail.reload} disabled={busy} />)
+              o.refunds.map((r) => <RefundWorkflow key={r.id} refund={r} onChanged={detail.reload} disabled={busy} />)
             )}
-          </section>
+          </section>}
 
           <section className="adm-panel" id="payments">
             <div className="adm-panel-head">
