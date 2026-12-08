@@ -117,3 +117,6 @@ A33 704e4a8380525f595aacb8714e0c1f896aab777c backend candidate. Queue and detail
 
 ## A35: worklist progress and completion visibility
 A34 e321de1b49d67a4aa8b8058d4e786f5375877227 pushed. Keep reported orders with unresolved receipts only in exception queue, avoid duplicate actionable cards. Actual outstanding refund amount and requested/verifying counts, not full order amount, visible. Today's completed order activity list (KST, includes distinct orders with any completed operation, not assertion that all work done). Refresh counts immediately after quick approval, success feedback and prominent overdue fallback. API contracts cover completed order count/list. No deploy; CI pending. Exact SHA from commit.
+
+## A36: register attestation schema contract
+A33 48078329502 check passed, DB 1036/1041 passed with five migration-contract failures for unlisted new table, three checks, two immutable triggers. New HTTP handler test did not fail. Register actual schema objects, unique indexes, bigint amount, evidence constraint column in existing contract, no weakening of assertions. A34/A35 CI in progress at writing. No preview deployment yet; exact SHA from commit.
