@@ -187,7 +187,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
       )}
       {orderId && booking.status === "error" && !booking.data && <Callout tone="amber">예매 좌석을 불러오지 못해 자동 선택하지 않았습니다.</Callout>}
       {session.salesStatus !== "ON_SALE" && (
-        <Callout tone="amber">이 회차의 운영 판매 상태는 ‘{labelOf(SALES_STATUS, session.salesStatus).label}’입니다. 판매 상태 변경은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다.</Callout>
+        <Callout tone="amber">이 회차의 운영 판매 상태는 ‘{labelOf(SALES_STATUS, session.salesStatus).label}’입니다. 판매 중지·재개는 회차 관리에서 확인하세요. <Link className="adm-link" href="/admin/shows">회차 관리</Link></Callout>
       )}
 
       <div className="adm-seat-counts" role="group" aria-label="상태별 강조 — 좌석 작업과 무관하게 배치도에서 해당 상태만 강조">
@@ -256,6 +256,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
                 닫기
               </button>
             </div>
+            {selected.size===0&&<div className="adm-panel-body muted">배치도에서 좌석을 선택하면 상태와 가능한 작업이 표시됩니다.</div>}
             {selected.size > 0 && (
               <div className="adm-panel-body">
                 <SelectedList chosen={chosen} onRemove={(id) => setSelected((p) => new Set([...p].filter((x) => x !== id)))} onFocus={setFocus} />

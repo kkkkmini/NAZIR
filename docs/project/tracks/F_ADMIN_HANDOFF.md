@@ -71,3 +71,6 @@ A20 2fc6713b613d9524e23cc8995450efdde11e7650 CI 48052847411 success (including A
 
 ## A22: dashboard-first manual worklist redesign
 A21 c6c366d46e34f4e3689966a34267f3aea8b8a924 pushed. A22 moves actionable manual tasks above sales chart, shows zero counts, keeps full-width session table; worklist now uses existing finder/tabs, table/mobile cards, exact counts, URL offset/back navigation, refresh/error/empty states. Manual order status wording consistent in list/detail; menu order dashboard, orders, work, seats, settings. No API/policy changes, no external writes. Exact SHA from commit, CI pending. Browser QA remains.
+
+## A23: action hierarchy and refund/seat interaction polish
+A22 9e660731564eb4c55b87cef5f8de759cea1844c2 pushed. A23 uses receipt eligibility hints without changing server decisions, collapses ancillary receipt entry when not a normal report, exposes protection status, restricts unnecessary unauthorized reads. Refund panel groups in-flight vs completed, clear three-step flow, seat selection and totals, withdraw as secondary action. Seat empty-state and real sales-control link. No policy, server or deployment changes. Exact SHA from commit, CI pending. Design and real browser validation still required.
