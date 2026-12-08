@@ -73,7 +73,7 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(await (await handleManualRefund(request(refundPath,verify),deps)).json()).toMatchObject({status:"COMPLETED",changed:true,orderStatus:"PAID",releasedSeats:1});
  expect(await (await handleManualRefund(request(refundPath,verify),deps)).json()).toMatchObject({status:"COMPLETED",changed:false});
  const cash=await handleManualCash(request(root+"/cash"),deps);expect(cash.status).toBe(200);expect(await cash.json()).toMatchObject({totals:{receiptCount:1,receivedWon:"80000",ticketRefundedWon:"40000",recordedNetWon:"40000",inconsistentCount:0}});
- const [tickets]=await fx.q("SELECT count(*) FILTER(WHERE t.status='ISSUED')::int AS issued,count(*) FILTER(WHERE t.status='VOIDED')::int AS voided FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1",[id]);expect(tickets).toEqual({issued:1,voided:1});
+ const [tickets]=await fx.q("SELECT count(*) FILTER(WHERE t.status='ISSUED')::int AS issued,count(*) FILTER(WHERE t.status='VOID')::int AS voided FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1",[id]);expect(tickets).toEqual({issued:1,voided:1});
  const csv=await handleManualCash(request(root+"/cash?format=csv"),deps);expect(csv.headers.get("content-type")).toContain("text/csv");expect(await csv.text()).not.toContain("01012345678");
  const health=await handleManualHealth(request(root+"/health"),deps);expect(health.status).toBe(200);expect(await health.json()).toMatchObject({orderMismatch:0,holdMismatch:0,ticketMismatch:0,quotaMismatch:0,missingHistory:0});
 
