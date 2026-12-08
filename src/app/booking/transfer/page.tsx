@@ -9,5 +9,5 @@ export default function Page(props:PageProps<"/booking/transfer">){return <Suspe
 async function Loader({searchParams}:{searchParams:PageProps<"/booking/transfer">["searchParams"]}){
  await connection();if(!manualTransferDevEnabled(process.env))notFound();
  const p=await searchParams;
- return <div className="theme-a flex flex-1 flex-col"><BookingStepHeader current={4} showTitle={nazir.title} tone="light"/><main className="mx-auto w-full max-w-2xl px-5 py-8"><ManualTransferCheckout sessionId={typeof p.session==="string"?p.session:""} orderId={typeof p.orderId==="string"?p.orderId:""}/></main></div>;
+ return <div className="theme-a flex flex-1 flex-col"><BookingStepHeader manualTransfer current={4} showTitle={nazir.title} tone="light"/><main className="mx-auto w-full max-w-2xl px-5 py-8"><ManualTransferCheckout sessionId={typeof p.session==="string"?p.session:""} orderId={typeof p.orderId==="string"?p.orderId:""}/></main></div>;
 }

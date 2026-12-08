@@ -2,7 +2,7 @@ import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-custome
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { BookingStepHeader } from "@/components/booking/booking-step-header";
+import { RuntimeBookingStepHeader } from "@/components/booking/runtime-booking-step-header";
 import { SeatPicker } from "@/components/seats/seat-picker";
 import { STATE_LABEL } from "@/components/booking/session-labels";
 import { SessionRedirect } from "@/components/seats/session-redirect";
@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "좌석 선택 | 뮤지컬 〈나지�
 export default function SeatsPage(props: PageProps<"/booking/seats">) {
   return (
     <div className="theme-a flex flex-1 flex-col">
-      <BookingStepHeader current={2} showTitle={nazir.title} tone="light" />
+      <RuntimeBookingStepHeader current={2} showTitle={nazir.title} tone="light" />
       <main className="flex-1">
         <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
           <div className="flex flex-col gap-1.5">
@@ -44,7 +44,7 @@ export default function SeatsPage(props: PageProps<"/booking/seats">) {
 /** 부제: 실제 공개 좌석(조회 전용)이면 조회 안내, 개발용 확보 시뮬레이션이면 기존 문구. 출처 규칙은 catalog-source.ts. */
 async function SeatsSubtitle() {
   await connection();
-  return <p className="text-sm text-char-2">원하는 좌석을 고른 뒤 본인인증을 마치면 좌석이 바로 확보됩니다.</p>;
+  return <p className="text-sm text-char-2">{manualTransferDevEnabled(process.env)?"원하는 좌석을 선택한 뒤 예매를 진행해 주세요. 주문을 생성하기 전에는 좌석이 확보되지 않습니다.":"원하는 좌석을 고른 뒤 본인인증을 마치면 좌석이 바로 확보됩니다."}</p>;
 }
 
 async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking/seats">["searchParams"] }) {
@@ -121,7 +121,7 @@ async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking
     }
     return (
       <div className="flex flex-col gap-6 md:gap-9">
-        {map.testData && <DevNote>테스트 환경입니다. 테스트 DB의 좌석으로 실제 주문 절차를 진행하며, 결제는 테스트 결제만 가능합니다.</DevNote>}
+        {map.testData && <DevNote>{manualTransferDevEnabled(process.env)?"테스트 환경입니다. 가상 입금으로 예매를 검수하며 실제 송금하지 마세요.":"테스트 환경입니다. 테스트 DB의 좌석으로 실제 주문 절차를 진행하며, 결제는 테스트 결제만 가능합니다."}</DevNote>}
         <SeatPicker
           key={map.sessionId}
           sessionId={map.sessionId}

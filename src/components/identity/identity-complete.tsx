@@ -64,10 +64,10 @@ export function IdentityCompleteScreen(props: Props) {
     props.kind === "preview" && props.result === "success" ? props.claimPurpose : props.kind === "live" && claimed ? claimed : started;
   return (
     <div className="theme-a flex flex-1 flex-col" data-purpose={purpose ?? "unknown"}>
-      {purpose === "BOOKING" ? <BookingStepHeader current={3} showTitle={props.showTitle} tone="light" /> : <SiteHeader tone="light" />}
+      {purpose === "BOOKING" ? <BookingStepHeader manualTransfer={props.kind==="live"&&props.manualTransfer} current={3} showTitle={props.showTitle} tone="light" /> : <SiteHeader tone="light" />}
       <main className="flex-1">
         <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
-          <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">본인인증 확인</h1>
+          <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">{props.kind==="live"&&props.manualTransfer?"카카오 인증 확인":"본인인증 확인"}</h1>
           {props.kind === "preview" && (
             <DevNote>본인인증 결과 미리보기입니다. 실제 본인인증이 아니며 인증 세션은 발급되지 않습니다.</DevNote>
           )}
@@ -165,7 +165,7 @@ function LiveComplete(
     const until = timeFmt.format(new Date(state.expiresAt));
     if (state.purpose === "LOOKUP") {
       return (
-        <Result status="success" title="본인인증이 완료되었습니다" body={`${name}${until}까지 예매 내역을 확인할 수 있습니다.`}>
+        <Result status="success" title={props.manualTransfer?"카카오 인증이 완료되었습니다":"본인인증이 완료되었습니다"} body={`${name}${until}까지 예매 내역을 확인할 수 있습니다.`}>
           <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm text-char-2">
             조회 전용 인증입니다. 결제를 기다리는 예매를 결제하거나 취소하려면 예매용 본인인증이 필요합니다.
           </p>
@@ -178,7 +178,7 @@ function LiveComplete(
       );
     }
     return (
-      <Result status="success" title="본인인증이 완료되었습니다" body={`${name}${until}까지 예매를 진행할 수 있으며, 이 시간은 연장되지 않습니다.`}>
+      <Result status="success" title={props.manualTransfer?"카카오 인증이 완료되었습니다":"본인인증이 완료되었습니다"} body={`${name}${until}까지 예매를 진행할 수 있으며, 이 시간은 연장되지 않습니다.`}>
         <SessionInfo showTitle={showTitle} sessions={sessions} dev={devData} editable={false} heading="예매 정보" />
         {props.manualTransfer ? <ManualTransferContinue selectedId={selectedId} /> : <AutoHoldStep selectedId={selectedId} />}
       </Result>

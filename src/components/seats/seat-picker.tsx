@@ -101,9 +101,9 @@ export function SeatPicker(props: SeatPickerProps) {
           failedLabels: gone.map((w) => w.label),
         });
       } else if (repriced.length > 0) {
-        setNotice({ tone: "info", title: "선택한 좌석의 가격이 바뀌었습니다.", body: "현재 가격으로 다시 표시했습니다. 금액을 확인한 뒤 좌석 확보를 눌러 주세요." });
+        setNotice({ tone: "info", title: "선택한 좌석의 가격이 바뀌었습니다.", body: props.manualTransfer?"현재 가격을 확인하고 예매를 계속해 주세요.":"현재 가격으로 다시 표시했습니다. 금액을 확인한 뒤 좌석 확보를 눌러 주세요." });
       } else {
-        setNotice({ tone: "info", title: "본인인증 전에 고른 좌석을 다시 선택해 두었습니다.", body: "아직 확보되지 않았습니다. 좌석 확보를 누르면 그때부터 7분 동안 좌석이 유지됩니다." });
+        setNotice({ tone: "info", title: props.manualTransfer?"인증 전에 고른 좌석을 다시 선택해 두었습니다.":"본인인증 전에 고른 좌석을 다시 선택해 두었습니다.", body: props.manualTransfer?"아직 확보되지 않았습니다. 예매자 정보를 입력하고 주문을 생성하면 입금 시간이 시작됩니다.":"아직 확보되지 않았습니다. 좌석 확보를 누르면 그때부터 7분 동안 좌석이 유지됩니다." });
       }
     }, 0);
     return () => window.clearTimeout(t);
@@ -249,7 +249,7 @@ export function SeatPicker(props: SeatPickerProps) {
         (size === "lg" ? "min-h-[3.25rem] w-full px-6 text-base" : "min-h-12 px-6 text-[0.9375rem]")
       }
     >
-      {props.manualTransfer?(needsIdentity?"카카오 로그인":"예매자 정보 입력"):needsIdentity ? "본인인증하고 좌석 확보" : pending ? "좌석 확보 중…" : "좌석 확보"}
+      {props.manualTransfer?"선택한 좌석 예매하기":needsIdentity ? "본인인증하고 좌석 확보" : pending ? "좌석 확보 중…" : "좌석 확보"}
       {dev && !pending && <span className="ml-2 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">DEV</span>}
     </button>
     );
@@ -296,9 +296,9 @@ export function SeatPicker(props: SeatPickerProps) {
           )}
 
           <ul className="flex flex-col gap-1 border-t border-rule pt-4 text-[0.8125rem] leading-relaxed text-char-3 lg:hidden">
-            <li>· 좌석 확보를 누르면 선택한 좌석 전체를 7분간 확보합니다.</li>
+            <li>{props.manualTransfer?"· 주문 생성 후 10분 이내에 입금해 주세요.":"· 좌석 확보를 누르면 선택한 좌석 전체를 7분간 확보합니다."}</li>
             <li>· 한 좌석이라도 확보할 수 없으면 모두 확보되지 않습니다.</li>
-            <li>· 확보 후에는 좌석을 바꿀 수 없으며, 취소 후 다시 예매해야 합니다.</li>
+            <li>{props.manualTransfer?"· 주문 생성 전까지 좌석을 변경할 수 있습니다.":"· 확보 후에는 좌석을 바꿀 수 없으며, 취소 후 다시 예매해야 합니다."}</li>
           </ul>
 
           {dev && (
@@ -359,9 +359,9 @@ export function SeatPicker(props: SeatPickerProps) {
             )}
             {holdButton("lg")}
             <ul className="flex flex-col gap-1 text-[0.8125rem] leading-relaxed text-char-3">
-              <li>· 좌석 확보를 누르면 선택한 좌석 전체를 7분간 확보합니다.</li>
+              <li>{props.manualTransfer?"· 주문 생성 후 10분 이내에 입금해 주세요.":"· 좌석 확보를 누르면 선택한 좌석 전체를 7분간 확보합니다."}</li>
               <li>· 한 좌석이라도 확보할 수 없으면 모두 확보되지 않습니다.</li>
-              <li>· 확보 후에는 좌석을 바꿀 수 없으며, 취소 후 다시 예매해야 합니다.</li>
+              <li>{props.manualTransfer?"· 주문 생성 전까지 좌석을 변경할 수 있습니다.":"· 확보 후에는 좌석을 바꿀 수 없으며, 취소 후 다시 예매해야 합니다."}</li>
             </ul>
           </div>
         </aside>

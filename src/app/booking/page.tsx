@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { BookingStepHeader } from "@/components/booking/booking-step-header";
+import { RuntimeBookingStepHeader } from "@/components/booking/runtime-booking-step-header";
 import { SessionPicker } from "@/components/booking/session-picker";
 import { DevNote } from "@/components/site/dev-note";
 import { nazir } from "@/content/nazir";
@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "회차 선택 | 뮤지컬 〈나지�
 export default function BookingSessionsPage() {
   return (
     <div className="theme-a flex flex-1 flex-col">
-      <BookingStepHeader current={1} showTitle={nazir.title} tone="light" />
+      <RuntimeBookingStepHeader current={1} showTitle={nazir.title} tone="light" />
       <main className="flex-1">
         <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
           <div className="flex flex-col gap-1.5">

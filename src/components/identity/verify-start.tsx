@@ -109,7 +109,7 @@ export function VerifyStart({
   const label = mode === "not-ready" ? "본인인증 준비 중" : view === "starting" ? "인증 화면으로 이동 중…" : manualTransfer?"카카오 로그인":"휴대전화 본인인증";
   const error =
     view === "error-provider"
-      ? "휴대전화 본인확인 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
+      ? (manualTransfer?"카카오 로그인에 연결하지 못했습니다. 다시 시도해 주세요.":"휴대전화 본인확인 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.")
       : view === "error-rate"
         ? "요청이 많습니다. 잠시 후 다시 시도해 주세요."
         : view === "error-other"
@@ -145,11 +145,11 @@ export function VerifyStart({
 
           <section aria-labelledby="why-title" className="flex flex-col gap-3">
             <h2 id="why-title" className="text-[0.9375rem] font-bold text-char md:text-base">
-              본인인증이 필요한 이유
+              {manualTransfer?"카카오 로그인이 필요한 이유":"본인인증이 필요한 이유"}
             </h2>
             <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-char-2 md:text-[0.9375rem]">
               <li>{manualTransfer?"· 카카오 계정으로 예매자를 식별합니다. 좌석은 입금 안내 요청 시 확보되며, 이름과 전화번호는 직접 입력합니다.":"· 고른 좌석을 확보하기 전에 휴대전화 본인인증이 필요합니다. 인증을 마치면 고른 좌석을 바로 확보하고 결제 화면으로 이동합니다. 회원가입 없이 비회원으로 예매할 수 있습니다."}</li>
-              <li>· 같은 회차에는 본인인증 정보 기준으로 결제 전 주문을 하나만 진행할 수 있습니다.</li>
+              <li>{manualTransfer?"· 같은 카카오 계정으로 한 회차에 진행 중인 예매는 한 건만 가능합니다.":"· 같은 회차에는 본인인증 정보 기준으로 결제 전 주문을 하나만 진행할 수 있습니다."}</li>
             </ul>
           </section>
 
@@ -227,7 +227,7 @@ export function VerifyStart({
 
         {/* 인증 시작 — 데스크톱 */}
         <aside aria-label="본인인증 시작" className="hidden lg:flex lg:flex-col lg:gap-5 lg:py-8 lg:pl-10">
-          <h2 className="text-base font-bold text-char">본인인증</h2>
+          <h2 className="text-base font-bold text-char">{manualTransfer?"카카오 인증":"본인인증"}</h2>
           <p className="text-[0.9375rem] font-semibold text-char">
             {session ? fullFmt.format(new Date(session.startsAt)) : <span className="font-normal text-char-3">선택한 회차 없음</span>}
           </p>
