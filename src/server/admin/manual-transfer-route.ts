@@ -4,6 +4,7 @@ import {decryptPii,type PiiField} from "../lib/crypto/pii";
 import type {Keyring} from "../lib/secrets";
 import {UUID} from "../payments/tx-common";
 import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} from "../booking/manual-transfer-settlement";
+import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
 import {requireAdminInTx} from "./session-store";
 import {csrf,failure,limitedText,response,token,unauthorized,unavailable,type AdminRouteDeps} from "./auth-route";
@@ -65,8 +66,28 @@ export async function handleTransferAdminQueue(request:Request,deps:TransferAdmi
  const clear=(field:PiiField,value:string|null)=>{if(value===null)return null;try{return decryptPii(keys,field,value);}catch{return null;}};
  const items=rows.slice(0,Number(limit)).map(({customer_name,customer_phone,deposit_sender_name,...r})=>({...r,customerName:clear("orders.customer_name",customer_name),customerPhone:clear("orders.customer_phone",customer_phone),depositSenderName:clear("orders.deposit_sender_name",deposit_sender_name),contactVerified:false}));
  const receiptReviews=orderId!==null&&items.length===1?await listTransferReceiptReviews(tx,orderId):undefined;
- return {items,limit:Number(limit),offset:Number(offset),hasMore:rows.length>Number(limit),...(receiptReviews?{receiptReviews}:{})};
+ const requestIntakes=orderId!==null&&items.length===1?await listTransferIntakes(tx,orderId):undefined;
+ return {items,limit:Number(limit),offset:Number(offset),hasMore:rows.length>Number(limit),...(receiptReviews?{receiptReviews}:{}),...(requestIntakes?{requestIntakes}:{})};
  });
  return result===null?unauthorized():response(result,200);
+ }catch(e){return failure(e);}
+}
+
+/** Test-only support intake. The same strict runtime gate, CSRF and authenticated financial operator as receipt recording. */
+export async function handleTransferIntake(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
+ if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ const input=parseTransferIntake(raw);
+ const data=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);
+ if(!admin)return null;
+ const operator=await requireAdminInTx(tx,session,"REFUND_REQUEST",deps.allowPasswordOnly,true);
+ if(!operator||operator.id!==admin.id)return null;
+ return recordTransferIntake(tx,admin.id,input);
+ });
+ return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }

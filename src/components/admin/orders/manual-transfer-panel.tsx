@@ -6,6 +6,8 @@ type Row={id:string;status:string;order_number:string;total_amount:string;custom
 type Review={id:string;receiptId:string;reason:string;amountWon:string;receivedAt:string;recordedAt:string;allocation:"UNALLOCATED"|"THIS_ORDER"|"OTHER_ORDER"};
 type Reviews={items:Review[];hasMore:boolean};
 const ALLOCATION:Record<Review["allocation"],string>={UNALLOCATED:"결제 미연결",THIS_ORDER:"이 주문의 결제에 연결됨",OTHER_ORDER:"다른 주문의 결제에 연결됨"};
+type Intake={id:string;kind:"CANCELLATION"|"REFUND";receivedAt:string;recordedAt:string};
+type Intakes={items:Intake[];hasMore:boolean};
 type Result={kind:"sold"|"already_applied"|"exception";reason?:string;receiptId?:string};
 const PHASE:Record<string,string>={REPORTED:"입금 신고 접수 · 실제 입금 확인 필요",DEPOSIT_OPEN:"입금 대기",REPORT_ONLY:"입금 시간 종료 · 신고만 가능",RELEASE_DUE:"좌석 반환 대상",CLOSED:"처리 종료"};
 const REASON:Record<string,string>={LATE:"입금 기한 경과",EARLY:"주문 생성 이전 입금",UNDERPAID:"입금 금액 부족",OVERPAID:"입금 금액 초과",SEATS_RELEASED:"좌석 보호 종료 또는 발권 불가",ALREADY_PAID:"이미 결제된 주문",RECEIPT_ALLOCATED:"다른 주문에 연결된 거래",ACCOUNT_MISMATCH:"수납 계좌 불일치",RECEIPT_REVIEW_OTHER_ORDER:"다른 주문에서도 검토된 거래 · 자동 승인 불가",FUTURE:"미래 입금 시각"};
@@ -14,8 +16,8 @@ const date=(v:string)=>new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"
 const errorText=(e:unknown)=>e instanceof Error?e.message:"요청을 처리하지 못했습니다.";
 export function ManualTransferPanel({orderId,onChanged}:{orderId:string;onChanged:()=>void}){
  const {me}=useAdminSession();
- const [row,setRow]=useState<Row|null>(null),[error,setError]=useState(""),[refresh,setRefresh]=useState(0),[notice,setNotice]=useState(""),[reviews,setReviews]=useState<Reviews|null>(null);
- useEffect(()=>{const c=new AbortController();const first=window.setTimeout(async()=>{try{const r=await adminClient().request<{items:Row[];receiptReviews?:Reviews}>("/admin/manual-transfer/queue?orderId="+encodeURIComponent(orderId),{signal:c.signal});if(!c.signal.aborted){setRow(r.items[0]??null);setReviews(r.receiptReviews??null);setError("");}}catch(e){if(!c.signal.aborted){setRow(null);setReviews(null);setError(errorText(e));}}},0);return()=>{c.abort();clearTimeout(first);};},[orderId,refresh]);
+ const [row,setRow]=useState<Row|null>(null),[error,setError]=useState(""),[refresh,setRefresh]=useState(0),[notice,setNotice]=useState(""),[reviews,setReviews]=useState<Reviews|null>(null),[intakes,setIntakes]=useState<Intakes|null>(null);
+ useEffect(()=>{const c=new AbortController();const first=window.setTimeout(async()=>{try{const r=await adminClient().request<{items:Row[];receiptReviews?:Reviews;requestIntakes?:Intakes}>("/admin/manual-transfer/queue?orderId="+encodeURIComponent(orderId),{signal:c.signal});if(!c.signal.aborted){setRow(r.items[0]??null);setReviews(r.receiptReviews??null);setIntakes(r.requestIntakes??null);setError("");}}catch(e){if(!c.signal.aborted){setRow(null);setReviews(null);setIntakes(null);setError(errorText(e));}}},0);return()=>{c.abort();clearTimeout(first);};},[orderId,refresh]);
  if(me.role!=="SUPER_ADMIN")return <p className="adm-next">입금 확인은 현재 테스트 최고관리자만 가능합니다.</p>;
  return <section className="adm-panel" aria-label="입금 확인"><div className="adm-panel-head"><h2>입금 확인</h2><span className="adm-spacer"/><button type="button" className="adm-btn adm-btn-sm" onClick={()=>setRefresh(n=>n+1)}>상태 확인</button></div><div className="adm-panel-body flex flex-col gap-3">
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
@@ -25,6 +27,7 @@ export function ManualTransferPanel({orderId,onChanged}:{orderId:string;onChange
  <h3 className="font-semibold">입금 예외 기록</h3><p>과거에 확인한 거래입니다. 결제 연결 여부만 표시하며 환불 또는 예외 해결 완료를 뜻하지 않습니다.</p>
  {reviews.items.map(r=><article key={r.id} className="rounded border p-3"><strong>{REASON[r.reason]??"입금 검토 필요"} · {won(r.amountWon)}</strong><p>입금 {date(r.receivedAt)} · 기록 {date(r.recordedAt)}</p><p>{ALLOCATION[r.allocation]??"결제 연결 상태 확인 필요"}</p><p className="muted break-all">입금 기록 ID: {r.receiptId}</p></article>)}
  {reviews.hasMore&&<p>최근 50건만 표시합니다. 추가 기록은 감사 로그에서 확인해 주세요.</p>}</section>}
+ <RequestIntake key={row.id} row={row} intakes={intakes} done={m=>{setNotice(m);setRefresh(n=>n+1);}}/>
  {row.status==="PENDING"?<ConfirmReceipt key={row.id} row={row} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>:<>
  <p>{row.status==="PAID"?"이미 발권된 주문입니다. 추가 입금은 예외로 기록하고 자동 발권하지 않습니다.":"종료된 주문에 대한 입금은 예외로 기록하며 좌석을 다시 확보하거나 발권하지 않습니다."}</p>
  <details><summary>추가·지연 입금 기록</summary><ConfirmReceipt key={row.id} row={row} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/></details></>}
@@ -54,4 +57,30 @@ function ConfirmReceipt({row,done}:{row:Row;done:(m:string)=>void}){
  {error&&<p role="alert">{error}</p>}
  <button type="submit" className="adm-btn adm-btn-primary" disabled={busy||!verified||completed}>{busy?"입금 확인 중…":completed?"처리 완료":row.status==="PENDING"?"입금 확인 및 예매 확정":"입금 예외 기록"}</button>
  </form>;
+}
+
+function RequestIntake({row,intakes,done}:{row:Row;intakes:Intakes|null;done:(m:string)=>void}){
+ const [kind,setKind]=useState<"CANCELLATION"|"REFUND">(row.status==="PAID"?"REFUND":"CANCELLATION"),[time,setTime]=useState(""),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const lock=useRef(false);
+ async function submit(){
+ if(lock.current||!verified)return;
+ lock.current=true;setBusy(true);setError("");
+ try{
+ const receivedAt=new Date((time.length===16?time+":00":time)+"+09:00").toISOString();
+ const result=await adminClient().request<{id:string;changed:boolean}>("/admin/manual-transfer/refund-intake",{method:"POST",body:{orderId:row.id,kind,receivedAt}});
+ setVerified(false);setTime("");done(result.changed?"고객 요청 접수 기록을 저장했습니다. 취소·환불은 실행하지 않았습니다.":"이미 같은 접수 기록이 있습니다.");
+ }catch(e){setError(errorText(e));}finally{lock.current=false;setBusy(false);}
+ }
+ return <section className="flex flex-col gap-2 border-t pt-3" aria-label="취소 및 환불 접수">
+ <h3 className="font-semibold">취소·환불 요청 접수</h3>
+ <p>고객이 실제로 요청한 내용을 기록합니다. 승인, 송금, 티켓 무효화, 좌석 반환은 아직 실행되지 않습니다.</p>
+ {intakes?.items.map(i=><p key={i.id}>{i.kind==="REFUND"?"환불 요청":"취소 요청"} · {date(i.receivedAt)} · 접수 기록</p>)}
+ {intakes?.hasMore&&<p>최근 50건만 표시합니다.</p>}
+ <details><summary>고객 요청 기록</summary><form className="flex flex-col gap-2 pt-2" onSubmit={e=>{e.preventDefault();void submit();}}>
+ <label>요청 유형<select className="adm-input block w-full" value={kind} disabled={busy} onChange={e=>{setKind(e.target.value==="REFUND"?"REFUND":"CANCELLATION");setVerified(false);}}><option value="CANCELLATION">취소 요청</option><option value="REFUND">환불 요청</option></select></label>
+ <label>실제 접수 시각(한국 시간)<input type="datetime-local" step="1" required className="adm-input block w-full" value={time} disabled={busy} onChange={e=>{setTime(e.target.value);setVerified(false);}}/></label>
+ <label><input type="checkbox" checked={verified} disabled={busy} onChange={e=>setVerified(e.target.checked)}/> 해당 주문에 대한 고객의 실제 요청을 확인했습니다.</label>
+ {error&&<p role="alert">{error}</p>}
+ <button type="submit" className="adm-btn" disabled={busy||!verified}>{busy?"저장 중…":"접수 기록 저장"}</button>
+ </form></details></section>;
 }

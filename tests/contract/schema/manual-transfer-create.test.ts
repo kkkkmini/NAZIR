@@ -9,6 +9,8 @@ import {createOrder,parseCreateOrderBody} from "../../../src/server/booking/crea
 import {idempotencyKeyHash} from "../../../src/server/booking/idempotency";
 import {sha256Hex} from "../../../src/server/lib/crypto/hmac";
 import {reportTransfer} from "../../../src/server/booking/manual-transfer-report";
+import {recordTransferIntake,listTransferIntakes} from "../../../src/server/admin/manual-transfer-intake";
+import {runBookingTx} from "../../../src/server/booking/tx";
 import {createRefundRequest} from "../../../src/server/admin/refund-request";
 import {listTransferReceiptReviews} from "../../../src/server/admin/manual-transfer-review-read";
 import {confirmBankReceipt} from "../../../src/server/booking/manual-transfer-settlement";
@@ -62,4 +64,12 @@ it("records mismatched observed receipts without sale or duplicated review recor
  const b=await createOrder({...fx.orderDeps(),allowManualTransfer:true},{sessionTokenHash:sha256Hex(otherPerson.token),bindingHash:sha256Hex(otherPerson.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:other.sessionId,sessionSeatIds:other.seats}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"}});
  expect(await confirmBankReceipt(fx.txDeps(),admin.id,b.body.orderId,evidence)).toMatchObject({kind:"exception",reason:"RECEIPT_REVIEW_OTHER_ORDER"});
  expect((await fx.state(b.body.orderId)).status).toBe("PENDING");
+ const intake={orderId:b.body.orderId,kind:"CANCELLATION",receivedAt:new Date().toISOString()};
+ const record=()=>runBookingTx(fx.txDeps(),{name:"test.transfer.intake",fn:tx=>recordTransferIntake(tx,admin.id,intake)});
+ const created=await record();expect(created.changed).toBe(true);
+ expect(await record()).toEqual({id:created.id,changed:false});
+ expect(await listTransferIntakes(fx.q,b.body.orderId)).toMatchObject({hasMore:false,items:[{id:created.id,kind:"CANCELLATION",receivedAt:intake.receivedAt}]});
+ expect(await listTransferIntakes(fx.q,a.body.orderId)).toEqual({items:[],hasMore:false});
+ expect((await fx.state(b.body.orderId)).status).toBe("PENDING");
+ const [refunds]=await fx.q("SELECT count(*)::int AS n FROM refunds WHERE order_id=$1",[b.body.orderId]);expect(refunds.n).toBe(0);
 });
