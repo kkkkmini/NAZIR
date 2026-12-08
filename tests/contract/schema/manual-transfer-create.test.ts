@@ -9,6 +9,7 @@ import {createOrder,parseCreateOrderBody} from "../../../src/server/booking/crea
 import {idempotencyKeyHash} from "../../../src/server/booking/idempotency";
 import {sha256Hex} from "../../../src/server/lib/crypto/hmac";
 import {reportTransfer} from "../../../src/server/booking/manual-transfer-report";
+import {listTransferReceiptReviews} from "../../../src/server/admin/manual-transfer-review-read";
 import {confirmBankReceipt} from "../../../src/server/booking/manual-transfer-settlement";
 let db:TestDb;let prisma:PrismaClient;let fx:ReturnType<typeof bookingFixtures>;
 beforeAll(async()=>{db=await cloneTestDb(resolveTestServer(),inject("templateDb"));prisma=new PrismaClient({adapter:new PrismaPg({connectionString:db.url})});fx=bookingFixtures(db,()=>prisma);});
@@ -45,4 +46,8 @@ it("records mismatched observed receipts without sale or duplicated review recor
  expect(await confirmBankReceipt(fx.txDeps(),admin.id,a.body.orderId,evidence)).toEqual(result);
  expect((await fx.state(a.body.orderId)).status).toBe("PENDING");
  const [counts]=await fx.q("SELECT (SELECT count(*)::int FROM payments WHERE order_id=$1) AS payments,(SELECT count(*)::int FROM admin_audit_logs WHERE target_id=$1 AND action='BANK_RECEIPT_REVIEW_REQUIRED') AS reviews",[a.body.orderId]);expect(counts).toMatchObject({payments:0,reviews:1});
+ const review=await listTransferReceiptReviews(fx.q,a.body.orderId);
+ expect(review).toMatchObject({hasMore:false,items:[{reason:"UNDERPAID",amountWon:"30000",allocation:"UNALLOCATED",receiptId:(result as {receiptId:string}).receiptId}]});
+ expect(Object.keys(review.items[0]).sort()).toEqual(["allocation","amountWon","id","reason","receiptId","receivedAt","recordedAt"].sort());
+ expect(await listTransferReceiptReviews(fx.q,randomUUID())).toEqual({items:[],hasMore:false});
 });

@@ -4,6 +4,7 @@ import {decryptPii,type PiiField} from "../lib/crypto/pii";
 import type {Keyring} from "../lib/secrets";
 import {UUID} from "../payments/tx-common";
 import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} from "../booking/manual-transfer-settlement";
+import {listTransferReceiptReviews} from "./manual-transfer-review-read";
 import {requireAdminInTx} from "./session-store";
 import {csrf,failure,limitedText,response,token,unauthorized,unavailable,type AdminRouteDeps} from "./auth-route";
 export interface TransferAdminDeps extends AdminRouteDeps{
@@ -61,7 +62,8 @@ export async function handleTransferAdminQueue(request:Request,deps:TransferAdmi
  const keys=deps.piiKeys();
  const clear=(field:PiiField,value:string|null)=>{if(value===null)return null;try{return decryptPii(keys,field,value);}catch{return null;}};
  const items=rows.slice(0,Number(limit)).map(({customer_name,customer_phone,deposit_sender_name,...r})=>({...r,customerName:clear("orders.customer_name",customer_name),customerPhone:clear("orders.customer_phone",customer_phone),depositSenderName:clear("orders.deposit_sender_name",deposit_sender_name),contactVerified:false}));
- return {items,limit:Number(limit),offset:Number(offset),hasMore:rows.length>Number(limit)};
+ const receiptReviews=orderId!==null&&items.length===1?await listTransferReceiptReviews(tx,orderId):undefined;
+ return {items,limit:Number(limit),offset:Number(offset),hasMore:rows.length>Number(limit),...(receiptReviews?{receiptReviews}:{})};
  });
  return result===null?unauthorized():response(result,200);
  }catch(e){return failure(e);}
