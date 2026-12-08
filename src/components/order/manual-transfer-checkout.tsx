@@ -348,7 +348,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
   return <>
     <section className="grid gap-3 border-t-2 border-char pt-6">
       <h2 className="text-2xl font-bold tracking-[-0.02em] text-char">{title}</h2>
-      {deposit && <p className="text-sm leading-relaxed text-char-2">아래 계좌로 정확한 금액을 이체한 뒤 입금완료 신고를 해 주세요. 입금 신고만으로 예매가 확정되지는 않습니다.</p>}
+      {deposit && <p className="text-sm leading-relaxed text-char-2">아래 입금 정보를 확인해 주세요. 테스트 환경에서는 실제 송금 없이 입금완료 신고를 진행합니다. 신고만으로 예매가 확정되지는 않습니다.</p>}
       {reported && <div role="status" className="grid gap-2">
         <p className="font-semibold text-char">입금 신고가 접수되었습니다.</p>
         <p className="text-sm leading-relaxed text-char-2">{stale ? "마지막으로 확인한 상태입니다. 연결을 확인한 뒤 현재 상태를 다시 확인해 주세요." : "운영팀이 입금 내역을 확인한 뒤 예매가 확정됩니다. 확인이 끝날 때까지 선택하신 좌석은 보호됩니다."}</p>
