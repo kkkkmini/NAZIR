@@ -53,10 +53,10 @@ export async function readManualCashReport(tx:SqlExecutor,alias:string,limit=50,
  return {...report,items:report.items.slice(0,limit),hasMore:report.items.length>limit,limit,offset};
 }
 export async function readManualMirrorStatus(tx:SqlExecutor){
- const [r]=await tx<{pending:number;processing:number;sent:number;failed:number;dead:number;superseded:number;other:number}>(`SELECT count(*) FILTER(WHERE e.status='PENDING')::int AS pending,
+ const [r]=await tx<{pending:number;processing:number;sent:number;retry:number;dead:number;superseded:number;other:number}>(`SELECT count(*) FILTER(WHERE e.status='PENDING')::int AS pending,
  count(*) FILTER(WHERE e.status='PROCESSING')::int AS processing,count(*) FILTER(WHERE e.status='SENT')::int AS sent,
- count(*) FILTER(WHERE e.status='FAILED')::int AS failed,count(*) FILTER(WHERE e.status='DEAD')::int AS dead,
- count(*) FILTER(WHERE e.status='SUPERSEDED')::int AS superseded,count(*) FILTER(WHERE e.status NOT IN ('PENDING','PROCESSING','SENT','FAILED','DEAD','SUPERSEDED'))::int AS other
+ count(*) FILTER(WHERE e.status='RETRY')::int AS retry,count(*) FILTER(WHERE e.status='DEAD')::int AS dead,
+ count(*) FILTER(WHERE e.status='SUPERSEDED')::int AS superseded,count(*) FILTER(WHERE e.status NOT IN ('PENDING','PROCESSING','SENT','RETRY','DEAD','SUPERSEDED'))::int AS other
  FROM outbox_events e JOIN orders o ON e.aggregate_type='ORDER' AND e.aggregate_id=o.id WHERE o.payment_mode='MANUAL_TRANSFER'`,[]);
  return r;
 }

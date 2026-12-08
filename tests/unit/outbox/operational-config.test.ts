@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {operationalEnvironment,consistencyEnabled,operationalDeliveryConfig} from "@/server/outbox/operational-config";
+import {operationalEnvironment,consistencyEnabled,operationalDeliveryConfig,manualTransferDeliveryConfig} from "@/server/outbox/operational-config";
 const env={VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"claude/nazir-integration",NAZIR_RUNTIME_ENV:"test",
   NAZIR_INTERNAL_CONSISTENCY_ENABLED:"true",NAZIR_SHEETS_OP_ENABLED:"true",DATABASE_URL:"postgresql://u:p@localhost:5432/isolated_test",
   NAZIR_SHEETS_OP_APPROVED_DB_HOST:"localhost",NAZIR_SHEETS_OP_APPROVED_DB_NAME:"isolated_test",NAZIR_SHEETS_OP_ORDER_ID:"12345678-1234-1234-1234-123456789012",
@@ -42,4 +42,14 @@ it("isolates the candidate and preserves strict admin MFA and private Sheets del
   expect(resolveAdminAccess({...rehearsal, DATABASE_URL:env.DATABASE_URL}, true)).toBe(false);
   expect(resolveAdminAccess({...rehearsal, DATABASE_URL:rehearsal.DATABASE_URL.replace("nazir_ops_runtime", "nazir_ops_staging_owner")}, true)).toBe(false);
   expect(operationalDeliveryConfig(rehearsal)).toBeNull();
+});
+
+it("manual transfer Sheets uses only an explicitly separate isolated target and credentials",()=>{
+ const m={...env,VERCEL_GIT_COMMIT_REF:"track-f/manual-transfer-launch",NAZIR_MANUAL_TRANSFER_DEV_ENABLED:"true",PAYMENT_PROVIDER:"manual_transfer",IDENTITY_PROVIDER:"kakao",DATABASE_URL:"postgresql://nazir_transfer_runtime:fixture@ep-wispy-sky-biuik48v.c-5.ap-southeast-1.aws.neon.tech/nazir_manual_transfer_test",NAZIR_SHEETS_OP_ENABLED:"false",NAZIR_TRANSFER_SHEETS_ENABLED:"true",NAZIR_TRANSFER_SHEETS_ORDER_ID:"22345678-1234-1234-1234-123456789012",NAZIR_TRANSFER_SHEETS_SPREADSHEET_ID:"manual_separate",NAZIR_TRANSFER_SHEETS_APPROVED_SPREADSHEET_ID:"manual_separate",NAZIR_TRANSFER_SHEETS_TAB_ID:"22",NAZIR_TRANSFER_SHEETS_ROW_CAPACITY:"2000",NAZIR_TRANSFER_SHEETS_FIRST_SEQUENCE:"1",NAZIR_TRANSFER_SHEETS_CLIENT_EMAIL:"manual@example.iam.gserviceaccount.com",NAZIR_TRANSFER_SHEETS_PRIVATE_KEY:"manual-test"};
+ expect(operationalDeliveryConfig(m)).toMatchObject({sheetName:"ManualOrdersV2",schema:"v2",clientEmail:m.NAZIR_TRANSFER_SHEETS_CLIENT_EMAIL});
+ expect(manualTransferDeliveryConfig({...m,VERCEL_ENV:"production"})).toBeNull();
+ expect(operationalDeliveryConfig({...m,NAZIR_TRANSFER_SHEETS_ENABLED:"false"})).toBeNull();
+ expect(operationalDeliveryConfig({...m,NAZIR_SHEETS_OP_ENABLED:"true"})).toBeNull();
+ expect(()=>operationalDeliveryConfig({...m,NAZIR_TRANSFER_SHEETS_PRIVATE_KEY:undefined})).toThrow();
+ expect(()=>operationalDeliveryConfig({...m,NAZIR_TRANSFER_SHEETS_SPREADSHEET_ID:env.NAZIR_SHEETS_OP_SPREADSHEET_ID,NAZIR_TRANSFER_SHEETS_APPROVED_SPREADSHEET_ID:env.NAZIR_SHEETS_OP_SPREADSHEET_ID})).toThrow();
 });
