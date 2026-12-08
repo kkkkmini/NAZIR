@@ -1,5 +1,6 @@
 "use client";
 
+import {ManualCashView} from "./manual-cash-view";
 import { useAdminApi, useOps } from "../api/context";
 import { OpsServiceStatus, OpsSheetsView, SettingsTabs, TechDiagnostics } from "../settings/ops-settings";
 import Link from "../ui/link";
@@ -160,8 +161,8 @@ function LiveSystemView() {
 }
 
 /** Sheets 연동 실패 이벤트 (GET /admin/outbox?status=DEAD, POST /admin/outbox/{id}/retry). DB가 정본, Sheets는 읽기 전용 미러. */
-export function SheetsView() {
-  return useOps() ? <OpsSheetsView /> : <LiveSheetsView />;
+export function SheetsView({manualTransfer=false}:{manualTransfer?:boolean}={}) {
+  const ops=useOps();return ops?<OpsSheetsView/>:manualTransfer?<ManualCashView/>:<LiveSheetsView/>;
 }
 
 function LiveSheetsView() {

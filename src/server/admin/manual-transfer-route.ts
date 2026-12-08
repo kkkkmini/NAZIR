@@ -8,6 +8,7 @@ import {claimExceptionReturn,verifyExceptionReturn} from "./manual-transfer-exce
 import {expireManualTransferInTx,cancelUnpaidManualTestInTx,rejectUnfundedReportInTx} from "../booking/order-lifecycle";
 import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
 import {setManualTestSales} from "./manual-transfer-sales";
+import {readManualCashReport,readManualMirrorStatus,manualCashCsv} from "./manual-transfer-cash";
 import {WORKLIST_JOINS,WORKLIST_FILTERS,readManualWorkCounts} from "./manual-transfer-worklist";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
 import {requireAdminInTx} from "./session-store";
@@ -202,5 +203,24 @@ export async function handleManualSales(request:Request,deps:TransferAdminDeps):
  return admin?setManualTestSales(tx,admin.id,sessionId,salesStatus):null;
  });
  return data===null?unauthorized():response(data,200);
+ }catch(e){return failure(e);}
+}
+
+/** Read-only cash reconciliation. CSV is a detached snapshot, never a live bank balance. */
+export async function handleManualCash(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ const session=token(request);if(!isValidToken(session))return unauthorized();
+ const qs=new URL(request.url).searchParams,format=qs.get("format"),offset=qs.get("offset")??"0";
+ if([...qs.keys()].some(k=>!["format","offset"].includes(k)||qs.getAll(k).length!==1)||format!==null&&format!=="csv"||!/^\d{1,5}$/.test(offset)||Number(offset)>10000||(format==="csv"&&qs.has("offset")))throw invalid();
+ const data=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);if(!admin)return null;
+ const report=await readManualCashReport(tx,deps.accountAlias(),format==="csv"?5000:50,Number(offset));
+ if(format==="csv"&&report.hasMore)throw new AppError("INVALID_STATE_TRANSITION","내보내기 범위가 너무 큽니다. 개발팀에 문의하세요.");
+ return {...report,mirror:await readManualMirrorStatus(tx)};
+ });
+ if(data===null)return unauthorized();
+ if(format==="csv")return new Response(manualCashCsv(data.items),{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=NAZIR-test-cash.csv","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+ return response(data,200);
  }catch(e){return failure(e);}
 }

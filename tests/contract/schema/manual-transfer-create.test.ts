@@ -9,6 +9,7 @@ import {createOrder,parseCreateOrderBody} from "../../../src/server/booking/crea
 import {idempotencyKeyHash} from "../../../src/server/booking/idempotency";
 import {sha256Hex} from "../../../src/server/lib/crypto/hmac";
 import {reportTransfer} from "../../../src/server/booking/manual-transfer-report";
+import {readManualCashReport,manualCashCsv} from "../../../src/server/admin/manual-transfer-cash";
 import {claimExceptionReturn,verifyExceptionReturn} from "../../../src/server/admin/manual-transfer-exception-return";
 import {cancelUnpaidManualTestInTx} from "../../../src/server/booking/order-lifecycle";
 import {recordTransferIntake,listTransferIntakes} from "../../../src/server/admin/manual-transfer-intake";
@@ -73,6 +74,10 @@ it("creates one real manual order with immutable 10/20 window, report, bank appr
  expect(await verifyExtra(validExtra)).toEqual({status:"COMPLETED",changed:false});
  expect(await listTransferReceiptReviews(fx.q,a.body.orderId)).toMatchObject({items:[{returnStatus:"COMPLETED"}]});
  expect((await fx.state(a.body.orderId)).status).toBe("REFUNDED");
+ const cash=await readManualCashReport(fx.q,"test");
+ expect(cash.totals).toMatchObject({receiptCount:2,receivedWon:"80000",allocatedWon:"40000",ticketRefundedWon:"40000",exceptionReturnedWon:"40000",recordedNetWon:"0",unallocatedOutstandingWon:"0",inconsistentCount:0});
+ expect(cash.items.map(x=>x.state).sort()).toEqual(["ALLOCATED","RETURNED"]);
+ const csv=manualCashCsv(cash.items);expect(csv).toContain("exceptionReturnedWon");expect(csv).not.toContain("01012345678");
  const [money]=await fx.q("SELECT refunded_amount::text,provider_payment_id FROM payments WHERE id=$1",[paid.id]);expect(money).toMatchObject({refunded_amount:"40000",provider_payment_id:null});
  const [done]=await fx.q("SELECT provider_refund_id,pg_executed_by_admin_id,status FROM refunds WHERE id=$1",[refund.id]);expect(done).toMatchObject({provider_refund_id:null,pg_executed_by_admin_id:null,status:"COMPLETED"});
 });
