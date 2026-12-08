@@ -51,7 +51,7 @@ export async function handleTransferAdminWrite(request:Request,deps:TransferAdmi
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }
-type QueueRow={id:string;status:string;order_number:string;total_amount:string;deposit_due_at:Date;hold_expires_at:Date;deposit_reported_at:Date|null;server_now:Date;customer_name:string|null;customer_phone:string|null;deposit_sender_name:string|null;seat_count:number;show_session_id:string;starts_at:Date;phase:string;review_count:number;unresolved_count:number;refund_count:number;request_count:number};
+type QueueRow={id:string;status:string;order_number:string;total_amount:string;deposit_due_at:Date;hold_expires_at:Date;deposit_reported_at:Date|null;server_now:Date;customer_name:string|null;customer_phone:string|null;deposit_sender_name:string|null;seat_count:number;show_session_id:string;starts_at:Date;phase:string;review_count:number;unresolved_count:number;refund_count:number;refund_requested:number;refund_verifying:number;refund_amount:string;request_count:number;completed_at:Date|null};
 export async function handleTransferAdminQueue(request:Request,deps:TransferAdminDeps):Promise<Response>{
  try{
  if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
@@ -62,12 +62,12 @@ export async function handleTransferAdminQueue(request:Request,deps:TransferAdmi
  const result=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);if(!admin)return null;
  const rows=await tx<QueueRow>(`SELECT o.id,o.status,o.order_number,o.total_amount::text,o.deposit_due_at,o.hold_expires_at,o.deposit_reported_at,statement_timestamp() AS server_now,o.customer_name,o.customer_phone,o.deposit_sender_name,o.show_session_id,s.starts_at,
- (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count, reviews.n AS review_count,reviews.unresolved AS unresolved_count,refunds.n AS refund_count,requests.n AS request_count,
+ (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count, reviews.n AS review_count,reviews.unresolved AS unresolved_count,refunds.n AS refund_count,refunds.requested AS refund_requested,refunds.verifying AS refund_verifying,refunds.amount AS refund_amount,requests.n AS request_count,completed.at AS completed_at,
  CASE WHEN o.status<>'PENDING' THEN 'CLOSED' WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END AS phase
  FROM orders o JOIN show_sessions s ON s.id=o.show_session_id
  ${WORKLIST_JOINS}
  WHERE o.payment_mode='MANUAL_TRANSFER' AND (($3::uuid IS NULL AND (${Object.entries(WORKLIST_FILTERS).map(([k,v])=>`($4::text='${k}' AND ${v})`).join(" OR ")})) OR o.id=$3::uuid)
- ORDER BY (CASE WHEN $4::text='exceptions' THEN reviews.unresolved=0 ELSE false END),(o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset),orderId,view]);
+ ORDER BY (CASE WHEN $4::text='completed' THEN completed.at END) DESC NULLS LAST,(CASE WHEN $4::text='exceptions' THEN reviews.unresolved=0 ELSE false END),(o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset),orderId,view]);
  const keys=deps.piiKeys();
  const clear=(field:PiiField,value:string|null)=>{if(value===null)return null;try{return decryptPii(keys,field,value);}catch{return null;}};
  const items=rows.slice(0,Number(limit)).map(({customer_name,customer_phone,deposit_sender_name,...r})=>({...r,customerName:clear("orders.customer_name",customer_name),customerPhone:clear("orders.customer_phone",customer_phone),depositSenderName:clear("orders.deposit_sender_name",deposit_sender_name),contactVerified:false}));

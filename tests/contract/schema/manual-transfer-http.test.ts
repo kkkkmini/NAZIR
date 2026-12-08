@@ -87,6 +87,8 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect((await Promise.all(approvals.map(x=>x.json()))).map(x=>x.kind).sort()).toEqual(["already_applied","sold"]);
  const [proof2]=await fx.q("SELECT p.bank_receipt_id,p.manual_attestation_id,a.order_id,a.amount::text AS amount FROM payments p JOIN manual_payment_attestations a ON a.id=p.manual_attestation_id WHERE p.order_id=$1",[quick.orderId]);expect(proof2).toMatchObject({bank_receipt_id:null,manual_attestation_id:expect.any(String),order_id:quick.orderId,amount:"40000"});
  expect(await (await handleManualCash(request(root+"/cash"),deps)).json()).toMatchObject({totals:{receiptCount:1,receivedWon:"80000",attestedCount:1,attestedWon:"40000",attestedNetWon:"40000"},items:expect.arrayContaining([expect.objectContaining({evidenceKind:"OPERATOR_ATTESTATION",receivedAt:null,receivedWon:"40000"})])});
+ expect(await (await handleManualWorkCounts(request(root+"/work-counts"),deps)).json()).toMatchObject({reported:0,refunds:0,completed:2});
+ expect(await (await handleTransferAdminQueue(request(root+"/queue?view=completed"),deps)).json()).toMatchObject({items:expect.arrayContaining([expect.objectContaining({id,completed_at:expect.any(String)}),expect.objectContaining({id:quick.orderId,completed_at:expect.any(String)})])});
  // Historical fixtures only; do not alter immutable timestamps of a created order.
  async function historical(reported:boolean){
   const w=await mkWorld(db),at=new Date(Date.now()-1260000);
