@@ -3,20 +3,22 @@ import {isValidToken} from "../lib/cookies";
 import {decryptPii,type PiiField} from "../lib/crypto/pii";
 import type {Keyring} from "../lib/secrets";
 import {UUID} from "../payments/tx-common";
-import {recordBankReceiptInTx,approveBankReceiptInTx} from "../booking/manual-transfer-settlement";
+import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} from "../booking/manual-transfer-settlement";
 import {requireAdminInTx} from "./session-store";
 import {csrf,failure,limitedText,response,token,unauthorized,unavailable,type AdminRouteDeps} from "./auth-route";
 export interface TransferAdminDeps extends AdminRouteDeps{
  enabled:()=>boolean;accountAlias:()=>string;piiKeys:()=>Keyring;
 }
 const invalid=()=>new AppError("VALIDATION_FAILED","입금 기록을 확인해 주세요.");
-export type TransferAdminAction="record"|"approve";
+export type TransferAdminAction="record"|"approve"|"confirm";
 export function parseTransferAdminBody(body:unknown,action:TransferAdminAction){
  if(!body||typeof body!=="object"||Array.isArray(body))throw invalid();
  const o=body as Record<string,unknown>;
- if(action==="record"){
- if(Object.keys(o).sort().join(",")!=="amountWon,receivedAt,transactionReference"||typeof o.amountWon!=="number"||!Number.isSafeInteger(o.amountWon)||o.amountWon<=0||typeof o.receivedAt!=="string"||typeof o.transactionReference!=="string")throw invalid();
- return {kind:"record" as const,amountWon:o.amountWon,receivedAt:o.receivedAt,transactionReference:o.transactionReference};
+ if(action==="record"||action==="confirm"){
+ if(Object.keys(o).sort().join(",")!==(action==="confirm"?"amountWon,orderId,receivedAt,transactionReference":"amountWon,receivedAt,transactionReference")||typeof o.amountWon!=="number"||!Number.isSafeInteger(o.amountWon)||o.amountWon<=0||typeof o.receivedAt!=="string"||typeof o.transactionReference!=="string")throw invalid();
+ const evidence={amountWon:o.amountWon,receivedAt:o.receivedAt,transactionReference:o.transactionReference};
+ if(action==="confirm"){if(typeof o.orderId!=="string"||!UUID.test(o.orderId))throw invalid();return {kind:"confirm" as const,orderId:o.orderId,...evidence};}
+ return {kind:"record" as const,...evidence};
  }
  if(Object.keys(o).sort().join(",")!=="orderId,receiptId"||typeof o.orderId!=="string"||!UUID.test(o.orderId)||typeof o.receiptId!=="string"||!UUID.test(o.receiptId))throw invalid();
  return {kind:"approve" as const,orderId:o.orderId,receiptId:o.receiptId};
@@ -32,25 +34,30 @@ export async function handleTransferAdminWrite(request:Request,deps:TransferAdmi
  const data=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,action==="record"?"BANK_RECEIPT_RECORD":"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);
  if(!admin)return null;
+ if(body.kind==="confirm"){
+ const recorder=await requireAdminInTx(tx,session,"BANK_RECEIPT_RECORD",deps.allowPasswordOnly,true);if(!recorder||recorder.id!==admin.id)return null;
+ return confirmBankReceiptInTx(tx,admin.id,body.orderId,{accountAlias:alias,amountWon:body.amountWon,receivedAt:body.receivedAt,transactionReference:body.transactionReference});
+ }
  return body.kind==="record"?recordBankReceiptInTx(tx,admin.id,{accountAlias:alias,amountWon:body.amountWon,receivedAt:body.receivedAt,transactionReference:body.transactionReference}):approveBankReceiptInTx(tx,admin.id,body.orderId,body.receiptId,alias);
  });
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }
-type QueueRow={id:string;order_number:string;total_amount:string;deposit_due_at:Date;hold_expires_at:Date;deposit_reported_at:Date|null;server_now:Date;customer_name:string|null;customer_phone:string|null;deposit_sender_name:string|null;seat_count:number;show_session_id:string;starts_at:Date;phase:string};
+type QueueRow={id:string;status:string;order_number:string;total_amount:string;deposit_due_at:Date;hold_expires_at:Date;deposit_reported_at:Date|null;server_now:Date;customer_name:string|null;customer_phone:string|null;deposit_sender_name:string|null;seat_count:number;show_session_id:string;starts_at:Date;phase:string};
 export async function handleTransferAdminQueue(request:Request,deps:TransferAdminDeps):Promise<Response>{
  try{
  if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
  const session=token(request);if(!isValidToken(session))return unauthorized();
- const qs=new URL(request.url).searchParams;const limit=qs.get("limit")??"50",offset=qs.get("offset")??"0";
- if([...qs.keys()].some(k=>k!=="limit"&&k!=="offset")||qs.getAll("limit").length>1||qs.getAll("offset").length>1||!/^\d{1,3}$/.test(limit)||!/^\d{1,5}$/.test(offset)||Number(limit)<1||Number(limit)>100)throw invalid();
+ const qs=new URL(request.url).searchParams;const limit=qs.get("limit")??"50",offset=qs.get("offset")??"0",orderId=qs.get("orderId");
+ if(orderId!==null&&(!UUID.test(orderId)||qs.getAll("orderId").length!==1||qs.has("limit")||qs.has("offset")))throw invalid();
+ if([...qs.keys()].some(k=>k!=="limit"&&k!=="offset"&&k!=="orderId")||qs.getAll("limit").length>1||qs.getAll("offset").length>1||!/^\d{1,3}$/.test(limit)||!/^\d{1,5}$/.test(offset)||Number(limit)<1||Number(limit)>100)throw invalid();
  const result=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);if(!admin)return null;
- const rows=await tx<QueueRow>(`SELECT o.id,o.order_number,o.total_amount::text,o.deposit_due_at,o.hold_expires_at,o.deposit_reported_at,statement_timestamp() AS server_now,o.customer_name,o.customer_phone,o.deposit_sender_name,o.show_session_id,s.starts_at,
+ const rows=await tx<QueueRow>(`SELECT o.id,o.status,o.order_number,o.total_amount::text,o.deposit_due_at,o.hold_expires_at,o.deposit_reported_at,statement_timestamp() AS server_now,o.customer_name,o.customer_phone,o.deposit_sender_name,o.show_session_id,s.starts_at,
  (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count,
- CASE WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END AS phase
- FROM orders o JOIN show_sessions s ON s.id=o.show_session_id WHERE o.payment_mode='MANUAL_TRANSFER' AND o.status='PENDING'
- ORDER BY (o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset)]);
+ CASE WHEN o.status<>'PENDING' THEN 'CLOSED' WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END AS phase
+ FROM orders o JOIN show_sessions s ON s.id=o.show_session_id WHERE o.payment_mode='MANUAL_TRANSFER' AND (($3::uuid IS NULL AND o.status='PENDING') OR o.id=$3::uuid)
+ ORDER BY (o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset),orderId]);
  const keys=deps.piiKeys();
  const clear=(field:PiiField,value:string|null)=>{if(value===null)return null;try{return decryptPii(keys,field,value);}catch{return null;}};
  const items=rows.slice(0,Number(limit)).map(({customer_name,customer_phone,deposit_sender_name,...r})=>({...r,customerName:clear("orders.customer_name",customer_name),customerPhone:clear("orders.customer_phone",customer_phone),depositSenderName:clear("orders.deposit_sender_name",deposit_sender_name),contactVerified:false}));

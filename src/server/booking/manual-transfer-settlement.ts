@@ -70,3 +70,25 @@ export async function approveBankReceiptInTx(tx:SqlExecutor,adminId:string,order
 // For tests and internal jobs only; future HTTP handler must authorize inside the transaction, not use these wrappers alone.
 export const recordBankReceipt=(deps:BookingTxDeps,adminId:string,input:ReceiptObservation)=>runBookingTx(deps,{name:"transfer.receipt.record",fn:tx=>recordBankReceiptInTx(tx,adminId,input)});
 export const approveBankReceipt=(deps:BookingTxDeps,adminId:string,orderId:string,receiptId:string,accountAlias:string)=>runBookingTx(deps,{name:"transfer.receipt.approve",fn:tx=>approveBankReceiptInTx(tx,adminId,orderId,receiptId,accountAlias)});
+
+/** One operator action, same transaction. Acquire order/payment locks before inserting
+ * the receipt so the established quota -> order -> payment -> receipt lock order is preserved.
+ * Exceptions keep the observed receipt and an auditable order association, but never issue tickets. */
+export async function confirmBankReceiptInTx(tx:SqlExecutor,adminId:string,orderId:string,input:ReceiptObservation):Promise<ManualApproval>{
+ await requireActiveActor(tx,adminId);
+ if(!UUID.test(orderId))throw new AppError("VALIDATION_FAILED","주문을 확인해 주세요.");
+ const locked=await lockOrderForPayment(tx,orderId);
+ if(!locked)throw new AppError("NOT_FOUND","주문을 찾을 수 없습니다.");
+ const [o]=await tx<{payment_mode:string}>("SELECT payment_mode FROM orders WHERE id=$1::uuid",[orderId]);
+ if(o?.payment_mode!=="MANUAL_TRANSFER")throw new AppError("INVALID_STATE_TRANSITION","계좌이체 주문이 아닙니다.");
+ await lockOrderPayments(tx,orderId);
+ const receipt=await recordBankReceiptInTx(tx,adminId,input);
+ const result=await approveBankReceiptInTx(tx,adminId,orderId,receipt.receiptId,input.accountAlias);
+ if(result.kind==="exception"){
+   await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data)
+   SELECT $1::uuid,'BANK_RECEIPT_REVIEW_REQUIRED','ORDER',$2::uuid,jsonb_build_object('receiptId',$3::text,'reason',$4::text)
+   WHERE NOT EXISTS(SELECT 1 FROM admin_audit_logs WHERE action='BANK_RECEIPT_REVIEW_REQUIRED' AND target_id=$2::uuid AND after_data->>'receiptId'=$3::text AND after_data->>'reason'=$4::text) RETURNING id`,[adminId,orderId,receipt.receiptId,result.reason]);
+ }
+ return result;
+}
+export const confirmBankReceipt=(deps:BookingTxDeps,adminId:string,orderId:string,input:ReceiptObservation)=>runBookingTx(deps,{name:"transfer.receipt.confirm",fn:tx=>confirmBankReceiptInTx(tx,adminId,orderId,input)});
