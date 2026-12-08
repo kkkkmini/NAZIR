@@ -27,7 +27,7 @@ function note(s: BookingSessionView): string | null {
   return null;
 }
 
-export function SessionPicker({ sessions, dev, showTitle }: { sessions: BookingSessionView[]; dev: boolean; showTitle: string }) {
+export function SessionPicker({ sessions, dev, showTitle, manualTransfer = false }: { sessions: BookingSessionView[]; dev: boolean; showTitle: string; manualTransfer?: boolean }) {
   const { byDay, days, months } = useMemo(() => {
     const byDay = new Map<string, BookingSessionView[]>();
     for (const s of [...sessions].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
@@ -191,7 +191,7 @@ export function SessionPicker({ sessions, dev, showTitle }: { sessions: BookingS
             다음
           </button>
           <ul className="flex flex-col gap-1.5 text-[0.8125rem] leading-relaxed text-char-3">
-            <li>· 다음 단계에서 휴대전화 본인인증을 진행합니다.</li>
+            <li>{manualTransfer ? "· 다음 단계에서 좌석을 선택합니다." : "· 다음 단계에서 휴대전화 본인인증을 진행합니다."}</li>
             <li>· 한 주문당 최대 10석까지 예매할 수 있습니다.</li>
             <li>· 잔여석은 좌석 선택 단계에서 확인할 수 있습니다.</li>
           </ul>

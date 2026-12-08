@@ -1,77 +1,383 @@
 "use client";
-import {useCallback,useEffect,useRef,useState} from "react";
+
 import Link from "next/link";
-import {useRouter} from "next/navigation";
-import {apiPost,IdentityApiError} from "@/components/identity/identity-api";
-import {readWish,clearWishSeats,type WishSeat} from "@/components/booking/wish-seats";
-import {useServerCountdown,formatMmSs} from "./use-server-countdown";
-import type {OrderView} from "@/server/booking/order-read";
-const button="min-h-12 rounded bg-btn px-5 font-semibold text-white disabled:opacity-50";
-const input="w-full rounded border border-rule px-3 py-3";
-const won=(n:number)=>n.toLocaleString("ko-KR")+"원";
-const msg=(e:unknown)=>e instanceof IdentityApiError?e.message:"요청을 확인하지 못했습니다. 다시 시도해 주세요.";
-export function ManualTransferCheckout({sessionId,orderId}:{sessionId:string;orderId:string}){
- const router=useRouter();
- const [wish,setWish]=useState<{seats:WishSeat[];key:string}|null|undefined>(undefined);
- const [name,setName]=useState(""),[phone,setPhone]=useState(""),[payer,setPayer]=useState("");
- const [busy,setBusy]=useState(false),[error,setError]=useState("");
- const inFlight=useRef(false);
- useEffect(()=>{const t=window.setTimeout(()=>setWish(readWish(sessionId)),0);return ()=>clearTimeout(t);},[sessionId]);
- if(orderId)return <TransferStatus key={orderId} orderId={orderId}/>;
- async function submit(){
- if(!wish||inFlight.current)return;
- inFlight.current=true;setBusy(true);setError("");
- try{
- const r=await apiPost<{orderId:string;paymentMode:string}>("/manual-transfer/orders",{sessionId,sessionSeatIds:wish.seats.map(s=>s.id),customerName:name,customerPhone:phone,depositSenderName:payer},{"Idempotency-Key":wish.key});
- if(!r.orderId||r.paymentMode!=="MANUAL_TRANSFER")throw Error("unexpected response");
- clearWishSeats();router.replace("/booking/transfer?orderId="+encodeURIComponent(r.orderId));
- }catch(e){setError(msg(e));if(e instanceof IdentityApiError&&e.code==="ACTIVE_ORDER_EXISTS"&&typeof e.details.activeOrderId==="string")router.replace("/booking/transfer?orderId="+encodeURIComponent(e.details.activeOrderId));}
- finally{inFlight.current=false;setBusy(false);}
- }
- if(wish===undefined)return <p>좌석 정보 확인 중…</p>;
- if(!wish)return <div><p>선택한 좌석 정보가 없습니다.</p><Link href="/booking">회차 선택으로 돌아가기</Link></div>;
- return <form className="flex flex-col gap-4" onSubmit={e=>{e.preventDefault();void submit();}}>
- <h1 className="text-2xl font-bold">예매자 정보 입력</h1><p>아직 좌석은 확보되지 않았습니다. 입금 안내를 요청하면 서버가 좌석을 다시 확인합니다.</p>
- <div className="border-y border-rule py-4">{wish.seats.map(s=>s.label).join(", ")} · {won(wish.seats.reduce((n,s)=>n+s.price,0))}</div>
- <label>예매자 이름<input className={input} required maxLength={100} value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label>
- <label>전화번호<input className={input} required type="tel" maxLength={16} value={phone} onChange={e=>setPhone(e.target.value)} disabled={busy}/></label>
- <label>입금자명<input className={input} required maxLength={100} value={payer} onChange={e=>setPayer(e.target.value)} disabled={busy}/></label>
- <p className="text-sm">이름과 연락처는 직접 입력한 정보이며 실명 인증 정보가 아닙니다. 테스트용 가상 정보만 입력해 주세요.</p>
- {error&&<p role="alert">{error}</p>}<button className={button} disabled={busy}>{busy?"주문 생성 중…":"예매 신청 및 입금 안내"}</button>
- <Link href={"/booking/seats?session="+encodeURIComponent(sessionId)}>좌석 다시 선택</Link></form>;
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { formatWon, fullFmt, timeFmt } from "@/components/booking/format";
+import { clearWishSeats, readWish } from "@/components/booking/wish-seats";
+import { apiPost, IdentityApiError, startVerification } from "@/components/identity/identity-api";
+import { saveStartedPurpose } from "@/components/identity/identity-purpose";
+import type { ApiSessionSeats } from "@/server/api-contract/catalog";
+import { toSeatView } from "@/server/seats/seat-adapter";
+import type { OrderView } from "@/server/booking/order-read";
+import { saveTransferRecovery, transferOrderHref } from "./transfer-links";
+import { formatMmSs, useServerCountdown } from "./use-server-countdown";
+
+const button = "inline-flex min-h-12 items-center justify-center rounded bg-btn px-5 font-semibold text-white disabled:opacity-50";
+const input = "w-full rounded border border-rule px-3 py-3 aria-invalid:border-red-700";
+const support = "/policies/support";
+const testAccount = "000-0000-0000";
+const emptyDraft = { name: "", phone: "", payer: "", different: false };
+type Draft = typeof emptyDraft;
+type TransferOrder = OrderView & { viewer: { purpose: "BOOKING" | "LOOKUP" | "ORDER_ACCESS" } };
+type Selection = { startsAt: string; seats: NonNullable<ReturnType<typeof readWish>>["seats"]; key: string };
+
+function message(error: unknown) {
+  return error instanceof IdentityApiError ? error.message : "연결을 확인한 뒤 다시 시도해 주세요.";
 }
-function TransferStatus({orderId}:{orderId:string}){
- const [order,setOrder]=useState<OrderView|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- const inFlight=useRef(false);
- const requestSequence=useRef(0);
- const load=useCallback(async (signal?:AbortSignal)=>{
- const seq=++requestSequence.current;
- try{
- const res=await fetch("/api/v1/orders/"+encodeURIComponent(orderId),{cache:"no-store",credentials:"same-origin",signal});
- if(!res.ok)throw Error("예매 정보를 확인할 수 없습니다. 동일 카카오 계정으로 다시 인증해 주세요.");
- const r=await res.json() as OrderView;
- if(r.paymentMode!=="MANUAL_TRANSFER"||r.orderId!==orderId)throw Error("계좌이체 주문을 확인할 수 없습니다.");
- if(!signal?.aborted&&seq===requestSequence.current){setOrder(r);setError("");}
- }catch(e){if(!signal?.aborted&&seq===requestSequence.current){setOrder(null);setError(e instanceof Error?e.message:"상태 조회 실패");}}
- },[orderId]);
- useEffect(()=>{const c=new AbortController();const first=window.setTimeout(()=>void load(c.signal),0);const t=window.setInterval(()=>{if(document.visibilityState==="visible")void load(c.signal);},5000);const visible=()=>{if(document.visibilityState==="visible")void load(c.signal);};document.addEventListener("visibilitychange",visible);return()=>{c.abort();clearTimeout(first);clearInterval(t);document.removeEventListener("visibilitychange",visible);};},[load]);
- async function report(){
- if(inFlight.current)return;inFlight.current=true;setBusy(true);
- try{await apiPost("/manual-transfer/orders/"+encodeURIComponent(orderId)+"/report",{});await load();}catch(e){setError(msg(e));}finally{inFlight.current=false;setBusy(false);}
- }
- return <div className="flex flex-col gap-4"><h1 className="text-2xl font-bold">계좌이체 예매</h1>{error&&<p role="alert">{error}</p>}{order?<TransferDetails order={order} busy={busy} report={()=>void report()}/>:<p>주문 정보를 확인하고 있습니다.</p>}<Link href="/orders">내 예매 확인</Link></div>;
+
+function draftKey(key: string) {
+  return `nazir.transfer.draft.${key}`;
 }
-function TransferDetails({order,busy,report}:{order:OrderView;busy:boolean;report:()=>void}){
- const remaining=useServerCountdown(order.depositDueAt??order.holdExpiresAt,order.serverNow);
- const protection=useServerCountdown(order.holdExpiresAt,order.serverNow);
- const reported=order.transferPhase==="REPORTED",pending=order.status==="PENDING";
- const depositOpen=pending&&!reported&&order.transferPhase==="DEPOSIT_OPEN"&&(remaining??0)>0;
- const canReport=pending&&!reported&&(order.transferPhase==="DEPOSIT_OPEN"||order.transferPhase==="REPORT_ONLY")&&(protection??0)>0;
- const [copyError,setCopyError]=useState("");
- return <><p>{order.orderNumber} · {order.items.map(i=>i.seatLabel).join(", ")}</p>
- <strong className="text-xl">{won(order.totalAmount)}</strong>
- {pending?reported?<p role="status">입금 확인 대기 중입니다. 관리자가 실제 입금을 확인하면 예매가 확정됩니다.</p>:<>
- {depositOpen?<p className="text-2xl font-bold tabular-nums">{formatMmSs(remaining!)}</p>:<p>입금 시간이 종료되었습니다. 새로 송금하지 마세요.</p>}
- <div className="border border-rule p-4"><strong>테스트용 계좌 안내</strong><p>실제 입금하지 마세요. 운영 계좌는 아직 연결되지 않았습니다.</p><button type="button" className="underline" onClick={()=>void navigator.clipboard.writeText(String(order.totalAmount)).catch(()=>setCopyError("복사할 수 없습니다."))}>입금 금액 복사</button>{copyError&&<p>{copyError}</p>}</div>
- {canReport?<><p>이미 입금한 경우에만 신고해 주세요. 테스트에서는 가상 입금으로 검수합니다.</p><button className={button} disabled={busy} onClick={report}>{busy?"신고 접수 중…":"입금완료 신고"}</button></>:<p>좌석 보호 종료 대상입니다. 이미 입금했다면 관리자에게 문의해 주세요.</p>}</>:order.status==="PAID"?<><strong>예매 확정</strong>{order.items.map(i=><p key={i.sessionSeatId}>{i.seatLabel} · {i.ticketNumber??"티켓 확인 필요"}</p>)}<Link href={"/booking/orders/"+encodeURIComponent(order.orderId)+"/result"}>예매 확인서</Link></>:<p>주문 상태: {order.status}</p>}</>;
+
+function readDraft(key: string): Draft {
+  try {
+    const storageKey = draftKey(key);
+    const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+    if (saved && Date.now() - saved.at < 10 * 60_000 && typeof saved.draft?.name === "string" &&
+        typeof saved.draft.phone === "string" && typeof saved.draft.payer === "string" && typeof saved.draft.different === "boolean") {
+      return saved.draft;
+    }
+    sessionStorage.removeItem(storageKey);
+  } catch {}
+  return emptyDraft;
+}
+
+export function ManualTransferCheckout({ sessionId, orderId }: { sessionId: string; orderId: string }) {
+  return orderId ? <TransferStatus key={orderId} orderId={orderId} /> : <TransferContact key={sessionId} sessionId={sessionId} />;
+}
+
+function TransferContact({ sessionId }: { sessionId: string }) {
+  const router = useRouter();
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [draft, setDraft] = useState(emptyDraft);
+  const [errors, setErrors] = useState<Partial<Record<"name" | "phone" | "payer", string>>>({});
+  const [notice, setNotice] = useState("");
+  const [recovery, setRecovery] = useState<"seats" | "login" | "retry" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const seatsHref = sessionId ? `/booking/seats?session=${encodeURIComponent(sessionId)}` : "/booking";
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function check() {
+      const wish = sessionId ? readWish(sessionId) : null;
+      if (!wish?.seats.length) {
+        setNotice("저장된 좌석을 찾을 수 없습니다. 좌석을 다시 선택해 주세요.");
+        setRecovery("seats");
+        return;
+      }
+      try {
+        const res = await fetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}/seats`, { cache: "no-store", signal: controller.signal });
+        if (res.status === 404) {
+          setNotice("이 회차의 좌석을 확인할 수 없습니다. 회차를 다시 확인해 주세요.");
+          setRecovery("seats");
+          return;
+        }
+        if (!res.ok) throw new Error();
+        const map = await res.json() as ApiSessionSeats;
+        const current = new Map(map.seats.map(toSeatView).map(seat => [seat.sessionSeatId, seat]));
+        const changed = wish.seats.filter(seat => {
+          const latest = current.get(seat.id);
+          return latest?.state !== "AVAILABLE" || latest.price !== seat.price || latest.label !== seat.label;
+        });
+        if (controller.signal.aborted) return;
+        if (!map.session.sellable || changed.length) {
+          setNotice(changed.length ? `${changed.map(seat => seat.label).join(", ")}의 판매 상태 또는 정보가 바뀌었습니다. 좌석을 다시 확인해 주세요.` : "현재 이 회차를 예매할 수 없습니다.");
+          setRecovery("seats");
+          return;
+        }
+        setSelection({ startsAt: map.session.startsAt, seats: wish.seats, key: wish.key });
+        setDraft(readDraft(wish.key));
+      } catch {
+        if (!controller.signal.aborted) {
+          setNotice("좌석 정보를 불러오지 못했습니다. 연결을 확인해 주세요.");
+          setRecovery("retry");
+        }
+      }
+    }
+    const timer = window.setTimeout(() => void check(), 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [attempt, sessionId]);
+
+  function update(value: Partial<Draft>) {
+    const next = { ...draft, ...value };
+    setDraft(next);
+    if (!selection) return;
+    try {
+      sessionStorage.setItem(draftKey(selection.key), JSON.stringify({ draft: next, at: Date.now() }));
+    } catch {}
+  }
+
+  async function submit() {
+    if (!selection || submitting.current) return;
+    const name = draft.name.trim();
+    const phone = draft.phone.trim();
+    const payer = draft.different ? draft.payer.trim() : name;
+    const invalid: typeof errors = {};
+    if (!name) invalid.name = "예매자 이름을 입력해 주세요.";
+    if (!/^[0-9 -]+$/.test(phone) || !/^01[0-9]{8,9}$/.test(phone.replace(/[ -]/g, ""))) invalid.phone = "휴대전화 번호를 확인해 주세요.";
+    if (!payer && draft.different) invalid.payer = "송금에 사용할 입금자명을 입력해 주세요.";
+    setErrors(invalid);
+    if (Object.keys(invalid).length) {
+      document.getElementById(`transfer-${Object.keys(invalid)[0]}`)?.focus();
+      return;
+    }
+
+    submitting.current = true;
+    setBusy(true);
+    setNotice("");
+    setRecovery(null);
+    try {
+      const result = await apiPost<{ orderId: string; paymentMode: string }>("/manual-transfer/orders", {
+        sessionId,
+        sessionSeatIds: selection.seats.map(seat => seat.id),
+        customerName: name,
+        customerPhone: phone,
+        depositSenderName: payer,
+      }, { "Idempotency-Key": selection.key });
+      if (!result?.orderId || result.paymentMode !== "MANUAL_TRANSFER") throw new Error();
+      try {
+        sessionStorage.removeItem(draftKey(selection.key));
+        sessionStorage.setItem(`nazir.transfer.payer.${result.orderId}`, JSON.stringify({ payer, at: Date.now() }));
+      } catch {}
+      clearWishSeats();
+      router.replace(transferOrderHref(result.orderId));
+    } catch (error) {
+      if (error instanceof IdentityApiError) {
+        if (error.code === "ACTIVE_ORDER_EXISTS" && typeof error.details.activeOrderId === "string") {
+          router.replace(transferOrderHref(error.details.activeOrderId));
+          return;
+        }
+        if (error.code === "SEAT_UNAVAILABLE") setRecovery("seats");
+        if (error.status === 401 || error.status === 403 || error.code === "IDENTITY_SESSION_TIME_INSUFFICIENT") setRecovery("login");
+      }
+      setNotice(message(error));
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (!selection) return <section className="grid gap-4">
+    <p role={notice ? "alert" : "status"}>{notice || "선택한 좌석을 확인하고 있습니다."}</p>
+    {recovery === "seats" && <Link href={seatsHref}>좌석 다시 선택</Link>}
+    {recovery === "retry" && <button className={button} onClick={() => { setNotice(""); setRecovery(null); setAttempt(value => value + 1); }}>좌석 다시 확인</button>}
+  </section>;
+
+  return <form className="grid gap-5" noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
+    <h1 className="text-2xl font-bold">예매자 정보 입력</h1>
+    <div className="grid gap-2 border-y border-rule py-4">
+      <p>{fullFmt.format(new Date(selection.startsAt))}</p>
+      <p>{selection.seats.length}석 · {selection.seats.map(seat => seat.label).join(", ")}</p>
+      <p className="font-semibold">{formatWon(selection.seats.reduce((sum, seat) => sum + seat.price, 0))}</p>
+      <p className="text-sm text-char-2">주문을 생성하면 좌석이 확보되고 입금 시간이 시작됩니다.</p>
+    </div>
+    <fieldset className="grid gap-4" disabled={busy}>
+      <div className="grid gap-1">
+        <label htmlFor="transfer-name">예매자 이름</label>
+        <input id="transfer-name" className={input} required autoComplete="name" maxLength={100} value={draft.name} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "transfer-name-error" : undefined} onChange={event => update({ name: event.target.value })} />
+        {errors.name && <p id="transfer-name-error" role="alert">{errors.name}</p>}
+      </div>
+      <div className="grid gap-1">
+        <label htmlFor="transfer-phone">휴대전화 번호</label>
+        <input id="transfer-phone" className={input} required type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={16} value={draft.phone} aria-invalid={Boolean(errors.phone)} aria-describedby="transfer-phone-hint" onChange={event => update({ phone: event.target.value })} />
+        <p id="transfer-phone-hint" className="text-sm text-char-2" role={errors.phone ? "alert" : undefined}>{errors.phone || "예: 010-1234-5678. 하이픈 없이도 입력할 수 있습니다."}</p>
+      </div>
+      <label className="flex min-h-12 items-center gap-2">
+        <input type="checkbox" checked={draft.different} onChange={event => update({ different: event.target.checked })} /> 입금자명이 달라요
+      </label>
+      {draft.different && <div className="grid gap-1">
+        <label htmlFor="transfer-payer">입금자명</label>
+        <input id="transfer-payer" className={input} required maxLength={100} value={draft.payer} aria-invalid={Boolean(errors.payer)} aria-describedby={errors.payer ? "transfer-payer-error" : undefined} onChange={event => update({ payer: event.target.value })} />
+        {errors.payer && <p id="transfer-payer-error" role="alert">{errors.payer}</p>}
+      </div>}
+    </fieldset>
+    <p className="text-sm text-char-2">테스트용 가상 이름과 번호를 입력해 주세요.</p>
+    {notice && <p role="alert">{notice}</p>}
+    {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || recovery === "seats"}>{busy ? "주문 생성 중…" : "주문 생성하고 입금 안내 보기"}</button>}
+    <Link className="underline" href={seatsHref}>좌석 다시 선택</Link>
+    {notice && <Link className="underline" href="/orders">내 예매에서 주문 확인</Link>}
+  </form>;
+}
+
+function TransferStatus({ orderId }: { orderId: string }) {
+  const [order, setOrder] = useState<TransferOrder | null>(null);
+  const [notice, setNotice] = useState("");
+  const [reportNotice, setReportNotice] = useState("");
+  const [denied, setDenied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const submitting = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: number | undefined;
+    let pending = false;
+    let delay = 5000;
+    async function load() {
+      if (controller.signal.aborted || pending) return;
+      pending = true;
+      window.clearTimeout(timer);
+      try {
+        const response = await fetch(`/api/v1/orders/${encodeURIComponent(orderId)}`, { cache: "no-store", signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if ([401, 403, 404].includes(response.status)) {
+          setOrder(null);
+          setDenied(true);
+          setNotice("이 주문을 확인할 수 없습니다. 예매에 사용한 카카오 계정으로 내 예매를 확인해 주세요.");
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const result = await response.json() as TransferOrder;
+        if (controller.signal.aborted) return;
+        if (result.paymentMode !== "MANUAL_TRANSFER" || result.orderId !== orderId) {
+          setOrder(null);
+          setDenied(true);
+          setNotice("계좌이체 주문을 찾을 수 없습니다.");
+          return;
+        }
+        setOrder(result);
+        setDenied(false);
+        setNotice("");
+        if (result.status !== "PENDING") return;
+        delay = 5000;
+      } catch {
+        if (controller.signal.aborted) return;
+        setNotice("주문 상태를 갱신하지 못했습니다. 연결을 확인해 주세요.");
+        delay = Math.min(delay * 2, 60_000);
+      } finally {
+        pending = false;
+      }
+      if (document.visibilityState === "visible") timer = window.setTimeout(() => void load(), delay);
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+      else window.clearTimeout(timer);
+    };
+    timer = window.setTimeout(() => void load(), 0);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onVisible);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onVisible);
+    };
+  }, [orderId, refresh]);
+
+  async function report() {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setReportNotice("");
+    try {
+      if (order?.viewer.purpose !== "BOOKING") {
+        const result = await startVerification("BOOKING", true);
+        saveTransferRecovery(orderId);
+        saveStartedPurpose("BOOKING");
+        window.location.assign(result.launch.url);
+        return;
+      }
+      await apiPost(`/manual-transfer/orders/${encodeURIComponent(orderId)}/report`, {});
+    } catch (error) {
+      setReportNotice(message(error));
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+      setRefresh(value => value + 1);
+    }
+  }
+
+  return <div className="grid gap-5">
+    {notice && <p role="alert">{notice}</p>}
+    {reportNotice && order?.transferPhase !== "REPORTED" && <p role="alert">{reportNotice}</p>}
+    {notice && !denied && <button className="justify-self-start underline" onClick={() => setRefresh(value => value + 1)}>주문 상태 다시 확인</button>}
+    {order && <TransferDetails order={order} busy={busy} report={() => void report()} />}
+    {!order && !notice && <p role="status">주문 정보를 확인하고 있습니다.</p>}
+    <Link className="underline" href="/orders">내 예매 확인</Link>
+  </div>;
+}
+
+function TransferDetails({ order, busy, report }: { order: TransferOrder; busy: boolean; report: () => void }) {
+  const remaining = useServerCountdown(order.depositDueAt ?? order.holdExpiresAt, order.serverNow);
+  const reporting = useServerCountdown(order.holdExpiresAt, order.serverNow);
+  const pending = order.status === "PENDING";
+  const reported = pending && order.transferPhase === "REPORTED";
+  const canReport = pending && !reported && (reporting ?? 0) > 0;
+  const deposit = canReport && order.transferPhase === "DEPOSIT_OPEN" && (remaining ?? 0) > 0;
+  const expired = order.status === "EXPIRED" || (pending && !reported && reporting === 0);
+  const [feedback, setFeedback] = useState("");
+  const [payer, setPayer] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const key = `nazir.transfer.payer.${order.orderId}`;
+        const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+        if (saved && Date.now() - saved.at < 20 * 60_000 && typeof saved.payer === "string") setPayer(saved.payer);
+        else sessionStorage.removeItem(key);
+      } catch {}
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [order.orderId]);
+
+  async function copy(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setFeedback(`${label} 복사 완료`);
+    } catch {
+      setFeedback(`${label}을 복사할 수 없습니다. 화면에서 확인해 주세요.`);
+    }
+  }
+
+  const title = order.status === "PAID" ? "예매 확정"
+    : reported ? "입금 확인 중"
+    : deposit ? "계좌이체 안내"
+    : canReport ? "입금 종료 · 신고 가능"
+    : expired ? "예매 기한 만료"
+    : order.status === "CANCELED" ? "예매 취소"
+    : order.status === "REFUNDED" ? "환불 완료"
+    : pending && reporting === null ? "입금 기한 확인 중"
+    : "운영팀 확인 필요";
+
+  return <>
+    <h2 className="text-2xl font-bold">{title}</h2>
+    <div className="grid gap-1 border-y border-rule py-4">
+      <p>{fullFmt.format(new Date(order.startsAt))} · {order.items.map(item => item.seatLabel).join(", ")}</p>
+      <p className="text-sm text-char-2">예매 번호 {order.orderNumber}</p>
+      <p className="text-xl font-bold">{formatWon(order.totalAmount)}</p>
+    </div>
+    {deposit && <section aria-label="계좌 정보" className="grid gap-3 rounded border border-rule p-4">
+      <p>입금 가능 시간 <strong className="tabular-nums">{formatMmSs(remaining!)}</strong></p>
+      <p className="font-semibold">가상 계좌 · 실제 송금 금지</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        <dt>은행</dt><dd>테스트 은행</dd>
+        <dt>계좌번호</dt><dd className="select-all">{testAccount}</dd>
+        <dt>예금주</dt><dd>나지르 테스트</dd>
+        {payer && <><dt>입금자명</dt><dd>{payer}</dd></>}
+      </dl>
+      <div className="flex flex-wrap gap-4">
+        <button className="min-h-11 underline" onClick={() => void copy(testAccount, "계좌번호")}>계좌번호 복사</button>
+        <button className="min-h-11 underline" onClick={() => void copy(String(order.totalAmount), "입금 금액")}>입금 금액 복사</button>
+      </div>
+      <p role="status">{feedback}</p>
+    </section>}
+    {!deposit && canReport && <p>새로 송금하지 마세요. 이미 입금했다면 {timeFmt.format(new Date(order.holdExpiresAt))}까지 신고해 주세요. 남은 시간 <strong className="tabular-nums">{formatMmSs(reporting!)}</strong></p>}
+    {canReport && <div className="grid gap-2">
+      <p className="text-sm text-char-2">이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다.</p>
+      <button className={button} disabled={busy} onClick={report}>{busy ? "처리 중…" : order.viewer.purpose === "BOOKING" ? "입금완료 신고" : "카카오 로그인하고 신고 계속하기"}</button>
+    </div>}
+    {reported && <p role="status">입금 신고가 접수되었습니다. 관리자가 확인하는 동안 좌석이 유지됩니다.</p>}
+    {expired && <div className="grid gap-2">
+      <p>입금 및 신고 기한이 종료되었습니다. 이미 송금했다면 예매 번호와 함께 문의해 주세요.</p>
+      <Link className="underline" href={support}>고객 문의 안내</Link>
+      <Link className="underline" href="/booking">다시 예매하기</Link>
+    </div>}
+    {title === "운영팀 확인 필요" && <Link className="underline" href={support}>고객 문의 안내</Link>}
+    {order.status === "PAID" && <Link className={button} href={`/orders/${encodeURIComponent(order.orderId)}`}>예매 확인서 및 티켓 보기</Link>}
+  </>;
 }

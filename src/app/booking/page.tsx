@@ -1,3 +1,4 @@
+import { manualTransferDevEnabled } from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -62,7 +63,7 @@ async function SessionsLoader() {
     return (
       <div className="flex flex-col gap-6 md:gap-9">
         {result.testData && <DevNote>테스트 DB의 회차 데이터입니다(local/test). 실제 공연 일정이 아닐 수 있으며 운영 데이터와 분리되어 있습니다.</DevNote>}
-        <SessionPicker sessions={result.sessions} dev={false} showTitle={`뮤지컬 ${nazir.title}`} />
+        <SessionPicker manualTransfer={manualTransferDevEnabled(process.env)} sessions={result.sessions} dev={false} showTitle={`뮤지컬 ${nazir.title}`} />
       </div>
     );
   }

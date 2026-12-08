@@ -10,7 +10,7 @@ import { getBookingSessions } from "@/server/booking/get-booking-sessions";
 import { devPreviewEnabled } from "@/server/dev/dev-preview";
 import { getIdentityStartMode } from "@/server/identity/identity-start-mode";
 
-export const metadata: Metadata = { title: "본인인증 | 뮤지컬 〈나지르〉 | NAZIR" };
+export const metadata: Metadata = { title: "예매 로그인 | 뮤지컬 〈나지르〉 | NAZIR" };
 
 /**
  * A3-2 본인인증 시작 (IA §4.1, User Flow 1.1) — A안 화이트 미니멀.

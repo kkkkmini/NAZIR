@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { clearTransferRecovery, readTransferRecovery, transferOrderHref } from "@/components/order/transfer-links";
 import { useRouter } from "next/navigation";
 import { autoHold } from "@/components/booking/auto-hold";
 import { clearWishSeats, readWish } from "@/components/booking/wish-seats";
@@ -489,10 +490,27 @@ function AutoHoldStep({ selectedId }: { selectedId: string | null | undefined })
   );
 }
 
-/** Return to the selected seats, recheck availability, then enter contact. No order or hold at authentication. */
-function ManualTransferContinue({selectedId}:{selectedId:string|null|undefined}){
- const [wish,setWish]=useState<boolean|null>(null);
- useEffect(()=>{const t=window.setTimeout(()=>setWish(Boolean(selectedId&&readWish(selectedId)?.seats.length)),0);return()=>clearTimeout(t);},[selectedId]);
- if(selectedId===undefined||wish===null)return <p role="status">선택한 좌석 확인 중…</p>;
- return <Link href={selectedId?`/booking/seats?session=${encodeURIComponent(selectedId)}`:"/booking"} className={primary}>{wish?"선택한 좌석 확인 및 계속":"좌석 선택으로 이동"}</Link>;
+/** Continue from the booking claim without creating an order or hold. */
+function ManualTransferContinue({ selectedId }: { selectedId: string | null | undefined }) {
+  const router = useRouter();
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    if (selectedId === undefined) return;
+    const timer = window.setTimeout(() => {
+      const recovery = readTransferRecovery();
+      if (recovery) {
+        clearTransferRecovery();
+        router.replace(transferOrderHref(recovery));
+      } else if (selectedId && readWish(selectedId)?.seats.length) {
+        router.replace(`/booking/transfer?session=${encodeURIComponent(selectedId)}`);
+      } else {
+        setChecking(false);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [router, selectedId]);
+
+  if (checking) return <p role="status">예매 정보를 확인하고 있습니다.</p>;
+  return <Link href="/booking" className={primary}>회차 선택으로 돌아가기</Link>;
 }

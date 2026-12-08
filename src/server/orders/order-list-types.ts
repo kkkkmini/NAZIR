@@ -8,6 +8,9 @@ import type { OrderStatus, PaymentStatus } from "./order-types";
 export type OrderListItem = {
   orderId: string;
   status: OrderStatus;
+  paymentMode?: "MANUAL_TRANSFER";
+  depositDueAt?: string;
+  transferPhase?: "DEPOSIT_OPEN" | "REPORT_ONLY" | "RELEASE_DUE" | "REPORTED" | "CLOSED";
   show: { title: string };
   session: { id: string; startsAt: string };
   items: { seatId: string; label: string; price: number; seatKey?: string; ticketNumber?: string | null; ticketStatus?: string | null }[];

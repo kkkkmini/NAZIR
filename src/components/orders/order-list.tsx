@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatWon, fullFmt, timeFmt } from "@/components/booking/format";
+import { transferStatusLabel } from "@/components/order/transfer-status-label";
 import { ORDER_STATUS_UI } from "@/components/order/order-status";
 import type { OrderListItem, OrderListView } from "@/server/orders/order-list-types";
 import type { OrderStatus } from "@/server/orders/order-types";
@@ -77,7 +78,7 @@ function ViewerBar({ view, dev }: { view: OrderListView; dev: boolean }) {
         )}
         {dev && <span className="ml-1.5 text-xs font-semibold text-char-3">[DEV]</span>}
       </p>
-      <p className="text-[0.8125rem] text-char-3">{lookup ? "조회 전용 인증 · 결제·취소는 예매용 인증 후 가능" : "예매용 인증"}</p>
+      <p className="text-[0.8125rem] text-char-3">{view.items.some(order => order.paymentMode === "MANUAL_TRANSFER") ? "카카오 계정으로 확인한 예매" : lookup ? "조회 전용 인증 · 결제·취소는 예매용 인증 후 가능" : "예매용 인증"}</p>
     </section>
   );
 }
@@ -105,7 +106,8 @@ function Row({ order, dev, muted, lookup }: { order: OrderListItem; dev: boolean
   const ui = ORDER_STATUS_UI[order.status];
   const d = new Date(order.session.startsAt);
   const seats = order.items.length > 1 ? `${order.items[0].label} 외 ${order.items.length - 1}석` : order.items[0]?.label ?? "—";
-  const waiting = ui.poll;
+  const manual = order.paymentMode === "MANUAL_TRANSFER";
+  const waiting = !manual && ui.poll;
   return (
     <Link
       href={`/orders/${encodeURIComponent(order.orderId)}`}
@@ -114,7 +116,7 @@ function Row({ order, dev, muted, lookup }: { order: OrderListItem; dev: boolean
     >
       <span className={"flex items-center gap-2 text-[0.9375rem] font-semibold " + (muted ? "text-char-3" : "text-char")}>
         {waiting && <span aria-hidden className="h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-rule border-t-char motion-reduce:animate-none" />}
-        {LABEL[order.status]}
+        {manual ? transferStatusLabel(order) : LABEL[order.status]}
       </span>
       <span className={"text-right text-sm tabular-nums md:text-left md:text-[0.9375rem] " + (muted ? "text-char-3" : "text-char")}>{fullFmt.format(d)}</span>
       <span className="truncate text-sm text-char-2 md:text-[0.9375rem]">
@@ -130,7 +132,9 @@ function Row({ order, dev, muted, lookup }: { order: OrderListItem; dev: boolean
       </span>
       {(order.status === "PENDING" || ui.noRepay) && (
         <span className="col-span-2 text-xs text-char-3 md:col-start-2 md:col-end-6" data-row-note>
-          {order.status === "PENDING"
+          {manual
+            ? order.transferPhase === "REPORTED" ? "관리자가 입금 내역을 확인하고 있습니다." : "상세에서 입금 안내 및 주문 상태 확인"
+            : order.status === "PENDING"
             ? `좌석 유지 ${order.holdExpiresAt ? timeFmt.format(new Date(order.holdExpiresAt)) + "까지" : ""} · ${order.canPay ? "상세에서 결제를 이어갈 수 있습니다" : lookup ? "결제·취소는 예매용 본인인증 후 가능합니다" : "상세에서 상태를 확인해 주세요"}`
             : waiting
               ? "좌석 보호 중 · 다시 결제하지 마세요"

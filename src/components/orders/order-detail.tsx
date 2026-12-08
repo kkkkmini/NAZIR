@@ -5,6 +5,7 @@ import { Actions, HoldRemaining, ResultMark, secondary } from "@/components/orde
 import { ORDER_STATUS_UI, type OrderAction } from "@/components/order/order-status";
 import { PaymentStatusPoll } from "@/components/order/payment-status-poll";
 import type { OrderDetailView } from "@/server/orders/order-list-types";
+import { ManualTransferCheckout } from "@/components/order/manual-transfer-checkout";
 import { OrderConfirmation } from "./order-confirmation";
 
 /**
@@ -17,6 +18,9 @@ import { OrderConfirmation } from "./order-confirmation";
 const dateFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" });
 
 export function OrderDetail({ order, dev, listHref, live = false }: { order: OrderDetailView; dev: boolean; listHref: string; live?: boolean }) {
+  if (order.paymentMode === "MANUAL_TRANSFER" && order.status !== "PAID") {
+    return <div className="flex flex-col gap-6"><ManualTransferCheckout sessionId="" orderId={order.orderId} /><BackToList href={listHref} /></div>;
+  }
   const ui = ORDER_STATUS_UI[order.status];
   const actions: OrderAction[] = ui.actions.filter((a) => a !== "confirmation");
   const d = new Date(order.session.startsAt);
@@ -29,7 +33,7 @@ export function OrderDetail({ order, dev, listHref, live = false }: { order: Ord
         <p className="flex items-center gap-3" data-status="PAID" role="status">
           <ResultMark kind="done" />
           <span className="text-lg font-bold text-char md:text-xl">
-            {ui.title}
+            {order.paymentMode === "MANUAL_TRANSFER" ? "예매 확정" : ui.title}
             {dev && <span className="ml-2 text-sm font-normal text-char-3">(샘플)</span>}
           </span>
         </p>

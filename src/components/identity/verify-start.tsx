@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SessionInfo, useSelectedSession } from "@/components/booking/session-info";
-import { fullFmt } from "@/components/booking/format";
+import { readWish } from "@/components/booking/wish-seats";
+import { clearTransferRecovery } from "@/components/order/transfer-links";
+import { formatWon, fullFmt } from "@/components/booking/format";
 import type { BookingSessionView } from "@/server/booking/session-types";
 import type { IdentityStartMode } from "@/server/identity/identity-start-mode";
 import { IdentityApiError, startVerification } from "./identity-api";
@@ -52,6 +54,13 @@ export function VerifyStart({
   const active = dev || live;
   const session = useSelectedSession(sessions);
   const hasSession = Boolean(session);
+  const sessionId = session?.id;
+  const [selection, setSelection] = useState<ReturnType<typeof readWish>>(null);
+  useEffect(() => {
+    if (!manualTransfer || !sessionId) return;
+    const timer = window.setTimeout(() => setSelection(readWish(sessionId)), 0);
+    return () => window.clearTimeout(timer);
+  }, [manualTransfer, sessionId]);
   const [view, setView] = useState<ViewState>("idle");
   const [startResult, setStartResult] = useState<PreviewStartResult>("ok");
   const [callbackResult, setCallbackResult] = useState<PreviewCallbackResult>("success");
@@ -77,6 +86,7 @@ export function VerifyStart({
   async function startLive() {
     inFlight.current = true;
     try {
+      if (manualTransfer) clearTransferRecovery();
       const r = await startVerification("BOOKING",manualTransfer);
       saveStartedPurpose("BOOKING");
       window.location.assign(r.launch.url);
@@ -119,7 +129,7 @@ export function VerifyStart({
     mode === "not-ready"
       ? "본인인증 기능을 준비하고 있습니다. 준비가 끝나면 이곳에서 인증을 시작할 수 있습니다."
       : hasSession
-        ? "인증이 끝나면 좌석 선택으로 이어집니다."
+        ? "로그인 후 선택한 좌석을 확인하고 예매자 정보를 입력합니다."
         : "회차를 먼저 선택해 주세요.";
 
   const button = (
@@ -142,6 +152,7 @@ export function VerifyStart({
         {/* 본문 */}
         <div className="flex min-w-0 flex-col gap-9 lg:border-r lg:border-rule lg:py-8 lg:pr-12">
           <SessionInfo showTitle={showTitle} sessions={sessions} dev={dev} />
+          {selection?.seats.length ? <p className="text-sm text-char-2">{selection.seats.map(seat => seat.label).join(", ")} · {formatWon(selection.seats.reduce((total, seat) => total + seat.price, 0))}</p> : null}
 
           <section aria-labelledby="why-title" className="flex flex-col gap-3">
             <h2 id="why-title" className="text-[0.9375rem] font-bold text-char md:text-base">
@@ -158,7 +169,7 @@ export function VerifyStart({
               진행 순서
             </h2>
             <ol className="grid border-t border-rule sm:grid-cols-4 sm:border-t-0">
-              {(manualTransfer?["카카오 로그인","카카오 계정 확인","예매 사이트로 복귀","좌석 선택"]:STEPS).map((s, i) => (
+              {(manualTransfer?["카카오 로그인","카카오 계정 확인","예매 사이트로 복귀","선택한 좌석 확인 및 예매자 정보 입력"]:STEPS).map((s, i) => (
                 <li
                   key={s}
                   className="flex items-baseline gap-3 border-b border-rule py-2.5 text-sm text-char-2 sm:flex-col sm:gap-1.5 sm:border-b-0 sm:border-t-2 sm:border-t-rule sm:py-0 sm:pr-4 sm:pt-3 first:sm:border-t-char"
