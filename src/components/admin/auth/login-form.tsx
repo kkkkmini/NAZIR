@@ -19,7 +19,7 @@ const NOTICE: Record<string, { tone: "amber" | "blue" | "green"; text: string }>
  * 서버는 실패 사유를 구분하지 않고 401을 돌려준다(계정 존재 여부 비노출) — 화면도 구분하지 않는다.
  * MFA 등록 계정은 같은 요청에 6자리 코드가 필요하고, 미등록 계정(로컬 개발 전용)은 코드를 보내면 거부된다.
  */
-export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {}) {
+export function LoginForm({emailOtpEnabled=false,manualTransfer=false}:{emailOtpEnabled?:boolean;manualTransfer?:boolean} = {}) {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNextPath(params.get("next"));
@@ -76,7 +76,7 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
           N
         </span>
         <h1>NAZIR 운영 콘솔</h1>
-        <p>기획팀 관리자 전용입니다. 개인 계정으로 로그인하세요.</p>
+        <p>{emailMode?(sent?"메일로 받은 6자리 인증번호를 입력하세요.":"등록된 이메일로 인증번호를 받아 로그인하세요."):"기획팀 관리자 전용입니다. 개인 계정으로 로그인하세요."}</p>
         {notice && <Callout tone={notice.tone}>{notice.text}</Callout>}
         {error && (
           <Callout tone="red" title="로그인하지 못했습니다.">
@@ -101,6 +101,8 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
             pattern="\d{6}"
             maxLength={6}
             placeholder="000000"
+            autoFocus={emailMode&&sent}
+            disabled={busy}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
           />
@@ -111,10 +113,10 @@ export function LoginForm({emailOtpEnabled=false}:{emailOtpEnabled?:boolean} = {
           {busy?"확인 중…":emailMode&&!sent?"인증번호 발송":"로그인"}
         </button>
         {emailMode&&sent&&<div className="adm-field">
-          <button className="adm-btn" type="button" disabled={busy} onClick={sendCode}>인증번호 재발송 (1분 후)</button>
+          <button className="adm-btn" type="button" disabled={busy} onClick={sendCode}>인증번호 다시 받기</button>
           <button className="adm-btn" type="button" disabled={busy} onClick={()=>{setSent(false);setCode("");setError(null);}}>이메일 변경</button>
         </div>}
-        {emailOtpEnabled&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"기존 인증 앱으로 로그인":"이메일로 로그인 (테스트)"}</button>}
+        {emailOtpEnabled&&!manualTransfer&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"기존 인증 앱으로 로그인":"이메일로 로그인 (테스트)"}</button>}
       </form>
     </div>
   );

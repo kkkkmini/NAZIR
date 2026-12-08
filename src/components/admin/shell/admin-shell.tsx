@@ -148,7 +148,7 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
               <path d={open ? "M6 6l12 12M18 6 6 18" : "M4 7h16M4 12h16M4 17h16"} />
             </svg>
           </button>
-          <span className="adm-topbar-title">{current?.label ?? "운영 콘솔"}</span>
+          <span className="adm-topbar-title">{pathname==="/admin/shows"?"회차 관리":current?.label ?? "운영 콘솔"}</span>
           <span className="adm-topbar-spacer" />
           {topbarExtra}
         </header>

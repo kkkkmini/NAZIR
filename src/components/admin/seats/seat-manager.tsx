@@ -38,7 +38,7 @@ export function SeatManager() {
 
   return (
     <>
-      <PageHeader title="좌석 관리" description="회차를 고르고 배치도에서 좌석을 선택해 판매를 막거나(차단) 다시 엽니다(판매 개방). 판매된 좌석을 누르면 예매자와 좌석 변경을 볼 수 있습니다." />
+      <PageHeader title="좌석 관리" description="회차별 좌석 현황과 예매를 확인하고 판매 가능 좌석을 관리합니다." actions={<Link className="adm-btn" href="/admin/shows">회차 관리</Link>} />
       {dir.status === "error" && !dir.data ? (
         <ErrorState error={dir.error} onRetry={dir.reload} title="회차 목록을 불러오지 못했습니다" />
       ) : (
@@ -178,9 +178,9 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
               ? "— 이 회차의 예매가 아니어서 좌석을 선택하지 않았습니다."
               : pick.length === 0
                 ? "— 현재 유효한 점유 또는 발권 좌석이 없습니다(만료·취소·환불 등)."
-                : `— 현재 유효 좌석 ${pick.length}석을 선택했습니다.`}
+                : `— 현재 유효 좌석 ${pick.length}석`}
           </span>
-          <Link className="adm-link" href={`/admin/orders/${orderId}`}>
+          <Link className="adm-link" href={`/admin/orders/${orderId}?from=${encodeURIComponent(`/admin/seats?session=${sessionId}&order=${orderId}`)}`}>
             ← 예매 상세로
           </Link>
         </div>

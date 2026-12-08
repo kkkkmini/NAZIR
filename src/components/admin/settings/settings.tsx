@@ -20,7 +20,7 @@ import { AdminAccounts, SettingsTabs } from "./ops-settings";
  * 관리자 설정: 내 계정, MFA 등록·교체, (최고 관리자) 계정 제어.
  * 관리자 계정 목록·생성·역할 변경 API는 없다(BE-06·07) — 화면에 버튼을 두지 않는다.
  */
-export function SettingsView() {
+export function SettingsView({manualTransfer=false}:{manualTransfer?:boolean}={}) {
   const { me, can } = useAdminSession();
   return (
     <>
@@ -39,23 +39,22 @@ export function SettingsView() {
               <Badge tone={me.role === "SUPER_ADMIN" ? "purple" : "blue"}>{ROLE_LABEL[me.role]}</Badge>
             </dd>
             <dt>관리자 ID</dt>
-            <dd className="mono">{me.id}</dd>
+            <dd><details><summary>내부 식별자 보기</summary><span className="mono break-all">{me.id}</span></details></dd>
           </dl>
         </div>
       </section>
-      <AdminAccounts />
-      {can("ADMIN_MANAGE") ? <AccountControlSection selfId={me.id} /> : null}
+      {manualTransfer?<section className="adm-panel"><div className="adm-panel-head"><h2>관리자 접근</h2></div><div className="adm-panel-body adm-stack"><p>격리 테스트 환경에서는 승인된 관리자만 로그인할 수 있습니다. 계정 추가·권한 변경·계정 폐기는 여기서 실행하지 않습니다.</p><a className="adm-link" href="/admin/settings/security">로그인 및 보안 설정 보기</a></div></section>:<><AdminAccounts />{can("ADMIN_MANAGE") ? <AccountControlSection selfId={me.id} /> : null}</>}
     </>
   );
 }
 
 /** 보안 설정: MFA 등록·교체(기존 서버 흐름 그대로). */
-export function SecurityView() {
+export function SecurityView({manualTransfer=false,emailOtpEnabled=false}:{manualTransfer?:boolean;emailOtpEnabled?:boolean}={}) {
   return (
     <>
-      <PageHeader title="보안 설정" description="2단계 인증(MFA)을 등록하거나 교체합니다." />
+      <PageHeader title="보안 설정" description={manualTransfer?"현재 관리자 로그인 방식과 접근 제한을 확인합니다.":"2단계 인증(MFA)을 등록하거나 교체합니다."} />
       <SettingsTabs />
-      <MfaSection />
+      {manualTransfer?<section className="adm-panel"><div className="adm-panel-head"><h2>로그인 및 접근 제한</h2></div><div className="adm-panel-body adm-stack"><dl className="adm-dl"><dt>이메일 인증</dt><dd>{emailOtpEnabled?"테스트 로그인 사용 가능":"설정되지 않음"}</dd><dt>운영 환경</dt><dd>격리 테스트</dd><dt>세션</dt><dd>미사용 30분 또는 로그인 후 12시간</dd></dl><p>이메일 인증은 테스트용 접근 경로이며 운영 보안 정책을 대체하지 않습니다. 계정 보안 설정 변경은 별도 승인된 관리 경로에서 처리합니다.</p></div></section>:<MfaSection />}
     </>
   );
 }
