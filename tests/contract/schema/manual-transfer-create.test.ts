@@ -65,6 +65,13 @@ it("creates one real manual order with immutable 10/20 window, report, bank appr
  const claimExtra=()=>runBookingTx(fx.txDeps(),{name:"test.exception.claim",fn:tx=>claimExceptionReturn(tx,admin.id,a.body.orderId,review.receiptId,"test")});
  expect(await claimExtra()).toEqual({status:"VERIFYING",changed:true});
  expect(await claimExtra()).toEqual({status:"VERIFYING",changed:false});
+ const other=await fx.world({prices:[40000]});const otherSubject=await mkSubject(db,{subject_key_type:"KAKAO"});const otherPerson=await fx.person({subjectId:otherSubject.id,provider:"KAKAO"});
+ const b=await createOrder(deps,{...input,sessionTokenHash:sha256Hex(otherPerson.token),bindingHash:sha256Hex(otherPerson.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:other.sessionId,sessionSeatIds:other.seats})});
+ expect(await confirmBankReceipt(fx.txDeps(),admin.id,b.body.orderId,extra)).toMatchObject({kind:"exception",reason:"RECEIPT_RETURN_CLAIMED"});
+ expect(await confirmBankReceipt(fx.txDeps(),admin.id,b.body.orderId,extra)).toMatchObject({kind:"exception",reason:"RECEIPT_RETURN_CLAIMED"});
+ expect(await listTransferReceiptReviews(fx.q,b.body.orderId)).toEqual({items:[],hasMore:false});
+ const [conflict]=await fx.q("SELECT count(*)::int AS n FROM admin_audit_logs WHERE target_id=$1 AND action=\'BANK_RECEIPT_RETURN_CONFLICT\'",[b.body.orderId]);expect(conflict.n).toBe(1);
+ expect((await fx.state(b.body.orderId)).status).toBe("PENDING");
  await fx.q("SELECT pg_sleep(0.01)");
  const outgoingExtra={...outgoing,sentAt:new Date().toISOString()};
  const verifyExtra=(input:typeof outgoingExtra)=>runBookingTx(fx.txDeps(),{name:"test.exception.verify",fn:tx=>verifyExceptionReturn(tx,admin.id,a.body.orderId,review.receiptId,"test",input)});

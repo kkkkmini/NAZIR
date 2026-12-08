@@ -234,3 +234,33 @@ export async function handleManualHealth(request:Request,deps:TransferAdminDeps)
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}
 }
+
+/** Bounded, explicitly initiated operator fallback. Never a scheduled invocation.
+ * Authorize each isolated transaction; a failed order cannot roll back the others. */
+export async function handleManualExpiryBatch(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ if(request.method!=="POST")throw invalid();
+ csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
+ if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).length!==1||(raw as Record<string,unknown>).confirm!==true)throw invalid();
+ const ids=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
+ return tx<{id:string}>(`SELECT id FROM orders WHERE payment_mode='MANUAL_TRANSFER' AND status='PENDING' AND deposit_reported_at IS NULL AND hold_expires_at<=clock_timestamp() ORDER BY hold_expires_at,id LIMIT 20`,[]);
+ });
+ if(ids===null)return unauthorized();
+ const summary={scanned:ids.length,expired:0,releasedSeats:0,skipped:0,failed:0,authorizationEnded:false};
+ for(const {id} of ids){
+  try{
+   const outcome=await deps.tx(async tx=>{
+    const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);
+    return admin?expireManualTransferInTx(tx,id,admin.id):null;
+   });
+   if(outcome===null){summary.authorizationEnded=true;break;}
+   if(outcome.kind==="expired"){summary.expired++;summary.releasedSeats+=outcome.seats;}else summary.skipped++;
+  }catch{summary.failed++;}
+ }
+ return response(summary,200);
+ }catch(e){return failure(e);}
+}

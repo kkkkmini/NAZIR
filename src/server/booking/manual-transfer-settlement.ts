@@ -89,9 +89,13 @@ export async function confirmBankReceiptInTx(tx:SqlExecutor,adminId:string,order
  const receipt=await recordBankReceiptInTx(tx,adminId,input);
  const result=await approveBankReceiptInTx(tx,adminId,orderId,receipt.receiptId,input.accountAlias);
  if(result.kind==="exception"){
+   // A claimed outgoing return is already bound to one order. A later attempt to reuse
+   // the receipt must not create a new financial association that strands that return.
+   // Still preserve the attempted reuse in the audit ledger, separately from associations.
+   const action=result.reason==="RECEIPT_RETURN_CLAIMED"?"BANK_RECEIPT_RETURN_CONFLICT":"BANK_RECEIPT_REVIEW_REQUIRED";
    await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data)
-   SELECT $1::uuid,'BANK_RECEIPT_REVIEW_REQUIRED','ORDER',$2::uuid,jsonb_build_object('receiptId',$3::text,'reason',$4::text)
-   WHERE NOT EXISTS(SELECT 1 FROM admin_audit_logs WHERE action='BANK_RECEIPT_REVIEW_REQUIRED' AND target_id=$2::uuid AND after_data->>'receiptId'=$3::text AND after_data->>'reason'=$4::text) RETURNING id`,[adminId,orderId,receipt.receiptId,result.reason]);
+   SELECT $1::uuid,$5::text,'ORDER',$2::uuid,jsonb_build_object('receiptId',$3::text,'reason',$4::text)
+   WHERE NOT EXISTS(SELECT 1 FROM admin_audit_logs WHERE action=$5::text AND target_id=$2::uuid AND after_data->>'receiptId'=$3::text AND after_data->>'reason'=$4::text) RETURNING id`,[adminId,orderId,receipt.receiptId,result.reason,action]);
  }
  return result;
 }
