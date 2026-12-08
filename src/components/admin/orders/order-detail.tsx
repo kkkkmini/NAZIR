@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAdminApi, useOps } from "../api/context";
 import { BookingDetailView } from "./booking-detail";
+import {ManualTransferPanel} from "./manual-transfer-panel";
 import type { OrderDetail as Order } from "../api/types";
 import { formatDateTime, formatWon } from "../model/format";
 import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, textOf } from "../model/labels";
@@ -50,11 +51,11 @@ export function orderGuide(o: Order): string | null {
   }
 }
 
-export function OrderDetailView() {
-  return useOps() ? <BookingDetailView /> : <LiveOrderDetail />;
+export function OrderDetailView({manualTransfer=false}:{manualTransfer?:boolean}={}) {
+  return useOps() ? <BookingDetailView /> : <LiveOrderDetail manualTransfer={manualTransfer}/>;
 }
 
-function LiveOrderDetail() {
+function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
   const api = useAdminApi();
   const { id } = useParams<{ id: string }>();
   const focusRefund = useSearchParams().get("refund");
@@ -74,9 +75,9 @@ function LiveOrderDetail() {
   if (detail.status === "error" && !detail.data) return <ErrorState error={detail.error} onRetry={detail.reload} title="예매를 불러오지 못했습니다" />;
   if (!detail.data) return <LoadingBlock />;
   const o: Order = detail.data;
-  const canRequest = can("REFUND_REQUEST") && (primaryPayments(o).length > 0 || excessPayments(o).length > 0);
+  const canRequest = !manualTransfer && can("REFUND_REQUEST") && (primaryPayments(o).length > 0 || excessPayments(o).length > 0);
   const session = dir.byId.get(o.sessionId);
-  const guide = orderGuide(o);
+  const guide = manualTransfer?null:orderGuide(o);
   const busy = detail.status === "loading" || detail.stale;
 
   return (
@@ -107,8 +108,9 @@ function LiveOrderDetail() {
       />
       <StaleNotice state={detail} onRetry={detail.reload} what="주문 정보" />
       {guide && <p className="adm-next">{guide}</p>}
-      {o.status==="PENDING"&&o.holdExpiresAt&&o.serverNow&&<p className="adm-next">남은 좌석 확보 시간: <HoldCountdown key={`${o.id}:${o.holdExpiresAt}`} expiresAt={o.holdExpiresAt} serverNow={o.serverNow} onExpired={detail.reload}/></p>}
+      {!manualTransfer&&o.status==="PENDING"&&o.holdExpiresAt&&o.serverNow&&<p className="adm-next">남은 좌석 확보 시간: <HoldCountdown key={`${o.id}:${o.holdExpiresAt}`} expiresAt={o.holdExpiresAt} serverNow={o.serverNow} onExpired={detail.reload}/></p>}
 
+      {manualTransfer&&<ManualTransferPanel key={o.id} orderId={o.id} onChanged={detail.reload}/>}
       <BookingFacts
         booking={[
           { label: "예매자", value: o.customerName ?? "—", note: o.customerPhone ? (o.contactUnmasked?o.customerPhone:`연락처 끝자리 ${o.customerPhone.slice(-4)}`) : "연락처 없음" },
@@ -118,12 +120,12 @@ function LiveOrderDetail() {
         payment={paymentFactRows(paymentFacts(o.totalAmount, o.payments, o.refunds))}
       />
 
-      <OrderCases
+      {!manualTransfer&&<OrderCases
         orderId={o.id}
         payments={o.payments}
         ticketSummary={`발권 ${o.items.filter((i) => i.ticketStatus === "ISSUED" || i.ticketStatus === "USED").length}/${o.items.length}매`}
         onChanged={detail.reload}
-      />
+      />}
 
       <div className="adm-grid-2">
         <div>
@@ -176,9 +178,9 @@ function LiveOrderDetail() {
               )}
             </div>
             {o.refunds.length === 0 ? (
-              <div className="adm-panel-body muted">환불 요청이 없습니다.</div>
+              <div className="adm-panel-body muted">{manualTransfer?"수동 계좌이체 환불 처리는 개발 중입니다.":"환불 요청이 없습니다."}</div>
             ) : (
-              o.refunds.map((r) => <RefundWorkflow key={r.id} refund={r} onChanged={detail.reload} disabled={busy} />)
+              manualTransfer?<div className="adm-panel-body">수동 계좌이체 환불 처리는 개발 중입니다.</div>:o.refunds.map((r) => <RefundWorkflow key={r.id} refund={r} onChanged={detail.reload} disabled={busy} />)
             )}
           </section>
 
@@ -187,7 +189,7 @@ function LiveOrderDetail() {
               <h2>결제</h2>
               <span className="muted">{o.payments.length}건</span>
             </div>
-            <PaymentLedger payments={o.payments} refreshKey={detail.updatedAt} />
+            {manualTransfer?<div className="adm-panel-body">{o.payments.length?o.payments.map(p=><p key={p.id}>계좌이체 기록 · {p.status}</p>):"확정된 입금 기록이 없습니다."}</div>:<PaymentLedger payments={o.payments} refreshKey={detail.updatedAt} />}
           </section>
 
           <section className="adm-panel">

@@ -3,6 +3,7 @@
  * 외부 주소·프로토콜 상대 주소(//)·다른 경로는 받지 않고 예매 목록으로 돌아간다.
  */
 const ALLOWED: { re: RegExp; label: string }[] = [
+  { re: /^\/admin\/deposits(\?[^#]*)?$/, label: "입금 관리" },
   { re: /^\/admin\/orders(\?[^#]*)?$/, label: "예매 목록" },
   { re: /^\/admin(\?[^#]*)?$/, label: "대시보드" },
   { re: /^\/admin\/seats(\?[^#]*)?$/, label: "좌석 관리" },
