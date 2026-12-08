@@ -12,4 +12,4 @@ describe('admin audit read',()=>{
   });
 });
 
-it('searches server-side across authorized audit fields with literal parameters',async()=>{const tx:SqlExecutor=async<T>(sql:string,params:unknown[])=>{expect(sql).toContain('lower($1::text)');expect(sql).toContain('o.order_number');expect(sql).toContain('s.seat_label');expect(params).toEqual(["테스트 %",51,0]);return [] as T[];};expect((await listAudit(tx,new URLSearchParams({q:"테스트 %"}))).items).toEqual([]);});
+it('searches server-side across authorized audit fields with literal parameters',async()=>{const tx:SqlExecutor=async<T>(sql:string,params:unknown[])=>{expect(sql).toContain('lower($1::text)');expect(sql).toContain('o.order_number');expect(sql).toContain('r.order_id');expect(sql).toContain('BANK_EXCEPTION_RETURN_VERIFIED');expect(sql).not.toContain('referenceHash');expect(sql).toContain('s.seat_label');expect(params).toEqual(["테스트 %",51,0]);return [] as T[];};expect((await listAudit(tx,new URLSearchParams({q:"테스트 %"}))).items).toEqual([]);});

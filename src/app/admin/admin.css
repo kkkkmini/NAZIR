@@ -2835,3 +2835,7 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm-show-summary span {color:var(--adm-text-3);font-size:12px}.adm-show-summary strong{font-size:19px;font-variant-numeric:tabular-nums}
 .adm-sales-control{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--adm-line);padding-top:12px;margin-top:12px;font-size:12px;color:var(--adm-text-2)}
 @media(max-width:650px){.adm-show-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.adm-finder-bar>.adm-fresh,.adm-finder-bar>.muted{margin-left:auto}
+.adm-table-cards td .adm-badge{white-space:normal}
+.adm-panel .adm-show-summary{margin:0 0 12px}

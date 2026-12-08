@@ -28,7 +28,7 @@ const FACTS=`WITH facts AS (
  CASE WHEN f.payment_id IS NULL AND f.return_count=1 AND f.claim_count=1 AND f.verified_amount=f.amount::text AND f.bound_order=f.reviewed_order_id::text AND f.associations=1 THEN f.amount ELSE 0 END AS exception_returned
  FROM facts f
  )`;
-export interface ManualCashRow {receiptId:string;orderNumber:string|null;orderStatus:string|null;receivedAt:Date;recordedAt:Date;receivedWon:string;allocatedWon:string;ticketRefundedWon:string;refundInProgressWon:string;exceptionReturnedWon:string;remainingWon:string;state:string;associationCount:number;inconsistent:boolean}
+export interface ManualCashRow {receiptId:string;orderId:string|null;orderNumber:string|null;orderStatus:string|null;receivedAt:Date;recordedAt:Date;receivedWon:string;allocatedWon:string;ticketRefundedWon:string;refundInProgressWon:string;exceptionReturnedWon:string;remainingWon:string;state:string;associationCount:number;inconsistent:boolean}
 export async function readManualCashReport(tx:SqlExecutor,alias:string,limit=50,offset=0){
  if(!/^[A-Za-z0-9_-]{1,40}$/.test(alias)||!Number.isInteger(limit)||limit<1||limit>5000||!Number.isInteger(offset)||offset<0||offset>10000)throw new AppError("VALIDATION_FAILED","정산 조회 조건을 확인해 주세요.");
  // Single statement snapshot for counts and page; same receipt is never multiplied by audit rows.
@@ -42,7 +42,7 @@ export async function readManualCashReport(tx:SqlExecutor,alias:string,limit=50,
  count(*) FILTER(WHERE payment_id IS NULL AND associations=0)::int AS "unassignedCount",
  count(*) FILTER(WHERE payment_id IS NULL AND associations>1)::int AS "ambiguousCount",
  count(*) FILTER(WHERE inconsistent)::int AS "inconsistentCount" FROM checked),
- page AS (SELECT f.id AS "receiptId",o.order_number AS "orderNumber",o.status AS "orderStatus",f.received_at AS "receivedAt",f.created_at AS "recordedAt",
+ page AS (SELECT f.id AS "receiptId",o.id AS "orderId",o.order_number AS "orderNumber",o.status AS "orderStatus",f.received_at AS "receivedAt",f.created_at AS "recordedAt",
  f.amount::text AS "receivedWon",CASE WHEN f.payment_id IS NOT NULL THEN f.amount::text ELSE '0' END AS "allocatedWon",
  f.verified::text AS "ticketRefundedWon",f.in_progress::text AS "refundInProgressWon",f.exception_returned::text AS "exceptionReturnedWon",
  (f.amount-f.verified-f.exception_returned)::text AS "remainingWon",f.associations AS "associationCount",f.inconsistent,

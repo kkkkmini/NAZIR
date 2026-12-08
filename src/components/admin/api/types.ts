@@ -181,6 +181,9 @@ export interface AuditRow {
   id: string;
   adminId: string | null;
   adminName?: string | null;
+  orderId?:string|null;
+  orderNumber?:string|null;
+  seatLabel?:string|null;
   reason?: string | null;
   beforeStatus?: string | null;
   afterStatus?: string | null;
