@@ -37,6 +37,9 @@ export interface OrderRow {
   holdExpiresAt: string | null;
   serverNow?: string;
   paidAt: string | null;
+  paymentMode?: "PG"|"MANUAL_TRANSFER";
+  depositDueAt?: string|null;
+  depositReportedAt?: string|null;
   /** 서버 마스킹 값(첫 글자 + *). 복호화 실패·삭제 시 null. */
   customerName: string | null;
   /** Explicit server authorization for synthetic rehearsal contact display only. */
@@ -148,6 +151,9 @@ export interface AdminSeat {
   holdStatus: string | null;
   holdExpiresAt: string | null;
   displayStatus: SeatDisplayStatus;
+  orderId?:string|null;
+  paymentMode?:string|null;
+  depositReportedAt?:string|null;
   /** ACTIVE/CONFIRMING hold 행이 있음(만료됐지만 아직 정리되지 않은 hold 포함). */
   hasLiveHold: boolean;
   reserveReleaseEligible?: boolean;
@@ -175,6 +181,9 @@ export interface AuditRow {
   id: string;
   adminId: string | null;
   adminName?: string | null;
+  orderId?:string|null;
+  orderNumber?:string|null;
+  seatLabel?:string|null;
   reason?: string | null;
   beforeStatus?: string | null;
   afterStatus?: string | null;

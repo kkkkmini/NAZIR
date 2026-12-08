@@ -11,6 +11,7 @@ export interface ExpiryJobDeps {
   cronSecret: () => string | undefined;
   tx: () => BookingTxDeps;
   batchSize?: number;
+  scope?: () => "all" | "manual" | "disabled";
 }
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -22,7 +23,9 @@ export async function handleExpireOrdersJob(request: Request, deps: ExpiryJobDep
     return Response.json({ error: { code: auth.code, message: auth.status === 401 ? "unauthorized" : "job unavailable", details: {} } }, { status: auth.status, headers: NO_STORE });
   }
   try {
-    const summary = await runExpiryBatch(deps.tx(), deps.batchSize ?? EXPIRY_BATCH_DEFAULT);
+    const scope=deps.scope?.()??"all";
+    if(scope==="disabled")return Response.json({error:{code:"JOB_UNAVAILABLE",message:"job unavailable",details:{}}},{status:503,headers:NO_STORE});
+    const summary = await runExpiryBatch(deps.tx(), deps.batchSize ?? EXPIRY_BATCH_DEFAULT,scope==="manual");
     return Response.json(summary, { status: 200, headers: NO_STORE });
   } catch (e) {
     console.error("[order-expiry-job] run failed:", e instanceof Error ? e.name : typeof e);

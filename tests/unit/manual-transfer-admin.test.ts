@@ -1,5 +1,6 @@
 import {expect,it} from "vitest";
 import {parseTransferAdminBody} from "../../src/server/admin/manual-transfer-route";
+import {parseManualRefundAction} from "../../src/server/admin/manual-transfer-refund-route";
 import {adminCan} from "../../src/server/admin/session-policy";
 it("rejects caller-provided account, actor or payment-success fields",()=>{
  const good={amountWon:40000,receivedAt:"2026-12-07T10:00:00Z",transactionReference:"bank-real-ref"};
@@ -15,4 +16,14 @@ it("combined confirmation requires order and actual evidence, not a client succe
  const good={orderId:"8a47b2c1-5ed8-4e7d-929d-25e1bf04a642",amountWon:40000,receivedAt:"2026-12-07T10:00:00Z",transactionReference:"bank-real-ref"};
  expect(parseTransferAdminBody(good,"confirm")).toEqual({kind:"confirm",...good});
  for(const changes of [{orderId:"x"},{amountWon:0},{transactionReference:null},{receiptId:good.orderId},{verified:true}])expect(()=>parseTransferAdminBody({...good,...changes},"confirm")).toThrow();
+});
+
+it("manual refund action rejects client amount and identifiers on preparation, rejects duplicate seats and fake success",()=>{
+ const orderId="8a47b2c1-5ed8-4e7d-929d-25e1bf04a642",item="93800000-0000-4000-8000-000000000001";
+ const good={action:"prepare",orderId,orderItemIds:[item],intake:{receivedAt:"2026-12-07T10:00:00.000Z",channel:"EMAIL",physicalStatus:"NOT_COLLECTED_CONFIRMED",customerVerified:true}};
+ expect(parseManualRefundAction(good)).toMatchObject({action:"prepare",orderId,itemIds:[item]});
+ for(const extra of [{amountWon:1},{paymentId:item},{orderItemIds:[item,item]},{intake:{...good.intake,customerVerified:false}}])expect(()=>parseManualRefundAction({...good,...extra})).toThrow();
+ const verify={action:"verify",orderId,refundId:item,amountWon:40000,sentAt:"2026-12-07T10:00:00Z",transactionReference:"test-ref"};
+ expect(parseManualRefundAction(verify)).toMatchObject(verify);
+ expect(()=>parseManualRefundAction({...verify,success:true})).toThrow();
 });

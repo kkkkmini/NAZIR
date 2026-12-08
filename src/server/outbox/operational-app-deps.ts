@@ -2,6 +2,7 @@ import "server-only";
 import {getPrisma} from "../db/client";
 import type {SqlExecutor} from "../db/sql";
 import type {OperationalDeps} from "./operations";
+import {manualTransferPreviewAllowed} from "../config/manual-transfer-preview";
 import {operationalEnvironment,consistencyEnabled,operationalDeliveryConfig} from "./operational-config";
 import {GoogleServiceAuth} from "./google-service-auth";
 import {GoogleSheetsAtomicTransport} from "./sheets-transport";
@@ -13,7 +14,7 @@ export const operationalAppDeps:OperationalDeps={
   cronSecret:()=>process.env.CRON_SECRET,
   sql:()=>sql,
   environment:()=>operationalEnvironment(process.env),
-  enabled:kind=>kind==="consistency"?consistencyEnabled(process.env):kind==="outbox"&&operationalEnvironment(process.env)==="preview"&&process.env.NAZIR_SHEETS_OP_ENABLED==="true",
+  enabled:kind=>kind==="consistency"?consistencyEnabled(process.env):kind==="outbox"&&operationalEnvironment(process.env)==="preview"&&(manualTransferPreviewAllowed(process.env)?process.env.NAZIR_TRANSFER_SHEETS_ENABLED==="true":process.env.NAZIR_SHEETS_OP_ENABLED==="true"),
   delivery:async()=>{
     const c=operationalDeliveryConfig(process.env);
     if(!c)return null;
@@ -22,7 +23,7 @@ export const operationalAppDeps:OperationalDeps={
     // Never send a previously acknowledged v1 event to a new mirror or reset its status.
     const history=await sql<{order_number:string;event_type:string;version:string;payload:unknown;status:string}>(`SELECT o.order_number,e.event_type,e.aggregate_version::text AS version,e.payload,e.status
       FROM orders o JOIN outbox_events e ON e.aggregate_type='ORDER' AND e.aggregate_id=o.id
-      WHERE o.id=$1::uuid ORDER BY e.aggregate_version LIMIT 101`,[c.orderId]);
+      WHERE o.id=$1::uuid AND (NOT $2::boolean OR o.payment_mode=\'MANUAL_TRANSFER\') ORDER BY e.aggregate_version LIMIT 101`,[c.orderId,manualTransferPreviewAllowed(process.env)]);
     if(!history.length||history.length>100)return null;
     const patches=history.map((e,i)=>{
       const patch=projectOrderEvent(e.event_type,BigInt(e.version),e.payload);

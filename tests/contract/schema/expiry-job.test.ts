@@ -11,7 +11,7 @@ import { buildPgPoolConfig } from "../../../src/server/db/pg-adapter";
 import { runExpiryBatch } from "../../../src/server/booking/expiry-job";
 import { handleExpireOrdersJob } from "../../../src/server/booking/expiry-job-route";
 import { bookingFixtures } from "./helpers/booking";
-import { mkPayment } from "./helpers/fixtures";
+import { mkPayment,mkWorld,mkOrder,mkOrderItem,mkHold } from "./helpers/fixtures";
 import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from "./helpers/pg";
 
 const server = resolveTestServer();
@@ -38,7 +38,7 @@ const capture = () => {
 /** Ends every PENDING order still around from earlier tests, so each test counts only its own candidates. */
 const drain = async () => {
   vi.spyOn(console, "info").mockImplementation(() => {});
-  await fx.q(`UPDATE orders SET hold_expires_at = now() - interval '1 second' WHERE status = 'PENDING'`);
+  await fx.q(`UPDATE orders SET hold_expires_at = now() - interval '1 second' WHERE status = 'PENDING' AND payment_mode='PG'`);
   while ((await runExpiryBatch(fx.txDeps(), 500)).scanned > 0);
   vi.restoreAllMocks();
 };
@@ -140,6 +140,32 @@ describe("JOB periodic expiry", () => {
     expect(ok.headers.get("cache-control")).toBe("no-store");
     expect(await ok.json()).toMatchObject({ scanned: 2, expired: 2, failed: 0 });
     expect(logs.join("\n")).not.toContain(secret);
+  });
+
+  it("manual-only scheduled run expires only due unreported transfers and rejects a disabled scope",async()=>{
+    await drain();capture();
+    const pg=await orders(1);
+    const createHistorical=async(reported:boolean)=>{
+      const c=await db.pool.connect();try{
+        await c.query("BEGIN");
+        const w=await mkWorld(c),at=new Date(Date.now()-1260000);
+        const o=await mkOrder(c,w.ref(w.u1,w.is1),{payment_mode:"MANUAL_TRANSFER",total_amount:40000,created_at:at,deposit_due_at:new Date(at.getTime()+600000),hold_expires_at:new Date(at.getTime()+1200000),deposit_reported_at:reported?new Date(at.getTime()+660000):null});
+        const i=await mkOrderItem(c,{orderId:o.id,sessionId:w.s1.id,sessionSeatId:w.s1a.id},{price:40000});
+        await mkHold(c,{orderId:o.id,orderItemId:i.id,sessionSeatId:w.s1a.id},{status:reported?"CONFIRMING":"ACTIVE"});
+        await c.query("UPDATE purchase_quotas SET counted_seats=1 WHERE identity_subject_id=$1 AND show_session_id=$2",[w.u1.id,w.s1.id]);
+        await c.query("COMMIT");return o.id as string;
+      }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+    };
+    const due=await createHistorical(false),reported=await createHistorical(true);
+    const secret=randomBytes(32).toString("base64url");
+    const call=(scope:"manual"|"disabled")=>handleExpireOrdersJob(new Request("http://localhost/api/v1/internal/jobs/expire-orders",{headers:{authorization:"Bearer "+secret}}),{cronSecret:()=>secret,tx:()=>fx.txDeps(),scope:()=>scope});
+    expect((await call("disabled")).status).toBe(503);
+    expect((await fx.state(due)).status).toBe("PENDING");
+    expect(await (await call("manual")).json()).toMatchObject({scanned:1,expired:1,releasedSeats:1,failed:0});
+    expect(await (await call("manual")).json()).toMatchObject({scanned:0,expired:0});
+    expect((await fx.state(due)).status).toBe("EXPIRED");
+    expect(await fx.state(reported)).toMatchObject({status:"PENDING",holds:["CONFIRMING"]});
+    expect((await fx.state(pg.ids[0])).status).toBe("PENDING");
   });
 
   it("JOB-07 the job and a cancellation-style competing writer on the same subject serialise on the quota row", async () => {

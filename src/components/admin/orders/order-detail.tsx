@@ -4,7 +4,9 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAdminApi, useOps } from "../api/context";
 import { BookingDetailView } from "./booking-detail";
-import {ManualTransferPanel} from "./manual-transfer-panel";
+import {ManualOrderWorkspace} from "./manual-order-workspace";
+import {manualStatus} from "../model/manual-order-ux";
+import {Badge} from "../ui/primitives";
 import type { OrderDetail as Order } from "../api/types";
 import { formatDateTime, formatWon } from "../model/format";
 import { labelOf, HOLD_STATUS, LOG_SOURCE, ORDER_STATUS, REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, textOf } from "../model/labels";
@@ -89,7 +91,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
             <span className="mono" style={{ fontSize: 19 }}>
               {o.orderNumber}
             </span>
-            <StatusBadge map={ORDER_STATUS} value={o.status} />
+            {manualTransfer&&o.paymentMode==="MANUAL_TRANSFER"?<Badge tone={manualStatus(o).tone}>{manualStatus(o).label}</Badge>:<StatusBadge map={ORDER_STATUS} value={o.status} />}
           </span>
         }
         description={`주문 ${formatDateTime(o.createdAt)} · ${detail.status === "loading" ? "다시 조회 중…" : freshLabel(detail.updatedAt)} · 모든 작업은 서버가 상태를 다시 확인한 뒤 처리합니다.`}
@@ -110,7 +112,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
       {guide && <p className="adm-next">{guide}</p>}
       {!manualTransfer&&o.status==="PENDING"&&o.holdExpiresAt&&o.serverNow&&<p className="adm-next">남은 좌석 확보 시간: <HoldCountdown key={`${o.id}:${o.holdExpiresAt}`} expiresAt={o.holdExpiresAt} serverNow={o.serverNow} onExpired={detail.reload}/></p>}
 
-      {manualTransfer&&<ManualTransferPanel key={o.id} orderId={o.id} onChanged={detail.reload}/>}
+      {manualTransfer&&o.paymentMode==="MANUAL_TRANSFER"?<ManualOrderWorkspace key={o.id} order={o} sessionLabel={session?`${session.index}회 · ${session.short}`:"회차 정보 확인 중"} showTitle={session?.show.title??"공연"} from={back.href} focusRefund={focusRefund} onChanged={detail.reload} refreshKey={detail.updatedAt}/>:<>
       <BookingFacts
         booking={[
           { label: "예매자", value: o.customerName ?? "—", note: o.customerPhone ? (o.contactUnmasked?o.customerPhone:`연락처 끝자리 ${o.customerPhone.slice(-4)}`) : "연락처 없음" },
@@ -166,7 +168,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
             </div>
           </section>
 
-          <section className="adm-panel">
+          {<section className="adm-panel">
             <div className="adm-panel-head">
               <h2>환불</h2>
               <span className="muted">{o.refunds.length}건</span>
@@ -178,11 +180,11 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
               )}
             </div>
             {o.refunds.length === 0 ? (
-              <div className="adm-panel-body muted">{manualTransfer?"수동 계좌이체 환불 처리는 개발 중입니다.":"환불 요청이 없습니다."}</div>
+              <div className="adm-panel-body muted">환불 요청이 없습니다.</div>
             ) : (
-              manualTransfer?<div className="adm-panel-body">수동 계좌이체 환불 처리는 개발 중입니다.</div>:o.refunds.map((r) => <RefundWorkflow key={r.id} refund={r} onChanged={detail.reload} disabled={busy} />)
+              o.refunds.map((r) => <RefundWorkflow key={r.id} refund={r} onChanged={detail.reload} disabled={busy} />)
             )}
-          </section>
+          </section>}
 
           <section className="adm-panel" id="payments">
             <div className="adm-panel-head">
@@ -270,7 +272,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
             </div>
           </section>
         </aside>
-      </div>
+      </div></>}
       {requesting && (
         <RefundRequestDialog
           order={o}

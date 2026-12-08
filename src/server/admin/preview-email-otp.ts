@@ -30,7 +30,7 @@ export async function sendPreviewEmailOtp(config:PreviewEmailOtpConfig,recipient
 const TEST_ACTIONS=new Set(['SEAT_BLOCK','SEAT_UNBLOCK','REFUND_REQUEST','REFUND_WITHDRAW','REFUND_APPROVE','REFUND_RECORD','REFUND_VERIFY','REVIEW_GENERAL','AUDIT_READ']);
 export function previewEmailActionAllowed(c:PreviewEmailOtpConfig,role:string,action:string,requireMfa:boolean):boolean {
   if(action==='READ')return !requireMfa;
-  const transferAction=c.manualTransferTest===true&&['BANK_RECEIPT_READ','BANK_RECEIPT_RECORD','BANK_RECEIPT_APPROVE'].includes(action);
+  const transferAction=c.manualTransferTest===true&&['BANK_RECEIPT_READ','BANK_RECEIPT_RECORD','BANK_RECEIPT_APPROVE','SALES_CONTROL'].includes(action);
   return c.allowTestOperations===true&&role==='SUPER_ADMIN'&&(TEST_ACTIONS.has(action)||transferAction);
 }
 
@@ -38,4 +38,10 @@ export function previewEmailActionAllowed(c:PreviewEmailOtpConfig,role:string,ac
 export function previewMockOrderContactAllowed(env:Record<string,string|undefined>,admin:{email:string;role:string}):boolean {
  const config=previewEmailOtpConfig(env);
  return !!config&&!config.manualTransferTest&&config.allowTestOperations===true&&admin.role==='SUPER_ADMIN'&&admin.email===config.account;
+}
+
+/** Only the configured director in exact isolated manual transfer Preview. No production PII grant. */
+export function previewManualOrderContactAllowed(env:Record<string,string|undefined>,admin:{email:string;role:string}):boolean {
+ const config=previewEmailOtpConfig(env);
+ return !!config&&config.manualTransferTest===true&&config.allowTestOperations===true&&admin.role==="SUPER_ADMIN"&&admin.email===config.account;
 }

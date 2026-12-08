@@ -9,6 +9,8 @@ import { BookingSearch } from "./booking-search";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { ORDER_STATUSES } from "../api/types";
 import { formatDateTime, formatWon, ORDER_NUMBER_RE, UUID_RE } from "../model/format";
+import {manualStatus} from "../model/manual-order-ux";
+import {Badge} from "../ui/primitives";
 import { ORDER_STATUS, labelOf } from "../model/labels";
 import { useAsync } from "../ui/hooks";
 import Link, { useAdminRouter } from "../ui/link";
@@ -22,7 +24,7 @@ export function OrdersList() {
 }
 
 /** 실서버: 서버가 지원하는 주문번호·상태·회차 조회만. 이름·전화번호 검색은 서버 검색 API(BE-20) 전까지 제공하지 않는다. */
-const LIVE_TAB_STATUS: string[] = ["PAID", "REVIEW_REQUIRED", "REFUNDED"];
+const LIVE_TAB_STATUS: string[] = ["PENDING","PAID", "REVIEW_REQUIRED", "REFUNDED"];
 
 function LiveOrdersList() {
   const api = useAdminApi();
@@ -109,6 +111,7 @@ function LiveOrdersList() {
             onChange={(k) => q.set({ status: k === "all" ? null : k })}
             tabs={[
               { key: "all", label: "전체" },
+              { key: "PENDING", label: "입금·결제 대기" },
               { key: "PAID", label: "예매 완료" },
               { key: "REVIEW_REQUIRED", label: "검토 필요", hint: "서버가 자동 확정하지 못한 주문(운영 서버에는 통합 ‘처리 필요’ 조회가 없습니다 — BE-34)" },
               { key: "REFUNDED", label: "환불 완료" },
@@ -161,7 +164,7 @@ function LiveOrdersList() {
                   <th>예매자</th>
                   <th>연락처</th>
                   <th>회차</th>
-                  <th className="num">결제 금액</th>
+                  <th className="num">주문 금액</th>
                   <th>주문 시각</th>
                 </tr>
               </thead>
@@ -173,11 +176,11 @@ function LiveOrdersList() {
                         {o.orderNumber}
                       </Link>
                       <span className="adm-only-mobile">
-                        <StatusBadge map={ORDER_STATUS} value={o.status} />
+                        {o.paymentMode==="MANUAL_TRANSFER"?<Badge tone={manualStatus(o).tone}>{manualStatus(o).label}</Badge>:<StatusBadge map={ORDER_STATUS} value={o.status} />}
                       </span>
                     </td>
                     <td data-label="상태" className="adm-hide-mobile">
-                      <StatusBadge map={ORDER_STATUS} value={o.status} />
+                      {o.paymentMode==="MANUAL_TRANSFER"?<Badge tone={manualStatus(o).tone}>{manualStatus(o).label}</Badge>:<StatusBadge map={ORDER_STATUS} value={o.status} />}
                     </td>
                     <td data-label="예매자">{o.customerName ?? <span className="muted">—</span>}</td>
                     <td data-label="연락처" className="mono">

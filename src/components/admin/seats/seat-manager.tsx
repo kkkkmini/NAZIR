@@ -38,7 +38,7 @@ export function SeatManager() {
 
   return (
     <>
-      <PageHeader title="좌석 관리" description="회차를 고르고 배치도에서 좌석을 선택해 판매를 막거나(차단) 다시 엽니다(판매 개방). 판매된 좌석을 누르면 예매자와 좌석 변경을 볼 수 있습니다." />
+      <PageHeader title="좌석 관리" description="회차별 좌석 현황과 예매를 확인하고 판매 가능 좌석을 관리합니다." actions={<Link className="adm-btn" href="/admin/shows">회차 관리</Link>} />
       {dir.status === "error" && !dir.data ? (
         <ErrorState error={dir.error} onRetry={dir.reload} title="회차 목록을 불러오지 못했습니다" />
       ) : (
@@ -56,10 +56,10 @@ export function SeatManager() {
 }
 
 /** 현재 유효한 티켓 또는 아직 유효한 주문의 임시 점유. */
-export function bookingSeatIds(order: { sessionId: string; status?: string; holdExpiresAt?: string|null; serverNow?: string; items: { sessionSeatId: string; ticketStatus: string | null; holdStatus?: string|null }[] }, sessionId: string, seatIds: Set<string>): string[] | null {
+export function bookingSeatIds(order: { sessionId: string; status?: string; holdExpiresAt?: string|null; serverNow?: string; paymentMode?:string; depositReportedAt?:string|null; items: { sessionSeatId: string; ticketStatus: string | null; holdStatus?: string|null }[] }, sessionId: string, seatIds: Set<string>): string[] | null {
   if (order.sessionId !== sessionId) return null;
   const pending=order.status==="PENDING"&&!!order.holdExpiresAt&&!!order.serverNow&&Date.parse(order.holdExpiresAt)>Date.parse(order.serverNow);
-  const confirming=order.status==="PAYMENT_CONFIRMING"||order.status==="PAYMENT_UNKNOWN";
+  const confirming=order.status==="PAYMENT_CONFIRMING"||order.status==="PAYMENT_UNKNOWN"||(order.status==="PENDING"&&order.paymentMode==="MANUAL_TRANSFER"&&!!order.depositReportedAt);
   return order.items.filter((i) => seatIds.has(i.sessionSeatId)&&(i.ticketStatus==="ISSUED"||i.ticketStatus==="USED"||(i.ticketStatus===null&&((pending&&i.holdStatus==="ACTIVE")||(confirming&&i.holdStatus==="CONFIRMING"))))).map(i=>i.sessionSeatId);
 }
 
@@ -178,16 +178,16 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
               ? "— 이 회차의 예매가 아니어서 좌석을 선택하지 않았습니다."
               : pick.length === 0
                 ? "— 현재 유효한 점유 또는 발권 좌석이 없습니다(만료·취소·환불 등)."
-                : `— 현재 유효 좌석 ${pick.length}석을 선택했습니다.`}
+                : `— 현재 유효 좌석 ${pick.length}석`}
           </span>
-          <Link className="adm-link" href={`/admin/orders/${orderId}`}>
+          <Link className="adm-link" href={`/admin/orders/${orderId}?from=${encodeURIComponent(`/admin/seats?session=${sessionId}&order=${orderId}`)}`}>
             ← 예매 상세로
           </Link>
         </div>
       )}
       {orderId && booking.status === "error" && !booking.data && <Callout tone="amber">예매 좌석을 불러오지 못해 자동 선택하지 않았습니다.</Callout>}
       {session.salesStatus !== "ON_SALE" && (
-        <Callout tone="amber">이 회차의 운영 판매 상태는 ‘{labelOf(SALES_STATUS, session.salesStatus).label}’입니다. 판매 상태 변경은 아직 관리자 API가 없어 콘솔에서 할 수 없습니다.</Callout>
+        <Callout tone="amber">이 회차의 운영 판매 상태는 ‘{labelOf(SALES_STATUS, session.salesStatus).label}’입니다. 판매 중지·재개는 회차 관리에서 확인하세요. <Link className="adm-link" href="/admin/shows">회차 관리</Link></Callout>
       )}
 
       <div className="adm-seat-counts" role="group" aria-label="상태별 강조 — 좌석 작업과 무관하게 배치도에서 해당 상태만 강조">
@@ -256,6 +256,7 @@ function SessionSeats({ sessionId, orderId, onChanged }: { sessionId: string; or
                 닫기
               </button>
             </div>
+            {selected.size===0&&<div className="adm-panel-body muted">배치도에서 좌석을 선택하면 상태와 가능한 작업이 표시됩니다.</div>}
             {selected.size > 0 && (
               <div className="adm-panel-body">
                 <SelectedList chosen={chosen} onRemove={(id) => setSelected((p) => new Set([...p].filter((x) => x !== id)))} onFocus={setFocus} />
@@ -441,7 +442,7 @@ function SeatInfo({ seat, sessionId, serverNow, onExpired, onMove }: { seat: Adm
           <dt>가격</dt>
           <dd>{formatWon(seat.price)}</dd>
           <dt>점유</dt>
-          <dd>{seat.holdStatus ? `${seat.holdStatus === "CONFIRMING" ? "결제 확인 중" : "예매 진행 중"}${seat.holdExpiresAt ? ` · ${formatDateTime(seat.holdExpiresAt, true)} 만료` : ""}` : "없음"}</dd>
+          <dd>{seat.holdStatus ? seat.paymentMode==="MANUAL_TRANSFER"&&seat.depositReportedAt?"입금 신고 · 관리자 확인까지 보호":`${seat.holdStatus === "CONFIRMING" ? "결제 확인 중" : "예매 진행 중"}${seat.holdExpiresAt&&seat.holdStatus==="ACTIVE" ? ` · ${formatDateTime(seat.holdExpiresAt, true)} 만료` : ""}` : "없음"}</dd>
           {seat.holdStatus==="ACTIVE"&&v==="HELD"&&seat.holdExpiresAt&&serverNow&&<><dt>남은 점유 시간</dt><dd><HoldCountdown key={`${seat.id}:${seat.holdExpiresAt}`} expiresAt={seat.holdExpiresAt} serverNow={serverNow} onExpired={onExpired}/></dd></>}
           <dt>작업</dt>
           <dd>{guide}</dd>
@@ -449,8 +450,8 @@ function SeatInfo({ seat, sessionId, serverNow, onExpired, onMove }: { seat: Adm
         {ops && seat.status === "SOLD" && <SeatOwner key={seat.id} seat={seat} sessionId={sessionId} onMove={onMove} />}
         {!ops && (seat.status === "SOLD" || v === "HELD") && (
           <p style={{ margin: "10px 0 0", fontSize: 12.5 }}>
-            <Link className="adm-link" href={`/admin/orders?sessionId=${sessionId}`}>
-              이 회차의 예매 보기
+            <Link className="adm-link" href={seat.orderId?`/admin/orders/${seat.orderId}?from=${encodeURIComponent(`/admin/seats?session=${sessionId}`)}`:`/admin/orders?sessionId=${sessionId}`}>
+              {seat.orderId?"해당 예매 상세":"이 회차의 예매 보기"}
             </Link>
           </p>
         )}

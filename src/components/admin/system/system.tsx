@@ -1,5 +1,7 @@
 "use client";
 
+import {ManualHealthView} from "./manual-health-view";
+import {ManualCashView} from "./manual-cash-view";
 import { useAdminApi, useOps } from "../api/context";
 import { OpsServiceStatus, OpsSheetsView, SettingsTabs, TechDiagnostics } from "../settings/ops-settings";
 import Link from "../ui/link";
@@ -21,8 +23,8 @@ const JOB_LABEL: Record<string, string> = {
 const DELIVERY: Record<string, string> = { PENDING: "발송 대기(채널 미연결)", SENT: "발송됨", FAILED: "발송 실패", DEAD: "발송 중단" };
 
 /** 시스템 상태 (GET /admin/monitoring — MFA 인증 세션 필요). 알림은 '의도 기록'일 뿐 실제 발송 확인이 아니다. */
-export function SystemView() {
-  return useOps() ? <OpsServiceStatus /> : <LiveSystemView />;
+export function SystemView({manualTransfer=false}:{manualTransfer?:boolean}={}) {
+  const ops=useOps();return ops?<OpsServiceStatus/>:manualTransfer?<ManualHealthView/>:<LiveSystemView/>;
 }
 
 function LiveSystemView() {
@@ -160,8 +162,8 @@ function LiveSystemView() {
 }
 
 /** Sheets 연동 실패 이벤트 (GET /admin/outbox?status=DEAD, POST /admin/outbox/{id}/retry). DB가 정본, Sheets는 읽기 전용 미러. */
-export function SheetsView() {
-  return useOps() ? <OpsSheetsView /> : <LiveSheetsView />;
+export function SheetsView({manualTransfer=false}:{manualTransfer?:boolean}={}) {
+  const ops=useOps();return ops?<OpsSheetsView/>:manualTransfer?<ManualCashView/>:<LiveSheetsView/>;
 }
 
 function LiveSheetsView() {

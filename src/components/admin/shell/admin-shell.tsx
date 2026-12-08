@@ -56,7 +56,8 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 /** 설정은 업무 메뉴와 분리해 사이드바 맨 아래(프로필·로그아웃 옆)에 둔다(2차 검수). */
 export const SETTINGS_ITEM: NavItem = { href: "/admin/settings", label: "설정", icon: "gear", owns: ["/admin/audit", "/admin/sheets", "/admin/system", "/admin/payments", "/admin/refunds", "/admin/review-cases"] };
-const ALL_ITEMS = [...NAV_ITEMS, SETTINGS_ITEM];
+export const MANUAL_NAV_ITEMS: NavItem[]=[NAV_ITEMS[0],NAV_ITEMS[2],{href:"/admin/deposits",label:"입금·환불 업무",icon:"card"},NAV_ITEMS[1]];
+const ALL_ITEMS = [...MANUAL_NAV_ITEMS, SETTINGS_ITEM];
 
 function under(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -83,7 +84,7 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
     setNavPath(pathname);
     setOpen(false);
   }
-  const nav=manualTransfer?[...NAV_ITEMS,{href:"/admin/deposits",label:"입금 관리",icon:"card" as const}]:NAV_ITEMS;
+  const nav=manualTransfer?MANUAL_NAV_ITEMS:NAV_ITEMS;
   const current = [...nav,SETTINGS_ITEM].find((i) => isActive(pathname, i.href));
   const doLogout = async () => {
     setLoggingOut(true);
@@ -148,7 +149,7 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
               <path d={open ? "M6 6l12 12M18 6 6 18" : "M4 7h16M4 12h16M4 17h16"} />
             </svg>
           </button>
-          <span className="adm-topbar-title">{current?.label ?? "운영 콘솔"}</span>
+          <span className="adm-topbar-title">{pathname==="/admin/shows"?"회차 관리":current?.label ?? "운영 콘솔"}</span>
           <span className="adm-topbar-spacer" />
           {topbarExtra}
         </header>

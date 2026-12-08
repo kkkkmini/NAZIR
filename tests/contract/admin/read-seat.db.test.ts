@@ -2,6 +2,9 @@ import { afterAll,beforeAll,describe,expect,inject,it } from 'vitest';
 import { cloneTestDb,destroyTestDb,resolveTestServer,type TestDb } from '../schema/helpers/pg';
 import { mkWorld,mkAdmin,mkOrder,mkOrderItem,mkHold,mkPayment } from '../schema/helpers/fixtures';
 import { adminDetail,adminSessionSeats,listAdmin,parseList,parseMockContactSearch,searchMockContacts } from '../../../src/server/admin/queries';
+import {readManualHealth} from "../../../src/server/admin/manual-transfer-health";
+import {setManualTestSales} from "../../../src/server/admin/manual-transfer-sales";
+import {readManualWorkCounts} from "../../../src/server/admin/manual-transfer-worklist";
 import { changeSeat } from '../../../src/server/admin/seat-mutations';
 import { encryptPii } from '../../../src/server/lib/crypto/pii';
 import type { SqlExecutor } from '../../../src/server/db/sql';
@@ -78,4 +81,32 @@ it('finds encrypted mock contacts across DB rows before paging and filters by se
  const result=await searchMockContacts(exec(c),p.query,p.params,()=>keys);
  expect(result.items).toEqual([expect.objectContaining({id:a.id,customerName:'검수고객',contactUnmasked:true})]);expect(result.hasMore).toBe(false);
  const phone=parseMockContactSearch({q:'5678'});expect((await searchMockContacts(exec(c),phone.query,phone.params,()=>keys)).items.map(x=>x.id)).toEqual([a.id]);
+}));
+
+it("isolated manual contact search and work counts exclude PG and preserve masked default",()=>db.rolledBack(async c=>{
+ const w=await mkWorld(c),at=new Date(Date.now()-1260000);
+ const encrypted={customer_name:encryptPii(keys,"orders.customer_name","테스트관리"),customer_phone:encryptPii(keys,"orders.customer_phone","01012345678")};
+ const order=await mkOrder(c,w.ref(w.u1,w.is1),{...encrypted,payment_mode:"MANUAL_TRANSFER",created_at:at,deposit_due_at:new Date(at.getTime()+600000),hold_expires_at:new Date(at.getTime()+1200000)});
+ await mkOrder(c,w.ref(w.u2,w.is2),encrypted);
+ const p=parseList("orders",new URLSearchParams());
+ expect((await searchMockContacts(exec(c),"테스트관리",p,()=>keys,true)).items).toEqual([expect.objectContaining({id:order.id,customerName:"테스트관리",contactUnmasked:true})]);
+ expect(await adminDetail(exec(c),"orders",order.id,()=>keys)).toMatchObject({customerName:"테****"});
+ expect(await adminDetail(exec(c),"orders",order.id,()=>keys,false,true)).toMatchObject({customerName:"테스트관리",paymentMode:"MANUAL_TRANSFER"});
+ expect(await readManualWorkCounts(exec(c))).toMatchObject({pending:1,due:1,reported:0,unresolved:0,refunds:0,requests:0});
+}));
+
+it("manual session pause/resume changes only the sales setting and records audit once",()=>db.rolledBack(async c=>{
+ const w=await mkWorld(c),a=await mkAdmin(c);
+ await c.query("UPDATE show_sessions SET starts_at=clock_timestamp()+interval '2 days',ends_at=clock_timestamp()+interval '2 days 2 hours' WHERE id=$1",[w.s1.id]);
+ expect(await setManualTestSales(exec(c),a.id,w.s1.id,"PAUSED")).toMatchObject({changed:true,salesStatus:"PAUSED"});
+ expect(await setManualTestSales(exec(c),a.id,w.s1.id,"PAUSED")).toMatchObject({changed:false});
+ expect(await setManualTestSales(exec(c),a.id,w.s1.id,"ON_SALE")).toMatchObject({changed:true,salesStatus:"ON_SALE"});
+ expect((await c.query("SELECT count(*)::int AS n FROM admin_audit_logs WHERE target_id=$1 AND action='MANUAL_SALES_CONTROL'",[w.s1.id])).rows[0].n).toBe(2);
+}));
+
+it("manual health reports known inconsistent order/hold/history and never mutates state",()=>db.rolledBack(async c=>{
+ const w=await mkWorld(c),at=new Date(Date.now()-1260000);
+ const o=await mkOrder(c,w.ref(w.u1,w.is1),{payment_mode:"MANUAL_TRANSFER",created_at:at,deposit_due_at:new Date(at.getTime()+600000),hold_expires_at:new Date(at.getTime()+1200000)});
+ expect(await readManualHealth(exec(c))).toMatchObject({orderMismatch:1,missingHistory:1,dueUnreported:1,protectedReported:0});
+ expect((await c.query("SELECT status FROM orders WHERE id=$1",[o.id])).rows[0].status).toBe("PENDING");
 }));

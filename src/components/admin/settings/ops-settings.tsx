@@ -19,8 +19,8 @@ export const SETTINGS_TABS = [
   { href: "/admin/settings", label: "관리자 계정" },
   { href: "/admin/settings/security", label: "보안 설정" },
   { href: "/admin/audit", label: "작업 기록" },
-  { href: "/admin/sheets", label: "Google Sheets 연동" },
-  { href: "/admin/system", label: "서비스 상태·기술 진단" },
+  { href: "/admin/sheets", label: "정산·Sheets" },
+  { href: "/admin/system", label: "서비스 상태" },
 ] as const;
 
 export function SettingsTabs() {

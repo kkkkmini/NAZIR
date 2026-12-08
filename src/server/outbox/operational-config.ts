@@ -18,6 +18,7 @@ export function consistencyEnabled(env:Env):boolean{
   return operationalEnvironment(env)!=="production"&&env.NAZIR_INTERNAL_CONSISTENCY_ENABLED==="true";
 }
 export function operationalDeliveryConfig(env:Env){
+  if(manualTransferPreviewAllowed(env))return manualTransferDeliveryConfig(env);
   if(operationalEnvironment(env)!=="preview"||env.VERCEL_GIT_COMMIT_REF!==INTEGRATION_BRANCH||env.NAZIR_SHEETS_OP_ENABLED!=="true"||env.NAZIR_SHEETS_PILOT_WRITE_ENABLED==="true")return null;
   const db=assertDatabaseMatchesEnv("test",env.DATABASE_URL);
   const orderId=env.NAZIR_SHEETS_OP_ORDER_ID??"";
@@ -33,4 +34,17 @@ export function operationalDeliveryConfig(env:Env){
     !/^\d{1,15}$/.test(sheetId)||!/^\d{1,6}$/.test(capacity)||Number(capacity)<1||Number(capacity)>100000||
     !/^[1-9]\d{0,17}$/.test(sequence)||!clientEmail||!privateKey)throw new Error("SHEETS_OP_TARGET_INVALID");
   return {orderId,dbName:db.database,spreadsheetId,sheetId:Number(sheetId),sheetName:"OrdersV2",rowCapacity:Number(capacity),firstSequence:BigInt(sequence),clientEmail,privateKey,timeoutMs:5000,schema:"v2" as const,environment:"preview" as const};
+}
+
+/** Manual Preview must never inherit old integration target or credentials. One explicitly approved
+ * synthetic manual order in a separate non-human-editable v2 tab. No general production delivery. */
+export function manualTransferDeliveryConfig(env:Env){
+ if(!manualTransferPreviewAllowed(env)||env.NAZIR_TRANSFER_SHEETS_ENABLED!=="true"||env.NAZIR_SHEETS_PILOT_WRITE_ENABLED==="true"||env.NAZIR_SHEETS_OP_ENABLED==="true")return null;
+ const db=assertDatabaseMatchesEnv("test",env.DATABASE_URL);
+ const orderId=env.NAZIR_TRANSFER_SHEETS_ORDER_ID??"",spreadsheetId=env.NAZIR_TRANSFER_SHEETS_SPREADSHEET_ID??"",tab=env.NAZIR_TRANSFER_SHEETS_TAB_ID??"",cap=env.NAZIR_TRANSFER_SHEETS_ROW_CAPACITY??"",seq=env.NAZIR_TRANSFER_SHEETS_FIRST_SEQUENCE??"";
+ const clientEmail=env.NAZIR_TRANSFER_SHEETS_CLIENT_EMAIL,privateKey=env.NAZIR_TRANSFER_SHEETS_PRIVATE_KEY;
+ if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(orderId)||orderId===env.NAZIR_SHEETS_OP_ORDER_ID||orderId===env.NAZIR_SHEETS_PILOT_ORDER_ID||
+ !/^[A-Za-z0-9_-]+$/.test(spreadsheetId)||spreadsheetId!==env.NAZIR_TRANSFER_SHEETS_APPROVED_SPREADSHEET_ID||[env.GOOGLE_SHEETS_SPREADSHEET_ID,env.NAZIR_SHEETS_PILOT_APPROVED_SPREADSHEET_ID,env.NAZIR_SHEETS_OP_APPROVED_SPREADSHEET_ID,env.NAZIR_SHEETS_OP_SPREADSHEET_ID].includes(spreadsheetId)||
+ !/^\d{1,15}$/.test(tab)||!Number.isSafeInteger(Number(tab))||!/^\d{1,6}$/.test(cap)||Number(cap)<1||Number(cap)>100000||!/^[1-9]\d{0,17}$/.test(seq)||!clientEmail||!privateKey)throw Error("TRANSFER_SHEETS_TARGET_INVALID");
+ return {orderId,dbName:db.database,spreadsheetId,sheetId:Number(tab),sheetName:"ManualOrdersV2",rowCapacity:Number(cap),firstSequence:BigInt(seq),clientEmail,privateKey,timeoutMs:5000,schema:"v2" as const,environment:"preview" as const};
 }

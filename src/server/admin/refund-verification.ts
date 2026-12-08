@@ -57,6 +57,8 @@ export async function recordPgExecution(tx:SqlExecutor,id:string,adminId:string,
   const [row]=await tx<{status:string;provider_refund_id:string|null;pg_executed_by_admin_id:string|null}>(`SELECT status,provider_refund_id,pg_executed_by_admin_id FROM refunds WHERE id=$1::uuid FOR UPDATE`,[id]);
   if(!row||!payment)throw missing();
   if(payment.status!=='SUCCEEDED')throw conflict();
+  const [mode]=await tx<{provider:string}>(`SELECT provider FROM payments WHERE id=$1::uuid`,[ref.payment_id]);
+  if(mode?.provider==='MANUAL_TRANSFER')throw new AppError('INVALID_STATE_TRANSITION','수동 계좌이체 환불은 PG 실행으로 기록할 수 없습니다.');
   if(row.status==='VERIFYING'&&row.pg_executed_by_admin_id!==null&&row.provider_refund_id===providerRefundId)return {id,status:'VERIFYING',changed:false,verification:'PENDING'};
   if(row.status!=='REQUESTED'||row.provider_refund_id!==null||row.pg_executed_by_admin_id!==null)throw conflict();
   const approval=await tx(`SELECT a.id FROM admin_audit_logs a JOIN refunds r ON r.id=a.target_id WHERE a.action='REFUND_APPROVE' AND a.target_type='REFUND' AND r.id=$1::uuid AND a.after_data->>'totalAmount'=r.total_amount::text`,[id]);
