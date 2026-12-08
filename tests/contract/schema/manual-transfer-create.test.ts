@@ -9,6 +9,7 @@ import {createOrder,parseCreateOrderBody} from "../../../src/server/booking/crea
 import {idempotencyKeyHash} from "../../../src/server/booking/idempotency";
 import {sha256Hex} from "../../../src/server/lib/crypto/hmac";
 import {reportTransfer} from "../../../src/server/booking/manual-transfer-report";
+import {claimExceptionReturn,verifyExceptionReturn} from "../../../src/server/admin/manual-transfer-exception-return";
 import {recordTransferIntake,listTransferIntakes} from "../../../src/server/admin/manual-transfer-intake";
 import {runBookingTx} from "../../../src/server/booking/tx";
 import {prepareManualTestRefund,claimManualTestRefund,verifyManualTestRefund} from "../../../src/server/admin/manual-transfer-refund";
@@ -58,6 +59,18 @@ it("creates one real manual order with immutable 10/20 window, report, bank appr
  await expect(verify({...outgoing,amountWon:39999})).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
  expect(await verify(outgoing)).toMatchObject({status:"COMPLETED",changed:true,orderStatus:"REFUNDED",releasedSeats:1});
  expect(await verify(outgoing)).toMatchObject({status:"COMPLETED",changed:false,releasedSeats:0});
+ const review=(await listTransferReceiptReviews(fx.q,a.body.orderId)).items.find(r=>r.reason==="ALREADY_PAID")!;
+ const claimExtra=()=>runBookingTx(fx.txDeps(),{name:"test.exception.claim",fn:tx=>claimExceptionReturn(tx,admin.id,a.body.orderId,review.receiptId,"test")});
+ expect(await claimExtra()).toEqual({status:"VERIFYING",changed:true});
+ expect(await claimExtra()).toEqual({status:"VERIFYING",changed:false});
+ await fx.q("SELECT pg_sleep(0.01)");
+ const outgoingExtra={...outgoing,sentAt:new Date().toISOString()};
+ const verifyExtra=(input:typeof outgoingExtra)=>runBookingTx(fx.txDeps(),{name:"test.exception.verify",fn:tx=>verifyExceptionReturn(tx,admin.id,a.body.orderId,review.receiptId,"test",input)});
+ await expect(verifyExtra(outgoingExtra)).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+ const validExtra={...outgoingExtra,transactionReference:randomUUID()};
+ expect(await verifyExtra(validExtra)).toEqual({status:"COMPLETED",changed:true});
+ expect(await verifyExtra(validExtra)).toEqual({status:"COMPLETED",changed:false});
+ expect((await fx.state(a.body.orderId)).status).toBe("REFUNDED");
  const [money]=await fx.q("SELECT refunded_amount::text,provider_payment_id FROM payments WHERE id=$1",[paid.id]);expect(money).toMatchObject({refunded_amount:"40000",provider_payment_id:null});
  const [done]=await fx.q("SELECT provider_refund_id,pg_executed_by_admin_id,status FROM refunds WHERE id=$1",[refund.id]);expect(done).toMatchObject({provider_refund_id:null,pg_executed_by_admin_id:null,status:"COMPLETED"});
 });
