@@ -70,6 +70,7 @@ it("creates one real manual order with immutable 10/20 window, report, bank appr
  const validExtra={...outgoingExtra,transactionReference:randomUUID()};
  expect(await verifyExtra(validExtra)).toEqual({status:"COMPLETED",changed:true});
  expect(await verifyExtra(validExtra)).toEqual({status:"COMPLETED",changed:false});
+ expect(await listTransferReceiptReviews(fx.q,a.body.orderId)).toMatchObject({items:[{returnStatus:"COMPLETED"}]});
  expect((await fx.state(a.body.orderId)).status).toBe("REFUNDED");
  const [money]=await fx.q("SELECT refunded_amount::text,provider_payment_id FROM payments WHERE id=$1",[paid.id]);expect(money).toMatchObject({refunded_amount:"40000",provider_payment_id:null});
  const [done]=await fx.q("SELECT provider_refund_id,pg_executed_by_admin_id,status FROM refunds WHERE id=$1",[refund.id]);expect(done).toMatchObject({provider_refund_id:null,pg_executed_by_admin_id:null,status:"COMPLETED"});
@@ -90,7 +91,7 @@ it("records mismatched observed receipts without sale or duplicated review recor
  const [counts]=await fx.q("SELECT (SELECT count(*)::int FROM payments WHERE order_id=$1) AS payments,(SELECT count(*)::int FROM admin_audit_logs WHERE target_id=$1 AND action='BANK_RECEIPT_REVIEW_REQUIRED') AS reviews",[a.body.orderId]);expect(counts).toMatchObject({payments:0,reviews:1});
  const review=await listTransferReceiptReviews(fx.q,a.body.orderId);
  expect(review).toMatchObject({hasMore:false,items:[{reason:"UNDERPAID",amountWon:"30000",allocation:"UNALLOCATED",receiptId:(result as {receiptId:string}).receiptId}]});
- expect(Object.keys(review.items[0]).sort()).toEqual(["allocation","amountWon","id","reason","receiptId","receivedAt","recordedAt"].sort());
+ expect(Object.keys(review.items[0]).sort()).toEqual(["allocation","amountWon","id","reason","receiptId","receivedAt","recordedAt","returnStatus","returnEligible"].sort());
  expect(await listTransferReceiptReviews(fx.q,randomUUID())).toEqual({items:[],hasMore:false});
  const other=await fx.world({prices:[30000]});const otherSubject=await mkSubject(db,{subject_key_type:"KAKAO"});const otherPerson=await fx.person({subjectId:otherSubject.id,provider:"KAKAO"});
  const b=await createOrder({...fx.orderDeps(),allowManualTransfer:true},{sessionTokenHash:sha256Hex(otherPerson.token),bindingHash:sha256Hex(otherPerson.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:other.sessionId,sessionSeatIds:other.seats}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"}});

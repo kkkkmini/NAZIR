@@ -3,14 +3,14 @@ import {useState,useEffect,useRef} from "react";
 import {adminClient} from "../api/client";
 import {useAdminSession} from "../shell/session";
 type Row={id:string;status:string;order_number:string;total_amount:string;customerName:string|null;customerPhone:string|null;depositSenderName:string|null;deposit_due_at:string;hold_expires_at:string;deposit_reported_at:string|null;server_now:string;phase:string};
-type Review={id:string;receiptId:string;reason:string;amountWon:string;receivedAt:string;recordedAt:string;allocation:"UNALLOCATED"|"THIS_ORDER"|"OTHER_ORDER"};
+type Review={id:string;receiptId:string;reason:string;amountWon:string;receivedAt:string;recordedAt:string;allocation:"UNALLOCATED"|"THIS_ORDER"|"OTHER_ORDER";returnStatus:"NONE"|"VERIFYING"|"COMPLETED";returnEligible:boolean};
 type Reviews={items:Review[];hasMore:boolean};
 const ALLOCATION:Record<Review["allocation"],string>={UNALLOCATED:"결제 미연결",THIS_ORDER:"이 주문의 결제에 연결됨",OTHER_ORDER:"다른 주문의 결제에 연결됨"};
 type Intake={id:string;kind:"CANCELLATION"|"REFUND";receivedAt:string;recordedAt:string};
 type Intakes={items:Intake[];hasMore:boolean};
 type Result={kind:"sold"|"already_applied"|"exception";reason?:string;receiptId?:string};
 const PHASE:Record<string,string>={REPORTED:"입금 신고 접수 · 실제 입금 확인 필요",DEPOSIT_OPEN:"입금 대기",REPORT_ONLY:"입금 시간 종료 · 신고만 가능",RELEASE_DUE:"좌석 반환 대상",CLOSED:"처리 종료"};
-const REASON:Record<string,string>={LATE:"입금 기한 경과",EARLY:"주문 생성 이전 입금",UNDERPAID:"입금 금액 부족",OVERPAID:"입금 금액 초과",SEATS_RELEASED:"좌석 보호 종료 또는 발권 불가",ALREADY_PAID:"이미 결제된 주문",RECEIPT_ALLOCATED:"다른 주문에 연결된 거래",ACCOUNT_MISMATCH:"수납 계좌 불일치",RECEIPT_REVIEW_OTHER_ORDER:"다른 주문에서도 검토된 거래 · 자동 승인 불가",FUTURE:"미래 입금 시각"};
+const REASON:Record<string,string>={LATE:"입금 기한 경과",EARLY:"주문 생성 이전 입금",UNDERPAID:"입금 금액 부족",OVERPAID:"입금 금액 초과",SEATS_RELEASED:"좌석 보호 종료 또는 발권 불가",ALREADY_PAID:"이미 결제된 주문",RECEIPT_ALLOCATED:"다른 주문에 연결된 거래",ACCOUNT_MISMATCH:"수납 계좌 불일치",RECEIPT_REVIEW_OTHER_ORDER:"다른 주문에서도 검토된 거래 · 자동 승인 불가",RECEIPT_RETURN_CLAIMED:"반환 처리 시작된 입금 · 발권 금지",FUTURE:"미래 입금 시각"};
 const won=(v:string)=>Number(v).toLocaleString("ko-KR")+"원";
 const date=(v:string)=>new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"});
 const errorText=(e:unknown)=>e instanceof Error?e.message:"요청을 처리하지 못했습니다.";
@@ -24,8 +24,8 @@ export function ManualTransferPanel({orderId,onChanged}:{orderId:string;onChange
  {!row&&!error&&<p>계좌이체 주문 정보를 확인 중입니다.</p>}
  {row&&<><strong>{row.status==="PAID"?"입금 확인 및 발권 완료":PHASE[row.phase]??row.status}</strong><dl className="adm-dl"><dt>예매자</dt><dd>{row.customerName??"—"} · {row.customerPhone??"—"}</dd><dt>입금자명</dt><dd>{row.depositSenderName??"—"}</dd><dt>입금 예정 금액</dt><dd>{won(row.total_amount)}</dd><dt>입금 기한</dt><dd>{date(row.deposit_due_at)}</dd><dt>입금 신고</dt><dd>{row.deposit_reported_at?date(row.deposit_reported_at):"신고 없음"}</dd></dl>
  {reviews&&reviews.items.length>0&&<section aria-label="입금 예외 기록" className="flex flex-col gap-2">
- <h3 className="font-semibold">입금 예외 기록</h3><p>과거에 확인한 거래입니다. 결제 연결 여부만 표시하며 환불 또는 예외 해결 완료를 뜻하지 않습니다.</p>
- {reviews.items.map(r=><article key={r.id} className="rounded border p-3"><strong>{REASON[r.reason]??"입금 검토 필요"} · {won(r.amountWon)}</strong><p>입금 {date(r.receivedAt)} · 기록 {date(r.recordedAt)}</p><p>{ALLOCATION[r.allocation]??"결제 연결 상태 확인 필요"}</p><p className="muted break-all">입금 기록 ID: {r.receiptId}</p></article>)}
+ <h3 className="font-semibold">입금 예외 기록</h3><p>확인한 입금 예외입니다. 미연결 거래의 반환은 티켓 환불과 별개입니다.</p>
+ {reviews.items.map(r=><article key={r.id} className="rounded border p-3"><strong>{REASON[r.reason]??"입금 검토 필요"} · {won(r.amountWon)}</strong><p>입금 {date(r.receivedAt)} · 기록 {date(r.recordedAt)}</p><p>{ALLOCATION[r.allocation]??"결제 연결 상태 확인 필요"}</p><p className="muted break-all">입금 기록 ID: {r.receiptId}</p>{reviews.items.find(x=>x.receiptId===r.receiptId)?.id===r.id&&<ExceptionReturn key={r.receiptId+":"+r.returnStatus} orderId={row.id} review={r} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}</article>)}
  {reviews.hasMore&&<p>최근 50건만 표시합니다. 추가 기록은 감사 로그에서 확인해 주세요.</p>}</section>}
  <RequestIntake key={"intake:"+row.id} row={row} intakes={intakes} done={m=>{setNotice(m);setRefresh(n=>n+1);}}/>
  {row.status==="PENDING"&&row.phase==="RELEASE_DUE"&&<ExpireDue orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
@@ -97,4 +97,15 @@ function ExpireDue({orderId,done}:{orderId:string;done:(m:string)=>void}){
  else setError("자동 반환할 수 없는 주문입니다. 입금·좌석 상태를 검토해 주세요.");
  }catch(e){setError(errorText(e));}finally{lock.current=false;setBusy(false);}}
  return <div className="rounded border p-3 flex flex-col gap-2"><p>20분 보호 시간이 끝난 미신고 주문입니다. 입금 신고가 접수됐다면 서버가 반환을 차단합니다.</p><button className="adm-btn" type="button" disabled={busy} onClick={()=>void expire()}>{busy?"확인 중…":"만료 확인 및 좌석 반환"}</button>{error&&<p role="alert">{error}</p>}</div>;
+}
+
+function ExceptionReturn({orderId,review:r,done}:{orderId:string;review:Review;done:(m:string)=>void}){
+ const [checked,setChecked]=useState(false),[reference,setReference]=useState(""),[amount,setAmount]=useState(""),[time,setTime]=useState(""),[busy,setBusy]=useState(false),[sent,setSent]=useState(false),[error,setError]=useState("");const lock=useRef(false);
+ async function act(){if(lock.current||!checked||sent)return;lock.current=true;setBusy(true);setError("");
+ try{const action=r.returnStatus==="NONE"?"claim":"verify";const result=await adminClient().request<{status:string;changed:boolean}>("/admin/manual-transfer/exception-return",{method:"POST",body:{action,orderId,receiptId:r.receiptId,...(action==="verify"?{transactionReference:reference,amountWon:Number(amount),sentAt:new Date((time.length===16?time+":00":time)+"+09:00").toISOString()}:{})}});setSent(true);done(result.status==="COMPLETED"?"예외 입금 반환 증빙 기록 완료 · 기존 주문 및 티켓은 변경하지 않았습니다.":"반환 처리 시작 기록 · 실제 송금 금지");}catch(e){setError(errorText(e)+" 결과가 불확실하면 다시 송금하지 마세요.");}finally{lock.current=false;setBusy(false);}}
+ if(r.returnStatus==="COMPLETED")return <p className="font-semibold">미연결 입금 반환 완료 (테스트 기록)</p>;
+ if(!r.returnEligible)return <p>주문·입금 연결 또는 주문 종료 상태를 검토해야 합니다. 반환 처리 불가.</p>;
+ return <details><summary>{r.returnStatus==="NONE"?"미연결 입금 반환 처리":"반환 증빙 확인"}</summary><form className="flex flex-col gap-2 pt-2" onSubmit={e=>{e.preventDefault();void act();}}><p>격리 테스트 전용 · 실제 송금 금지. 반환 대상 {won(r.amountWon)}</p>
+ {r.returnStatus==="VERIFYING"&&<><label>송금 참조번호<input className="adm-input block w-full" required maxLength={100} value={reference} disabled={busy||sent} onChange={e=>{setReference(e.target.value);setChecked(false);}}/></label><label>송금 금액(원)<input type="number" min="1" step="1" required className="adm-input block w-full" value={amount} disabled={busy||sent} onChange={e=>{setAmount(e.target.value);setChecked(false);}}/></label><label>송금 시각(한국 시간)<input type="datetime-local" step="1" required className="adm-input block w-full" value={time} disabled={busy||sent} onChange={e=>{setTime(e.target.value);setChecked(false);}}/></label></>}
+ <label><input type="checkbox" checked={checked} disabled={busy||sent} onChange={e=>setChecked(e.target.checked)}/> 대상 입금과 {r.returnStatus==="NONE"?"반환 처리 시작":"테스트 반환 증빙"}을 확인했습니다.</label><button className="adm-btn" type="submit" disabled={busy||sent||!checked||(r.returnStatus==="VERIFYING"&&Number(amount)!==Number(r.amountWon))}>{busy?"처리 중…":r.returnStatus==="NONE"?"반환 처리 시작":"반환 증빙 기록 완료"}</button>{error&&<p role="alert">{error}</p>}</form></details>;
 }
