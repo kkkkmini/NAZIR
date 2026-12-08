@@ -125,9 +125,9 @@ async function endPending(
 }
 
 /** The expireOrder body, for callers that already run inside a booking transaction they own entirely. */
-async function expireInTx(tx: SqlExecutor, orderId: string, source: OrderEndSource): Promise<ExpireOutcome> {
+async function expireInTx(tx: SqlExecutor, orderId: string, source: OrderEndSource, manualOnly=false): Promise<ExpireOutcome> {
   const o = await lockOrder(tx, orderId);
-  if (!o) return { kind: "not_found", orderId };
+  if (!o || (manualOnly && o.payment_mode!=="MANUAL_TRANSFER")) return { kind: "not_found", orderId };
   if (o.status !== "PENDING") return { kind: "not_pending", orderId, status: o.status };
   if (!o.due || o.deposit_reported_at != null) return { kind: "not_due", orderId };
   const p = await lockPayments(tx, orderId);
@@ -181,4 +181,12 @@ export async function cancelOrder(deps: BookingTxDeps, orderId: string, session:
       return summary(to);
     },
   });
+}
+
+/** Explicit operator fallback in isolated manual-transfer rehearsal. Same expiry guards as the scheduled job.
+ * Caller must authenticate and authorize the operator in the SAME transaction. Never releases a timely report. */
+export async function expireManualTransferInTx(tx:SqlExecutor,orderId:string,adminId:string):Promise<ExpireOutcome>{
+ const result=await expireInTx(tx,orderId,"SYSTEM",true);
+ if(result.kind==="expired")await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_TRANSFER_EXPIRED','ORDER',$2::uuid,jsonb_build_object('releasedSeats',$3::int)) RETURNING id`,[adminId,orderId,result.seats]);
+ return result;
 }

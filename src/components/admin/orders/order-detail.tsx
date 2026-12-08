@@ -167,7 +167,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
             </div>
           </section>
 
-          {manualTransfer?<ManualRefundPanel key={o.id} orderId={o.id} onChanged={detail.reload}/>:<section className="adm-panel">
+          {manualTransfer?<ManualRefundPanel key={o.id+":"+o.status+":"+o.refunds.length} orderId={o.id} onChanged={detail.reload}/>:<section className="adm-panel">
             <div className="adm-panel-head">
               <h2>환불</h2>
               <span className="muted">{o.refunds.length}건</span>

@@ -4,6 +4,7 @@ import {decryptPii,type PiiField} from "../lib/crypto/pii";
 import type {Keyring} from "../lib/secrets";
 import {UUID} from "../payments/tx-common";
 import {recordBankReceiptInTx,approveBankReceiptInTx,confirmBankReceiptInTx} from "../booking/manual-transfer-settlement";
+import {expireManualTransferInTx} from "../booking/order-lifecycle";
 import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./manual-transfer-intake";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
 import {requireAdminInTx} from "./session-store";
@@ -89,5 +90,22 @@ export async function handleTransferIntake(request:Request,deps:TransferAdminDep
  return recordTransferIntake(tx,admin.id,input);
  });
  return data===null?unauthorized():response(data,200);
+ }catch(e){return failure(e);}
+}
+
+/** Operator fallback; cannot shorten the protection window or release reported holds. */
+export async function handleTransferExpiry(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
+ if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).join(",")!=="orderId")throw invalid();
+ const {orderId}=raw as Record<string,unknown>;if(typeof orderId!=="string"||!UUID.test(orderId))throw invalid();
+ const result=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);
+ return admin?expireManualTransferInTx(tx,orderId,admin.id):null;
+ });
+ return result===null?unauthorized():response(result,200);
  }catch(e){return failure(e);}
 }

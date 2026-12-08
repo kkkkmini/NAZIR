@@ -27,7 +27,8 @@ export function ManualTransferPanel({orderId,onChanged}:{orderId:string;onChange
  <h3 className="font-semibold">입금 예외 기록</h3><p>과거에 확인한 거래입니다. 결제 연결 여부만 표시하며 환불 또는 예외 해결 완료를 뜻하지 않습니다.</p>
  {reviews.items.map(r=><article key={r.id} className="rounded border p-3"><strong>{REASON[r.reason]??"입금 검토 필요"} · {won(r.amountWon)}</strong><p>입금 {date(r.receivedAt)} · 기록 {date(r.recordedAt)}</p><p>{ALLOCATION[r.allocation]??"결제 연결 상태 확인 필요"}</p><p className="muted break-all">입금 기록 ID: {r.receiptId}</p></article>)}
  {reviews.hasMore&&<p>최근 50건만 표시합니다. 추가 기록은 감사 로그에서 확인해 주세요.</p>}</section>}
- <RequestIntake key={row.id} row={row} intakes={intakes} done={m=>{setNotice(m);setRefresh(n=>n+1);}}/>
+ <RequestIntake key={"intake:"+row.id} row={row} intakes={intakes} done={m=>{setNotice(m);setRefresh(n=>n+1);}}/>
+ {row.status==="PENDING"&&row.phase==="RELEASE_DUE"&&<ExpireDue orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
  {row.status==="PENDING"?<ConfirmReceipt key={row.id} row={row} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>:<>
  <p>{row.status==="PAID"?"이미 발권된 주문입니다. 추가 입금은 예외로 기록하고 자동 발권하지 않습니다.":"종료된 주문에 대한 입금은 예외로 기록하며 좌석을 다시 확보하거나 발권하지 않습니다."}</p>
  <details><summary>추가·지연 입금 기록</summary><ConfirmReceipt key={row.id} row={row} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/></details></>}
@@ -83,4 +84,17 @@ function RequestIntake({row,intakes,done}:{row:Row;intakes:Intakes|null;done:(m:
  {error&&<p role="alert">{error}</p>}
  <button type="submit" className="adm-btn" disabled={busy||!verified}>{busy?"저장 중…":"접수 기록 저장"}</button>
  </form></details></section>;
+}
+
+function ExpireDue({orderId,done}:{orderId:string;done:(m:string)=>void}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ const lock=useRef(false);
+ async function expire(){if(lock.current)return;lock.current=true;setBusy(true);setError("");
+ try{const result=await adminClient().request<{kind:string;seats?:number}>("/admin/manual-transfer/expire",{method:"POST",body:{orderId}});
+ if(result.kind==="expired")done(`보호 시간 종료 · ${result.seats??0}석 반환 완료`);
+ else if(result.kind==="not_due")done("보호 시간 또는 입금 신고 상태가 바뀌었습니다. 좌석을 반환하지 않았습니다.");
+ else if(result.kind==="not_pending")done("이미 주문 상태가 변경되었습니다. 새로 확인합니다.");
+ else setError("자동 반환할 수 없는 주문입니다. 입금·좌석 상태를 검토해 주세요.");
+ }catch(e){setError(errorText(e));}finally{lock.current=false;setBusy(false);}}
+ return <div className="rounded border p-3 flex flex-col gap-2"><p>20분 보호 시간이 끝난 미신고 주문입니다. 입금 신고가 접수됐다면 서버가 반환을 차단합니다.</p><button className="adm-btn" type="button" disabled={busy} onClick={()=>void expire()}>{busy?"확인 중…":"만료 확인 및 좌석 반환"}</button>{error&&<p role="alert">{error}</p>}</div>;
 }

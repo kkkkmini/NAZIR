@@ -1,6 +1,7 @@
 import {afterAll,beforeAll,expect,inject,it} from "vitest";
 import {cloneTestDb,destroyTestDb,resolveTestServer,type TestDb} from "./helpers/pg";
 import {mkWorld,mkOrder,mkOrderItem,mkHold,expectDbError,mkPayment,mkAdmin,checkAtCommit} from "./helpers/fixtures";
+import {expireManualTransferInTx} from "../../../src/server/booking/order-lifecycle";
 import {reportTransferInTx} from "../../../src/server/booking/manual-transfer-report";
 import {recordBankReceiptInTx,approveBankReceiptInTx} from "../../../src/server/booking/manual-transfer-settlement";
 import type {SqlExecutor} from "../../../src/server/db/sql";
@@ -67,4 +68,23 @@ it("rejects wrong account, late payment and expired unreported orders without is
  const timely=await recordBankReceiptInTx(exec(c),admin.id,{accountAlias:"test-account",transactionReference:"unreported-bank-reference",amountWon:40000,receivedAt:new Date(Date.now()-1000000).toISOString()});
  expect(await approveBankReceiptInTx(exec(c),admin.id,expired.o.id,timely.receiptId,"test-account")).toMatchObject({kind:"exception",reason:"SEATS_RELEASED"});
  expect((await c.query("SELECT count(*)::int AS n FROM payments WHERE order_id=ANY($1::uuid[])",[[o.id,expired.o.id]])).rows[0].n).toBe(0);
+}));
+
+it("operator expiry releases only due unreported manual orders and is idempotent",()=>db.rolledBack(async c=>{
+ const admin=await mkAdmin(c);
+ const due=await fixture(c,1260000);
+ await c.query("UPDATE purchase_quotas SET counted_seats=1 WHERE identity_subject_id=$1 AND show_session_id=$2",[due.w.u1.id,due.w.s1.id]);
+ const fresh=await fixture(c,660000);
+ expect(await expireManualTransferInTx(exec(c),fresh.o.id,admin.id)).toMatchObject({kind:"not_due"});
+ const reported=await fixture(c,1260000);
+ await c.query("UPDATE orders SET deposit_reported_at=created_at+interval '11 minutes' WHERE id=$1",[reported.o.id]);
+ await c.query("UPDATE seat_holds SET status='CONFIRMING' WHERE order_id=$1",[reported.o.id]);
+ expect(await expireManualTransferInTx(exec(c),reported.o.id,admin.id)).toMatchObject({kind:"not_due"});
+ expect(await expireManualTransferInTx(exec(c),due.o.id,admin.id)).toMatchObject({kind:"expired",seats:1});
+ expect(await expireManualTransferInTx(exec(c),due.o.id,admin.id)).toMatchObject({kind:"not_pending",status:"EXPIRED"});
+ const {rows:[state]}=await c.query("SELECT o.status,h.status AS hold,q.counted_seats FROM orders o JOIN seat_holds h ON h.order_id=o.id JOIN purchase_quotas q ON q.identity_subject_id=o.identity_subject_id AND q.show_session_id=o.show_session_id WHERE o.id=$1",[due.o.id]);
+ expect(state).toMatchObject({status:"EXPIRED",hold:"EXPIRED",counted_seats:0});
+ expect((await c.query("SELECT status FROM seat_holds WHERE order_id=$1",[reported.o.id])).rows[0].status).toBe("CONFIRMING");
+ const pg=await mkOrder(c,fresh.w.ref(fresh.w.u2,fresh.w.is2),{hold_expires_at:new Date(Date.now()-1000)});
+ expect(await expireManualTransferInTx(exec(c),pg.id,admin.id)).toMatchObject({kind:"not_found"});
 }));
