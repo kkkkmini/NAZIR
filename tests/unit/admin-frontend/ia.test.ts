@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { CASE_TYPE } from "@/components/admin/model/labels";
 import { caseGuide, paymentCause } from "@/components/admin/orders/order-inline";
-import { isActive, NAV_ITEMS, SETTINGS_ITEM } from "@/components/admin/shell/admin-shell";
+import { isActive, NAV_ITEMS, MANUAL_NAV_ITEMS, SETTINGS_ITEM } from "@/components/admin/shell/admin-shell";
 import { SETTINGS_TABS } from "@/components/admin/settings/ops-settings";
 
 describe("A-2 페이지 계층(IA)", () => {
   it("주 메뉴는 대시보드·좌석 관리·예매 관리, 하단은 설정", () => {
     expect(NAV_ITEMS.map((n) => n.label)).toEqual(["대시보드", "좌석 관리", "예매 관리"]);
     expect(SETTINGS_ITEM.label).toBe("설정");
-    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(["관리자 계정", "보안 설정", "작업 기록", "Google Sheets 연동", "서비스 상태·기술 진단"]);
+    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(["관리자 계정", "보안 설정", "작업 기록", "정산·Sheets", "서비스 상태"]);
+  });
+  it("계좌이체 메뉴는 운영 순서대로 배치하고 업무 목록을 활성화한다",()=>{
+    expect(MANUAL_NAV_ITEMS.map(n=>n.href)).toEqual(["/admin","/admin/orders","/admin/deposits","/admin/seats"]);
+    expect(isActive("/admin/deposits","/admin/deposits")).toBe(true);
+    expect(isActive("/admin/deposits","/admin/orders")).toBe(false);
+    expect(SETTINGS_TABS.map(t=>t.href)).toEqual(["/admin/settings","/admin/settings/security","/admin/audit","/admin/sheets","/admin/system"]);
   });
   it("전체 결제·환불·사안 원장은 기술 진단(설정) 소속 — 예매 관리 메뉴가 켜지지 않는다", () => {
     for (const p of ["/admin/payments", "/admin/payments/x", "/admin/refunds", "/admin/review-cases", "/admin/review-cases/x"]) {

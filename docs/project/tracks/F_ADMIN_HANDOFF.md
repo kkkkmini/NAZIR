@@ -80,3 +80,6 @@ A22 9e660731564eb4c55b87cef5f8de759cea1844c2 CI 48054681018 success. A23 9fb0b3e
 
 ## A25: audit, cash and operational diagnostics UX
 A23 9fb0b3e95e388ae3f8c62ef3d8305f8369b2fb94 CI 48054894061 success. A24 76ce92cf2acba4307c9902836a22f5bb5fbb2202 CI pending. Audit uses shared search, mobile table, readable order/seat labels; resolves refund and explicitly bound receipt-return audit to canonical order, keeps allowlist and no evidence hash. Cash report adds authorized order ID for direct link (CSV keys unchanged), places receipt ledger before diagnostic Sheets summary, clearly separates unverified external connection. Health shows explicit checks/results, avoids implying running jobs. Settings labels shortened. No changes to financial logic, permissions, real integration or deployment. Exact SHA from commit, CI pending.
+
+## A26: navigation contract alignment before integration
+A24 76ce92cf2acba4307c9902836a22f5bb5fbb2202 CI 48055468509 success; A25 33c31feee313752bfc23ddd98ee3fa2bc0594ea4 CI 48055692101 DB success, check failed only legacy IA label assertion (1429/1430 passed). Align expectation with deliberately renamed tabs; retain all path assertions and add manual menu ordering and activation test. No policy or deployment changes. Exact SHA from commit; CI pending.
