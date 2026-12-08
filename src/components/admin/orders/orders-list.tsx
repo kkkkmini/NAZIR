@@ -9,6 +9,8 @@ import { BookingSearch } from "./booking-search";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { ORDER_STATUSES } from "../api/types";
 import { formatDateTime, formatWon, ORDER_NUMBER_RE, UUID_RE } from "../model/format";
+import {manualStatus} from "../model/manual-order-ux";
+import {Badge} from "../ui/primitives";
 import { ORDER_STATUS, labelOf } from "../model/labels";
 import { useAsync } from "../ui/hooks";
 import Link, { useAdminRouter } from "../ui/link";
@@ -174,12 +176,11 @@ function LiveOrdersList() {
                         {o.orderNumber}
                       </Link>
                       <span className="adm-only-mobile">
-                        <StatusBadge map={ORDER_STATUS} value={o.status} />
+                        {o.paymentMode==="MANUAL_TRANSFER"?<Badge tone={manualStatus(o).tone}>{manualStatus(o).label}</Badge>:<StatusBadge map={ORDER_STATUS} value={o.status} />}
                       </span>
                     </td>
                     <td data-label="상태" className="adm-hide-mobile">
-                      <StatusBadge map={ORDER_STATUS} value={o.status} />
-                      {o.paymentMode==="MANUAL_TRANSFER"&&o.status==="PENDING"&&<small className="block muted">{o.depositReportedAt?"입금 신고 · 확인 필요":o.holdExpiresAt&&o.serverNow&&Date.parse(o.holdExpiresAt)<=Date.parse(o.serverNow)?"만료 대상":"미신고"}</small>}
+                      {o.paymentMode==="MANUAL_TRANSFER"?<Badge tone={manualStatus(o).tone}>{manualStatus(o).label}</Badge>:<StatusBadge map={ORDER_STATUS} value={o.status} />}
                     </td>
                     <td data-label="예매자">{o.customerName ?? <span className="muted">—</span>}</td>
                     <td data-label="연락처" className="mono">

@@ -83,7 +83,7 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
     setNavPath(pathname);
     setOpen(false);
   }
-  const nav=manualTransfer?[...NAV_ITEMS,{href:"/admin/deposits",label:"입금·환불 업무",icon:"card" as const}]:NAV_ITEMS;
+  const nav=manualTransfer?[NAV_ITEMS[0],NAV_ITEMS[2],{href:"/admin/deposits",label:"입금·환불 업무",icon:"card" as const},NAV_ITEMS[1]]:NAV_ITEMS;
   const current = [...nav,SETTINGS_ITEM].find((i) => isActive(pathname, i.href));
   const doLogout = async () => {
     setLoggingOut(true);

@@ -2808,3 +2808,14 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm-manual-order details>summary {cursor:pointer;font-weight:600;padding:6px 0}
 @media(max-width:900px){.adm-manual-layout {grid-template-columns:minmax(0,1fr)}.adm-manual-context {grid-row:1;grid-template-columns:repeat(2,minmax(0,1fr))}.adm-manual-context>a {grid-column:1/-1}.adm-manual-facts {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.adm-manual-context,.adm-manual-form {grid-template-columns:minmax(0,1fr)}.adm-manual-context .adm-manual-seat-list {grid-template-columns:repeat(2,minmax(0,1fr))}.adm-manual-facts>div {padding:9px}.adm-manual-form {padding:10px}}
+
+/* Manual worklists share standard finder/table primitives. */
+.adm-work-cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.adm-work-card {text-align:left;display:grid;gap:6px;border:1px solid var(--adm-line);border-radius:var(--adm-radius);background:var(--adm-panel);padding:14px;color:var(--adm-text);cursor:pointer}
+.adm-work-card:hover,.adm-work-card[aria-pressed=true] {border-color:var(--adm-text);background:var(--adm-bg)}
+.adm-work-card span {font-size:13px;font-weight:600}.adm-work-card strong {font-size:24px;font-variant-numeric:tabular-nums}.adm-work-card small {color:var(--adm-text-3);font-size:12px}
+.adm-work-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}
+.adm-work-overview .adm-tasks {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.adm-work-overview .adm-task {height:100%;min-width:0}
+.adm-manual-sales {margin-top:16px;min-width:0}
+@media(max-width:1050px){.adm-work-overview .adm-tasks,.adm-work-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -99,6 +99,7 @@ function LiveDashboard({manualTransfer}:{manualTransfer:boolean}) {
           <span>{sessions.length}회차</span>
         </div>
       )}
+      {manualTransfer&&<section className="adm-panel adm-work-overview"><div className="adm-panel-head"><h2>오늘 처리할 업무</h2><span className="adm-spacer"/><Link className="adm-link" href="/admin/deposits">업무 전체 보기</Link></div><div className="adm-panel-body"><>{me.role!=="SUPER_ADMIN"?<p>입금 업무는 테스트 최고관리자에게 제공됩니다.</p>:work.status==="error"?<ErrorState error={work.error} onRetry={work.reload}/>:work.status==="loading"||!work.data?<LoadingRows rows={4} cols={2}/>:<TaskList tasks={([{key:"reported",label:"입금 신고 확인"},{key:"due",label:"미입금 만료 대상"},{key:"unresolved",label:"미정리 입금 예외"},{key:"refunds",label:"환불 진행"}] as const).map(t=>({key:t.key,label:t.label,hint:null,count:work.data![t.key],tone:t.key==="unresolved"?"red":"gray",href:"/admin/deposits?view="+t.key}))}/>}</></div></section>}
       <StaleNotice state={sales} onRetry={sales.reload} what="티켓 집계" />
       {sales.status === "error" && !sales.data ? (
         <ErrorState error={sales.error} onRetry={sales.reload} title="티켓 집계를 불러오지 못했습니다" />
@@ -107,7 +108,7 @@ function LiveDashboard({manualTransfer}:{manualTransfer:boolean}) {
       ) : !sales.data || dir.status === "loading" ? (
         <LoadingRows rows={1} cols={3} />
       ) : null}
-      <div className="adm-dash-split">
+      <div className={manualTransfer?"adm-manual-sales":"adm-dash-split"}>
         <section>
           <div className="adm-sec-head">
             <h2>회차별 판매 현황</h2>
@@ -121,18 +122,18 @@ function LiveDashboard({manualTransfer}:{manualTransfer:boolean}) {
             <SessionSalesTable rows={sessions.map((s) => ({ id: s.id, startsAt: s.startsAt, sold: s.seats.sold, open: s.seats.total - s.seats.blocked, available: s.seats.available, held: s.seats.held }))} />
           )}
         </section>
-        <section>
+        {!manualTransfer&&<section>
           <div className="adm-sec-head">
             <h2>처리 필요 업무</h2>
           </div>
-          {manualTransfer?<>{me.role!=="SUPER_ADMIN"?<p>입금 업무는 테스트 최고관리자에게 제공됩니다.</p>:work.status==="error"?<ErrorState error={work.error} onRetry={work.reload}/>:!work.data?<LoadingRows rows={4} cols={2}/>:<TaskList tasks={([{key:"reported",label:"입금 신고 확인"},{key:"due",label:"미입금 만료 대상"},{key:"unresolved",label:"미정리 입금 예외"},{key:"refunds",label:"환불 진행"}] as const).filter(t=>work.data![t.key]>0).map(t=>({key:t.key,label:t.label,hint:null,count:work.data![t.key],tone:t.key==="unresolved"?"red":"gray",href:"/admin/deposits?view="+t.key}))}/>}</>:<ul className="adm-tasks">
+          <ul className="adm-tasks">
             {queues
               .filter((q) => q.show !== false)
               .map((q) => (
                 <QueueRow key={q.key} q={q} />
               ))}
-          </ul>}
-        </section>
+          </ul>
+        </section>}
       </div>
     </>
   );

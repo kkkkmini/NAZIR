@@ -68,3 +68,6 @@ A17 3d34720c178dc17c9e211003d781a0876e5b29cf CI 48052135091 passed both jobs. A1
 
 ## A21: manual admin order workspace redesign
 A20 2fc6713b613d9524e23cc8995450efdde11e7650 CI 48052847411 success (including A19). Owner chose GPT UX/layout/frontend through complete 1st pass, Claude final review/polish only. A21 replaces manual order detail's stacked duplicate cards with financial summary, contextual buyer/session/seats and one action workspace (receipt/cancel, ticket refund, history). Initial tab follows worklist/refund context; retain drafts across tab change. Primary receipt action before exception/support; refresh child views from parent, preserve authorization and server APIs, no fake evidence. Legacy pages remain. New scoped CSS uses current tokens. No deployment/browser QA yet. Exact SHA from commit, CI pending.
+
+## A22: dashboard-first manual worklist redesign
+A21 c6c366d46e34f4e3689966a34267f3aea8b8a924 pushed. A22 moves actionable manual tasks above sales chart, shows zero counts, keeps full-width session table; worklist now uses existing finder/tabs, table/mobile cards, exact counts, URL offset/back navigation, refresh/error/empty states. Manual order status wording consistent in list/detail; menu order dashboard, orders, work, seats, settings. No API/policy changes, no external writes. Exact SHA from commit, CI pending. Browser QA remains.
