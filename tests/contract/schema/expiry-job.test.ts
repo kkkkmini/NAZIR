@@ -160,6 +160,8 @@ describe("JOB periodic expiry", () => {
     const secret=randomBytes(32).toString("base64url");
     const call=(scope:"manual"|"disabled")=>handleExpireOrdersJob(new Request("http://localhost/api/v1/internal/jobs/expire-orders",{headers:{authorization:"Bearer "+secret}}),{cronSecret:()=>secret,tx:()=>fx.txDeps(),scope:()=>scope});
     expect((await call("disabled")).status).toBe(503);
+    const wrongMethod=await handleExpireOrdersJob(new Request("http://localhost/api/v1/internal/jobs/expire-orders",{method:"POST",headers:{authorization:"Bearer "+secret}}),{cronSecret:()=>secret,scope:()=>"manual",tx:()=>{throw Error("must not access DB");}});
+    expect(wrongMethod.status).toBe(405);
     expect((await fx.state(due)).status).toBe("PENDING");
     expect(await (await call("manual")).json()).toMatchObject({scanned:1,expired:1,releasedSeats:1,failed:0});
     expect(await (await call("manual")).json()).toMatchObject({scanned:0,expired:0});

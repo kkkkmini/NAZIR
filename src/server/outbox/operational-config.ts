@@ -42,7 +42,14 @@ export function manualTransferDeliveryConfig(env:Env){
  if(!manualTransferPreviewAllowed(env)||env.NAZIR_TRANSFER_SHEETS_ENABLED!=="true"||env.NAZIR_SHEETS_PILOT_WRITE_ENABLED==="true"||env.NAZIR_SHEETS_OP_ENABLED==="true")return null;
  const db=assertDatabaseMatchesEnv("test",env.DATABASE_URL);
  const orderId=env.NAZIR_TRANSFER_SHEETS_ORDER_ID??"",spreadsheetId=env.NAZIR_TRANSFER_SHEETS_SPREADSHEET_ID??"",tab=env.NAZIR_TRANSFER_SHEETS_TAB_ID??"",cap=env.NAZIR_TRANSFER_SHEETS_ROW_CAPACITY??"",seq=env.NAZIR_TRANSFER_SHEETS_FIRST_SEQUENCE??"";
- const clientEmail=env.NAZIR_TRANSFER_SHEETS_CLIENT_EMAIL,privateKey=env.NAZIR_TRANSFER_SHEETS_PRIVATE_KEY;
+ const clientEmail=env.NAZIR_TRANSFER_SHEETS_CLIENT_EMAIL;
+ // Explicit reuse of the already-authorized preview-only service account, not a
+ // fallback to an arbitrary inherited credential. Google token exchange independently
+ // verifies that the key belongs to the exact asserted account.
+ const reuse=env.NAZIR_TRANSFER_SHEETS_REUSE_PREVIEW_CREDENTIALS==="true";
+ const approvedPreviewAccount="nazir-sheets-preview@nazir-2027.iam.gserviceaccount.com";
+ if(reuse&&(clientEmail!==approvedPreviewAccount||env.GOOGLE_SHEETS_CLIENT_EMAIL!==approvedPreviewAccount||env.NAZIR_TRANSFER_SHEETS_PRIVATE_KEY))throw Error("TRANSFER_SHEETS_CREDENTIAL_MISMATCH");
+ const privateKey=reuse?env.GOOGLE_SHEETS_PRIVATE_KEY:env.NAZIR_TRANSFER_SHEETS_PRIVATE_KEY;
  if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(orderId)||orderId===env.NAZIR_SHEETS_OP_ORDER_ID||orderId===env.NAZIR_SHEETS_PILOT_ORDER_ID||
  !/^[A-Za-z0-9_-]+$/.test(spreadsheetId)||spreadsheetId!==env.NAZIR_TRANSFER_SHEETS_APPROVED_SPREADSHEET_ID||[env.GOOGLE_SHEETS_SPREADSHEET_ID,env.NAZIR_SHEETS_PILOT_APPROVED_SPREADSHEET_ID,env.NAZIR_SHEETS_OP_APPROVED_SPREADSHEET_ID,env.NAZIR_SHEETS_OP_SPREADSHEET_ID].includes(spreadsheetId)||
  !/^\d{1,15}$/.test(tab)||!Number.isSafeInteger(Number(tab))||!/^\d{1,6}$/.test(cap)||Number(cap)<1||Number(cap)>100000||!/^[1-9]\d{0,17}$/.test(seq)||!clientEmail||!privateKey)throw Error("TRANSFER_SHEETS_TARGET_INVALID");
