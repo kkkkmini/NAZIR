@@ -19,3 +19,13 @@ it("manual scheduler never inherits a legacy credential or activates by default"
  expect(manualJobMonitoringEnabled({...m,NAZIR_TRANSFER_JOB_MONITOR_ENABLED:"true"})).toBe(true);
  expect(operationalCronSecret({CRON_SECRET:legacy})).toBe(legacy);expect(expiryJobScope({})).toBe("all");
 });
+
+it("the scheduled path accepts only an explicit matching isolated credential",()=>{
+ const key="n".repeat(64),other="o".repeat(64),m={...env,NAZIR_TRANSFER_SCHEDULE_PATH_ENABLED:"true",CRON_SECRET:key,NAZIR_TRANSFER_CRON_SECRET:key,NAZIR_TRANSFER_EXPIRY_JOB_ENABLED:"true"};
+ expect(operationalCronSecret(m)).toBe(key);expect(expiryJobScope(m)).toBe("manual");
+ expect(operationalCronSecret({...m,NAZIR_TRANSFER_SCHEDULE_PATH_ENABLED:"false"})).toBeUndefined();
+ expect(operationalCronSecret({...m,NAZIR_TRANSFER_CRON_SECRET:other})).toBeUndefined();
+ expect(operationalCronSecret({...m,NAZIR_TRANSFER_CRON_SECRET:undefined})).toBeUndefined();
+ expect(expiryJobScope({...m,NAZIR_TRANSFER_EXPIRY_JOB_ENABLED:"false"})).toBe("disabled");
+ for(const bad of [{VERCEL_ENV:"production"},{VERCEL_GIT_COMMIT_REF:"main"},{DATABASE_URL:env.DATABASE_URL.replace("nazir_transfer_runtime","nazir_transfer_owner")}])expect(operationalCronSecret({...m,...bad})).toBeUndefined();
+});

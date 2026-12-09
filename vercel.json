@@ -11,5 +11,13 @@
       "track-f/manual-transfer-customer": false,
       "track-f/manual-transfer-admin": false
     }
+  },
+  "schedules": {
+    "manual-preview-expire-orders": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/v1/internal/jobs/expire-orders",
+      "requestMethod": "GET"
+    }
   }
 }

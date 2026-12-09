@@ -8,7 +8,11 @@ export function operationalCronSecret(env:Env):string|undefined{
  if(!isManualJobCandidate(env))return env.CRON_SECRET;
  if(!manualTransferDevEnabled(env))return undefined;
  const dedicated=env.NAZIR_TRANSFER_CRON_SECRET?.trim();
- return dedicated&&dedicated.length>=32&&dedicated!==env.CRON_SECRET?.trim()?dedicated:undefined;
+ if(!dedicated||dedicated.length<32)return undefined;
+ // Vercel's legacy-compatible scheduled HTTP dispatch sends CRON_SECRET. Only this
+ // explicit isolated branch can opt in to the same newly provisioned branch credential.
+ if(env.NAZIR_TRANSFER_SCHEDULE_PATH_ENABLED==="true")return dedicated===env.CRON_SECRET?.trim()?dedicated:undefined;
+ return dedicated!==env.CRON_SECRET?.trim()?dedicated:undefined;
 }
 export function expiryJobScope(env:Env):"all"|"manual"|"disabled"{
  if(!isManualJobCandidate(env))return "all";
