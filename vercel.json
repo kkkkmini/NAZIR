@@ -16,7 +16,7 @@
     "manual-preview-expire-orders": {
       "schedule": "*/15 * * * *",
       "timezone": "Asia/Seoul",
-      "path": "/api/v1/internal/jobs/expire-orders",
+      "path": "/api/v1/internal/jobs/manual-preview",
       "requestMethod": "GET"
     }
   }

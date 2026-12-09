@@ -53,3 +53,13 @@ it("manual transfer Sheets uses only an explicitly separate isolated target and 
  expect(()=>operationalDeliveryConfig({...m,NAZIR_TRANSFER_SHEETS_PRIVATE_KEY:undefined})).toThrow();
  expect(()=>operationalDeliveryConfig({...m,NAZIR_TRANSFER_SHEETS_SPREADSHEET_ID:env.NAZIR_SHEETS_OP_SPREADSHEET_ID,NAZIR_TRANSFER_SHEETS_APPROVED_SPREADSHEET_ID:env.NAZIR_SHEETS_OP_SPREADSHEET_ID})).toThrow();
 });
+
+it("manual preview can explicitly reuse only the verified existing preview service account",()=>{
+ const account="nazir-sheets-preview@nazir-2027.iam.gserviceaccount.com";
+ const m={...env,VERCEL_GIT_COMMIT_REF:"track-f/manual-transfer-launch",NAZIR_MANUAL_TRANSFER_DEV_ENABLED:"true",PAYMENT_PROVIDER:"manual_transfer",IDENTITY_PROVIDER:"kakao",DATABASE_URL:"postgresql://nazir_transfer_runtime:fixture@ep-wispy-sky-biuik48v.c-5.ap-southeast-1.aws.neon.tech/nazir_manual_transfer_test",NAZIR_SHEETS_OP_ENABLED:"false",NAZIR_TRANSFER_SHEETS_ENABLED:"true",NAZIR_TRANSFER_SHEETS_ORDER_ID:"22345678-1234-1234-1234-123456789012",NAZIR_TRANSFER_SHEETS_SPREADSHEET_ID:"manual_separate",NAZIR_TRANSFER_SHEETS_APPROVED_SPREADSHEET_ID:"manual_separate",NAZIR_TRANSFER_SHEETS_TAB_ID:"0",NAZIR_TRANSFER_SHEETS_ROW_CAPACITY:"2000",NAZIR_TRANSFER_SHEETS_FIRST_SEQUENCE:"1",NAZIR_TRANSFER_SHEETS_CLIENT_EMAIL:account,GOOGLE_SHEETS_CLIENT_EMAIL:account,GOOGLE_SHEETS_PRIVATE_KEY:"fixture-only",NAZIR_TRANSFER_SHEETS_REUSE_PREVIEW_CREDENTIALS:"true"};
+ expect(manualTransferDeliveryConfig(m)).toMatchObject({clientEmail:account,privateKey:"fixture-only",sheetId:0});
+ expect(()=>manualTransferDeliveryConfig({...m,GOOGLE_SHEETS_CLIENT_EMAIL:"other@example.iam.gserviceaccount.com"})).toThrow();
+ expect(()=>manualTransferDeliveryConfig({...m,NAZIR_TRANSFER_SHEETS_PRIVATE_KEY:"ambiguous"})).toThrow();
+ expect(()=>manualTransferDeliveryConfig({...m,NAZIR_TRANSFER_SHEETS_REUSE_PREVIEW_CREDENTIALS:"false"})).toThrow();
+ expect(manualTransferDeliveryConfig({...m,VERCEL_ENV:"production"})).toBeNull();
+});
