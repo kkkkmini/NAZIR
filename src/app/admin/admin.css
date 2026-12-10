@@ -2879,3 +2879,10 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm-approval-mark{margin:0 auto 12px;border-radius:50%;background:#eaf3ed;color:#39774b;width:50px;height:50px;display:grid;place-items:center;font-size:26px}
 .adm-approval-done{width:100%;justify-content:center}
 @media(max-width:720px){.adm-work-table{min-width:600px}.adm-work-table td{padding:14px 8px}.adm-work-tabs{gap:18px}}
+
+/* Financial dialogs remain centered on narrow screens. */
+@media(max-width:720px){.adm-modal{align-items:center;padding:16px}.adm-modal-card{width:min(520px,100%);max-height:calc(100dvh - 32px);border-radius:12px}}
+.adm-modal-card:has(.adm-approval-mark) header{text-align:center}
+.adm-modal-card:has(.adm-approval-mark) .adm-modal-body{display:grid;gap:12px}
+.adm-simple-order-body .adm-manual-order{gap:12px}
+.adm-simple-ticket[hidden]{display:none}
