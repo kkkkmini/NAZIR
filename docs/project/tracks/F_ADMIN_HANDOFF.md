@@ -141,3 +141,7 @@ Existing legacy TEST sheet permission metadata proves the designated preview ser
 - Worklist: count tabs, unboxed table, relative report age, payer only if different, compact approval, session and seat context. Existing secondary work views remain reachable.
 - Receipt approval uses existing server attestation, with success dialog before refreshing the list. Evidence exception form moved to dialog; bank reference and timestamp remain required. Pending detail shows server-based deadline and visible seat/ticket section.
 - No new customer endpoints, refund policy, account persistence, early release or financial settlement changes. Existing refund/evidence test-only controls remain; do not describe this batch as launch ready. CI and protected preview verification required.
+
+
+### A42 — detail and existing refund dialog UX
+- Fix one-time countdown expiry notification, central mobile financial dialogs, two detail tabs and directly visible performance/tickets. Existing supported refund test actions now use central dialogs and server-confirmed completion. Old test-only refund amounts, evidence and seat behavior unchanged; no customer API or sensitive account collection. Proposed common contract documented in F_CUSTOMER_REFUND_CONTRACT_20261210.md. CI/preview verification pending.
