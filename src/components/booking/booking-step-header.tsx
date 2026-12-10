@@ -11,7 +11,7 @@ export function BookingStepHeader({ current, showTitle, manualTransfer=false }: 
 }
 
 function LightStepHeader({ current, showTitle,manualTransfer }: { current: number; showTitle: string;manualTransfer:boolean }) {
-  const steps=manualTransfer?["회차 선택","좌석 선택","카카오 인증","예매 및 입금"]:STEPS;
+  const steps=manualTransfer?["회차 선택","좌석 선택","예매 정보","입금"]:STEPS;
   return (
     <header className="sticky top-0 z-30 border-b border-rule bg-paper">
       <div className="mx-auto flex h-14 max-w-[77.5rem] items-center justify-between gap-6 px-5 sm:px-8 md:h-16">

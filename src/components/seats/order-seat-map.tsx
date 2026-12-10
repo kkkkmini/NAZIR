@@ -8,7 +8,8 @@ import { LUMINA_LAYOUT_VERSION, layoutFor } from "./venue/venue-layout";
  * - 열 수만큼 1fr 격자라 화면 폭에 맞게 줄어든다. 확대·클릭 없음.
  * - 한 좌석이라도 배치도에서 찾지 못하면 그리지 않는다(틀린 위치를 보여 주지 않음).
  */
-export function OrderSeatMap({ items, className = "" }: { items: readonly { seatKey?: string; label: string }[]; className?: string }) {
+export function OrderSeatMap({ items, className = "", selected = false }: { items: readonly { seatKey?: string; label: string }[]; className?: string; selected?: boolean }) {
+  const label = selected ? "선택 좌석" : "확보 좌석";
   const layout = layoutFor(LUMINA_LAYOUT_VERSION)!;
   const keys = new Set(items.map((i) => i.seatKey).filter((k): k is string => Boolean(k)));
   if (items.length === 0 || keys.size !== items.length || ![...keys].every((k) => layout.seats.some((s) => s.key === k))) return null;
@@ -18,7 +19,7 @@ export function OrderSeatMap({ items, className = "" }: { items: readonly { seat
   const labels = items.map((i) => i.label).join(", ");
   return (
     <figure className={"flex w-full max-w-[32rem] flex-col gap-2 " + className} data-order-seat-map>
-      <div className="border border-rule px-2.5 py-3 sm:px-4 sm:py-4" role="img" aria-label={`공연장 좌석 배치도. 확보 좌석 ${items.length}석: ${labels}`}>
+      <div className="border border-rule px-2.5 py-3 sm:px-4 sm:py-4" role="img" aria-label={`공연장 좌석 배치도. ${label} ${items.length}석: ${labels}`}>
         <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: "2px" }} aria-hidden>
           <div
             className="mb-2 flex h-5 items-center justify-center rounded-[2px] bg-char/80 text-[0.5625rem] font-semibold tracking-[0.3em] text-white"
@@ -44,7 +45,7 @@ export function OrderSeatMap({ items, className = "" }: { items: readonly { seat
       <figcaption className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.75rem] text-char-3">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-char" aria-hidden />
-          확보 좌석
+          {label}
         </span>
         <span>위치 안내용이며 실제 거리·비율과 다를 수 있습니다.</span>
       </figcaption>

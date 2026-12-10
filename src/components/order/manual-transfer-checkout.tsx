@@ -9,6 +9,7 @@ import { apiPost, IdentityApiError, startVerification } from "@/components/ident
 import { saveStartedPurpose } from "@/components/identity/identity-purpose";
 import type { ApiSessionSeats } from "@/server/api-contract/catalog";
 import { toSeatView } from "@/server/seats/seat-adapter";
+import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import type { OrderView } from "@/server/booking/order-read";
 import { saveTransferRecovery, transferOrderHref } from "./transfer-links";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
@@ -21,7 +22,7 @@ const testAccount = "000-0000-0000";
 const emptyDraft = { name: "", phone: "", payer: "", different: false };
 type Draft = typeof emptyDraft;
 type TransferOrder = OrderView & { viewer: { purpose: "BOOKING" | "LOOKUP" | "ORDER_ACCESS" } };
-type Selection = { startsAt: string; seats: NonNullable<ReturnType<typeof readWish>>["seats"]; key: string };
+type Selection = { startsAt: string; seats: (NonNullable<ReturnType<typeof readWish>>["seats"][number] & { seatKey?: string })[]; key: string };
 
 function message(error: unknown) {
   return error instanceof IdentityApiError ? error.message : "연결을 확인한 뒤 다시 시도해 주세요.";
@@ -89,7 +90,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
           setRecovery("seats");
           return;
         }
-        setSelection({ startsAt: map.session.startsAt, seats: wish.seats, key: wish.key });
+        setSelection({ startsAt: map.session.startsAt, seats: wish.seats.map(seat => ({ ...seat, seatKey: current.get(seat.id)?.svgSeatId ?? undefined })), key: wish.key });
         setDraft(readDraft(wish.key));
       } catch {
         if (!controller.signal.aborted) {
@@ -170,14 +171,22 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     {recovery === "retry" && <button className={button} onClick={() => { setNotice(""); setRecovery(null); setAttempt(value => value + 1); }}>좌석 다시 확인</button>}
   </section>;
 
-  return <form className="grid gap-5" noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
-    <h1 className="text-2xl font-bold">예매자 정보 입력</h1>
-    <div className="grid gap-2 border-y border-rule py-4">
-      <p>{fullFmt.format(new Date(selection.startsAt))}</p>
-      <p>{selection.seats.length}석 · {selection.seats.map(seat => seat.label).join(", ")}</p>
-      <p className="font-semibold">{formatWon(selection.seats.reduce((sum, seat) => sum + seat.price, 0))}</p>
-      <p className="text-sm text-char-2">주문을 생성하면 좌석이 확보되고 입금 시간이 시작됩니다.</p>
+  const total = selection.seats.reduce((sum, seat) => sum + seat.price, 0);
+  return <form className="grid gap-6" noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
+    <div className="grid gap-2 border-b border-rule pb-5">
+      <Link className="justify-self-start text-sm text-char-2 underline underline-offset-4" href={seatsHref}>← 좌석 선택</Link>
+      <h1 className="text-2xl font-bold tracking-tight md:text-3xl">예매자 정보 입력</h1>
+      <p className="text-sm text-char-2">선택한 좌석을 확인하고 예매에 필요한 정보를 입력해 주세요.</p>
     </div>
+    <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] md:gap-10">
+    <aside aria-label="선택 좌석 및 주문 요약" className="grid gap-3 rounded border border-rule p-4 md:order-2 md:sticky md:top-24 md:p-5">
+      <div className="flex items-center justify-between gap-2"><h2 className="font-bold text-char">선택한 좌석</h2><Link href={seatsHref} className="text-sm text-char-2 underline underline-offset-4">좌석 변경</Link></div>
+      <p className="text-sm font-medium">{fullFmt.format(new Date(selection.startsAt))}</p>
+      <OrderSeatMap items={selection.seats} selected />
+      <div className="flex flex-wrap gap-2">{selection.seats.map(seat => <span key={seat.id} className="rounded-sm border border-rule px-2 py-1 text-sm font-medium">{seat.label}</span>)}</div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-rule pt-3"><span className="text-sm text-char-2">총 예매 금액 · {selection.seats.length}석</span><strong className="text-xl tabular-nums">{formatWon(total)}</strong></div>
+    </aside>
+    <div className="grid min-w-0 gap-4 md:order-1">
     <fieldset className="grid gap-4" disabled={busy}>
       <div className="grid gap-1">
         <label htmlFor="transfer-name">예매자 이름</label>
@@ -198,11 +207,12 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         {errors.payer && <p id="transfer-payer-error" role="alert">{errors.payer}</p>}
       </div>}
     </fieldset>
-    <p className="text-sm text-char-2">테스트용 가상 이름과 번호를 입력해 주세요.</p>
+    <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm leading-relaxed text-char-2">주문을 생성하면 좌석이 확보되고 10분 입금 시간이 시작됩니다. 테스트용 가상 이름과 번호를 입력해 주세요.</p>
     {notice && <p role="alert">{notice}</p>}
-    {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || recovery === "seats"}>{busy ? "주문 생성 중…" : "주문 생성하고 입금 안내 보기"}</button>}
-    <Link className="underline" href={seatsHref}>좌석 다시 선택</Link>
+    {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
     {notice && <Link className="underline" href="/orders">내 예매에서 주문 확인</Link>}
+    </div>
+    </div>
   </form>;
 }
 
@@ -294,7 +304,7 @@ function TransferStatus({ orderId }: { orderId: string }) {
     }
   }
 
-  return <div className="grid gap-6 md:gap-8">
+  return <div className="mx-auto grid w-full max-w-2xl gap-6 md:gap-8">
     {notice && <p role="alert" className="border-l-2 border-char bg-wash px-4 py-3 text-sm text-char-2">{notice}{order && " 아래는 마지막으로 확인한 주문 정보입니다."}</p>}
     {reportNotice && order?.transferPhase !== "REPORTED" && <p role="alert">{reportNotice}</p>}
     {notice && !denied && <button className="justify-self-start underline" onClick={() => setRefresh(value => value + 1)}>주문 상태 다시 확인</button>}
@@ -379,27 +389,39 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
       <p className="font-medium text-char">{order.showTitle}</p>
       <p className="text-sm text-char-2">{fullFmt.format(new Date(order.startsAt))}</p>
       <p className="break-words text-sm text-char-2">{order.items.length}석 · {order.items.map(item => item.seatLabel).join(", ")}</p>
+      <OrderSeatMap items={order.items.map(item => ({ label: item.seatLabel, seatKey: item.seatKey }))} className="mx-auto" />
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-rule pt-3">
         <p className="text-xs text-char-3">예매 번호 {order.orderNumber}</p>
         <p className="text-xl font-bold tabular-nums text-char">{formatWon(order.totalAmount)}</p>
       </div>
     </section>
-    {deposit && <section aria-label="계좌 정보" className="grid gap-3 rounded border border-rule p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3"><div className="grid gap-1"><p className="text-sm text-char-2">입금 가능 시간</p><p className="text-xs text-char-3">{timeFmt.format(new Date(order.depositDueAt ?? order.holdExpiresAt))}까지</p></div><strong role="timer" className="text-2xl font-bold tabular-nums text-char">{formatMmSs(remaining!)}</strong></div>
-      <p className="text-sm font-semibold text-char">가상 계좌 · 실제 송금 금지</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt>은행</dt><dd>테스트 은행</dd>
-        <dt>계좌번호</dt><dd className="select-all">{testAccount}</dd>
-        <dt>예금주</dt><dd>나지르 테스트</dd>
-        {payer && <><dt>입금자명</dt><dd>{payer}</dd></>}
-      </dl>
-      <div className="grid grid-cols-2 gap-2">
-        <button className={outlineButton} onClick={() => void copy(testAccount, "계좌번호")}>계좌번호 복사</button>
-        <button className={outlineButton} onClick={() => void copy(String(order.totalAmount), "입금 금액")}>입금 금액 복사</button>
+    {deposit && <section aria-label="계좌 정보" className="grid gap-4 rounded border border-rule p-5">
+      <div className="grid justify-items-center gap-1 border-b border-rule pb-4 text-center">
+        <p className="text-sm text-char-2">입금 가능 시간</p>
+        <strong role="timer" className={`text-3xl font-bold tabular-nums ${(remaining ?? 0) <= 60_000 ? "text-red-700" : "text-char"}`}>{formatMmSs(remaining!)}</strong>
+        <p className="text-xs text-char-3">{timeFmt.format(new Date(order.depositDueAt ?? order.holdExpiresAt))}까지</p>
+        {(remaining ?? 0) <= 60_000 && <p className="text-sm font-medium text-red-700">시간이 부족하다면 새로 송금하지 마세요.</p>}
       </div>
+      <div className="flex items-center justify-between gap-2 border-b border-rule pb-4">
+        <div><p className="text-sm text-char-2">입금하실 금액</p><p className="text-2xl font-bold tabular-nums">{formatWon(order.totalAmount)}</p></div>
+        <button type="button" className={outlineButton} aria-label="입금 금액 복사" onClick={() => void copy(String(order.totalAmount), "입금 금액")}>복사</button>
+      </div>
+      <div className="grid gap-1 border-b border-rule pb-4">
+        <p className="text-sm text-char-2">입금 계좌</p>
+        <p className="font-semibold">테스트 은행</p>
+        <div className="flex items-center justify-between gap-2"><p className="select-all break-all text-xl font-bold tabular-nums">{testAccount}</p><button type="button" className={outlineButton} aria-label="계좌번호 복사" onClick={() => void copy(testAccount.replace(/-/g, ""), "계좌번호")}>복사</button></div>
+        <p className="text-sm text-char-2">예금주 나지르 테스트</p>
+      </div>
+      {payer && <div className="flex items-center justify-between gap-2 text-sm"><span className="text-char-2">입금자명</span><strong>{payer}</strong></div>}
+      <p className="text-sm font-semibold text-char">가상 계좌 · 실제 송금 금지</p>
       <p role="status" className="min-h-5 text-xs text-char-2">{feedback}</p>
     </section>}
-    {!deposit && canReport && <p>새로 송금하지 마세요. 이미 입금했다면 {timeFmt.format(new Date(order.holdExpiresAt))}까지 신고해 주세요. 남은 시간 <strong className="tabular-nums">{formatMmSs(reporting!)}</strong></p>}
+    {!deposit && canReport && <section className="grid gap-2 rounded border border-rule p-5">
+      <p className="text-sm text-char-2">남은 신고 가능 시간</p>
+      <strong role="timer" className="text-3xl font-bold tabular-nums">{formatMmSs(reporting!)}</strong>
+      <p className="text-sm">신고 마감 {timeFmt.format(new Date(order.holdExpiresAt))}</p>
+      <p className="border-l-2 border-char bg-wash px-3 py-3 text-sm font-medium">새로 송금하지 마세요. 이미 기한 내에 입금하셨다면 지금 신고해 주세요.</p>
+    </section>}
     {canReport && <div className="grid gap-2">
       <p className="text-sm text-char-2">이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다.</p>
       <button className={button} disabled={busy} onClick={report}>{busy ? "처리 중…" : order.viewer.purpose === "BOOKING" ? "입금완료 신고" : "카카오 로그인하고 신고 계속하기"}</button>
@@ -409,7 +431,9 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
       <Link className="underline" href={support}>고객 문의 안내</Link>
       <Link className="underline" href="/booking">다시 예매하기</Link>
     </div>}
-    {title === "운영팀 확인 필요" && <Link className="underline" href={support}>고객 문의 안내</Link>}
+    {order.status === "CANCELED" && <p className="text-sm text-char-2">취소된 주문입니다. 이 주문으로 송금하지 마세요. 이미 송금하셨다면 예매 번호와 함께 문의해 주세요.</p>}
+    {order.status === "REFUNDED" && <p className="text-sm text-char-2">환불 처리된 주문입니다. 입장에 사용할 수 없습니다.</p>}
+    {(title === "운영팀 확인 필요" || order.status === "CANCELED" || order.status === "REFUNDED") && <Link className="underline" href={support}>고객 문의 안내</Link>}
     {order.status === "PAID" && <Link className={button} href={`/orders/${encodeURIComponent(order.orderId)}`}>예매 확인서 및 티켓 보기</Link>}
   </>;
 }

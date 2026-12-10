@@ -5,6 +5,7 @@ import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import { nazir } from "@/content/nazir";
 import { luminaArtHall } from "@/content/venue";
 import { CopyAddress } from "./copy-address";
+import { MobileTicketPreview } from "./mobile-ticket-preview";
 import type { OrderDetailView } from "@/server/orders/order-list-types";
 
 /**
@@ -24,6 +25,7 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
   const d = new Date(order.session.startsAt);
   const devTag = dev ? <span className="ml-1.5 text-[0.625rem] font-semibold text-char-3">[DEV]</span> : null;
   const conf = order.confirmation;
+  const manual = order.paymentMode === "MANUAL_TRANSFER";
   const items = conf ? conf.items : order.items;
   const validAmount = conf ? conf.validTicketAmount : order.totalAmount;
   const partial = conf !== undefined && conf !== null && (conf.items.length !== order.items.length || conf.validTicketAmount !== order.totalAmount);
@@ -36,14 +38,15 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
       <div className="flex flex-col gap-1">
         <p className="flex items-center gap-2">
           <span className="inline-flex items-center rounded-[0.25rem] border border-char px-2 py-0.5 text-xs font-semibold text-char" data-conf-status="PAID">
-            결제 완료
+            {manual ? "입금 확인 완료" : "결제 완료"}
           </span>
           <span className="text-xs text-char-3">예매가 확정되었습니다</span>
         </p>
         <h2 id="conf-title" className="pt-1 text-lg font-bold tracking-[-0.02em] text-char md:text-xl">
           예매 확인서{devTag}
         </h2>
-        <p className="text-sm text-char-3">입장권이 아닙니다. 실물 티켓은 공연 당일 현장에서 받습니다.</p>
+        <p className="text-sm text-char-3">{manual ? "나지르 공연장에서 뵙겠습니다. 모바일 티켓의 입장 검증 기능은 준비 중입니다." : "입장권이 아닙니다. 실물 티켓은 공연 당일 현장에서 받습니다."}</p>
+        {manual && <MobileTicketPreview showTitle={order.show.title} startsAt={order.session.startsAt} venue={order.venueName ?? luminaArtHall.name} orderNumber={order.orderNumber} items={conf?.items ?? []} />}
       </div>
 
       {/* 핵심 요약: 모바일에서 첫 화면에 공연·일시·좌석·예매 번호가 모두 보이도록 */}
@@ -143,7 +146,7 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
           {nazir.visitorNotes.map((n) => (
             <li key={n}>{n}</li>
           ))}
-          <li>티켓 수령 방법은 별도로 안내됩니다.</li>
+          <li>{manual ? "모바일 입장 방법은 운영 안내가 확정되면 내 예매에서 안내합니다." : "티켓 수령 방법은 별도로 안내됩니다."}</li>
         </ul>
         <p className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
           <Link href="/refund-policy" className="text-char underline underline-offset-4">

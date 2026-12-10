@@ -15,6 +15,8 @@ import { useLiveSeats } from "./use-live-seats";
 import { STATE_LABEL } from "@/components/booking/session-labels";
 import { clearWishSeats, saveWishSeats, takeWishSeats } from "@/components/booking/wish-seats";
 import { saveSelectedSessionId } from "@/components/booking/selected-session";
+import { startVerification, IdentityApiError } from "@/components/identity/identity-api";
+import { saveStartedPurpose } from "@/components/identity/identity-purpose";
 
 /**
  * A3-3 좌석 선택 컨테이너: 선택 로직 + 점유 요청 + 결과 처리.
@@ -74,6 +76,10 @@ export function SeatPicker(props: SeatPickerProps) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sim, setSim] = useState<HoldSimulation>("auto");
   const [pending, startTransition] = useTransition();
+  const loginDialog = useRef<HTMLDialogElement>(null);
+  const loginStarting = useRef(false);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState("");
 
   // 성능: 좌석 확보 후 주문 확인(A3-4)으로 router.push한다. 그 경로의 정적 셸·코드를 미리 받아 둔다(주문 데이터는 받지 않음).
   useEffect(() => {
@@ -154,8 +160,32 @@ export function SeatPicker(props: SeatPickerProps) {
     }
   }
 
+  async function beginKakao() {
+    if (loginStarting.current || !selected.length || readOnly || !liveSeats.sellable || liveSeats.layoutError) return;
+    loginStarting.current = true;
+    setLoginBusy(true);
+    setLoginError("");
+    saveWishSeats(sessionId, selected.map(s => ({ id: s.sessionSeatId, label: s.label, price: s.price })));
+    saveSelectedSessionId(sessionId);
+    saveStartedPurpose("BOOKING");
+    try {
+      const result = await startVerification("BOOKING", true);
+      window.location.assign(result.launch.url);
+    } catch (error) {
+      setLoginError(error instanceof IdentityApiError ? error.message : "카카오 로그인을 시작할 수 없습니다. 연결을 확인해 주세요.");
+    } finally {
+      loginStarting.current = false;
+      setLoginBusy(false);
+    }
+  }
+
   function submit() {
     if (readOnly || selected.length === 0 || pending) return;
+    if (needsIdentity && props.manualTransfer) {
+      setLoginError("");
+      loginDialog.current?.showModal();
+      return;
+    }
     if (needsIdentity) {
       // 희망 좌석만 기억하고 본인인증으로 이동한다. 서버 확보·주문 생성 없음.
       saveWishSeats(sessionId, selected.map((s) => ({ id: s.sessionSeatId, label: s.label, price: s.price })));
@@ -390,6 +420,26 @@ export function SeatPicker(props: SeatPickerProps) {
           {holdButton("sm")}
         </div>
       </aside>
+      {props.manualTransfer && needsIdentity && <dialog ref={loginDialog} aria-labelledby="seat-login-title" className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none rounded-t-xl border border-rule bg-paper p-6 text-char backdrop:bg-black/45 sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-lg" onCancel={event => { if (loginStarting.current) event.preventDefault(); }}>
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-xs font-semibold tracking-[0.16em] text-char-3">NAZIR · 예매</p>
+          <button type="button" aria-label="로그인 안내 닫기" disabled={loginBusy} onClick={() => loginDialog.current?.close()} className="grid min-h-11 min-w-11 -mr-2 -mt-2 place-items-center text-xl text-char-2">×</button>
+        </div>
+        <h2 id="seat-login-title" className="mb-2 text-xl font-bold tracking-tight">예매를 계속해 주세요.</h2>
+        <p className="text-sm leading-relaxed text-char-2">카카오 계정으로 로그인하면 예매를 이어가고 나중에 티켓을 확인할 수 있습니다.</p>
+        <div className="my-5 grid gap-2 border-y border-rule py-4 text-sm">
+          <p className="font-semibold">{when}</p>
+          <p className="break-words text-char-2">{selected.map(s => s.label).join(", ") || "선택한 좌석이 변경되었습니다."}</p>
+          <div className="flex items-baseline justify-between gap-2"><span className="text-char-3">{selected.length}석</span><strong className="text-lg tabular-nums">{formatWon(displayTotal)}</strong></div>
+        </div>
+        {loginError && <p role="alert" className="mb-3 text-sm text-red-700">{loginError}</p>}
+        <button type="button" data-action="kakao-login-modal" disabled={loginBusy || !selected.length || liveBlocked} onClick={() => void beginKakao()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[0.25rem] bg-[#FEE500] px-4 text-sm font-semibold text-[#191600] disabled:opacity-50">
+          <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><path d="M12 3C6.5 3 2 6.4 2 10.6c0 2.7 1.8 5.1 4.6 6.5L5.4 21l4.7-3c.6.1 1.2.2 1.9.2 5.5 0 10-3.4 10-7.6S17.5 3 12 3Z"/></svg>
+          {loginBusy ? "카카오 연결 중…" : "카카오 로그인하고 계속"}
+        </button>
+        <p className="mt-3 text-center text-xs leading-relaxed text-char-3">주문 생성 전까지 좌석은 확보되지 않습니다.</p>
+        <p className="mt-1 text-center text-xs text-char-3">카카오 로그인 후 선택한 좌석을 다시 확인합니다.</p>
+      </dialog>}
     </div>
   );
 }
