@@ -2852,3 +2852,30 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm-task-rows{display:grid;gap:10px}.adm-task-row{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(120px,1fr) minmax(130px,1fr) auto;align-items:center;gap:18px;border:1px solid var(--adm-line);border-radius:var(--adm-radius);padding:16px;background:var(--adm-panel)}.adm-task-row[data-attention=true]{border-left:3px solid #d97706}.adm-task-identity,.adm-task-bank,.adm-task-state{display:grid;gap:4px;min-width:0}.adm-task-identity>strong,.adm-task-bank>strong{font-size:18px}.adm-task-identity .mono,.adm-task-bank>span,.adm-task-state>span:last-child{font-size:12px}.adm-task-state{justify-items:start}.adm-task-row>.adm-btn{white-space:nowrap;justify-content:center}
 @media(max-width:900px){.adm-task-row{grid-template-columns:1fr 1fr;gap:12px}.adm-priority-card{padding:12px}.adm-priority-card strong{font-size:27px}}
 @media(max-width:520px){.adm-priority-work{gap:6px}.adm-priority-card{padding:9px;font-size:12px}.adm-simple-order-money>strong{font-size:21px}.adm-simple-order-top h2{font-size:18px}.adm-task-row{padding:12px}.adm-task-row>.adm-btn{width:100%}}
+
+/* F admin review: restrained worklist and centered receipt confirmation. */
+.adm-work-tabs{display:flex;gap:28px;border-bottom:1px solid var(--adm-line);margin:8px 0 16px;overflow-x:auto}
+.adm-work-tabs button{display:flex;align-items:center;gap:8px;background:none;border:0;border-bottom:2px solid transparent;padding:12px 0;color:var(--adm-text-3);font:inherit;cursor:pointer;white-space:nowrap}
+.adm-work-tabs button[aria-current=true]{border-bottom-color:var(--adm-text);color:var(--adm-text);font-weight:650}
+.adm-work-tabs button span{font-size:12px;padding:2px 7px;background:var(--adm-gray-bg);border-radius:5px;font-variant-numeric:tabular-nums}
+.adm-work-table-wrap{overflow-x:auto;min-width:0}
+.adm-work-table{border-collapse:collapse;width:100%;text-align:left;font:inherit}
+.adm-work-table th{font-size:12px;font-weight:500;color:var(--adm-text-3);padding:14px 12px;border-bottom:1px solid var(--adm-line);white-space:nowrap}
+.adm-work-table td{padding:20px 12px;border-bottom:1px solid var(--adm-line);vertical-align:middle}
+.adm-work-table th:first-child,.adm-work-table td:first-child{padding-left:0}.adm-work-table th:last-child,.adm-work-table td:last-child{padding-right:0}
+.adm-work-table tbody tr{cursor:pointer}.adm-work-table tbody tr:hover{background:var(--adm-canvas)}
+.adm-work-table small{display:block;font-size:12px;color:var(--adm-text-3);margin-top:4px;white-space:nowrap}
+.adm-work-table .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.adm-work-name{font-family:inherit;font-weight:650;color:var(--adm-text);text-decoration:none;white-space:nowrap}
+.adm-work-action{font:inherit;font-size:13px;font-weight:600;color:var(--adm-text);background:none;border:0;text-decoration:none;cursor:pointer;white-space:nowrap;padding:7px 0}
+.adm-work-action:hover,.adm-work-name:hover{text-decoration:underline}.adm-work-action:disabled{opacity:.4;cursor:not-allowed}
+.adm-simple-order-nav{gap:22px;border-bottom:1px solid var(--adm-line)}
+.adm-simple-order-nav .adm-btn{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--adm-text-3);padding:12px 0;height:auto}
+.adm-simple-order-nav .adm-btn[aria-pressed=true]{background:none;color:var(--adm-text);border-bottom-color:var(--adm-text)}
+.adm-manual-timer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border:1px solid var(--adm-line);border-radius:var(--adm-radius);max-width:1060px}
+.adm-manual-timer small{display:block;color:var(--adm-text-3);margin-top:4px}.adm-manual-timer strong{font-family:inherit;font-size:28px;font-variant-numeric:tabular-nums}
+.adm-approval-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 16px;border-top:1px solid var(--adm-line);padding-top:12px;margin:0;font-size:13px}
+.adm-approval-facts dt{color:var(--adm-text-3)}.adm-approval-facts dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.adm-approval-mark{margin:0 auto 12px;border-radius:50%;background:#eaf3ed;color:#39774b;width:50px;height:50px;display:grid;place-items:center;font-size:26px}
+.adm-approval-done{width:100%;justify-content:center}
+@media(max-width:720px){.adm-work-table{min-width:600px}.adm-work-table td{padding:14px 8px}.adm-work-tabs{gap:18px}}

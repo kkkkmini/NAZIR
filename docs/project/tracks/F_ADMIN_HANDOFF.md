@@ -135,3 +135,9 @@ A38 f82f604 CI 48084260424 passed. Configure Vercel Schedules static GET targeti
 
 ## A40: isolated combined scheduler and verified preview-account reuse
 Existing legacy TEST sheet permission metadata proves the designated preview service account is a writer. Granted only that account writer access to the separate new ManualOrdersV2 test file; no public sharing. Existing branch-specific GOOGLE_SHEETS_* dummy values prevent inheriting the sensitive preview account; explicit reuse flag checks both account identities and forbids mixing keys. Only one known synthetic order NZ-202612-000001 (two pending events) is selected for actual mirror pilot. A combined guarded schedule route runs the independent expiry and outbox jobs and tracks each, rejects production/incorrect authorization and disabled job flags. No UI files changed. No production promotion. CI pending; external execution still unverified.
+
+
+### A41 — administrator UX review batch
+- Worklist: count tabs, unboxed table, relative report age, payer only if different, compact approval, session and seat context. Existing secondary work views remain reachable.
+- Receipt approval uses existing server attestation, with success dialog before refreshing the list. Evidence exception form moved to dialog; bank reference and timestamp remain required. Pending detail shows server-based deadline and visible seat/ticket section.
+- No new customer endpoints, refund policy, account persistence, early release or financial settlement changes. Existing refund/evidence test-only controls remain; do not describe this batch as launch ready. CI and protected preview verification required.
