@@ -47,7 +47,7 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
   useEffect(()=>{if(contactQuery)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")list.reload();},10000);return ()=>window.clearInterval(timer);},[list.reload,contactQuery]);
   const sessionLabel = (id: string) => {
     const s = dir.byId.get(id);
-    return s ? `${s.index}회 · ${s.short}` : null;
+    return s ? `${s.index}회차 · ${s.short}` : null;
   };
 
   function search() {
@@ -137,7 +137,7 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
           }}
         />
       </div>
-      {manualTransfer&&<div className="adm-order-list-note"><span>입금 확인이나 환불 진행은 업무 페이지에서 처리할 수 있습니다.</span><Link className="adm-link" href="/admin/deposits">입금·환불 업무</Link></div>}
+      
       {list.data && <p className="adm-result-count" aria-live="polite">검색 결과 {list.data.items.length}{list.data.hasMore ? "+" : ""}건(이 페이지)</p>}
       {draftError && <Callout tone="red">{draftError}</Callout>}
       <StaleNotice state={list} onRetry={list.reload} what="주문 목록" />
@@ -170,10 +170,10 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
                 {list.data.items.map((o) => (
                   <tr key={o.id} className="adm-row-link" onClick={() => router.push(withFrom(`/admin/orders/${o.id}`, `/admin/orders${window.location.search}`))}>
                     <td className="adm-card-title">
-                      <Link className="adm-link mono" href={`/admin/orders/${o.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(withFrom(`/admin/orders/${o.id}`, `/admin/orders${window.location.search}`)); }}>
+                      <Link className={manualTransfer?"adm-work-name":"adm-link mono"} href={`/admin/orders/${o.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(withFrom(`/admin/orders/${o.id}`, `/admin/orders${window.location.search}`)); }}>
                         {manualTransfer?o.customerName??"예매자 정보 없음":o.orderNumber}
                       </Link>
-                      {manualTransfer&&<div className="adm-order-list-sub"><span>{o.contactUnmasked?o.customerPhone??"—":o.customerPhone?`끝자리 ${o.customerPhone.slice(-4)}`:"—"}</span><span className="mono">{o.orderNumber}</span></div>}
+                      {manualTransfer&&<div className="adm-order-list-sub"><span>{o.contactUnmasked?o.customerPhone??"—":o.customerPhone?`끝자리 ${o.customerPhone.slice(-4)}`:"—"}</span></div>}
                       <span className="adm-only-mobile">
                         {o.paymentMode==="MANUAL_TRANSFER"?<Badge tone={manualStatus(o).tone}>{manualStatus(o).label}</Badge>:<StatusBadge map={ORDER_STATUS} value={o.status} />}
                       </span>
@@ -186,7 +186,7 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
                       {o.customerPhone ? (o.contactUnmasked?o.customerPhone:`끝자리 ${o.customerPhone.slice(-4)}`) : <span className="muted">—</span>}
                     </td></>}
                     <td data-label="회차">{sessionLabel(o.sessionId) ?? <span className="muted">확인 중</span>}</td>
-                    {manualTransfer&&<td data-label="좌석">{o.seatLabels?.join(", ")||"—"}</td>}
+                    {manualTransfer&&<td data-label="좌석">{o.seatLabels?.length?<><b>{o.seatLabels.length}매</b><div className="muted">{o.seatLabels.join(", ")}</div></>:"—"}</td>}
                     <td data-label="금액" className="num">
                       {formatWon(o.totalAmount)}
                     </td>
