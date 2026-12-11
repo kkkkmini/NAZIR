@@ -26,7 +26,7 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
   const devTag = dev ? <span className="ml-1.5 text-[0.625rem] font-semibold text-char-3">[DEV]</span> : null;
   const conf = order.confirmation;
   const manual = order.paymentMode === "MANUAL_TRANSFER";
-  const items = conf ? conf.items : order.items;
+  const items = conf ? conf.items : manual ? [] : order.items;
   const validAmount = conf ? conf.validTicketAmount : order.totalAmount;
   const voided = order.items.filter(i=>i.ticketStatus==="VOID");
   const partial = conf !== undefined && conf !== null && (conf.items.length !== order.items.length || conf.validTicketAmount !== order.totalAmount);
@@ -107,7 +107,7 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
           </>
         ) : (
           <p className="border-y border-rule py-3 text-sm text-char-2" data-no-valid-tickets>
-            유효한 티켓이 없습니다.
+            {manual && !conf ? "현재 발권 정보를 확인할 수 없습니다. 다시 조회해 주세요." : "유효한 티켓이 없습니다."}
           </p>
         )}
       </div>
