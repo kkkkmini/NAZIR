@@ -17,10 +17,18 @@ export function eligibleEmailAccount(a:EmailAccount,c:PreviewEmailOtpConfig):boo
 export function emailOtpDigest(key:Buffer,a:EmailAccount,c:PreviewEmailOtpConfig,binding:string,code:string):string {
   return createHmac('sha256',key).update(JSON.stringify(['nazir-preview-email-passwordless-v2',a.id,a.email,a.password_hash,a.mfa_secret_encrypted,c.recipient,binding,code])).digest('hex');
 }
+export function previewEmailOtpMessage(code:string){
+  if(!/^\d{6}$/.test(code))throw new Error('EMAIL_OTP_SEND_FAILED');
+  return {
+    subject:'[NAZIR] 관리자 테스트 로그인 인증번호',
+    text:`NAZIR 테스트 관리자 인증번호: ${code}\n발급 후 5분간 유효합니다. 인증번호를 복사해 로그인 화면에 입력하세요. 본인이 요청하지 않았다면 무시하고 다른 사람과 공유하지 마세요.`,
+    html:`<!doctype html><html lang="ko"><body style="margin:0;background:#f6f6f6;color:#222;font-family:Arial,'Apple SD Gothic Neo','Malgun Gothic',sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border:1px solid #e8e8e8"><tr><td style="padding:32px"><div style="font-size:25px;font-weight:bold;letter-spacing:-1px;border-bottom:1px solid #e8e8e8;padding-bottom:18px">NAZIR</div><h1 style="font-size:22px;margin:28px 0 12px">로그인 인증번호</h1><p style="font-size:14px;line-height:1.65;color:#555">아래 인증번호를 복사하여 관리자 테스트 로그인 화면에 입력해 주세요.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f7f7"><tr><td align="center" style="padding:28px 10px"><div style="font-size:12px;color:#666">인증번호</div><div style="font-size:36px;font-weight:bold;letter-spacing:2px;user-select:all;margin:12px 0">${code}</div><div style="font-size:12px;color:#666">발급 후 5분간 유효합니다.</div></td></tr></table><p style="font-size:13px;color:#555;line-height:1.65;margin-top:24px">본인이 요청하지 않았다면 이 메일을 무시해 주세요. 인증번호는 다른 사람에게 공유하지 마세요.</p><p style="font-size:11px;color:#777;border-top:1px solid #e8e8e8;padding-top:16px">© NAZIR · 자동 발송 메일</p></td></tr></table></td></tr></table></body></html>`
+  };
+}
 export async function sendPreviewEmailOtp(config:PreviewEmailOtpConfig,recipient:string,code:string):Promise<void>{
   if(recipient!==config.recipient||!/^\d{6}$/.test(code))throw new Error('EMAIL_OTP_SEND_FAILED');
   try {
-    const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({from:'NAZIR Preview <onboarding@resend.dev>',to:[recipient],subject:'NAZIR 관리자 테스트 인증번호',text:`NAZIR 테스트 관리자 인증번호: ${code}\n5분 동안 유효합니다. 요청하지 않았다면 무시하세요.`}),signal:AbortSignal.timeout(8000),cache:'no-store'});
+    const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({from:'NAZIR Preview <onboarding@resend.dev>',to:[recipient],...previewEmailOtpMessage(code)}),signal:AbortSignal.timeout(8000),cache:'no-store'});
     if(!r.ok)throw new Error('EMAIL_OTP_SEND_FAILED');
   } catch {throw new Error('EMAIL_OTP_SEND_FAILED');}
 }

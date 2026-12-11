@@ -104,10 +104,7 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
       </a>
       <aside className="adm-sidebar" aria-label="관리자 메뉴" id="adm-sidebar">
         <div className="adm-brand">
-          <span className="adm-brand-mark">N</span>
-          <span>
-            NAZIR <small>운영 콘솔</small>
-          </span>
+          <span className="adm-wordmark">NAZIR</span><small>관리자</small>
         </div>
         <nav className="adm-nav" aria-label="주요 메뉴">
           <div className="adm-nav-group">

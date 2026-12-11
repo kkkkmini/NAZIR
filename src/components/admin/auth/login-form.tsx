@@ -63,7 +63,8 @@ export function LoginForm({emailOtpEnabled=false,manualTransfer=false}:{emailOtp
   }
 
   async function sendCode(){
-    if(busyRef.current||!email.trim())return;
+    if(busyRef.current)return;
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())){setError("이메일 주소를 확인해 주세요.");return;}
     busyRef.current=true;setBusy(true);setError(null);setSent(false);setCode("");
     try{await adminApi().sendEmailCode({email:email.trim()});setSent(true);}
     catch(err){setError(err instanceof AdminApiError&&err.status===401?"계정 정보를 확인하거나 1분 뒤 다시 시도하세요.":describeError(err));}
@@ -71,22 +72,21 @@ export function LoginForm({emailOtpEnabled=false,manualTransfer=false}:{emailOtp
   }
   return (
     <div className="adm-auth">
-      <form className="adm-auth-card" onSubmit={submit} noValidate>
-        <span className="adm-brand-mark" aria-hidden="true">
-          N
-        </span>
-        <h1>NAZIR 운영 콘솔</h1>
-        <p>{emailMode?(sent?"메일로 받은 6자리 인증번호를 입력하세요.":"등록된 이메일로 인증번호를 받아 로그인하세요."):"기획팀 관리자 전용입니다. 개인 계정으로 로그인하세요."}</p>
+      <form className="adm-auth-card adm-auth-minimal" onSubmit={submit} noValidate>
+        <div className="adm-wordmark">NAZIR</div>
+        <h1>{emailMode&&sent?"이메일을 확인해 주세요":"관리자 로그인"}</h1>
+        <p>{emailMode?(sent?"등록된 이메일이라면 인증번호가 발송됩니다.":"등록된 이메일로 로그인해 주세요."):"기획팀 관리자 전용입니다. 개인 계정으로 로그인하세요."}</p>
+        {emailMode&&sent&&<p className="adm-auth-address">{email}</p>}
         {notice && <Callout tone={notice.tone}>{notice.text}</Callout>}
         {error && (
           <Callout tone="red" title="로그인하지 못했습니다.">
             {error}
           </Callout>
         )}
-        <div className="adm-field">
+        {!(emailMode&&sent)&&<div className="adm-field">
           <label htmlFor="adm-email">이메일</label>
           <input id="adm-email" className="adm-input" type="email" autoComplete="username" required value={email} readOnly={emailMode&&sent} disabled={busy} onChange={(e) => {setEmail(e.target.value);setSent(false);setCode("");}} />
-        </div>
+        </div>}
         {!emailMode&&<div className="adm-field">
           <label htmlFor="adm-password">비밀번호</label>
           <input id="adm-password" className="adm-input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -107,15 +107,16 @@ export function LoginForm({emailOtpEnabled=false,manualTransfer=false}:{emailOtp
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
           />
           <span className="adm-hint">{emailMode?"등록된 수신 이메일에서 6자리 코드를 확인하세요 (5분 유효).":"인증 앱의 6자리 코드. MFA를 아직 등록하지 않은 로컬 개발 계정만 비워 둡니다."}</span>
-          {sent&&emailMode&&<Callout tone="green">등록된 이메일이라면 인증번호가 발송됩니다. 메일함을 확인하세요.</Callout>}
+          
         </div>}
         <button className="adm-btn adm-btn-primary" type="submit" disabled={busy||!email.trim()||(emailMode?sent&&code.length!==6:!password)}>
-          {busy?"확인 중…":emailMode&&!sent?"인증번호 발송":"로그인"}
+          {busy?"확인 중…":emailMode&&!sent?"인증번호 받기":"로그인"}
         </button>
-        {emailMode&&sent&&<div className="adm-field">
-          <button className="adm-btn" type="button" disabled={busy} onClick={sendCode}>인증번호 다시 받기</button>
-          <button className="adm-btn" type="button" disabled={busy} onClick={()=>{setSent(false);setCode("");setError(null);}}>이메일 변경</button>
+        {emailMode&&sent&&<div className="adm-auth-links">
+          <button className="adm-btn adm-btn-ghost" type="button" disabled={busy} onClick={()=>{setSent(false);setCode("");setError(null);}}>이메일 변경</button>
+          <button className="adm-btn adm-btn-ghost" type="button" disabled={busy} onClick={sendCode}>다시 받기</button>
         </div>}
+        <p className="adm-auth-note">승인된 관리자만 이용할 수 있습니다.</p>
         {emailOtpEnabled&&!manualTransfer&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"기존 인증 앱으로 로그인":"이메일로 로그인 (테스트)"}</button>}
       </form>
     </div>

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {emailOtpDigest,eligibleEmailAccount,matchesPreviewEmail,previewEmailActionAllowed,previewEmailOtpConfig,previewMockOrderContactAllowed,previewManualOrderContactAllowed} from '../../../src/server/admin/preview-email-otp';
+import {previewEmailOtpMessage,emailOtpDigest,eligibleEmailAccount,matchesPreviewEmail,previewEmailActionAllowed,previewEmailOtpConfig,previewMockOrderContactAllowed,previewManualOrderContactAllowed} from '../../../src/server/admin/preview-email-otp';
 const c={account:'director-preview@example.test',recipient:'director@example.com',apiKey:'test-key'};
 const a={id:'x',email:c.account,role:'STAFF',is_active:true,password_hash:'hash',mfa_secret_encrypted:'encrypted'};
 const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'track-f/protected-rehearsal-candidate',NAZIR_RUNTIME_ENV:'test',NAZIR_PROTECTED_REHEARSAL_ENABLED:'true',NAZIR_ADMIN_STRICT_MFA:'true',NAZIR_ADMIN_EMAIL_OTP_ENABLED:'true',NAZIR_ADMIN_EMAIL_OTP_RECIPIENT:c.recipient,RESEND_API_KEY:c.apiKey,DATABASE_URL:'postgresql://nazir_ops_runtime:dummy@ep-ancient-queen-bizybgt6.c-5.ap-southeast-1.aws.neon.tech:5432/nazir_ops_preview_test'};
@@ -25,3 +25,5 @@ it("manual contact permission does not apply outside exact preview director and 
  expect(previewManualOrderContactAllowed({...m,NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS:"false"},admin)).toBe(false);
  expect(previewManualOrderContactAllowed(env,admin)).toBe(false);
 });
+
+ it('renders a selectable six-digit OTP in both mail formats without scripts or external code links',()=>{const m=previewEmailOtpMessage('012345');expect(m.text).toContain('012345');expect(m.html).toContain('>012345<');expect(m.html).toContain('5분');expect(m.html).not.toMatch(/<script|href=/i);expect(()=>previewEmailOtpMessage('<12345')).toThrow();});

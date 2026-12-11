@@ -3,7 +3,7 @@
 import { useAdminApi, useOps } from "../api/context";
 import { OpsDashboard, SalesMetrics } from "./ops-dashboard";
 import { adminClient } from "../api/client";
-import { SessionSalesTable,TaskList } from "./parts";
+import { SessionSalesTable } from "./parts";
 import { PAGE_SIZE_MAX } from "../api/endpoints";
 import type { Page } from "../api/types";
 import { boundedCount } from "../model/format";
@@ -99,7 +99,7 @@ function LiveDashboard({manualTransfer}:{manualTransfer:boolean}) {
           <span>{sessions.length}회차</span>
         </div>
       )}
-      {manualTransfer&&<section className="adm-panel adm-work-overview"><div className="adm-panel-head"><h2>오늘 처리할 업무</h2><span className="adm-spacer"/><Link className="adm-link" href="/admin/deposits">업무 전체 보기</Link></div><div className="adm-panel-body"><>{me.role!=="SUPER_ADMIN"?<p>입금 업무는 테스트 최고관리자에게 제공됩니다.</p>:work.status==="error"?<ErrorState error={work.error} onRetry={work.reload}/>:work.status==="loading"||!work.data?<LoadingRows rows={4} cols={2}/>:<TaskList tasks={([{key:"reported",label:"입금 확인 대기"},{key:"due",label:"미입금 만료 대상"},{key:"unresolved",label:"미정리 입금 예외"},{key:"refunds",label:"환불 진행"}] as const).map(t=>({key:t.key,label:t.label,hint:null,count:work.data![t.key],tone:work.data![t.key]>0&&t.key!=="due"?"red":"gray",href:"/admin/deposits?view="+t.key}))}/>}</></div></section>}
+      {manualTransfer&&<section className="adm-panel adm-work-overview"><div className="adm-panel-head"><h2>처리할 업무</h2><span className="adm-spacer"/><Link className="adm-link" href="/admin/deposits">업무 전체 보기</Link></div><div className="adm-panel-body"><>{me.role!=="SUPER_ADMIN"?<p>입금 업무는 테스트 최고관리자에게 제공됩니다.</p>:work.status==="error"?<ErrorState error={work.error} onRetry={work.reload}/>:work.status==="loading"||!work.data?<LoadingRows rows={4} cols={2}/>:<div className="adm-work-shortcuts">{work.data.reported>0&&<Link className="adm-work-shortcut" href="/admin/deposits?view=reported"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>입금 확인</span><strong>{work.data.reported}<small>건</small></strong><span aria-hidden="true">›</span></Link>}{work.data.refunds>0&&<Link className="adm-work-shortcut" href="/admin/deposits?view=refunds"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 8h17l-4-4m5 12H4l4 4"/></svg><span>환불 처리</span><strong>{work.data.refunds}<small>건</small></strong><span aria-hidden="true">›</span></Link>}{work.data.reported===0&&work.data.refunds===0&&<p className="muted">현재 대기 중인 입금·환불 업무가 없습니다.</p>}</div></></div></section>}
       <StaleNotice state={sales} onRetry={sales.reload} what="티켓 집계" />
       {sales.status === "error" && !sales.data ? (
         <ErrorState error={sales.error} onRetry={sales.reload} title="티켓 집계를 불러오지 못했습니다" />
