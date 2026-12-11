@@ -24,8 +24,8 @@ export function SettingsView({manualTransfer=false}:{manualTransfer?:boolean}={}
   const { me, can } = useAdminSession();
   return (
     <>
-      <PageHeader title="설정" description="관리자 계정, 보안, 작업 기록, Google Sheets 연동, 서비스 상태를 관리합니다." />
-      <SettingsTabs />
+      <PageHeader title="설정" />
+      {!manualTransfer&&<SettingsTabs />}
       <section className="adm-panel">
         <div className="adm-panel-head">
           <h2>내 계정</h2>
@@ -39,11 +39,11 @@ export function SettingsView({manualTransfer=false}:{manualTransfer?:boolean}={}
               <Badge tone={me.role === "SUPER_ADMIN" ? "purple" : "blue"}>{ROLE_LABEL[me.role]}</Badge>
             </dd>
             <dt>관리자 ID</dt>
-            <dd><details><summary>내부 식별자 보기</summary><span className="mono break-all">{me.id}</span></details></dd>
+            <dd className="muted mono break-all">{me.id}</dd>
           </dl>
         </div>
       </section>
-      {manualTransfer?<section className="adm-panel"><div className="adm-panel-head"><h2>관리자 접근</h2></div><div className="adm-panel-body adm-stack"><p>격리 테스트 환경에서는 승인된 관리자만 로그인할 수 있습니다. 계정 추가·권한 변경·계정 폐기는 여기서 실행하지 않습니다.</p><a className="adm-link" href="/admin/settings/security">로그인 및 보안 설정 보기</a></div></section>:<><AdminAccounts />{can("ADMIN_MANAGE") ? <AccountControlSection selfId={me.id} /> : null}</>}
+      {manualTransfer?<section className="adm-panel adm-settings-clean"><div className="adm-panel-head"><h2>운영 설정</h2></div><div className="adm-panel-body"><a href="/admin/settings/security"><span><b>로그인 및 보안</b><small>이메일 인증 및 세션 설정</small></span><span aria-hidden="true">›</span></a><a href="/admin/audit"><span><b>작업 기록</b><small>예매, 입금, 환불 등의 처리 이력</small></span><span aria-hidden="true">›</span></a><a href="/admin/system"><span><b>서비스 상태</b><small>시스템 및 기술 진단</small></span><span aria-hidden="true">›</span></a><a href="/admin/sheets"><span><b>Google Sheets 연동</b><small>연동 상태 확인</small></span><span aria-hidden="true">›</span></a><p className="muted">승인된 관리자만 접근할 수 있으며 계정 및 권한 변경은 별도 관리 경로에서 처리합니다.</p></div></section>:<><AdminAccounts />{can("ADMIN_MANAGE") ? <AccountControlSection selfId={me.id} /> : null}</>}
     </>
   );
 }

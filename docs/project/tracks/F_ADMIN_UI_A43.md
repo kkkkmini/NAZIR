@@ -1,0 +1,3 @@
+# A43 — approved admin UI refinement
+
+White-soft navigation, compact outlined dashboard links for reported deposits and refunds only, preserved zero/error distinction, two-step email login, selectable HTML/plain OTP mail, simplified settings/audit, visible order history and ticket list, modalized exception actions. Seat and session pages, financial APIs and authentication gates remain unchanged. Exception/expiry work remains accessible in the work queue. Evidence fields remain mandatory where existing APIs require them. Email native copy support depends on client; no script or external OTP link. Customer cancellation/fee/account contract and production authentication remain separate blockers. CI and real authenticated preview verification required.

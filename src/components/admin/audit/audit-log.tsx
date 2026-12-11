@@ -104,7 +104,7 @@ function LiveAuditLogView() {
       {list.status === "error" ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : !list.data ? (
-        <LoadingRows cols={5} />
+        <LoadingRows cols={4} />
       ) : list.data.items.length === 0 ? (
         <div className="adm-table-wrap">
           <EmptyState title="조건에 맞는 기록이 없습니다" />
@@ -117,10 +117,8 @@ function LiveAuditLogView() {
                 <tr>
                   <th>시각</th>
                   <th>작업</th>
-                  <th>관리자</th>
-                  <th>대상 유형</th>
-                  <th>대상</th>
-                  <th>변경</th><th>사유</th>
+                  <th>처리자</th>
+                  <th>내용</th>
                 </tr>
               </thead>
               <tbody>
@@ -131,9 +129,7 @@ function LiveAuditLogView() {
                     <td data-label="관리자">
                       {r.adminId ? <Link className="adm-link" href={`/admin/audit?adminId=${r.adminId}`} title={r.adminId}>{r.adminName ?? r.adminId.slice(0,8)}</Link> : <span className="muted">시스템</span>}
                     </td>
-                    <td data-label="유형">{textOf(TARGET_LABEL, r.targetType)}</td>
-                    <td data-label="대상">{r.orderId&&r.orderNumber?<Link className="adm-link mono" href={withFrom(`/admin/orders/${r.orderId}`,`/admin/audit${qs.key?"?"+qs.key:""}`)}>{r.orderNumber}</Link>:r.seatLabel??<IdText id={r.targetId} href={targetHref(r.targetType, r.targetId)}/>}</td>
-                    <td data-label="변경">{r.beforeStatus||r.afterStatus?`${labelOf(r.action==="MANUAL_SALES_CONTROL"?SALES_STATUS:SEAT_STATUS,r.beforeStatus).label} → ${labelOf(r.action==="MANUAL_SALES_CONTROL"?SALES_STATUS:SEAT_STATUS,r.afterStatus).label}`:"—"}</td><td data-label="사유">{r.reason??"—"}</td>
+                    <td data-label="내용"><div className="adm-audit-target">{r.orderId&&r.orderNumber?<Link className="adm-link mono" href={withFrom(`/admin/orders/${r.orderId}`,`/admin/audit${qs.key?"?"+qs.key:""}`)}>{r.orderNumber}</Link>:r.seatLabel??<IdText id={r.targetId} href={targetHref(r.targetType, r.targetId)}/>}</div><small className="muted">{textOf(TARGET_LABEL, r.targetType)}</small>{(r.beforeStatus||r.afterStatus)&&<div className="muted">{r.beforeStatus||r.afterStatus?`${labelOf(r.action==="MANUAL_SALES_CONTROL"?SALES_STATUS:SEAT_STATUS,r.beforeStatus).label} → ${labelOf(r.action==="MANUAL_SALES_CONTROL"?SALES_STATUS:SEAT_STATUS,r.afterStatus).label}`:"—"}</div>}{r.reason&&<div className="muted">{r.reason}</div>}</td>
                   </tr>
                 ))}
               </tbody>
