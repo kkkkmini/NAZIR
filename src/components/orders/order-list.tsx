@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatWon, fullFmt, timeFmt } from "@/components/booking/format";
+import { ticketCounts } from "./refund-preview-model";
 import { transferStatusLabel } from "@/components/order/transfer-status-label";
 import { ORDER_STATUS_UI } from "@/components/order/order-status";
 import type { OrderListItem, OrderListView } from "@/server/orders/order-list-types";
@@ -107,6 +108,7 @@ function Row({ order, dev, muted, lookup }: { order: OrderListItem; dev: boolean
   const d = new Date(order.session.startsAt);
   const seats = order.items.length > 1 ? `${order.items[0].label} 외 ${order.items.length - 1}석` : order.items[0]?.label ?? "—";
   const manual = order.paymentMode === "MANUAL_TRANSFER";
+  const counts = ticketCounts(order.items);
   const waiting = !manual && ui.poll;
   return (
     <Link
@@ -130,6 +132,7 @@ function Row({ order, dev, muted, lookup }: { order: OrderListItem; dev: boolean
       <span aria-hidden className="hidden text-char-3 group-hover:text-char md:block">
         ›
       </span>
+      {manual && order.status === "PAID" && counts.voided > 0 && <span className="col-span-2 text-xs text-char-2 md:col-start-2 md:col-end-6">취소 티켓 {counts.voided}매 · 남은 발권 티켓 {counts.retained}매 · 환불 내역은 상세 안내를 확인해 주세요.</span>}
       {(order.status === "PENDING" || ui.noRepay) && (
         <span className="col-span-2 text-xs text-char-3 md:col-start-2 md:col-end-6" data-row-note>
           {manual
