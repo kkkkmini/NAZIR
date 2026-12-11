@@ -5,7 +5,7 @@ import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import { nazir } from "@/content/nazir";
 import { luminaArtHall } from "@/content/venue";
 import { CopyAddress } from "./copy-address";
-import { MobileTicketPreview } from "./mobile-ticket-preview";
+import { displayTickets, ticketHref } from "./customer-order-model";
 import type { OrderDetailView } from "@/server/orders/order-list-types";
 
 /**
@@ -28,6 +28,7 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
   const manual = order.paymentMode === "MANUAL_TRANSFER";
   const items = conf ? conf.items : order.items;
   const validAmount = conf ? conf.validTicketAmount : order.totalAmount;
+  const voided = order.items.filter(i=>i.ticketStatus==="VOID");
   const partial = conf !== undefined && conf !== null && (conf.items.length !== order.items.length || conf.validTicketAmount !== order.totalAmount);
   const admission = nazir.admissionMinutesBefore != null ? new Date(d.getTime() - nazir.admissionMinutesBefore * MIN) : null;
   const end = nazir.runtimeMinutes != null ? new Date(d.getTime() + nazir.runtimeMinutes * MIN) : null;
@@ -46,7 +47,7 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
           예매 확인서{devTag}
         </h2>
         <p className="text-sm text-char-3">{manual ? "나지르 공연장에서 뵙겠습니다. 모바일 티켓의 입장 검증 기능은 준비 중입니다." : "입장권이 아닙니다. 실물 티켓은 공연 당일 현장에서 받습니다."}</p>
-        {manual && <MobileTicketPreview showTitle={order.show.title} startsAt={order.session.startsAt} venue={order.venueName ?? luminaArtHall.name} orderNumber={order.orderNumber} items={conf?.items ?? []} />}
+        {manual && displayTickets(conf?.items ?? []).length>0 && <Link href={ticketHref(order.orderId)} prefetch={false} className="mt-3 inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-4 font-semibold text-white hover:bg-btn-hover">모바일 티켓 보기</Link>}
       </div>
 
       {/* 핵심 요약: 모바일에서 첫 화면에 공연·일시·좌석·예매 번호가 모두 보이도록 */}
@@ -138,7 +139,9 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
           {order.payment ? <span className="tabular-nums">{paidFmt.format(new Date(order.payment.paidAt))}</span> : unknown}
         </Row>
       </dl>
-      {partial && <p className="text-xs text-char-3">일부 좌석이 취소·환불되어 유효한 티켓만 표시합니다. 환불 처리 내역은 별도로 안내됩니다.</p>}
+      {manual && voided.length>0 && <section aria-label="취소 좌석" className="grid gap-2 rounded border border-rule p-4"><h3 className="text-sm font-bold">취소된 티켓 · {voided.length}매</h3>{voided.map(i=><div key={i.seatId} className="flex items-center justify-between gap-2 text-sm"><span className="text-char-3 line-through">{i.label}</span><span>사용 불가</span></div>)}<p className="text-xs text-char-2">티켓 취소와 실제 환불 송금은 별도입니다. 송금 상태는 현재 고객 문의를 통해 확인해 주세요.</p></section>}
+      {partial && <p className="text-xs text-char-3">유효 티켓 금액은 실제 환불 금액이 아닙니다.</p>}
+      {manual && <section className="grid gap-2 border-t border-rule pt-4"><h3 className="text-sm font-bold">취소 및 환불</h3><p className="text-sm text-char-2">온라인 취소·환불 신청 기능은 준비 중입니다. 필요한 경우 고객 문의 안내를 확인해 주세요.</p><Link href="/policies/support" className="inline-flex min-h-11 items-center justify-center rounded border border-rule px-4 text-sm font-medium hover:bg-wash">취소·환불 문의 안내</Link></section>}
 
       <div className="flex flex-col gap-2 bg-wash px-4 py-4 text-sm text-char-2" data-onsite-note>
         <p className="font-semibold text-char">관람 안내</p>

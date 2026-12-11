@@ -358,6 +358,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
   return <>
     <section className="grid gap-3 border-t-2 border-char pt-6">
       <h2 className="text-2xl font-bold tracking-[-0.02em] text-char">{title}</h2>
+      {stale && pending && !reported && <p role="alert" className="border-l-2 border-char bg-wash px-3 py-3 text-sm">최신 주문 상태를 확인하지 못했습니다. 송금하거나 신고하기 전에 주문 상태를 다시 확인해 주세요.</p>}
       {deposit && <p className="text-sm leading-relaxed text-char-2">아래 입금 정보를 확인해 주세요. 테스트 환경에서는 실제 송금 없이 입금완료 신고를 진행합니다. 신고만으로 예매가 확정되지는 않습니다.</p>}
       {reported && <div role="status" className="grid gap-2">
         <p className="font-semibold text-char">입금 신고가 접수되었습니다.</p>
@@ -404,12 +405,12 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
       </div>
       <div className="flex items-center justify-between gap-2 border-b border-rule pb-4">
         <div><p className="text-sm text-char-2">입금하실 금액</p><p className="text-2xl font-bold tabular-nums">{formatWon(order.totalAmount)}</p></div>
-        <button type="button" className={outlineButton} aria-label="입금 금액 복사" onClick={() => void copy(String(order.totalAmount), "입금 금액")}>복사</button>
+        <button type="button" className={outlineButton} aria-label="입금 금액 복사" disabled={stale} onClick={() => void copy(String(order.totalAmount), "입금 금액")}>복사</button>
       </div>
       <div className="grid gap-1 border-b border-rule pb-4">
         <p className="text-sm text-char-2">입금 계좌</p>
         <p className="font-semibold">테스트 은행</p>
-        <div className="flex items-center justify-between gap-2"><p className="select-all break-all text-xl font-bold tabular-nums">{testAccount}</p><button type="button" className={outlineButton} aria-label="계좌번호 복사" onClick={() => void copy(testAccount.replace(/-/g, ""), "계좌번호")}>복사</button></div>
+        <div className="flex items-center justify-between gap-2"><p className="select-all break-all text-xl font-bold tabular-nums">{testAccount}</p><button type="button" className={outlineButton} aria-label="계좌번호 복사" disabled={stale} onClick={() => void copy(testAccount.replace(/-/g, ""), "계좌번호")}>복사</button></div>
         <p className="text-sm text-char-2">예금주 나지르 테스트</p>
       </div>
       {payer && <div className="flex items-center justify-between gap-2 text-sm"><span className="text-char-2">입금자명</span><strong>{payer}</strong></div>}
@@ -424,7 +425,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
     </section>}
     {canReport && <div className="grid gap-2">
       <p className="text-sm text-char-2">이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다.</p>
-      <button className={button} disabled={busy} onClick={report}>{busy ? "처리 중…" : order.viewer.purpose === "BOOKING" ? "입금완료 신고" : "카카오 로그인하고 신고 계속하기"}</button>
+      <button className={button} disabled={busy || stale} onClick={report}>{busy ? "처리 중…" : order.viewer.purpose === "BOOKING" ? "입금완료 신고" : "카카오 로그인하고 신고 계속하기"}</button>
     </div>}
     {expired && <div className="grid gap-2">
       <p>입금 및 신고 기한이 종료되었습니다. 이미 송금했다면 예매 번호와 함께 문의해 주세요.</p>
@@ -434,6 +435,6 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
     {order.status === "CANCELED" && <p className="text-sm text-char-2">취소된 주문입니다. 이 주문으로 송금하지 마세요. 이미 송금하셨다면 예매 번호와 함께 문의해 주세요.</p>}
     {order.status === "REFUNDED" && <p className="text-sm text-char-2">환불 처리된 주문입니다. 입장에 사용할 수 없습니다.</p>}
     {(title === "운영팀 확인 필요" || order.status === "CANCELED" || order.status === "REFUNDED") && <Link className="underline" href={support}>고객 문의 안내</Link>}
-    {order.status === "PAID" && <Link className={button} href={`/orders/${encodeURIComponent(order.orderId)}`}>예매 확인서 및 티켓 보기</Link>}
+    {order.status === "PAID" && <><Link className={button} href={`/orders/${encodeURIComponent(order.orderId)}/tickets`}>모바일 티켓 보기</Link><Link className={outlineButton} href={`/orders/${encodeURIComponent(order.orderId)}`}>예매 상세 보기</Link></>}
   </>;
 }

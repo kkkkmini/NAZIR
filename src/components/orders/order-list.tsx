@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { formatWon, fullFmt, timeFmt } from "@/components/booking/format";
 import { ticketCounts } from "./refund-preview-model";
+import { CustomerOrderCards } from "./customer-order-cards";
+import type { CustomerOrderFilter } from "./customer-order-model";
 import { transferStatusLabel } from "@/components/order/transfer-status-label";
 import { ORDER_STATUS_UI } from "@/components/order/order-status";
 import type { OrderListItem, OrderListView } from "@/server/orders/order-list-types";
@@ -28,7 +30,8 @@ const LABEL: Record<OrderStatus, string> = {
   REFUNDED: "환불 완료",
 };
 
-export function OrderList({ view, dev }: { view: OrderListView; dev: boolean }) {
+export function OrderList({ view, dev, manual = false, filter = "all" }: { view: OrderListView; dev: boolean; manual?: boolean; filter?: CustomerOrderFilter }) {
+  if (manual || view.items.some(o=>o.paymentMode==="MANUAL_TRANSFER")) return <div className="grid gap-6"><ViewerBar view={view} dev={dev} manual/><CustomerOrderCards view={view} filter={filter} dev={dev}/></div>;
   const now = Date.parse(view.serverNow);
   const at = (o: OrderListItem) => Date.parse(o.session.startsAt);
   const attention = view.items.filter((o) => ATTENTION.includes(o.status)).sort((a, b) => at(a) - at(b));
@@ -65,7 +68,7 @@ export function OrderList({ view, dev }: { view: OrderListView; dev: boolean }) 
   );
 }
 
-function ViewerBar({ view, dev }: { view: OrderListView; dev: boolean }) {
+function ViewerBar({ view, dev, manual = false }: { view: OrderListView; dev: boolean; manual?: boolean }) {
   const lookup = view.viewer.purpose === "LOOKUP";
   return (
     <section aria-label="인증 상태" className="flex flex-col gap-1.5 border-t-2 border-char pt-5 sm:flex-row sm:items-baseline sm:justify-between" data-viewer>
@@ -79,7 +82,7 @@ function ViewerBar({ view, dev }: { view: OrderListView; dev: boolean }) {
         )}
         {dev && <span className="ml-1.5 text-xs font-semibold text-char-3">[DEV]</span>}
       </p>
-      <p className="text-[0.8125rem] text-char-3">{view.items.some(order => order.paymentMode === "MANUAL_TRANSFER") ? "카카오 계정으로 확인한 예매" : lookup ? "조회 전용 인증 · 결제·취소는 예매용 인증 후 가능" : "예매용 인증"}</p>
+      <p className="text-[0.8125rem] text-char-3">{(manual || view.items.some(order => order.paymentMode === "MANUAL_TRANSFER")) ? "카카오 계정으로 확인한 예매" : lookup ? "조회 전용 인증 · 결제·취소는 예매용 인증 후 가능" : "예매용 인증"}</p>
     </section>
   );
 }

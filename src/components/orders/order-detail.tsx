@@ -19,7 +19,7 @@ const dateFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year:
 
 export function OrderDetail({ order, dev, listHref, live = false }: { order: OrderDetailView; dev: boolean; listHref: string; live?: boolean }) {
   if (order.paymentMode === "MANUAL_TRANSFER" && order.status !== "PAID") {
-    return <div className="flex flex-col gap-6"><ManualTransferCheckout sessionId="" orderId={order.orderId} /><BackToList href={listHref} /></div>;
+    return <div className="flex flex-col gap-6"><ManualTransferCheckout sessionId="" orderId={order.orderId} /></div>;
   }
   const ui = ORDER_STATUS_UI[order.status];
   const actions: OrderAction[] = ui.actions.filter((a) => a !== "confirmation");

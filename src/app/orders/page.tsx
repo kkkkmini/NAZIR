@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LookupStart } from "@/components/identity/lookup-start";
 import { OrderList } from "@/components/orders/order-list";
+import { parseOrderFilter } from "@/components/orders/customer-order-model";
 import { DevNote } from "@/components/site/dev-note";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
@@ -25,7 +26,7 @@ export default function OrdersPage(props: PageProps<"/orders">) {
       <main className="flex-1">
         <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">예매 확인</h1>
+            <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">내 예매</h1>
             <p className="text-sm text-char-2">예매에 사용한 계정 또는 인증 정보로 예매 내역을 확인합니다.</p>
           </div>
           <Suspense fallback={<div className="h-72 animate-pulse bg-wash motion-reduce:animate-none" />}>
@@ -43,13 +44,15 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
   // local/test [DEV] fixture에서는 preview=list|empty일 때만 고정 샘플.
   const params = await searchParams;
   const preview = typeof params.preview === "string" ? params.preview : null;
+  const manual = manualTransferDevEnabled(process.env);
+  const filter = parseOrderFilter(params.filter);
   const pageNo = typeof params.page === "string" && /^[1-9][0-9]{0,3}$/.test(params.page) ? Number(params.page) : 1;
   const [list, mode] = await Promise.all([getOrderList(preview, pageNo), getIdentityStartMode()]);
   if (list.kind === "live") {
     return (
       <div className="flex flex-col gap-6 md:gap-9">
         {devPreviewEnabled() && <DevNote>테스트 환경의 실제 주문 목록입니다(테스트 DB). 실제 예매가 아닙니다.</DevNote>}
-        <OrderList view={list} dev={false} />
+        <OrderList view={list} dev={false} manual={manual} filter={filter} />
       </div>
     );
   }
@@ -57,7 +60,7 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
     return (
       <div className="flex flex-col gap-6 md:gap-9">
         <DevNote>내 예매 목록 미리보기입니다. 고정 샘플이며 실제 주문이 아닙니다.</DevNote>
-        <OrderList view={list} dev />
+        <OrderList view={list} dev manual={manual} filter={filter} />
       </div>
     );
   }
