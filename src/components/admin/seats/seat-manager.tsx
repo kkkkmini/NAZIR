@@ -47,7 +47,7 @@ export function SeatManager({ manualTransfer = false }: { manualTransfer?: boole
         <SessionPicker sessions={dir.sessions} loading={!dir.data} value={sessionId} onChange={(id) => q.set({ session: id, order: null })} />
       )}
       {sessionId ? (
-        <SessionSeats key={`${sessionId}:${orderId ?? ""}`} sessionId={sessionId} orderId={orderId} onChanged={dir.reload} manualTransfer={manualTransfer} />
+        <SessionSeats key={`${sessionId}:${orderId ?? ""}`} sessionId={sessionId} orderId={orderId} onChanged={dir.reload} manualTransfer={manualTransfer} displayStatus={dir.byId.get(sessionId)?.status} />
       ) : dir.data ? (
         <EmptyState title="표시할 회차가 없습니다">공개된 공연의 회차가 없습니다.</EmptyState>
       ) : (
@@ -65,7 +65,7 @@ export function bookingSeatIds(order: { sessionId: string; status?: string; hold
   return order.items.filter((i) => seatIds.has(i.sessionSeatId)&&(i.ticketStatus==="ISSUED"||i.ticketStatus==="USED"||(i.ticketStatus===null&&((pending&&i.holdStatus==="ACTIVE")||(confirming&&i.holdStatus==="CONFIRMING"))))).map(i=>i.sessionSeatId);
 }
 
-function SessionSeats({ sessionId, orderId, onChanged, manualTransfer }: { sessionId: string; orderId: string | null; onChanged: () => void; manualTransfer: boolean }) {
+function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displayStatus }: { sessionId: string; orderId: string | null; onChanged: () => void; manualTransfer: boolean; displayStatus?: string }) {
   const api = useAdminApi();
   const env = useAdminEnv();
   const ops = useOps();
@@ -95,7 +95,9 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer }: { sessi
   const byId = useMemo(() => new Map(seats.map((s) => [s.id, s])), [seats]);
   const chosen = [...selected].map((id) => byId.get(id)).filter((s): s is AdminSeat => !!s);
   const blockable = chosen.filter((s) => canChangeSeat(s, "BLOCK").ok);
-  const unblockable = chosen.filter((s) => canChangeSeat(s, "UNBLOCK").ok);
+  const closed = displayStatus === "CLOSED" || displayStatus === "CANCELED";
+  const saleOpen = data.data?.session.salesStatus === "ON_SALE" && !closed && displayStatus !== "UPCOMING";
+  const unblockable = chosen.filter((s) => saleOpen && canChangeSeat(s, "UNBLOCK").ok);
   // 상세 대상은 선택 목록에서만 파생한다(R26): 포커스 좌석이 선택돼 있으면 그 좌석, 아니면 마지막으로 선택한 좌석, 선택이 없으면 없음.
   const detailId = focus && selected.has(focus) ? focus : ([...selected].at(-1) ?? null);
   const focused = detailId ? (byId.get(detailId) ?? null) : null;
@@ -109,7 +111,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer }: { sessi
 
   // 두 모드 모두 작업 사유를 전달한다.
   const batch = useMutation((kind: SeatOp, targets: AdminSeat[], why: string) =>
-    runSeatBatch(targets, (id) => (ops ? ops.changeSeat(id, kind, why) : kind === "BLOCK" ? api.blockSeat(id,why) : api.unblockSeat(id,why)), describeError),
+    runSeatBatch(targets, (id) => (ops ? ops.changeSeat(id, kind, why) : kind === "BLOCK" ? api.blockSeat(id,why) : api.unblockSeat(id,why)), (error) => { const code = (error as { reason?: string } | null)?.reason; return code === "SALES_NOT_OPEN" ? "회차 판매가 중지되었거나 마감되었습니다." : code === "RESERVE_NOT_APPROVED" ? "판매 개방 승인이 없는 좌석입니다." : describeError(error); }),
   );
 
   if (data.status === "error" && !data.data) return <ErrorState error={data.error} onRetry={data.reload} title="좌석을 불러오지 못했습니다" />;
@@ -172,9 +174,9 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer }: { sessi
     <>
       <div className="adm-row" style={{ marginBottom: 12 }}>
         <strong style={{ fontSize: 15 }}>{formatSessionTime(session.startsAt)}</strong>
-        <StatusBadge map={SALES_STATUS} value={session.salesStatus} />
+        <StatusBadge map={SALES_STATUS} value={closed ? displayStatus! : session.salesStatus} />
         <span className="adm-spacer" />
-        {manualTransfer && can("SALES_CONTROL") && ["ON_SALE", "PAUSED"].includes(session.salesStatus) && <button type="button" className="adm-btn adm-btn-sm" disabled={stale || saleChange.busy} onClick={() => { saleChange.reset(); setSalesTarget(session.salesStatus === "PAUSED" ? "ON_SALE" : "PAUSED"); }}>{session.salesStatus === "PAUSED" ? "판매 재개" : "판매 일시 중지"}</button>}
+        {manualTransfer && can("SALES_CONTROL") && !closed && ["ON_SALE", "PAUSED"].includes(session.salesStatus) && <button type="button" className="adm-btn adm-btn-sm" disabled={stale || saleChange.busy} onClick={() => { saleChange.reset(); setSalesTarget(session.salesStatus === "PAUSED" ? "ON_SALE" : "PAUSED"); }}>{session.salesStatus === "PAUSED" ? "판매 재개" : "판매 일시 중지"}</button>}
         <span className="adm-fresh">{data.status === "loading" ? "다시 조회 중…" : freshLabel(data.updatedAt)}</span>
         <button type="button" className="adm-btn adm-btn-sm" onClick={data.reload} disabled={data.status === "loading"}>
           새로고침
@@ -279,7 +281,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer }: { sessi
           {moving?.pick && (
             <div className={styles.inlineNotice}><span>{moving.fromLabel}에서 옮길 판매 가능 좌석을 선택하세요.</span><button type="button" className="adm-btn adm-btn-sm" onClick={() => setMoving(null)}>취소</button></div>
           )}
-          {focused && <SeatInfo key={focused.id} seat={focused} sessionId={sessionId} serverNow={data.data.serverNow} onExpired={data.reload} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
+          {focused && <SeatInfo key={focused.id} seat={focused} sessionId={sessionId} saleOpen={saleOpen} serverNow={data.data.serverNow} onExpired={data.reload} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
         </aside>
       </div>
 
@@ -291,12 +293,12 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer }: { sessi
           <span className="adm-spacer" />
           {stale && <small>최신 상태 확인 후 작업할 수 있습니다</small>}
           {can("SEAT_UNBLOCK") && (
-            <button type="button" className="adm-btn adm-btn-sm adm-btn-light" disabled={unblockable.length === 0 || stale} onClick={() => setOp("UNBLOCK")}>
+            <button type="button" className="adm-btn adm-btn-sm adm-btn-light" disabled={unblockable.length === 0 || stale} onClick={() => { batch.reset(); setOp("UNBLOCK"); }}>
               {unblockable.length}석 판매 개방
             </button>
           )}
           {can("SEAT_BLOCK") && (
-            <button type="button" className="adm-btn adm-btn-sm adm-btn-danger" disabled={blockable.length === 0 || stale} onClick={() => setOp("BLOCK")}>
+            <button type="button" className="adm-btn adm-btn-sm adm-btn-danger" disabled={blockable.length === 0 || stale} onClick={() => { batch.reset(); setOp("BLOCK"); }}>
               {blockable.length}석 차단
             </button>
           )}
@@ -318,7 +320,8 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer }: { sessi
           tone={op === "BLOCK" ? "danger" : "primary"}
           confirmPhrase={op === "UNBLOCK" ? "판매 개방" : undefined}
           busy={batch.busy}
-          confirmDisabled={reason.trim().length < 2 || reason.trim().length > 200}
+          error={batch.error}
+          confirmDisabled={stale || targets.length === 0 || reason.trim().length < 2 || reason.trim().length > 200}
           onClose={() => {
             setOp(null);
             setReason("");
@@ -429,7 +432,7 @@ function SeatOwner({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: st
   );
 }
 
-function SeatInfo({ seat, sessionId, serverNow, onExpired, onMove }: { seat: AdminSeat; sessionId: string; serverNow?: string; onExpired:()=>void; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
+function SeatInfo({ seat, sessionId, saleOpen, serverNow, onExpired, onMove }: { seat: AdminSeat; sessionId: string; saleOpen: boolean; serverNow?: string; onExpired:()=>void; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
   const ops = useOps();
   const v = seatView(seat);
   const check = canChangeSeat(seat, seat.status === "BLOCKED" ? "UNBLOCK" : "BLOCK");
@@ -447,7 +450,7 @@ function SeatInfo({ seat, sessionId, serverNow, onExpired, onMove }: { seat: Adm
       <div className="adm-panel-body">
         <dl className="adm-dl">
           {v !== "BLOCKED" && v !== "RESERVE" && <><dt>가격</dt><dd>{formatWon(seat.price)}</dd></>}
-          {(v === "BLOCKED" || v === "RESERVE") && <><dt>차단 사유</dt><dd>{seat.blockReason ?? (v === "RESERVE" ? "예비 사석" : "기록된 사유 없음")}</dd>{seat.blockedAt && <><dt>차단 일시</dt><dd>{formatDateTime(seat.blockedAt, true)}</dd></>}{seat.blockedBy && <><dt>처리 관리자</dt><dd>{seat.blockedBy}</dd></>}{!check.ok && <><dt>개방 제한</dt><dd>{check.reason}</dd></>}</>}
+          {(v === "BLOCKED" || v === "RESERVE") && <><dt>차단 사유</dt><dd>{seat.blockReason ?? (v === "RESERVE" ? "예비 사석" : "기록된 사유 없음")}</dd>{seat.blockedAt && <><dt>차단 일시</dt><dd>{formatDateTime(seat.blockedAt, true)}</dd></>}{seat.blockedBy && <><dt>처리 관리자</dt><dd>{seat.blockedBy}</dd></>}{(!check.ok || !saleOpen) && <><dt>개방 제한</dt><dd>{!check.ok ? check.reason : "현재 회차의 신규 판매가 중지 또는 마감되었습니다."}</dd></>}</>}
           {v === "HELD" && <><dt>점유</dt><dd>{seat.holdStatus ? seat.paymentMode==="MANUAL_TRANSFER"&&seat.depositReportedAt?"입금 확인 대기":`${seat.holdStatus === "CONFIRMING" ? "결제 확인 중" : "예매 진행 중"}${seat.holdExpiresAt&&seat.holdStatus==="ACTIVE" ? ` · ${formatDateTime(seat.holdExpiresAt, true)} 만료` : ""}` : "없음"}</dd></>}
           {seat.holdStatus==="ACTIVE"&&v==="HELD"&&seat.holdExpiresAt&&serverNow&&<><dt>남은 점유 시간</dt><dd><HoldCountdown key={`${seat.id}:${seat.holdExpiresAt}`} expiresAt={seat.holdExpiresAt} serverNow={serverNow} onExpired={onExpired}/></dd></>}
         </dl>

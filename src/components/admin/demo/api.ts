@@ -106,9 +106,14 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
     const liveHold = seat.hold !== null;
     const holdValid = seat.hold !== null && (seat.hold.status === "CONFIRMING" || seat.hold.expiresAt > t);
     const display = seat.status === "SOLD" ? "SOLD" : seat.status === "BLOCKED" ? "BLOCKED" : holdValid ? "HELD" : "AVAILABLE";
+    const latest = s.audit.find(a => a.targetType === "SESSION_SEAT" && a.targetId === seat.id && a.result !== "FAILED" && ["SEAT_BLOCK", "SEAT_UNBLOCK", "RESERVE_RELEASE"].includes(a.action));
+    const block = seat.status === "BLOCKED" && latest?.action === "SEAT_BLOCK" ? latest : null;
     return {
       id: seat.id,
       status: seat.status,
+      blockReason: block?.reason ?? null,
+      blockedAt: block?.createdAt ?? null,
+      blockedBy: block ? s.admins.find(a => a.id === block.adminId)?.name ?? null : null,
       price: String(DEMO_PRICE),
       svgSeatId: seat.key,
       sectionName: null,
@@ -152,7 +157,7 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
     };
   }
 
-  function changeSeat(seatId: string, op: "BLOCK" | "UNBLOCK") {
+  function changeSeat(seatId: string, op: "BLOCK" | "UNBLOCK", reason?: string) {
     need(op === "BLOCK" ? "SEAT_BLOCK" : "SEAT_UNBLOCK");
     const f = findSeat(seatId);
     if (!f) throw notFound();
@@ -165,7 +170,7 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
     if (seat.status !== from) throw conflict(seat.status);
     seat.status = to;
     if (op === "UNBLOCK") seat.reserve = false;
-    audit(op === "BLOCK" ? "SEAT_BLOCK" : "SEAT_UNBLOCK", "SESSION_SEAT", seat.id);
+    audit(op === "BLOCK" ? "SEAT_BLOCK" : "SEAT_UNBLOCK", "SESSION_SEAT", seat.id, { reason });
     return { id: seat.id, status: to, changed: true } as const;
   }
 
@@ -425,8 +430,8 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
         if (!sess) throw notFound();
         return { session: { id: sess.id, showId: DEMO_SHOW.id, startsAt: sess.startsAt, endsAt: sess.endsAt, salesStatus: sess.salesStatus }, seats: sess.seats.map(adminSeat) };
       }),
-    blockSeat: (seatId: string) => wait(() => changeSeat(seatId, "BLOCK")),
-    unblockSeat: (seatId: string) => wait(() => changeSeat(seatId, "UNBLOCK")),
+    blockSeat: (seatId: string, reason?: string) => wait(() => changeSeat(seatId, "BLOCK", reason)),
+    unblockSeat: (seatId: string, reason?: string) => wait(() => changeSeat(seatId, "UNBLOCK", reason)),
     seatMapVersion: (sessionId: string) =>
       wait(() => {
         if (!findSession(sessionId)) throw notFound();
