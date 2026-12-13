@@ -6,7 +6,7 @@ import { type AdminRouteDeps,response,unauthorized,unavailable,failure,token } f
 import { UUID } from './queries';
 const invalid=()=>new AppError('VALIDATION_FAILED','조회 조건이 올바르지 않습니다.');
 export async function listAudit(tx:SqlExecutor,params:URLSearchParams){
-  const allowed=['limit','offset','adminId','targetId','action','q'];
+  const allowed=['limit','offset','adminId','targetId','action','q','days'];
   for(const k of params.keys())if(!allowed.includes(k)||params.getAll(k).length!==1)throw invalid();
   function integer(key:string,d:number,min:number,max:number){const s=params.get(key);if(s===null)return d;if(!/^\d{1,6}$/.test(s)||Number(s)<min||Number(s)>max)throw invalid();return Number(s);}
   const limit=integer('limit',50,1,100),offset=integer('offset',0,0,10000);
@@ -15,6 +15,11 @@ export async function listAudit(tx:SqlExecutor,params:URLSearchParams){
     const v=params.get(key);if(v===null)continue;
     if(key==='action'?!/^[A-Z_]{1,100}$/.test(v):!UUID.test(v))throw invalid();
     values.push(v);where.push(`l.${col}=$${values.length}${key==='action'?'':'::uuid'}`);
+  }
+  if(params.has('days')){
+    const days=integer('days',7,1,365);
+    values.push(days);
+    where.push(`l.created_at >= ((date_trunc('day',now() AT TIME ZONE 'Asia/Seoul') - ((${values.length}::int - 1)*interval '1 day')) AT TIME ZONE 'Asia/Seoul')`);
   }
   const query=params.get('q')?.trim();
   if(query){if(query.length>60||/[\x00-\x1f\x7f]/u.test(query))throw invalid();values.push(query);const bind='$'+values.length;where.push(`(strpos(lower(concat_ws(' ',a.name,l.admin_id::text,l.target_id::text,CASE WHEN l.admin_id IS NULL THEN '시스템' END,CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN left(l.after_data->>'reason',200) END,o.order_number,s.seat_label)),lower(${bind}::text))>0)`);}
