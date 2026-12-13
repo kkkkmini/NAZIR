@@ -19,7 +19,7 @@ export async function listAudit(tx:SqlExecutor,params:URLSearchParams){
   if(params.has('days')){
     const days=integer('days',7,1,365);
     values.push(days);
-    where.push(`l.created_at >= ((date_trunc('day',now() AT TIME ZONE 'Asia/Seoul') - ((${values.length}::int - 1)*interval '1 day')) AT TIME ZONE 'Asia/Seoul')`);
+    where.push(`l.created_at >= ((date_trunc('day',now() AT TIME ZONE 'Asia/Seoul') - (($${values.length}::int - 1)*interval '1 day')) AT TIME ZONE 'Asia/Seoul')`);
   }
   const query=params.get('q')?.trim();
   if(query){if(query.length>60||/[\x00-\x1f\x7f]/u.test(query))throw invalid();values.push(query);const bind='$'+values.length;where.push(`(strpos(lower(concat_ws(' ',a.name,l.admin_id::text,l.target_id::text,CASE WHEN l.admin_id IS NULL THEN '시스템' END,CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN left(l.after_data->>'reason',200) END,o.order_number,s.seat_label)),lower(${bind}::text))>0)`);}
