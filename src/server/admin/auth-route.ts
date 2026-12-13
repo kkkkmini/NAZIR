@@ -54,7 +54,7 @@ export async function handleAdminLogin(request: Request,deps: AdminRouteDeps): P
     if (!deps.allowPasswordOnly) return unavailable();
     csrf(request,deps);
     const {email,password,mfaCode,emailCode}=await loginBody(request);
-    const config=emailCode!==undefined?resolvePreviewEmailOtp(process.env,email):null;
+    const config=emailCode!==undefined?(resolvePreviewEmailOtp(process.env,email)??previewEmailOtpConfig(process.env)):null;
     const binding=readCookie(request.headers.get('cookie'),BINDING_COOKIE);
     if(emailCode!==undefined&&(!config||!isValidToken(binding)))return unavailable();
     const proof=emailCode!==undefined&&config&&isValidToken(binding)?{code:emailCode,binding,config}:undefined;
