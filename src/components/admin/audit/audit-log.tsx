@@ -12,7 +12,7 @@ import { formatDateTime } from "../model/format";
 import { AUDIT_ACTION, SALES_STATUS, SEAT_STATUS, labelOf, textOf } from "../model/labels";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
-import { Callout, EmptyState, ErrorState, LoadingRows, PageHeader } from "../ui/primitives";
+import { Callout, EmptyState, ErrorState, PageHeader } from "../ui/primitives";
 import { parseOffset, useQueryState } from "../ui/query-state";
 
 const TARGET_LABEL: Record<string, string> = {
@@ -112,14 +112,14 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
             <table className="adm-settings-auditTable" aria-busy={list.status==="loading"}>
               <thead>
                 <tr>
-                  <th scope="col"><HeaderFilter label="시각" value={daysRaw} active={daysRaw!==""&&daysRaw!=="7"} onChange={v=>qs.set({days:v||null})} options={[{value:"",label:"전체 기간"},{value:"1",label:"오늘"},{value:"7",label:"최근 7일"},{value:"30",label:"최근 30일"},{value:"90",label:"최근 90일"}]}/></th>
+                  <th scope="col"><HeaderFilter label="시각" value={daysRaw} active={daysRaw!==(embedded?"7":"")} onChange={v=>qs.set({days:v||null})} options={[{value:"",label:"전체 기간"},{value:"1",label:"오늘"},{value:"7",label:"최근 7일"},{value:"30",label:"최근 30일"},{value:"90",label:"최근 90일"}]}/></th>
                   <th scope="col"><HeaderFilter label="처리자" value={adminId} active={!!adminId} onChange={v=>qs.set({adminId:v||null})} options={[{value:"",label:"모든 처리자"},...((adminId&&!directory.data?.items.some(x=>x.id===adminId))?[{value:adminId,label:"선택된 처리자"}]:[]),...(directory.data?.items??[]).map(x=>({value:x.id,label:x.name+(x.active?"":" (비활성)")}))]}/></th>
                   <th scope="col"><HeaderFilter label="작업" value={action} active={!!action} onChange={v=>qs.set({action:v||null})} options={[{value:"",label:"모든 작업"},...Object.entries(AUDIT_ACTION).map(([value,label])=>({value,label}))]}/></th>
                   <th scope="col">내용</th>
                 </tr>
               </thead>
               <tbody>
-                {list.status==="error"?<tr><td colSpan={4}><ErrorState error={list.error} onRetry={list.reload}/></td></tr>:list.status==="loading"||!list.data?<tr><td colSpan={4}><LoadingRows cols={4}/></td></tr>:list.data.items.length===0?<tr><td colSpan={4}><EmptyState title="조건에 맞는 기록이 없습니다"/></td></tr>:list.data.items.map((r) => (
+                {list.status==="error"?<tr><td colSpan={4}><ErrorState error={list.error} onRetry={list.reload}/></td></tr>:list.status==="loading"||!list.data?Array.from({length:6},(_,i)=><tr key={"loading-"+i}>{Array.from({length:4},(_,c)=><td key={c}><div className="adm-skeleton" style={{width: (50+(i*7+c*13)%40)+"%"}}/></td>)}</tr>):list.data.items.length===0?<tr><td colSpan={4}><EmptyState title="조건에 맞는 기록이 없습니다"/></td></tr>:list.data.items.map((r) => (
                   <tr key={r.id}>
                     <td className="time" data-label="시각">{formatDateTime(r.createdAt).slice(5)}</td>
                     <td data-label="처리자">{r.adminName??(r.adminId?"관리자":"시스템")}</td>
@@ -149,7 +149,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
 function HeaderFilter({label,value,active,onChange,options}:{label:string;value:string;active:boolean;onChange:(value:string)=>void;options:{value:string;label:string}[]}){
  const selected=options.find(o=>o.value===value)?.label??label;
  return <div className="adm-settings-headerFilter" data-active={active||undefined}>
-   <span className="adm-settings-headerFilterText"><span>{label}</span>{value&&<small>{selected}</small>}</span>
+   <span className="adm-settings-headerFilterText"><span>{label}</span>{(value||label==="시각")&&<small>{selected}</small>}</span>
    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
    <select aria-label={label+" 필터"} value={value} onChange={e=>onChange(e.target.value)}>{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
  </div>;
