@@ -6,7 +6,7 @@ import type { SecurityConfig } from '../lib/secrets';
 import { ADMIN_COOKIE, adminCookie } from './credentials';
 import { ADMIN_ABSOLUTE_MS } from './session-policy';
 import { AdminPermissionDenied, issuePreviewEmailOtp, loginAdmin, logoutAdmin, requireAdminInTx, type AdminAuthDeps } from './session-store';
-import { previewEmailOtpConfig, sendPreviewEmailOtp } from './preview-email-otp';
+import { previewEmailOtpConfig, resolvePreviewEmailOtp, sendPreviewEmailOtp } from './preview-email-otp';
 export interface AdminRouteDeps extends AdminAuthDeps { security: () => SecurityConfig }
 const invalid = () => new AppError('VALIDATION_FAILED','요청 형식이 올바르지 않습니다.');
 export function response(body: unknown, status: number, cookie?: string, extra: Record<string,string> = {}): Response {
@@ -54,7 +54,7 @@ export async function handleAdminLogin(request: Request,deps: AdminRouteDeps): P
     if (!deps.allowPasswordOnly) return unavailable();
     csrf(request,deps);
     const {email,password,mfaCode,emailCode}=await loginBody(request);
-    const config=emailCode!==undefined?previewEmailOtpConfig(process.env):null;
+    const config=emailCode!==undefined?resolvePreviewEmailOtp(process.env,email):null;
     const binding=readCookie(request.headers.get('cookie'),BINDING_COOKIE);
     if(emailCode!==undefined&&(!config||!isValidToken(binding)))return unavailable();
     const proof=emailCode!==undefined&&config&&isValidToken(binding)?{code:emailCode,binding,config}:undefined;
@@ -90,7 +90,9 @@ export async function handlePreviewEmailCode(request:Request,deps:AdminRouteDeps
     const {email}=await loginBody(request,true);
     const binding=readCookie(request.headers.get('cookie'),BINDING_COOKIE);
     if(!isValidToken(binding))return unauthorized();
-    await issuePreviewEmailOtp(deps,email,binding,config,(recipient,code)=>sendPreviewEmailOtp(config,recipient,code));
+    const selected=resolvePreviewEmailOtp(process.env,email);
+    if(selected)await issuePreviewEmailOtp(deps,email,binding,selected,(recipient,code)=>sendPreviewEmailOtp(selected,recipient,code));
+    else {await deps.limitLogin(email.toLowerCase());await deps.limitMfa?.(email.toLowerCase());}
     return response({sent:true},200); // Same response for unapproved addresses and cooldown.
   }catch(error){return failure(error);}
 }

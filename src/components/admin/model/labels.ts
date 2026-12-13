@@ -154,6 +154,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   MANUAL_TRANSFER_REPORT_REJECTED:"미입금 신고 종료",
   MANUAL_REFUND_CLAIMED:"계좌이체 환불 시작",
   MANUAL_REFUND_OUTGOING_VERIFIED:"계좌이체 환불 증빙 확인",
+  ADMIN_CREATE: "관리자 추가",
+  ADMIN_UPDATE: "관리자 정보 변경",
   ADMIN_LOGIN: "로그인",
   ADMIN_LOGOUT: "로그아웃",
   ADMIN_MFA_ENROLL: "MFA 등록",

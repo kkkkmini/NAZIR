@@ -37,3 +37,5 @@
 .accountTable small{display:block;color:#777;margin-top:4px;overflow-wrap:anywhere}
 .active{color:#28734a}.inactive{color:#777}
 @media(max-width:650px){.dialog{width:calc(100vw - 16px);height:calc(100dvh - 24px)}.header{padding:0 16px}.layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.tabs{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid #eee;padding:8px}.tabs button{padding:8px 10px}.pane{padding:16px}.filters :global(.adm-dd){max-width:100%}}
+
+.editor{display:grid;gap:16px;max-width:460px}.editor label{display:grid;gap:6px;font-size:13px}.editor input:not([type=checkbox]),.editor select{width:100%}.editor label:has(input[type=checkbox]){display:flex;align-items:center}.editor .sectionHead{justify-content:flex-end}
