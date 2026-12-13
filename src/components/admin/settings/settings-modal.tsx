@@ -16,7 +16,7 @@ const TABS: {id:SettingsTab;label:string;superOnly?:boolean}[]=[
  {id:"audit",label:"작업 기록",superOnly:true},{id:"backup",label:"데이터 백업",superOnly:true},{id:"health",label:"서비스 상태",superOnly:true}
 ];
 const roleLabel=(role:string)=>role==="SUPER_ADMIN"?"최고 관리자":"일반 관리자";
-const minute=(iso:string|null)=>iso?formatDateTime(iso):"로그인 기록 없음";
+const minute=(iso:string|null)=>iso?formatDateTime(iso).slice(5):"로그인 기록 없음";
 export function SettingsModal({initial,onClose}:{initial:SettingsTab;onClose:()=>void}){
  const {me}=useAdminSession();
  const [tab,setTab]=useState(initial);
@@ -73,7 +73,7 @@ function DirectoryPane(){
  const rows=d.data.items.filter(a=>(a.name+" "+(a.email??"")).toLowerCase().includes(query.trim().toLowerCase()));
  return <><div className="adm-settings-sectionHead"><span className="muted">관리자 {d.data.items.length}명 · 활성 {d.data.items.filter(a=>a.active).length}명</span>{canEdit&&<button className="adm-btn adm-btn-primary" type="button" onClick={()=>setDraft({id:null,name:"",email:"",phone:"",role:"STAFF",active:true})}>관리자 추가</button>}<button className="adm-btn adm-btn-sm" type="button" onClick={d.reload}>새로고침</button></div>
  {canEdit&&!d.data.emailReady&&<p className="adm-settings-notice">관리자 등록은 가능하지만 신규 계정 이메일 발송은 아직 설정되지 않았습니다. 발송 설정 후 로그인할 수 있습니다.</p>}<input className="adm-input adm-settings-search" aria-label="관리자 검색" placeholder="관리자 검색" value={query} onChange={e=>setQuery(e.target.value)}/>
- <div className="adm-settings-accountTable"><table><thead><tr><th>관리자</th><th>권한</th><th>상태 / 최근 로그인</th>{canEdit&&<th/>}</tr></thead><tbody>{rows.map(a=><tr key={a.id}><td><strong>{a.name}{a.id===me.id?" (나)":""}</strong>{a.email&&<small>{a.email}</small>}{a.phone&&<small>{a.phone}</small>}</td><td>{roleLabel(a.role)}</td><td><span className={a.active?"adm-settings-active":"adm-settings-inactive"}>{a.active?"활성":"비활성"}</span><small>{minute(a.lastLoginAt)}</small>{a.managed&&!d.data?.emailReady&&<small>이메일 발송 설정 대기</small>}</td>{canEdit&&<td>{(a.managed||a.id===me.id)&&<button type="button" className="adm-btn adm-btn-sm" onClick={()=>setDraft(editDraft(a))}>수정</button>}</td>}</tr>)}</tbody></table></div>
+ <div className="adm-settings-accountTable"><table><thead><tr><th>관리자</th><th>권한</th><th>상태 / 최근 로그인</th>{canEdit&&<th/>}</tr></thead><tbody>{rows.map(a=><tr key={a.id}><td><strong>{a.name}{a.id===me.id?" (나)":""}</strong>{a.email&&<small>{a.email}</small>}{a.phone&&<small>{a.phone}</small>}</td><td>{roleLabel(a.role)}</td><td><span className={a.active?"adm-settings-active":"adm-settings-inactive"}>{!a.active?"비활성":a.managed&&!d.data?.emailReady?"로그인 설정 대기":"활성"}</span><small>{minute(a.lastLoginAt)}</small></td>{canEdit&&<td>{(a.managed||a.id===me.id)&&<button type="button" className="adm-btn adm-btn-sm" onClick={()=>setDraft(editDraft(a))}>수정</button>}</td>}</tr>)}</tbody></table></div>
  {rows.length===0&&<p className="adm-settings-note">검색 결과가 없습니다.</p>}
  {me.role==="SUPER_ADMIN"&&!canEdit&&<p className="adm-settings-note">현재 환경에서는 관리자 계정 변경이 비활성화되어 있습니다.</p>}</>;
 }
