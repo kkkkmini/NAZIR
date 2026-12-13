@@ -17,3 +17,13 @@ it('searches server-side across authorized audit fields with literal parameters'
 it('uses KST calendar day filter and rejects invalid days',async()=>{const tx:SqlExecutor=async<T>(sql:string,args:unknown[])=>{expect(sql).toContain("Asia/Seoul");expect(sql).toContain("$1::int - 1");expect(args).toEqual([7,51,0]);return [] as T[];};await listAudit(tx,new URLSearchParams('days=7'));await expect(listAudit(tx,new URLSearchParams('days=0'))).rejects.toMatchObject({code:'VALIDATION_FAILED'});});
 
 it("binds period after actor and action filters",async()=>{const tx:SqlExecutor=async<T>(sql:string,args:unknown[])=>{expect(sql).toContain("$3::int - 1");expect(sql).toContain("LIMIT $4::int OFFSET $5::int");expect(args).toEqual(["00000000-0000-4000-8000-000000000001","ADMIN_LOGIN",7,51,0]);return [] as T[];};await listAudit(tx,new URLSearchParams("adminId=00000000-0000-4000-8000-000000000001&action=ADMIN_LOGIN&days=7"));});
+
+it("groups related operations server-side without truncating audit history",async()=>{
+ const tx:SqlExecutor=async<T>(sql:string,args:unknown[])=>{expect(sql).toContain("l.action IN ($1,$2,$3,$4,$5)");expect(args).toEqual(["MANUAL_SALES_CONTROL","SEAT_BLOCK","SEAT_UNBLOCK","SEAT_MOVE","RESERVE_RELEASE",51,0]);return [] as T[];};
+ await listAudit(tx,new URLSearchParams("actionGroup=seat"));
+});
+it("other group retains uncategorized and future operations; rejects invalid/mixed filters",async()=>{
+ const tx:SqlExecutor=async<T>(sql:string,args:unknown[])=>{expect(sql).toContain("l.action NOT IN (");expect(args).toContain("ADMIN_LOGIN");expect(args).toContain("REFUND_COMPLETE");return [] as T[];};
+ await listAudit(tx,new URLSearchParams("actionGroup=other"));
+ for(const q of ["actionGroup=unknown","actionGroup=seat&action=SEAT_MOVE"])await expect(listAudit(tx,new URLSearchParams(q))).rejects.toMatchObject({code:"VALIDATION_FAILED"});
+});

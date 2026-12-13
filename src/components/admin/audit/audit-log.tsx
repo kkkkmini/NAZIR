@@ -3,7 +3,9 @@
 import { useAdminApi, useOps } from "../api/context";
 import { ActivityView, SettingsTabs } from "../settings/ops-settings";
 import Link from "../ui/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AUDIT_GROUP_OPTIONS } from "../../../shared/admin-audit-groups";
 import { useSettingsDirectory } from "../settings/directory";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { SearchField } from "../orders/search-ui";
@@ -62,22 +64,23 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
   const adminId = qs.get("adminId");
   const targetId = qs.get("targetId");
   const action = qs.get("action");
+  const actionGroup=qs.get("actionGroup");
   const query=qs.get("q");
   const allowed = can("AUDIT_READ");
   const directory=useSettingsDirectory(allowed);
   const daysRaw=qs.get("days");
   const days=["1","7","30","90"].includes(daysRaw)?Number(daysRaw):null;
   const list = useAsync(
-    () => (allowed ? api.auditLogs({ limit: PAGE_SIZE_DEFAULT, offset, adminId, targetId, action,q:query,days }) : Promise.resolve(null)),
-    [allowed, offset, adminId, targetId, action,query,days],
+    () => (allowed ? api.auditLogs({ limit: PAGE_SIZE_DEFAULT, offset, adminId, targetId, action:actionGroup?null:action,actionGroup,q:query,days }) : Promise.resolve(null)),
+    [allowed, offset, adminId, targetId, action,actionGroup,query,days],
   );
 
   const [draft,setDraft]=useState(query);
   const [searchOpen,setSearchOpen]=useState(!!query);
   const recordsRef=useRef<HTMLDivElement>(null);
-  useEffect(()=>{if(recordsRef.current)recordsRef.current.scrollTop=0;},[offset,adminId,targetId,action,query,days]);
-  const hasFilters=!!adminId||!!action||!!targetId||!!query||daysRaw!==(embedded?"7":"");
-  function reset(){setDraft("");setSearchOpen(false);qs.set({days:embedded?"7":null,adminId:null,targetId:null,action:null,q:null,offset:null});}
+  useEffect(()=>{if(recordsRef.current)recordsRef.current.scrollTop=0;},[offset,adminId,targetId,action,actionGroup,query,days]);
+  const hasFilters=!!adminId||!!action||!!actionGroup||!!targetId||!!query||daysRaw!==(embedded?"7":"");
+  function reset(){setDraft("");setSearchOpen(false);qs.set({days:embedded?"7":null,adminId:null,targetId:null,action:null,actionGroup:null,q:null,offset:null});}
   function submit(){qs.set({q:draft.trim()||null,offset:null});}
 
   if (!allowed) {
@@ -114,7 +117,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
                 <tr>
                   <th scope="col"><HeaderFilter label="시각" value={daysRaw} active={daysRaw!==(embedded?"7":"")} onChange={v=>qs.set({days:v||null})} options={[{value:"",label:"전체 기간"},{value:"1",label:"오늘"},{value:"7",label:"최근 7일"},{value:"30",label:"최근 30일"},{value:"90",label:"최근 90일"}]}/></th>
                   <th scope="col"><HeaderFilter label="처리자" value={adminId} active={!!adminId} onChange={v=>qs.set({adminId:v||null})} options={[{value:"",label:"모든 처리자"},...((adminId&&!directory.data?.items.some(x=>x.id===adminId))?[{value:adminId,label:"선택된 처리자"}]:[]),...(directory.data?.items??[]).map(x=>({value:x.id,label:x.name+(x.active?"":" (비활성)")}))]}/></th>
-                  <th scope="col"><HeaderFilter label="작업" value={action} active={!!action} onChange={v=>qs.set({action:v||null})} options={[{value:"",label:"모든 작업"},...Object.entries(AUDIT_ACTION).map(([value,label])=>({value,label}))]}/></th>
+                  <th scope="col"><HeaderFilter label="작업" value={actionGroup||(action?"exact:"+action:"")} active={!!actionGroup||!!action} onChange={v=>qs.set({action:v.startsWith("exact:")?v.slice(6):null,actionGroup:v&&!v.startsWith("exact:")?v:null})} options={[{value:"",label:"모든 작업"},...AUDIT_GROUP_OPTIONS,...(action&&!actionGroup?[{value:"exact:"+action,label:AUDIT_ACTION[action]??"기존 작업 조건"}]:[])]}/></th>
                   <th scope="col">내용</th>
                 </tr>
               </thead>
@@ -145,12 +148,51 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
   );
 }
 
-/** Use native option menu so sticky table headers never clip the menu inside the scroll surface. */
+/** Fixed portal inside the modal top layer, outside the scrolling table. */
 function HeaderFilter({label,value,active,onChange,options}:{label:string;value:string;active:boolean;onChange:(value:string)=>void;options:{value:string;label:string}[]}){
  const selected=options.find(o=>o.value===value)?.label??label;
- return <div className="adm-settings-headerFilter" data-active={active||undefined}>
+ const id=useId(), trigger=useRef<HTMLButtonElement>(null), menu=useRef<HTMLDivElement>(null);
+ const [position,setPosition]=useState<{left:number;top:number;width:number;maxHeight:number;host:HTMLElement}|null>(null);
+ const close=(focus=false)=>{setPosition(null);if(focus)trigger.current?.focus();};
+ function open(){
+  const el=trigger.current;if(!el)return;
+  const host=el.closest("dialog")??document.body;
+  const bounds=host===document.body?{left:0,right:window.innerWidth,top:0,bottom:window.innerHeight}:host.getBoundingClientRect();
+  const r=el.getBoundingClientRect(),width=Math.min(228,bounds.right-bounds.left-16);
+  const left=Math.max(bounds.left+8,Math.min(r.left,bounds.right-width-8));
+  const below=bounds.bottom-r.bottom-12,above=r.top-bounds.top-12;
+  const desired=Math.min(320,options.length*36+12);
+  const up=below<desired&&above>below;
+  const maxHeight=Math.max(60,Math.min(desired,up?above:below));
+  setPosition({left,top:up?r.top-6-maxHeight:r.bottom+6,width,maxHeight,host});
+ }
+ useEffect(()=>{
+  if(!position)return;
+  const m=menu.current;
+  (m?.querySelector<HTMLButtonElement>('[aria-selected="true"]')??m?.querySelector<HTMLButtonElement>("button"))?.focus({preventScroll:true});
+  const down=(e:PointerEvent)=>{const target=e.target as Node;if(!menu.current?.contains(target)&&!trigger.current?.contains(target))setPosition(null);};
+  const scroll=(e:Event)=>{if(!menu.current?.contains(e.target as Node))setPosition(null);};
+  const resize=()=>setPosition(null);
+  document.addEventListener("pointerdown",down);
+  document.addEventListener("scroll",scroll,true);
+  window.addEventListener("resize",resize);
+  return()=>{document.removeEventListener("pointerdown",down);document.removeEventListener("scroll",scroll,true);window.removeEventListener("resize",resize);};
+ },[position]);
+ return <>
+ <button ref={trigger} type="button" className="adm-settings-headerFilter" data-active={active||undefined} aria-label={label+" 필터: "+selected} aria-haspopup="listbox" aria-expanded={!!position} aria-controls={position?id:undefined} onClick={()=>position?close():open()} onKeyDown={e=>{if(!position&&(e.key==="ArrowDown"||e.key==="ArrowUp")){e.preventDefault();open();}}}>
    <span className="adm-settings-headerFilterText"><span>{label}</span>{(value||label==="시각")&&<small>{selected}</small>}</span>
    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-   <select aria-label={label+" 필터"} value={value} onChange={e=>onChange(e.target.value)}>{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
- </div>;
+ </button>
+ {position&&createPortal(<div ref={menu} id={id} role="listbox" aria-label={label+" 필터"} className="adm-settings-headerMenu" style={{left:position.left,top:position.top,width:position.width,maxHeight:position.maxHeight}} onKeyDown={e=>{
+  if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close(true);return;}
+  if(e.key==="Tab"){close(true);return;}
+  if(!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;
+  e.preventDefault();const buttons=Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button")??[]);
+  const i=buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const next=e.key==="Home"?0:e.key==="End"?buttons.length-1:e.key==="ArrowDown"?Math.min(buttons.length-1,i+1):Math.max(0,i-1);
+  buttons[next]?.focus();
+ }}>
+ {options.map(o=><button key={o.value} type="button" role="option" aria-selected={o.value===value} onClick={()=>{close(true);onChange(o.value);}}><span>{o.label}</span>{o.value===value&&<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg>}</button>)}
+ </div>,position.host)}
+ </>;
 }
