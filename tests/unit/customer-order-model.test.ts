@@ -8,5 +8,9 @@ describe("customer order and ticket presentation",()=>{
   it("keeps used history when all available tickets are used",()=>{expect(firstTicketIndex(displayTickets(items.slice(0,1)))).toBe(0);expect(displayTickets(items.slice(1,2))).toEqual([]);});
   it("excludes void seats from confirmed seat summary without deriving refund amount",()=>{expect(orderSeatSummary(order).map(i=>i.seatId)).toEqual(["1","3","4"]);expect(orderSeatSummary({...order,status:"PENDING"})).toEqual(items);});
   it("keeps partial cancellation in confirmed and cancellation filters",()=>{expect(customerOrderGroups(order,Date.parse("2027-01-01"))).toEqual(["all","confirmed","refund"]);expect(customerOrderGroups({...order,status:"REFUNDED"},0)).toEqual(["all","refund"]);});
+  it("removes fully canceled tickets from confirmed orders while payout is pending",()=>{
+    const canceled={...order,items:items.map(item=>({...item,ticketStatus:"VOID"}))};
+    expect(customerOrderGroups(canceled,Date.parse("2027-01-01"))).toEqual(["all","refund"]);
+  });
   it("keeps pending and expired separate and filters safely",()=>{expect(customerOrderGroups({...order,status:"PENDING",items:[]},0)).toEqual(["all","active"]);expect(customerOrderGroups({...order,status:"EXPIRED",items:[]},0)).toEqual(["all","past"]);expect(parseOrderFilter("unknown")).toBe("all");expect(ticketHref("a/b")).toBe("/orders/a%2Fb/tickets");});
 });

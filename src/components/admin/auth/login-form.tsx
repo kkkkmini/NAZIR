@@ -19,7 +19,9 @@ const NOTICE: Record<string, { tone: "amber" | "blue" | "green"; text: string }>
  * 서버는 실패 사유를 구분하지 않고 401을 돌려준다(계정 존재 여부 비노출) — 화면도 구분하지 않는다.
  * MFA 등록 계정은 같은 요청에 6자리 코드가 필요하고, 미등록 계정(로컬 개발 전용)은 코드를 보내면 거부된다.
  */
-export function LoginForm({emailOtpEnabled=false,manualTransfer=false}:{emailOtpEnabled?:boolean;manualTransfer?:boolean} = {}) {
+export function LoginForm({emailOtpEnabled=false,manualTransfer=false,refundDestinationAccess=false}:{
+  emailOtpEnabled?:boolean;manualTransfer?:boolean;refundDestinationAccess?:boolean;
+} = {}) {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNextPath(params.get("next"));
@@ -117,7 +119,7 @@ export function LoginForm({emailOtpEnabled=false,manualTransfer=false}:{emailOtp
           <button className="adm-btn adm-btn-ghost" type="button" disabled={busy} onClick={sendCode}>다시 받기</button>
         </div>}
         <p className="adm-auth-note">승인된 관리자만 이용할 수 있습니다.</p>
-        {emailOtpEnabled&&!manualTransfer&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"기존 인증 앱으로 로그인":"이메일로 로그인 (테스트)"}</button>}
+        {emailOtpEnabled&&(!manualTransfer||refundDestinationAccess)&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"인증 앱으로 로그인":"이메일로 로그인 (테스트)"}</button>}
       </form>
     </div>
   );

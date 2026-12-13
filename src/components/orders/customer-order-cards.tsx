@@ -3,7 +3,7 @@ import { formatWon, fullFmt, timeFmt } from "@/components/booking/format";
 import { RefreshOrderView } from "./refresh-order-view";
 import { transferStatusLabel } from "@/components/order/transfer-status-label";
 import type { OrderListItem, OrderListView } from "@/server/orders/order-list-types";
-import { customerOrderGroups, displayTickets, orderSeatSummary, ticketHref, type CustomerOrderFilter } from "./customer-order-model";
+import { allOrderTicketsVoid, customerOrderGroups, displayTickets, orderSeatSummary, ticketHref, type CustomerOrderFilter } from "./customer-order-model";
 
 const filters: {id:CustomerOrderFilter;label:string}[]=[{id:"all",label:"전체"},{id:"confirmed",label:"예매 확정"},{id:"active",label:"진행 중"},{id:"refund",label:"취소·환불"},{id:"past",label:"지난 공연·만료"}];
 const primary="inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-4 text-sm font-semibold text-white hover:bg-btn-hover";
@@ -34,7 +34,7 @@ function CustomerOrderCard({order,dev}:{order:OrderListItem;dev:boolean}) {
   const voided=order.items.filter(i=>i.ticketStatus==="VOID");
   const used=tickets.filter(i=>i.ticketStatus==="USED").length;
   const canOpen=manual&&order.status==="PAID"&&tickets.length>0;
-  const status=manual?transferStatusLabel(order):({PENDING:"결제 대기",PAID:"예매 확정",CANCELED:"예매 취소",REFUNDED:"환불 완료",EXPIRED:"예매 기한 만료",PAYMENT_CONFIRMING:"결제 확인 중",PAYMENT_UNKNOWN:"결제 확인 중",REVIEW_REQUIRED:"운영팀 확인 중",UNFULFILLED:"발권되지 않음"})[order.status];
+  const status=manual?(order.status==="PAID"&&allOrderTicketsVoid(order.items)?"예매 취소 · 환불 처리 중":transferStatusLabel(order)):({PENDING:"결제 대기",PAID:"예매 확정",CANCELED:"예매 취소",REFUNDED:"환불 완료",EXPIRED:"예매 기한 만료",PAYMENT_CONFIRMING:"결제 확인 중",PAYMENT_UNKNOWN:"결제 확인 중",REVIEW_REQUIRED:"운영팀 확인 중",UNFULFILLED:"발권되지 않음"})[order.status];
   const action=order.status==="PAID"?"예매 상세":order.status==="REFUNDED"?"환불 내역 확인":order.status==="CANCELED"?"취소 내역 확인":order.status==="EXPIRED"?"만료 내역 확인":order.transferPhase==="DEPOSIT_OPEN"?"입금 안내 보기":order.transferPhase==="REPORT_ONLY"?"입금 신고 이어가기":"진행 상태 확인";
   return <article data-order-row={order.status} className="overflow-hidden rounded-lg border border-rule bg-paper">
     {canOpen&&<div className="bg-[#292824] px-5 py-5 text-white"><p className="text-[0.625rem] tracking-[0.2em] text-[#d4c3a0]">MUSICAL · RESERVATION</p><p className="mt-1 font-serif text-3xl tracking-[0.18em]">NAZIR</p></div>}
