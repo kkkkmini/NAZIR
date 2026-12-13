@@ -58,3 +58,8 @@
 - Praysound story slides 1–7 are the original 1268 × 1585 WebPs from the [official Praysound page](https://www.nazir.cloud/about/praysound), stored at `public/nazir/about-praysound-1.webp` through `about-praysound-7.webp`. Replace these with approved originals and update the dimensions in `src/content/nazir-assets.ts` if the aspect ratio changes.
 - The [official characters page](https://www.nazir.cloud/about/characters), [production schedule](https://www.nazir.cloud/process/schedule), and [staff list](https://www.nazir.cloud/people?tab=%EC%8A%A4%ED%83%AD%EC%A7%84) supply the six character descriptions, ten selected production milestones and 19 staff names in `src/content/nazir-programme.ts`. The public production dates in that timeline are distinct from the server-backed ticket catalog.
 - Use the existing cast IDs when adding approved portraits. The card shows role and actor before the portrait is supplied, and uses a 3:4 crop when a portrait is configured. The Praysound slides and the director's letter open inside the ticket site.
+
+### Cast photo layout preview
+
+- `public/nazir/cast-lighting-preview.webp` is an original generated image of empty stage lighting. It is reused as a labeled temporary visual in the 3:4 role and ensemble layouts.
+- Add each approved portrait under `public/nazir/` and set its path in `castPortraits` in `src/content/nazir-assets.ts` using the ID from `src/content/nazir.ts`. Supplying a portrait replaces that slot and its temporary-image label. Remove the shared visual once every slot has approved photography.

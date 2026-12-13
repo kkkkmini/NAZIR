@@ -31,3 +31,4 @@ export const praysoundSlides: ProgrammeSlide[] = [
 
 // Add the approved portrait path using the cast entry's id.
 export const castPortraits: Partial<Record<string, string>> = {};
+export const castPortraitPlaceholder = "/nazir/cast-lighting-preview.webp";

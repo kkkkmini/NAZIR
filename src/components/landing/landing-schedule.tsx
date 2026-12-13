@@ -3,6 +3,7 @@ import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { STATE_LABEL } from "@/components/booking/session-labels";
 import { getBookingSessions } from "@/server/booking/get-booking-sessions";
 import type { BookingSessionsResult } from "@/server/booking/session-types";
+import { luminaArtHall } from "@/content/venue";
 
 /**
  * A1 공연 일정·가격·판매 상태 — 서버(공개 카탈로그) 값만 표시한다(R-E).
@@ -19,6 +20,7 @@ export const loadLandingSessions = cache(async (): Promise<BookingSessionsResult
 });
 
 const dayFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric" });
+const shortDayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" });
 
 export function priceText(prices: number[] | undefined): string | null {
   if (!prices || prices.length === 0) return null;
@@ -36,40 +38,43 @@ export async function LandingSchedule() {
     return <p className="text-[0.9375rem] leading-relaxed text-char-3" data-schedule="pending">회차와 가격은 예매 오픈 일정과 함께 안내합니다.</p>;
   }
   const byDay = new Map<string, typeof r.sessions>();
-  for (const s of [...r.sessions].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))) {
-    const k = dayFmt.format(new Date(s.startsAt));
-    byDay.set(k, [...(byDay.get(k) ?? []), s]);
+  for (const session of [...r.sessions].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))) {
+    const day = dayFmt.format(new Date(session.startsAt));
+    byDay.set(day, [...(byDay.get(day) ?? []), session]);
   }
   const price = priceText(r.prices);
   return (
-    <div className="flex flex-col gap-5" data-schedule="live">
-      <ul className="border-t border-rule">
+    <div data-schedule="live">
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-char-2">
+        <span>{luminaArtHall.name}</span>
+        <span aria-hidden>·</span>
+        <span className="font-semibold text-char" data-price>{price ?? "가격 추후 공개"}</span>
+        {price && <span className="text-xs text-char-3">예매 수수료 없음</span>}
+      </p>
+      <ul className="mt-5 divide-y divide-rule border-t border-rule sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {[...byDay.entries()].map(([day, list]) => {
-          const d = new Date(list[0].startsAt);
+          const date = new Date(list[0].startsAt);
+          const weekday = weekdayFmt.format(date);
           return (
-            <li key={day} className="grid grid-cols-[6.5rem_1fr] items-baseline gap-3 border-b border-rule py-3 md:grid-cols-[8rem_1fr]">
-              <span className="text-[0.9375rem] font-semibold tabular-nums text-char">
-                {day.replace(/\.$/, "")} ({weekdayFmt.format(d)})
-              </span>
-              <span className="flex flex-wrap gap-x-5 gap-y-1">
-                {list.map((s) => (
-                  <span key={s.id} className="text-[0.9375rem] tabular-nums text-char" data-session-state={s.state}>
-                    {timeFmt.format(new Date(s.startsAt))}
-                    <span className={"ml-1.5 text-[0.8125rem] " + (s.sellable ? "font-semibold text-char" : "text-char-3")}>{STATE_LABEL[s.state]}</span>
-                  </span>
+            <li key={day} className="grid grid-cols-[minmax(3.75rem,auto)_minmax(0,1fr)] items-baseline gap-x-5 py-3.5 sm:block sm:px-4 sm:py-5 sm:first:pl-0 lg:px-7">
+              <p aria-label={day + " " + weekday} className="flex items-baseline gap-1.5 whitespace-nowrap text-sm font-semibold text-[#795c36]">
+                <span className="text-lg font-bold tracking-tight tabular-nums sm:text-xl">{shortDayFmt.format(date).replace("/", ".")}</span>
+                <span>{weekday}</span>
+              </p>
+              <ul className="flex flex-wrap items-baseline gap-x-4 gap-y-2 sm:mt-2 lg:gap-x-7">
+                {list.map((session) => (
+                  <li key={session.id} data-session-state={session.state} className="flex flex-col">
+                    <time dateTime={session.startsAt} className="text-xl leading-none font-bold tracking-tight tabular-nums text-char lg:text-[1.75rem]">
+                      {timeFmt.format(new Date(session.startsAt))}
+                    </time>
+                    {!session.sellable && <span className="mt-1 text-xs font-medium text-char-3">{STATE_LABEL[session.state]}</span>}
+                  </li>
                 ))}
-              </span>
+              </ul>
             </li>
           );
         })}
       </ul>
-      <dl className="grid grid-cols-[6.5rem_1fr] gap-3 text-[0.9375rem] md:grid-cols-[8rem_1fr]">
-        <dt className="text-char-3">가격</dt>
-        <dd className="text-char" data-price>
-          {price ?? "추후 공개"}
-          {price && <span className="ml-1.5 text-[0.8125rem] text-char-3">예매 수수료 없음</span>}
-        </dd>
-      </dl>
     </div>
   );
 }

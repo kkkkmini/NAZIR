@@ -85,8 +85,8 @@ export default function Home() {
         </section>
 
         <section id="schedule" aria-labelledby="schedule-title" className="scroll-mt-28 border-y border-rule py-6 sm:py-8">
-          <h2 id="schedule-title" className="text-lg font-bold text-char sm:text-xl">공연 회차·가격</h2>
-          <div className="mt-5 max-w-3xl">
+          <h2 id="schedule-title" className="text-xl font-bold tracking-tight text-char sm:text-2xl">공연 일정</h2>
+          <div className="mt-2.5">
             <Suspense fallback={<div className="h-32 bg-wash" />}><LandingSchedule /></Suspense>
           </div>
         </section>
