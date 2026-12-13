@@ -61,7 +61,7 @@ const bookingSummary = [
 const TABS = [
   { id: "schedule", label: "일정·가격" },
   { id: "about", label: "공연 소개" },
-  { id: "credits", label: "출연진·창작진" },
+  { id: "credits", label: "출연·제작" },
   { id: "visit", label: "관람 안내" },
   { id: "guide", label: "예매 안내" },
 ];
