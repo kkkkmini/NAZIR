@@ -2921,3 +2921,15 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm .adm-seat-inline-notice{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px}
 @keyframes adm-seat-notice-enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.adm .adm-seat-notice{animation:none}}
+
+/* Selected seat booking: read-only summary, separate from order operations. */
+.adm .adm-seat-booking{display:grid;gap:12px;font-size:12.5px;min-width:0}
+.adm .adm-seat-booking p{margin:0}
+.adm .adm-seat-booking-person,.adm .adm-seat-booking-phase{display:grid;gap:3px;overflow-wrap:anywhere}
+.adm .adm-seat-booking-person strong{font-size:17px;font-weight:600;line-height:1.4}
+.adm .adm-seat-booking-person>span:last-child{color:var(--adm-text-2);font-variant-numeric:tabular-nums}
+.adm .adm-seat-booking-phase{border-bottom:1px solid var(--adm-line);padding-bottom:11px}
+.adm .adm-seat-booking-timer{font-size:23px;line-height:1.25;font-weight:600;font-variant-numeric:tabular-nums}
+.adm .adm-seat-booking-fields{border-top:1px solid var(--adm-line);padding-top:12px;grid-template-columns:82px minmax(0,1fr);font-size:12.5px;gap:8px 8px}
+.adm .adm-seat-booking-link{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--adm-line);padding-top:11px;font-weight:600;color:var(--adm-text);text-decoration:none}
+.adm .adm-seat-booking-link:hover{text-decoration:underline}

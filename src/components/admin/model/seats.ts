@@ -10,7 +10,7 @@
  * - 만료됐지만 정리 전 점유(hasLiveHold && displayStatus≠HELD): 차단 요청 시 서버가 만료 정리 후 재판단한다.
  * - 차단: AVAILABLE → BLOCKED, 해제: BLOCKED → AVAILABLE.
  */
-import type { AdminSeat, SeatDisplayStatus } from "../api/types";
+import type { AdminSeat, OrderDetail, SeatDisplayStatus } from "../api/types";
 
 export interface SeatRow {
   label: string;
@@ -140,4 +140,20 @@ export async function runSeatBatch(
     }
   }
   return out;
+}
+
+/** Active order seats are derived from the current seat map, not historical/void order items. */
+export function seatBookingSummary(order: OrderDetail, focused: AdminSeat, seats: readonly AdminSeat[], sessionId: string): { labels: string[]; ticketStatus: string | null } | null {
+  if (order.id !== focused.orderId || order.sessionId !== sessionId || !["SOLD", "HELD"].includes(seatView(focused))) return null;
+  const owned = new Map(seats.filter(s => s.orderId === order.id && ["SOLD", "HELD"].includes(seatView(s))).map(s => [s.id, s]));
+  const current = order.items.filter(i => {
+    const s = owned.get(i.sessionSeatId);
+    if (!s) return false;
+    return seatView(s) === "SOLD" ? i.ticketStatus === "ISSUED" || i.ticketStatus === "USED" : i.ticketStatus === null && (i.holdStatus === "ACTIVE" || i.holdStatus === "CONFIRMING");
+  });
+  const selected = current.find(i => i.sessionSeatId === focused.id);
+  if (!selected) return null;
+  const labels = [...new Set(current.map(i => i.sessionSeatId))].map(id => seatName(owned.get(id)!));
+  labels.sort((a,b)=>a.localeCompare(b,"ko",{numeric:true}));
+  return { labels, ticketStatus: selected.ticketStatus };
 }

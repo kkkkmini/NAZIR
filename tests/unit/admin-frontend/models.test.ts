@@ -4,7 +4,7 @@ import { describeError, outcomeUncertain } from "@/components/admin/model/errors
 import { AdminApiError } from "@/components/admin/api/client";
 import { can, type Capability } from "@/components/admin/model/permissions";
 import { buildSeatRefund, excessAmountError, refundActions, refundSteps, refundableBalance, seatItemEligibility, seatRefundTotal } from "@/components/admin/model/refund";
-import { canChangeSeat, seatCounts, seatGrid, summarizeResults } from "@/components/admin/model/seats";
+import { canChangeSeat, seatBookingSummary, seatCounts, seatGrid, summarizeResults } from "@/components/admin/model/seats";
 
 const pay = (o: Partial<PaymentRow> = {}): PaymentRow => ({
   id: "pay-1", orderId: "ord-1", provider: "TOSS", status: "SUCCEEDED", role: "PRIMARY", methodType: "CARD", requestedAmount: "300000", approvedAmount: "300000",
@@ -125,5 +125,21 @@ describe("error descriptions", () => {
     expect(describeError(new Error("secret internal stack"))).not.toContain("secret");
     expect(outcomeUncertain(new AdminApiError(0, "NETWORK_ERROR", ""))).toBe(true);
     expect(outcomeUncertain(new AdminApiError(409, "INVALID_STATE_TRANSITION", ""))).toBe(false);
+  });
+});
+
+describe("focused seat booking summary", () => {
+  const makeSeat=(id:string, state:"SOLD"|"HELD"|"AVAILABLE"="SOLD", owner:string|null="ord-1"):AdminSeat=>({id,status:state==="HELD"?"AVAILABLE":state,displayStatus:state,price:"40000",svgSeatId:id,sectionName:null,rowLabel:"B",seatNumber:id.slice(-1),seatLabel:`B열 ${id.slice(-1)}번`,holdStatus:state==="HELD"?"ACTIVE":null,holdExpiresAt:null,hasLiveHold:state==="HELD",orderId:owner});
+  it("lists current owned seats, not voided or reassigned items",()=>{
+    const a=makeSeat("ss-1"),b=makeSeat("ss-2"),c=makeSeat("ss-3","SOLD","another");
+    expect(seatBookingSummary(order(),a,[a,b,c],"ses-1")).toEqual({labels:["B열 1번","B열 2번"],ticketStatus:"ISSUED"});
+    expect(seatBookingSummary(order({items:[item("1",{ticketStatus:"VOID"}),item("2")]}),a,[a,b],"ses-1")).toBeNull();
+    expect(seatBookingSummary(order(),a,[a,b],"wrong")).toBeNull();
+    expect(seatBookingSummary(order({id:"wrong"}),a,[a,b],"ses-1")).toBeNull();
+  });
+  it("includes active and confirming holds only while still owned",()=>{
+    const a=makeSeat("ss-1","HELD"),b=makeSeat("ss-2","AVAILABLE",null);
+    const o=order({status:"PENDING",items:[item("1",{ticketStatus:null,holdStatus:"ACTIVE"}),item("2",{ticketStatus:null,holdStatus:"EXPIRED"})]});
+    expect(seatBookingSummary(o,a,[a,b],"ses-1")).toEqual({labels:["B열 1번"],ticketStatus:null});
   });
 });

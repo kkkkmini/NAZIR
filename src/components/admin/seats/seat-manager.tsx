@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useServerCountdown, formatMmSs } from "@/components/order/use-server-countdown";
 import { adminClient } from "../api/client";
 import { HoldCountdown } from "../ui/hold-countdown";
 import { useAdminApi, useAdminEnv, useOps } from "../api/context";
@@ -8,8 +9,8 @@ import { MoveSeatDialog } from "../orders/booking-actions";
 import type { AdminSeat } from "../api/types";
 import { describeError } from "../model/errors";
 import { formatDateTime, formatSessionTime, formatWon, UUID_RE } from "../model/format";
-import { SALES_STATUS } from "../model/labels";
-import { canChangeSeat, runSeatBatch, SEAT_BATCH_MAX, seatCounts, seatName, seatView, summarizeResults, type SeatOp, type SeatOpResult, type SeatView } from "../model/seats";
+import { SALES_STATUS, TICKET_STATUS, ORDER_STATUS } from "../model/labels";
+import { canChangeSeat, seatBookingSummary, runSeatBatch, SEAT_BATCH_MAX, seatCounts, seatName, seatView, summarizeResults, type SeatOp, type SeatOpResult, type SeatView } from "../model/seats";
 import { useAdminSession } from "../shell/session";
 import { useAsync, useMutation } from "../ui/hooks";
 import Link from "../ui/link";
@@ -280,7 +281,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
           {moving?.pick && (
             <div className="adm-seat-inline-notice"><span>{moving.fromLabel}에서 옮길 판매 가능 좌석을 선택하세요.</span><button type="button" className="adm-btn adm-btn-sm" onClick={() => setMoving(null)}>취소</button></div>
           )}
-          {focused && <SeatInfo key={focused.id} seat={focused} sessionId={sessionId} saleOpen={saleOpen} serverNow={data.data.serverNow} onExpired={data.reload} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
+          {focused && <SeatInfo key={`${focused.id}:${focused.orderId ?? ""}:${seatView(focused)}:${focused.depositReportedAt ?? ""}`} seat={focused} seats={seats} sessionId={sessionId} saleOpen={saleOpen} serverNow={data.data.serverNow} onExpired={data.reload} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
         </aside>
       </div>
 
@@ -431,10 +432,11 @@ function SeatOwner({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: st
   );
 }
 
-function SeatInfo({ seat, sessionId, saleOpen, serverNow, onExpired, onMove }: { seat: AdminSeat; sessionId: string; saleOpen: boolean; serverNow?: string; onExpired:()=>void; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
+function SeatInfo({ seat, seats, sessionId, saleOpen, serverNow, onExpired, onMove }: { seat: AdminSeat; seats: readonly AdminSeat[]; sessionId: string; saleOpen: boolean; serverNow?: string; onExpired:()=>void; onMove?: (m: { orderItemId: string; fromLabel: string; price: string }) => void }) {
   const ops = useOps();
   const v = seatView(seat);
   const check = canChangeSeat(seat, seat.status === "BLOCKED" ? "UNBLOCK" : "BLOCK");
+  const linked = !ops && !!seat.orderId && (v === "SOLD" || v === "HELD");
 
   return (
     <section className="adm-panel">
@@ -448,13 +450,14 @@ function SeatInfo({ seat, sessionId, saleOpen, serverNow, onExpired, onMove }: {
       </div>
       <div className="adm-panel-body">
         <dl className="adm-dl">
-          {v !== "BLOCKED" && v !== "RESERVE" && <><dt>가격</dt><dd>{formatWon(seat.price)}</dd></>}
+          {!linked && v !== "BLOCKED" && v !== "RESERVE" && <><dt>가격</dt><dd>{formatWon(seat.price)}</dd></>}
           {(v === "BLOCKED" || v === "RESERVE") && <><dt>차단 사유</dt><dd>{seat.blockReason ?? (v === "RESERVE" ? "예비 사석" : "기록된 사유 없음")}</dd>{seat.blockedAt && <><dt>차단 일시</dt><dd>{formatDateTime(seat.blockedAt, true)}</dd></>}{seat.blockedBy && <><dt>처리 관리자</dt><dd>{seat.blockedBy}</dd></>}{(!check.ok || !saleOpen) && <><dt>개방 제한</dt><dd>{!check.ok ? check.reason : "현재 회차의 신규 판매가 중지 또는 마감되었습니다."}</dd></>}</>}
-          {v === "HELD" && <><dt>점유</dt><dd>{seat.holdStatus ? seat.paymentMode==="MANUAL_TRANSFER"&&seat.depositReportedAt?"입금 확인 대기":`${seat.holdStatus === "CONFIRMING" ? "결제 확인 중" : "예매 진행 중"}${seat.holdExpiresAt&&seat.holdStatus==="ACTIVE" ? ` · ${formatDateTime(seat.holdExpiresAt, true)} 만료` : ""}` : "없음"}</dd></>}
-          {seat.holdStatus==="ACTIVE"&&v==="HELD"&&seat.holdExpiresAt&&serverNow&&<><dt>남은 점유 시간</dt><dd><HoldCountdown key={`${seat.id}:${seat.holdExpiresAt}`} expiresAt={seat.holdExpiresAt} serverNow={serverNow} onExpired={onExpired}/></dd></>}
+          {!linked && v === "HELD" && <><dt>점유</dt><dd>{seat.holdStatus ? seat.paymentMode==="MANUAL_TRANSFER"&&seat.depositReportedAt?"입금 확인 대기":`${seat.holdStatus === "CONFIRMING" ? "결제 확인 중" : "예매 진행 중"}${seat.holdExpiresAt&&seat.holdStatus==="ACTIVE" ? ` · ${formatDateTime(seat.holdExpiresAt, true)} 만료` : ""}` : "없음"}</dd></>}
+          {!linked&&seat.holdStatus==="ACTIVE"&&v==="HELD"&&seat.holdExpiresAt&&serverNow&&<><dt>남은 점유 시간</dt><dd><HoldCountdown key={`${seat.id}:${seat.holdExpiresAt}`} expiresAt={seat.holdExpiresAt} serverNow={serverNow} onExpired={onExpired}/></dd></>}
         </dl>
+        {linked && <SeatBookingInfo seat={seat} seats={seats} sessionId={sessionId} onExpired={onExpired} />}
         {ops && seat.status === "SOLD" && <SeatOwner key={seat.id} seat={seat} sessionId={sessionId} onMove={onMove} />}
-        {((!ops && seat.status === "SOLD") || v === "HELD") && (
+        {!linked && ((!ops && seat.status === "SOLD") || v === "HELD") && (
           <p style={{ margin: "10px 0 0", fontSize: 12.5 }}>
             <Link className="adm-link" href={seat.orderId?`/admin/orders/${seat.orderId}?from=${encodeURIComponent(`/admin/seats?session=${sessionId}`)}`:`/admin/orders?sessionId=${sessionId}`}>
               {seat.orderId?"해당 예매 상세":"이 회차의 예매 보기"}
@@ -464,6 +467,55 @@ function SeatInfo({ seat, sessionId, saleOpen, serverNow, onExpired, onMove }: {
       </div>
     </section>
   );
+}
+
+/** Read-only detail for the focused seat. Uses the existing authorized order endpoint, never preloads the hall's contacts. */
+function SeatBookingInfo({ seat, seats, sessionId, onExpired }: { seat: AdminSeat; seats: readonly AdminSeat[]; sessionId: string; onExpired: () => void }) {
+  const api = useAdminApi();
+  const r = useAsync(() => api.order(seat.orderId!), [seat.orderId]);
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") r.reload(); }, 15000);
+    return () => window.clearInterval(timer);
+  }, [r.reload]);
+  const href = `/admin/orders/${seat.orderId}?from=${encodeURIComponent(`/admin/seats?session=${sessionId}&order=${seat.orderId}`)}`;
+  const summary = r.data ? seatBookingSummary(r.data, seat, seats, sessionId) : null;
+  const detailLink = <Link className="adm-seat-booking-link" href={href}>해당 예매 상세 <span aria-hidden="true">→</span></Link>;
+  if (r.status === "error") return <div className="adm-seat-booking"><p className="muted" role="alert">예매 정보를 불러오지 못했습니다.</p><button type="button" className="adm-btn adm-btn-sm" onClick={r.reload}>다시 시도</button>{detailLink}</div>;
+  if (!r.data) return <div className="adm-seat-booking"><p className="muted" aria-busy="true">예매 정보를 불러오는 중…</p>{detailLink}</div>;
+  if (!summary) return <div className="adm-seat-booking"><p className="muted">좌석과 예매의 현재 상태가 일치하지 않습니다.</p><button type="button" className="adm-btn adm-btn-sm" onClick={() => { r.reload(); onExpired(); }}>다시 확인</button>{detailLink}</div>;
+  const o = r.data;
+  const held = seatView(seat) === "HELD";
+  const isTransfer = o.paymentMode === "MANUAL_TRANSFER";
+  const reported = isTransfer && !!(seat.depositReportedAt || o.depositReportedAt);
+  const orderStatus = ORDER_STATUS[o.status]?.label ?? o.status;
+  const now = o.serverNow;
+  const due = o.depositDueAt;
+  const inDeposit = isTransfer && !!due && !!now && Date.parse(due) > Date.parse(now);
+  const deadline = inDeposit ? due : o.holdExpiresAt;
+  const timerLabel = inDeposit ? "남은 입금 시간" : isTransfer ? "남은 좌석 보호 시간" : "남은 점유 시간";
+  const timerState = inDeposit ? "입금 대기" : isTransfer ? "입금 완료 알림 가능 시간" : "예매 진행 중";
+  return <div className="adm-seat-booking">
+    {held && <div className="adm-seat-booking-phase">
+      {reported ? <><span className="muted">입금 확인</span><strong>입금 확인 대기</strong></> : seat.holdStatus === "ACTIVE" && deadline && now ? <><span className="muted">{timerLabel}</span><SeatPhaseCountdown key={deadline} expiresAt={deadline} serverNow={now} onExpired={() => { r.reload(); onExpired(); }} /><span className="muted">{timerState}</span></> : <strong>{orderStatus}</strong>}
+    </div>}
+    <div className="adm-seat-booking-person"><span className="muted">예매자</span><strong>{o.customerName ?? "—"}</strong><span>{o.customerPhone ?? "—"}</span></div>
+    <dl className="adm-dl adm-seat-booking-fields">
+      <dt>예매번호</dt><dd className="mono">{o.orderNumber}</dd>
+      <dt>예매 좌석</dt><dd>{summary.labels.join(", ")} · 총 {summary.labels.length}매</dd>
+      <dt>예매 일시</dt><dd>{formatDateTime(o.createdAt)}</dd>
+      {held ? <><dt>총 예매 금액</dt><dd>{formatWon(o.totalAmount)}</dd></> : <><dt>결제 완료</dt><dd>{formatDateTime(o.paidAt)}</dd><dt>좌석 가격</dt><dd>{formatWon(seat.price)}</dd><dt>티켓 상태</dt><dd>{summary.ticketStatus === "ISSUED" ? "발권 완료" : summary.ticketStatus === "USED" ? "사용 완료" : summary.ticketStatus ? (TICKET_STATUS[summary.ticketStatus]?.label ?? summary.ticketStatus) : "확인 필요"}</dd></>}
+    </dl>
+    {detailLink}
+  </div>;
+}
+
+function SeatPhaseCountdown({expiresAt,serverNow,onExpired}:{expiresAt:string;serverNow:string;onExpired:()=>void}) {
+  const remaining = useServerCountdown(expiresAt,serverNow);
+  const notified = useRef(false);
+  useEffect(() => {
+    if (remaining === 0 && !notified.current) { notified.current = true; onExpired(); }
+  }, [remaining,onExpired]);
+  return <strong className="adm-seat-booking-timer mono">{remaining === null ? "—" : formatMmSs(remaining)}</strong>;
 }
 
 function ResultSummary({ results, byId, verified, reloading, onClose }: { results: { op: SeatOp; list: SeatOpResult[]; at: number }; byId: Map<string, AdminSeat>; verified: boolean; reloading: boolean; onClose: () => void }) {
