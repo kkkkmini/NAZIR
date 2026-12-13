@@ -21,7 +21,10 @@ export async function listAudit(tx:SqlExecutor,params:URLSearchParams){
     if(params.has('action'))throw invalid();
     const group=auditGroupActions(params.get('actionGroup')!);
     if(!group)throw invalid();
-    const binds=group.actions.map(action=>{values.push(action);return '
+    const binds=group.actions.map(action=>{values.push(action);return '$'+values.length;});
+    where.push(`l.action ${group.exclude?'NOT IN':'IN'} (${binds.join(',')})`);
+  }
+  if(params.has('days')){
     const days=integer('days',7,1,365);
     values.push(days);
     where.push(`l.created_at >= ((date_trunc('day',now() AT TIME ZONE 'Asia/Seoul') - (($${values.length}::int - 1)*interval '1 day')) AT TIME ZONE 'Asia/Seoul')`);
