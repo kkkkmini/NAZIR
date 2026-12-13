@@ -25,6 +25,11 @@ export function priceText(prices: number[] | undefined): string | null {
   return prices.length === 1 ? `전석 ${formatWon(prices[0])}` : `${formatWon(prices[0])} ~ ${formatWon(prices[prices.length - 1])}`;
 }
 
+export async function LandingPrice() {
+  const catalog = await loadLandingSessions();
+  return catalog?.kind === "live" && catalog.sessions.length > 0 ? priceText(catalog.prices) : null;
+}
+
 export async function LandingSchedule() {
   const r = await loadLandingSessions();
   if (!r || r.kind !== "live" || r.sessions.length === 0) {

@@ -1,38 +1,150 @@
 import Image from "next/image";
 import { connection } from "next/server";
-import { manualTransferDevEnabled } from "@/server/booking/manual-transfer-customer";
 import { Suspense } from "react";
 import { BOOKING_NOTICE, BookingCta } from "@/components/landing/booking-cta";
 import { BookingEntry } from "@/components/landing/booking-entry";
 import { FixedBookingBar } from "@/components/landing/fixed-booking-bar";
+import { LandingPrice, LandingSchedule } from "@/components/landing/landing-schedule";
+import { ProductionStories } from "@/components/landing/production-stories";
+import { ScheduleLink } from "@/components/landing/schedule-link";
 import { SectionTabs } from "@/components/landing/section-tabs";
-import { ChevronRightIcon } from "@/components/site/icons";
+import { ShowCast, ShowCharacters, ShowCreativeTeam } from "@/components/landing/show-people";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
-import { LandingSchedule } from "@/components/landing/landing-schedule";
 import { nazir } from "@/content/nazir";
-import { castPortraits, directorLetter } from "@/content/nazir-assets";
 import { luminaArtHall } from "@/content/venue";
-
-/**
- * A1 〈나지르〉 공연 소개·예매 랜딩 (docs/design/01_IA.md §3.1, §4.1) — A안 화이트 미니멀.
- * - 본인인증을 시작하지 않는다(2026-12-04: 회차 → 희망 좌석 → 본인인증 → 좌석 확보).
- * - 공연 사실은 Track B 정본(src/content). 회차·판매 상태·가격은 서버(공개 카탈로그) 값만 표시한다(R-E).
- * - 확정되지 않은 콘텐츠는 항목마다 반복하지 않고 묶어서 "추후 공개"로 안내한다.
- * - 포스터는 제작 예정. 없으면 빈 자리(작품 표기만)를 보여주고 가짜 이미지를 쓰지 않는다.
- */
+import { manualTransferDevEnabled } from "@/server/booking/manual-transfer-customer";
 
 const facts = [
-  { label: "공연장", value: nazir.venue },
-  { label: "제작", value: nazir.producer },
   { label: "공연 기간", value: nazir.period },
+  { label: "공연장", value: nazir.venue },
   { label: "관람 시간", value: nazir.runningTime },
   { label: "관람 연령", value: nazir.ageRating },
-];
-const knownFacts = facts.filter((f) => f.value);
-const pendingFacts = facts.filter((f) => !f.value);
+].filter(({ value }) => value);
 
-/** 예매 진행 순서 — 확정 정책(D-002, D-004, D-006)과 User Flow 1.1을 따른다. */
+const tabs = [
+  { id: "about", label: "작품 이야기" },
+  { id: "credits", label: "출연진" },
+  { id: "production", label: "제작 이야기" },
+  { id: "visit", label: "관람·예매" },
+];
+
+const showName = `${nazir.genre} ${nazir.title}`;
+
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 border-b border-rule py-10 sm:py-14 lg:py-16">
+      <h2 id={`${id}-title`} className="text-[1.65rem] font-bold tracking-tight text-char sm:text-4xl">{title}</h2>
+      <div className="mt-5 sm:mt-7">{children}</div>
+    </section>
+  );
+}
+
+async function HeroPrice() {
+  const price = await LandingPrice();
+  return price && (
+    <div className="border-t border-rule pt-3">
+      <dt className="text-xs font-medium text-char-3">티켓 가격</dt>
+      <dd className="mt-1 text-sm font-semibold text-char sm:text-base">{price}</dd>
+    </div>
+  );
+}
+
+export default function Home() {
+  return (
+    <div className="theme-a flex flex-1 flex-col">
+      <SiteHeader tone="light" />
+      <main className="mx-auto w-full max-w-[74rem] flex-1 px-5 pb-12 sm:px-8 lg:pb-20">
+        <section aria-labelledby="show-title" className="grid items-center gap-7 py-7 sm:grid-cols-[minmax(0,.84fr)_minmax(0,1fr)] sm:gap-9 sm:py-12 lg:gap-16 lg:py-14">
+          <div className="relative mx-auto aspect-[1365/2048] w-full max-w-[19rem] overflow-hidden rounded-sm bg-char sm:max-w-[26rem]">
+            {nazir.posterUrl && (
+              <Image src={nazir.posterUrl} alt={`${showName} 포스터`} fill preload className="object-contain"
+                sizes="(min-width: 64rem) 26rem, (min-width: 40rem) 40vw, (min-width: 23rem) 19rem, 89vw" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-char-3">{nazir.genre} · {nazir.producer}</p>
+            <h1 id="show-title" className="mt-2 text-[2.75rem] leading-none font-bold tracking-tight text-char sm:text-6xl lg:text-7xl">{nazir.title}</h1>
+            <p className="mt-2 text-sm font-semibold tracking-[0.3em] text-char-3">{nazir.titleLatin}</p>
+            <p className="mt-5 max-w-[30rem] break-keep text-lg leading-relaxed font-medium text-char sm:text-xl lg:mt-6">{nazir.tagline}</p>
+            <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3">
+              {facts.map(({ label, value }) => (
+                <div key={label} className="border-t border-rule pt-3">
+                  <dt className="text-xs font-medium text-char-3">{label}</dt>
+                  <dd className="mt-1 break-keep text-sm font-semibold text-char sm:text-base">{value}</dd>
+                </div>
+              ))}
+              <Suspense fallback={null}><HeroPrice /></Suspense>
+            </dl>
+            <div id="hero-booking-bar" className="mt-6 flex flex-wrap items-center gap-4 sm:mt-7">
+              <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
+              <ScheduleLink />
+            </div>
+            <div className="mt-3"><Suspense fallback={null}><RuntimeBookingNotice /></Suspense></div>
+          </div>
+        </section>
+
+        <details id="schedule" className="scroll-mt-28 border-y border-rule py-4 sm:py-5">
+          <summary className="cursor-pointer text-base font-bold text-char">공연 회차·가격</summary>
+          <div className="mt-5 max-w-3xl">
+            <Suspense fallback={<div className="h-32 bg-wash" />}><LandingSchedule /></Suspense>
+          </div>
+        </details>
+
+        <SectionTabs tabs={tabs} />
+
+        <Section id="about" title="작품 이야기">
+          <div className="max-w-[48rem]">
+            <h3 className="text-base font-bold text-char">시놉시스</h3>
+            {nazir.synopsis?.map((paragraph) => <p key={paragraph} className="mt-2 break-keep text-base leading-[1.85] text-char-2 sm:text-lg">{paragraph}</p>)}
+          </div>
+          <ShowCharacters />
+        </Section>
+
+        <Section id="credits" title="출연진">
+          <ShowCast />
+        </Section>
+
+        <Section id="production" title="나지르가 만들어지기까지">
+          <ProductionStories />
+        </Section>
+
+        <Section id="creative" title="만든 사람들">
+          <ShowCreativeTeam />
+        </Section>
+
+        <Section id="visit" title="관람 안내">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,.7fr)] lg:gap-12">
+            <ul className="list-disc space-y-2 pl-5 text-[0.9375rem] leading-relaxed text-char-2">
+              {nazir.visitorNotes.map((note) => <li key={note}>{note}</li>)}
+            </ul>
+            <div className="rounded-sm bg-wash p-5 sm:p-6">
+              <p className="font-bold text-char">{luminaArtHall.name}</p>
+              {luminaArtHall.address && <p className="mt-2 break-keep text-sm leading-relaxed text-char-2">{luminaArtHall.address}</p>}
+              <a href="/refund-policy" className="mt-4 inline-block text-sm font-semibold text-char underline underline-offset-4">취소·환불 규정</a>
+            </div>
+          </div>
+          <div id="guide" className="mt-8 scroll-mt-28">
+            <details className="border-y border-rule py-4">
+              <summary className="cursor-pointer font-bold text-char">예매 안내</summary>
+              <div className="mt-5"><Suspense fallback={null}><RuntimeBookingGuide /></Suspense></div>
+            </details>
+            <div className="mt-7">
+              <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
+            </div>
+          </div>
+        </Section>
+      </main>
+      <SiteFooter tone="light" />
+      <div className="h-[calc(4.25rem+env(safe-area-inset-bottom,0px))] bg-wash lg:hidden" aria-hidden />
+      <FixedBookingBar targetId="hero-booking-bar" title={showName} cta={
+        <Suspense fallback={<BookingCta size="sm" label="예매 준비 중" />}><BookingEntry size="sm" /></Suspense>
+      } />
+    </div>
+  );
+}
+
+
 const bookingSteps = [
   { title: "회차 선택", body: "관람할 날짜와 시간을 고릅니다." },
   { title: "좌석 선택", body: "배치도에서 원하는 좌석을 고릅니다. 한 번에 최대 10석까지 예매할 수 있습니다." },
@@ -50,275 +162,9 @@ const bookingNotes = [
   "결제 완료 후 취소·환불은 취소·환불 규정에 따릅니다.",
 ];
 
-/** 예매 영역에 붙는 요약 — 확정 정책만 */
-const bookingSummary = [
-  "좌석 확보 전 휴대전화 본인인증",
-  "한 번에 최대 10석, 같은 회차 결제 전 주문 1건",
-  "좌석 확보 후 7분 안에 결제",
-  "예매 후 좌석 변경 불가",
-];
-
-const TABS = [
-  { id: "schedule", label: "일정·가격" },
-  { id: "about", label: "공연 소개" },
-  { id: "credits", label: "출연·제작" },
-  { id: "visit", label: "관람 안내" },
-  { id: "guide", label: "예매 안내" },
-];
-
-const showName = `${nazir.genre} ${nazir.title}`;
-
-/** 본문 섹션 공통 틀 — 세 섹션이 같은 제목·여백·구분선을 쓴다. */
-function Section({ id, title, children, last = false }: { id: string; title: string; children: React.ReactNode; last?: boolean }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className={"scroll-mt-28 py-9 md:scroll-mt-32 md:py-12 " + (last ? "" : "border-b border-rule")}>
-      <h2 id={`${id}-title`} className="text-lg font-bold text-char md:text-xl">
-        {title}
-      </h2>
-      <div className="mt-4 md:mt-5">{children}</div>
-    </section>
-  );
-}
-
-function ShowCredits() {
-  return (
-    <div className="grid gap-9">
-      <div>
-        <h3 className="mb-4 text-base font-semibold text-char">출연진 <span className="ml-1 text-xs tracking-wider text-char-3">CAST</span></h3>
-        <ul className="grid grid-cols-2 gap-x-5 sm:grid-cols-3">
-          {nazir.cast?.map(({ id, role, name }) => {
-            const portrait = castPortraits[id];
-            return (
-              <li key={id} className="min-w-0 border-t border-rule py-3 sm:py-4">
-                {portrait && (
-                  <div className="relative mb-3 aspect-[3/4] overflow-hidden rounded bg-wash">
-                    <Image src={portrait} alt="" fill sizes="(min-width: 80rem) 17rem, (min-width: 40rem) 29vw, 44vw" className="object-cover" />
-                  </div>
-                )}
-                <p className="text-xs text-char-3">{role}</p>
-                <p className="mt-0.5 text-base font-semibold text-char">{name}</p>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      <div>
-        <h3 className="mb-4 text-base font-semibold text-char">제작진</h3>
-        <dl className="grid gap-x-6 sm:grid-cols-2">
-          {nazir.creatives?.map(({ role, name }) => (
-            <div key={`${role}-${name}`} className="flex items-baseline justify-between gap-3 border-t border-rule py-3 text-sm">
-              <dt className="text-char-3">{role}</dt>
-              <dd className="shrink-0 font-medium text-char">{name}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </div>
-  );
-}
-
-export default function Home() {
-  return (
-    <div className="theme-a flex flex-1 flex-col">
-      <SiteHeader tone="light" />
-
-      <main className="mx-auto grid w-full max-w-[77.5rem] flex-1 grid-cols-1 gap-x-16 px-5 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:pb-24">
-        {/* 1. 포스터 + 작품명 + 관람 정보 */}
-        <section aria-labelledby="show-title" className="pt-6 md:pt-12 lg:col-start-1 lg:row-start-1 lg:pt-14">
-          <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-end gap-x-5 gap-y-6 sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[auto_1fr] sm:items-start sm:gap-x-9 sm:gap-y-7 md:grid-cols-[17.5rem_minmax(0,1fr)] md:gap-x-12 xl:grid-cols-[19rem_minmax(0,1fr)]">
-            <div className="relative aspect-[1365/2048] overflow-hidden rounded-[0.25rem] bg-char sm:row-span-2">
-              {nazir.posterUrl ? (
-                <Image
-                  src={nazir.posterUrl}
-                  alt={`${showName} 포스터`}
-                  fill
-                  priority
-                  className="object-contain"
-                  sizes="(min-width: 80rem) 19rem, (min-width: 48rem) 17.5rem, (min-width: 40rem) 13rem, 7.5rem"
-                />
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2.5 px-3 text-center sm:gap-4">
-                  <span className="text-[0.8125rem] font-extrabold tracking-[0.42em] text-white/90 sm:text-xl md:text-2xl">NAZIR</span>
-                  <span aria-hidden className="h-px w-6 bg-white/30 sm:w-10" />
-                  <span className="text-[0.6875rem] text-white/55 sm:text-xs">포스터 준비 중</span>
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-1.5 pb-1 sm:gap-3 sm:pb-0 sm:pt-1">
-              <p className="text-[0.8125rem] font-medium text-char-3 sm:text-sm">{nazir.genre}</p>
-              <h1 id="show-title" className="text-[1.75rem] font-bold leading-[1.15] tracking-[-0.035em] text-char sm:text-[2.5rem] md:text-[3rem] xl:text-[3.25rem]">
-                {nazir.title}
-              </h1>
-              <p className="text-[0.6875rem] font-semibold tracking-[0.36em] text-char-3 sm:text-xs">{nazir.titleLatin}</p>
-            </div>
-
-            <div className="col-span-2 flex flex-col gap-6 sm:col-span-1 sm:col-start-2 md:gap-7">
-              <p className="text-[0.9375rem] leading-relaxed text-char-2 md:text-base">
-                {nazir.tagline}
-              </p>
-
-              {/* 관람 정보 표. 미확정 항목은 칸만 두고 안내는 한 번만 표시한다. */}
-              <dl className="border-t border-char text-[0.9375rem]">
-                {knownFacts.map((f) => (
-                  <div key={f.label} className="grid grid-cols-[5.5rem_1fr] gap-4 border-b border-rule py-3 md:grid-cols-[6.5rem_1fr] md:py-3.5">
-                    <dt className="text-char-3">{f.label}</dt>
-                    <dd className="text-char">{f.value}</dd>
-                  </div>
-                ))}
-                {pendingFacts.length > 0 && (
-                  <div className="grid grid-cols-[5.5rem_1fr] gap-4 border-b border-rule py-3 md:grid-cols-[6.5rem_1fr] md:py-3.5">
-                    <dt className="flex flex-col gap-2 text-char-3 md:gap-2.5">
-                      {pendingFacts.map((f) => (
-                        <span key={f.label}>{f.label}</span>
-                      ))}
-                    </dt>
-                    <dd className="flex flex-col justify-center gap-1 border-l border-rule pl-4">
-                      <span className="font-medium text-char">추후 공개</span>
-                      <span className="text-[0.8125rem] leading-relaxed text-char-3">확정되는 대로 이 페이지에서 안내합니다.</span>
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </div>
-          </div>
-        </section>
-
-        {/* 2. 예매 영역 — 데스크톱은 오른쪽에서 따라 내려오고, 모바일은 관람 정보 바로 아래 */}
-        <aside aria-label="예매" className="mt-7 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-14">
-          <div className="flex flex-col gap-8 lg:sticky lg:top-22">
-            <section id="hero-booking-bar" aria-labelledby="booking-title" className="flex flex-col gap-4 lg:border-t-2 lg:border-char lg:pt-5">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 id="booking-title" className="text-base font-bold text-char md:text-lg">
-                  예매
-                </h2>
-                <span className="text-[0.8125rem] text-char-3">비회원 예매</span>
-              </div>
-              <p className="text-sm leading-relaxed text-char-2">날짜와 회차는 다음 단계에서 선택합니다.</p>
-              <div className="flex flex-col [&>*]:w-full">
-                <Suspense fallback={<BookingCta />}>
-                  <BookingEntry />
-                </Suspense>
-              </div>
-              <Suspense fallback={null}><RuntimeBookingNotice /></Suspense>
-            </section>
-
-            <section aria-labelledby="summary-title" className="hidden flex-col gap-3 border-t border-rule pt-5 lg:flex">
-              <h2 id="summary-title" className="text-sm font-bold text-char">
-                예매 전 확인
-              </h2>
-              <Suspense fallback={null}><RuntimeBookingSummary /></Suspense>
-              <a href="#guide" className="mt-1 flex items-center gap-0.5 self-start text-[0.8125rem] text-char-3 hover:text-char">
-                상세 예매 안내
-                <ChevronRightIcon className="h-3.5 w-3.5" />
-              </a>
-            </section>
-          </div>
-        </aside>
-
-        {/* 3. 본문 탭 + 섹션 */}
-        <div className="mt-10 flex min-w-0 flex-col md:mt-14 lg:col-start-1 lg:row-start-2 lg:mt-16">
-          <SectionTabs tabs={TABS} />
-
-          <Section id="schedule" title="공연 일정·가격">
-            <Suspense fallback={<div className="h-40 animate-pulse bg-wash motion-reduce:animate-none" />}>
-              <LandingSchedule />
-            </Suspense>
-          </Section>
-
-          <Section id="about" title="공연 소개">
-            <div className="max-w-[42rem]">
-              <h3 className="text-base font-semibold text-char">시놉시스</h3>
-              {nazir.synopsis?.map((paragraph) => (
-                <p key={paragraph} className="mt-3 break-keep text-base leading-[1.85] text-char-2">{paragraph}</p>
-              ))}
-            </div>
-            <div className="mt-8">
-              <h3 className="text-base font-semibold text-char">연출의 인사말</h3>
-              <ul className="mt-4 grid gap-4 sm:grid-cols-2">
-                {directorLetter.map(({ src, alt }) => (
-                  <li key={src}>
-                    <a href={src} aria-label={`${alt} 크게 보기`} className="block rounded border border-rule bg-wash focus-visible:outline-2 focus-visible:outline-offset-4">
-                      <Image src={src} alt={alt} width={1268} height={1691} sizes="(min-width: 80rem) 27rem, (min-width: 64rem) 32vw, (min-width: 40rem) 46vw, 92vw" className="h-auto w-full rounded" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              <a href="https://www.nazir.cloud/about/greeting" className="mt-3 inline-block text-sm text-char-2 underline underline-offset-4">공식 홈페이지에서 연출의 인사말 보기</a>
-            </div>
-          </Section>
-
-          <Section id="credits" title="출연진·창작진">
-            <ShowCredits />
-          </Section>
-
-          <Section id="visit" title="관람 안내">
-            <ul className="flex max-w-[42rem] flex-col gap-2 text-[0.9375rem] leading-relaxed text-char-2">
-              {nazir.visitorNotes.map((n) => (
-                <li key={n} className="flex gap-2">
-                  <span aria-hidden className="text-char-3">
-                    ·
-                  </span>
-                  <span>{n}</span>
-                </li>
-              ))}
-            </ul>
-            {luminaArtHall.address && (
-              <dl className="mt-5 grid grid-cols-[5.5rem_1fr] gap-3 border-t border-rule pt-4 text-[0.9375rem] md:grid-cols-[6.5rem_1fr]">
-                <dt className="text-char-3">오시는 길</dt>
-                <dd className="text-char">
-                  {luminaArtHall.name} · {luminaArtHall.address}
-                </dd>
-              </dl>
-            )}
-          </Section>
-
-          <Section id="guide" title="예매 안내" last>
-            <Suspense fallback={null}><RuntimeBookingGuide /></Suspense>
-          </Section>
-        </div>
-      </main>
-
-      <SiteFooter tone="light" />
-      {/* 모바일 하단 고정 바가 푸터 내용을 가리지 않도록 여백 */}
-      <div className="h-[calc(4.25rem+env(safe-area-inset-bottom,0px))] bg-wash lg:hidden" aria-hidden />
-      <FixedBookingBar
-        targetId="hero-booking-bar"
-        title={showName}
-        cta={
-          <Suspense fallback={<BookingCta size="sm" label="예매 준비 중" />}>
-            <BookingEntry size="sm" />
-          </Suspense>
-        }
-      />
-    </div>
-  );
-}
-
 async function RuntimeBookingNotice() {
   await connection();
   return <p className="text-xs leading-relaxed text-char-3">{manualTransferDevEnabled(process.env) ? "좌석을 고른 뒤 카카오 계정으로 로그인합니다." : BOOKING_NOTICE}</p>;
-}
-
-async function RuntimeBookingSummary() {
-  await connection();
-  const summary = manualTransferDevEnabled(process.env) ? [
-    "최대 10석 · 같은 회차의 진행 중인 주문 1건",
-    "주문 생성 후 10분 이내 입금",
-    "입금 신고 접수 후 관리자 확인",
-  ] : bookingSummary;
-  return (
-    <ul className="flex flex-col gap-2 text-sm text-char-2">
-      {summary.map((s) => (
-        <li key={s} className="flex gap-2">
-          <span aria-hidden className="text-char-3">
-            ·
-          </span>
-          {s}
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 async function RuntimeBookingGuide() {

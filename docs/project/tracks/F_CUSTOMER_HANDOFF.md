@@ -52,3 +52,9 @@
 | Existing poster | `public/IMG_4489.jpeg`, retained. Its path is in `src/content/nazir-assets.ts`. |
 
 - The official work page lists approximately two hours including intermission. The ticket site retains the approved 110 minutes including a 10-minute intermission. The official production schedule lists February 12–13 while the official work page and ticket site list February 12–14. Ticket site dates and the server catalog remain authoritative for this change. No price, session or payment configuration was edited.
+
+## Customer programme layout and source additions
+
+- Praysound story slides 1–7 are the original 1268 × 1585 WebPs from the [official Praysound page](https://www.nazir.cloud/about/praysound), stored at `public/nazir/about-praysound-1.webp` through `about-praysound-7.webp`. Replace these with approved originals and update the dimensions in `src/content/nazir-assets.ts` if the aspect ratio changes.
+- The [official characters page](https://www.nazir.cloud/about/characters), [production schedule](https://www.nazir.cloud/process/schedule), and [staff list](https://www.nazir.cloud/people?tab=%EC%8A%A4%ED%83%AD%EC%A7%84) supply the six character descriptions, ten selected production milestones and 19 staff names in `src/content/nazir-programme.ts`. The public production dates in that timeline are distinct from the server-backed ticket catalog.
+- Use the existing cast IDs when adding approved portraits. The card shows role and actor before the portrait is supplied, and uses a 3:4 crop when a portrait is configured. The Praysound slides and the director's letter open inside the ticket site.
