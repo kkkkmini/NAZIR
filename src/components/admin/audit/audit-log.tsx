@@ -6,13 +6,13 @@ import Link from "../ui/link";
 import { useEffect, useRef, useState } from "react";
 import { useSettingsDirectory } from "../settings/directory";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
-import { SearchField, FilterToggle } from "../orders/search-ui";
+import { SearchField } from "../orders/search-ui";
 import { withFrom } from "../model/back";
 import { formatDateTime } from "../model/format";
 import { AUDIT_ACTION, SALES_STATUS, SEAT_STATUS, labelOf, textOf } from "../model/labels";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
-import { Callout, EmptyState, ErrorState, LoadingRows, PageHeader, Pagination } from "../ui/primitives";
+import { Callout, EmptyState, ErrorState, LoadingRows, PageHeader } from "../ui/primitives";
 import { parseOffset, useQueryState } from "../ui/query-state";
 
 const TARGET_LABEL: Record<string, string> = {
@@ -73,19 +73,11 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
   );
 
   const [draft,setDraft]=useState(query);
-  const [filtersOpen,setFiltersOpen]=useState(false);
-  const filterRef=useRef<HTMLDivElement>(null);
+  const [searchOpen,setSearchOpen]=useState(!!query);
   const recordsRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(recordsRef.current)recordsRef.current.scrollTop=0;},[offset,adminId,targetId,action,query,days]);
-  useEffect(()=>{
-    if(!filtersOpen)return;
-    const close=(e:PointerEvent)=>{if(!filterRef.current?.contains(e.target as Node))setFiltersOpen(false);};
-    document.addEventListener("pointerdown",close);
-    return ()=>document.removeEventListener("pointerdown",close);
-  },[filtersOpen]);
-  const filterCount=Number(!!adminId)+Number(!!action)+Number(!!targetId);
-  const actorName=directory.data?.items.find(x=>x.id===adminId)?.name??"선택된 처리자";
-  const reset=()=>{qs.set({adminId:null,targetId:null,action:null,offset:null});setFiltersOpen(false);};
+  const hasFilters=!!adminId||!!action||!!targetId||!!query||daysRaw!==(embedded?"7":"");
+  function reset(){setDraft("");setSearchOpen(false);qs.set({days:embedded?"7":null,adminId:null,targetId:null,action:null,q:null,offset:null});}
   function submit(){qs.set({q:draft.trim()||null,offset:null});}
 
   if (!allowed) {
@@ -104,51 +96,30 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
       {!embedded&&<><PageHeader title="작업 기록" actions={<button type="button" className="adm-btn" onClick={list.reload}>새로고침</button>} /><SettingsTabs /></>}
       <div className="adm-settings-audit" data-embedded={embedded}>
       <div className="adm-settings-auditTop">
-        <div className="adm-settings-auditToolbar">
-          <select className="adm-settings-auditPeriod" value={daysRaw} onChange={e=>qs.set({days:e.target.value||null})} aria-label="기간">
-            <option value="">전체 기간</option><option value="1">오늘</option><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="90">최근 90일</option>
-          </select>
-          <SearchField label="작업 기록 검색" placeholder="기록 검색" value={draft} onChange={v=>setDraft(v.slice(0,60))} onSubmit={submit} onClear={()=>{setDraft("");qs.set({q:null});}}><button type="submit" className="adm-settings-searchSubmit" aria-label="검색 실행">검색</button></SearchField>
-          <div className="adm-settings-filterAnchor" ref={filterRef} onKeyDown={e=>{if(e.key==="Escape"&&filtersOpen){e.preventDefault();e.stopPropagation();setFiltersOpen(false);}}}>
-            <FilterToggle count={filterCount} open={filtersOpen} onToggle={()=>setFiltersOpen(v=>!v)}/>
-            {filtersOpen&&<div className="adm-settings-filterPop" role="dialog" aria-label="작업 기록 필터">
-              <div className="adm-settings-filterTitle"><strong>필터</strong><button type="button" onClick={()=>setFiltersOpen(false)} aria-label="필터 닫기">×</button></div>
-              <label>처리자<select value={adminId} onChange={e=>qs.set({adminId:e.target.value||null})}><option value="">모든 처리자</option>
-                {adminId&&!directory.data?.items.some(x=>x.id===adminId)&&<option value={adminId}>선택된 처리자</option>}
-                {directory.data?.items.map(x=><option key={x.id} value={x.id}>{x.name}{x.active?"":" (비활성)"}</option>)}
-              </select></label>
-              {directory.status==="error"&&<small>처리자 목록을 불러오지 못했습니다.</small>}
-              <label>작업<select value={action} onChange={e=>qs.set({action:e.target.value||null})}><option value="">모든 작업</option>{Object.entries(AUDIT_ACTION).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-              <div className="adm-settings-filterFoot"><button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={reset}>초기화</button><button type="button" className="adm-btn adm-btn-primary adm-btn-sm" onClick={()=>setFiltersOpen(false)}>완료</button></div>
-            </div>}
+        <div className="adm-settings-auditHeading">
+          {embedded&&<h3>작업 기록</h3>}
+          <div className="adm-settings-auditActions">
+            {hasFilters&&<button className="adm-settings-auditReset" type="button" onClick={reset}>초기화</button>}
+            <button type="button" className="adm-settings-auditIcon" aria-label={searchOpen?"검색 닫기":"기록 검색"} aria-expanded={searchOpen} onClick={()=>{if(searchOpen){setDraft("");qs.set({q:null});}setSearchOpen(v=>!v);}}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button>
+            <button type="button" className="adm-settings-auditIcon" aria-label="작업 기록 새로고침" title="새로고침" onClick={()=>{list.reload();directory.reload();}}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
           </div>
-          <button type="button" className="adm-settings-auditRefresh" aria-label="작업 기록 새로고침" title="새로고침" onClick={()=>{list.reload();directory.reload();}}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
         </div>
-        {filterCount>0&&<div className="adm-settings-filterChips">{adminId&&<button type="button" onClick={()=>qs.set({adminId:null})}>{actorName} ×</button>}{action&&<button type="button" onClick={()=>qs.set({action:null})}>{AUDIT_ACTION[action]??"선택된 작업"} ×</button>}{targetId&&<button type="button" onClick={()=>qs.set({targetId:null})}>대상 ×</button>}</div>}
+        {searchOpen&&<div className="adm-settings-auditSearch"><SearchField label="작업 기록 검색" placeholder="예매번호, 작업 내용 검색" value={draft} onChange={v=>setDraft(v.slice(0,60))} onSubmit={submit} onClear={()=>{setDraft("");qs.set({q:null});}}><button type="submit" className="adm-settings-searchSubmit" aria-label="검색 실행">검색</button></SearchField></div>}
+        {targetId&&<button type="button" className="adm-settings-auditReset" onClick={()=>qs.set({targetId:null})}>대상 필터 해제 ×</button>}
       </div>
       <div className="adm-settings-auditRecords" ref={recordsRef} tabIndex={0} aria-label="작업 기록 목록">
-      {list.status === "error" ? (
-        <ErrorState error={list.error} onRetry={list.reload} />
-      ) : list.status==="loading"||!list.data ? (
-        <LoadingRows cols={4} />
-      ) : list.data.items.length === 0 ? (
-        <div className="adm-table-wrap">
-          <EmptyState title="조건에 맞는 기록이 없습니다" />
-        </div>
-      ) : (
-        <>
           <div className="adm-settings-auditTableWrap">
-            <table className="adm-settings-auditTable">
+            <table className="adm-settings-auditTable" aria-busy={list.status==="loading"}>
               <thead>
                 <tr>
-                  <th>시각</th>
-                  <th>처리자</th>
-                  <th>작업</th>
-                  <th>내용</th>
+                  <th scope="col"><HeaderFilter label="시각" value={daysRaw} active={daysRaw!==""&&daysRaw!=="7"} onChange={v=>qs.set({days:v||null})} options={[{value:"",label:"전체 기간"},{value:"1",label:"오늘"},{value:"7",label:"최근 7일"},{value:"30",label:"최근 30일"},{value:"90",label:"최근 90일"}]}/></th>
+                  <th scope="col"><HeaderFilter label="처리자" value={adminId} active={!!adminId} onChange={v=>qs.set({adminId:v||null})} options={[{value:"",label:"모든 처리자"},...((adminId&&!directory.data?.items.some(x=>x.id===adminId))?[{value:adminId,label:"선택된 처리자"}]:[]),...(directory.data?.items??[]).map(x=>({value:x.id,label:x.name+(x.active?"":" (비활성)")}))]}/></th>
+                  <th scope="col"><HeaderFilter label="작업" value={action} active={!!action} onChange={v=>qs.set({action:v||null})} options={[{value:"",label:"모든 작업"},...Object.entries(AUDIT_ACTION).map(([value,label])=>({value,label}))]}/></th>
+                  <th scope="col">내용</th>
                 </tr>
               </thead>
               <tbody>
-                {list.data.items.map((r) => (
+                {list.status==="error"?<tr><td colSpan={4}><ErrorState error={list.error} onRetry={list.reload}/></td></tr>:list.status==="loading"||!list.data?<tr><td colSpan={4}><LoadingRows cols={4}/></td></tr>:list.data.items.length===0?<tr><td colSpan={4}><EmptyState title="조건에 맞는 기록이 없습니다"/></td></tr>:list.data.items.map((r) => (
                   <tr key={r.id}>
                     <td className="time" data-label="시각">{formatDateTime(r.createdAt).slice(5)}</td>
                     <td data-label="처리자">{r.adminName??(r.adminId?"관리자":"시스템")}</td>
@@ -159,11 +130,27 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
               </tbody>
             </table>
           </div>
-        </>
-      )}
       </div>
-      {list.status==="ready"&&list.data&&<div className="adm-settings-auditFooter"><Pagination offset={offset} limit={PAGE_SIZE_DEFAULT} count={list.data.items.length} hasMore={list.data.hasMore} onChange={o=>qs.set({offset:o?String(o):null},false)}/></div>}
+      <div className="adm-settings-auditFooter">
+        <span className="adm-settings-auditRange">{list.status==="ready"&&list.data?(list.data.items.length?offset+1+"–"+(offset+list.data.items.length):"0건"):list.status==="loading"?"조회 중…":""}</span>
+        <nav className="adm-settings-auditPages" aria-label="작업 기록 페이지">
+          <button type="button" aria-label="이전 페이지" disabled={offset===0||list.status==="loading"} onClick={()=>qs.set({offset:Math.max(0,offset-PAGE_SIZE_DEFAULT)||null},false)}><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
+          <span aria-label="현재 페이지">{Math.floor(offset/PAGE_SIZE_DEFAULT)+1}</span>
+          <button type="button" aria-label="다음 페이지" disabled={list.status!=="ready"||!list.data?.hasMore||offset+PAGE_SIZE_DEFAULT>10000} onClick={()=>qs.set({offset:offset+PAGE_SIZE_DEFAULT},false)}><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
+        </nav>
+      </div>
+      {directory.status==="error"&&<p className="adm-settings-note" role="status">처리자 목록을 불러오지 못했습니다. 새로고침으로 다시 조회할 수 있습니다.</p>}
       </div>
     </>
   );
+}
+
+/** Use native option menu so sticky table headers never clip the menu inside the scroll surface. */
+function HeaderFilter({label,value,active,onChange,options}:{label:string;value:string;active:boolean;onChange:(value:string)=>void;options:{value:string;label:string}[]}){
+ const selected=options.find(o=>o.value===value)?.label??label;
+ return <div className="adm-settings-headerFilter" data-active={active||undefined}>
+   <span className="adm-settings-headerFilterText"><span>{label}</span>{value&&<small>{selected}</small>}</span>
+   <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+   <select aria-label={label+" 필터"} value={value} onChange={e=>onChange(e.target.value)}>{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
+ </div>;
 }

@@ -35,7 +35,7 @@ export function SettingsModal({initial,onClose}:{initial:SettingsTab;onClose:()=
 export function SettingsPane({tab}:{tab:SettingsTab}){
  const {me}=useAdminSession();
  if((tab==="audit"||tab==="backup"||tab==="health")&&me.role!=="SUPER_ADMIN")return <p>최고 관리자만 조회할 수 있습니다.</p>;
- return <><div className="adm-settings-sectionHead"><h3>{TABS.find(t=>t.id===tab)?.label}</h3></div>
+ return <>{tab!=="audit"&&<div className="adm-settings-sectionHead"><h3>{TABS.find(t=>t.id===tab)?.label}</h3></div>}
  {tab==="account"?<AccountPane/>:tab==="admins"?<DirectoryPane/>:tab==="audit"?<Suspense fallback={<LoadingRows/>}><AuditLogView embedded/></Suspense>:tab==="backup"?<BackupPane/>:<HealthPane/>}</>;
 }
 function Rows({rows}:{rows:[string,string|number][]}){
