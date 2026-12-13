@@ -22,3 +22,6 @@ Live Preview POST returned RATE_LIMIT_UNAVAILABLE; account control actor dimensi
 
 ## Owner-approved header filters
 Replace toolbar filter form with native menus on timestamp, actor, and action column headers. Visible selected values, optional icon-triggered search and reset, sticky headers remain available on empty/loading/error states. Page range and previous/next chevrons (no guessed total count). No changes to audit server permissions or DB.
+
+## Audit filter menu refinement
+Replace OS select with fixed, keyboard accessible menu portaled into the enclosing dialog, outside the scroll surface. Group operations into booking/cancel, payment, refund, seats/sessions, admins/login and other. Server filters full audit history via parameterized allowlist; preserve exact action query compatibility and raw records; other covers uncategorized actions. No permission changes.
