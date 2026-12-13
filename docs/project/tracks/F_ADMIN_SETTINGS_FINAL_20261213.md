@@ -16,3 +16,6 @@ User screenshot showed settings dialog unstyled (same previously observed seat C
 
 ## Functional follow-up
 Fixed missing PostgreSQL bind marker in KST audit period; stronger unit assertion. Brought account CRUD code from validated 01480e7 without replacing concurrent settings CSS or labels; profile and account registration opt-in separately from verified email sender. Pending managed accounts cannot authenticate until sender is configured, and the UI explicitly says so. Existing internal director alias displayed as verified email, update keeps internal identifier. Self profile refreshes session display. Additive nullable phone column migration is idempotent for isolated preview. No production gate change. Emergency snapshot remains on separate branch for further review.
+
+## Audit polish and account save hotfix
+Live Preview POST returned RATE_LIMIT_UNAVAILABLE; account control actor dimension was camel-case adminId, rejected by the existing lowercase key validator. Use canonical admin_id, preserve per-IP and per-actor limits, add regression test. No authentication bypass. Audit toolbar now compact with secondary actor/action popover and active chips; fixed title, toolbar and table header, separately scrolling records, footer outside. Root CSS scoped to settings. No production or database changes.

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { ClientIpUnavailableError, normalizeIp, parseClientIpSource, resolveClientIp } from "@/server/rate-limit/client-ip";
 import { assertStartupRateLimitConfig, loadRateLimitConfig } from "@/server/rate-limit/config";
 import { CONFIRMED_POLICIES, POLICY_DRAFTS, RateLimitConfigError, parsePolicyOverrides, resolvePolicy } from "@/server/rate-limit/policies";
-import { RateLimitUnavailableError, RateLimiter, rateLimitKey } from "@/server/rate-limit/service";
+import { ADMIN_ACTOR_DIMENSION, RateLimitUnavailableError, RateLimiter, rateLimitKey } from "@/server/rate-limit/service";
 import type { SqlExecutor } from "@/server/rate-limit/store";
 import { AppError, ERROR_STATUS } from "@/server/lib/errors";
 import { SecretConfigError, parseKeyring } from "@/server/lib/secrets";
@@ -149,3 +149,12 @@ describe("RL-U05 service outcomes", () => {
  it("uses approved admin login limits",()=>{expect(resolvePolicy("admin.login.ip",new Map())).toMatchObject({limit:60,windowMs:600000});expect(resolvePolicy("admin.login.email",new Map())).toMatchObject({limit:5,windowMs:600000});});
 
 it("uses independent request limits without modifying success quotas",()=>{expect(resolvePolicy("order.request.ip",new Map())).toMatchObject({limit:120,windowMs:600000});expect(resolvePolicy("order.request.session",new Map())).toMatchObject({limit:10,windowMs:60000});expect(resolvePolicy("order.create.session",new Map()).limit).toBe(3);});
+
+it("uses a valid stable actor dimension for account changes without bypassing limits",async()=>{
+ const a="00000000-0000-4000-8000-000000000001";
+ expect(ADMIN_ACTOR_DIMENSION).toBe("admin_id");
+ expect(()=>rateLimitKey(keys,"admin.control.actor",[[ADMIN_ACTOR_DIMENSION,a]])).not.toThrow();
+ const exec:SqlExecutor=async(sql,args)=>{expect(sql).toContain('rate_limit_counters');expect(args[0]).toBe("admin.control.actor");return [{count:1,nowMs:1000,expiresAtMs:601000}] as never;};
+ const limiter=new RateLimiter({exec,keys,policies:new Map()});
+ expect(await limiter.enforce("admin.control.actor",[[ADMIN_ACTOR_DIMENSION,a]])).toMatchObject({allowed:true,limit:5});
+});

@@ -1,19 +1,18 @@
 "use client";
 
-import { Select } from "../ui/select";
 import { useAdminApi, useOps } from "../api/context";
 import { ActivityView, SettingsTabs } from "../settings/ops-settings";
 import Link from "../ui/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSettingsDirectory } from "../settings/directory";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
-import { SearchField } from "../orders/search-ui";
+import { SearchField, FilterToggle } from "../orders/search-ui";
 import { withFrom } from "../model/back";
 import { formatDateTime } from "../model/format";
 import { AUDIT_ACTION, SALES_STATUS, SEAT_STATUS, labelOf, textOf } from "../model/labels";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
-import { freshLabel, Callout, EmptyState, ErrorState, LoadingRows, PageHeader, Pagination } from "../ui/primitives";
+import { Callout, EmptyState, ErrorState, LoadingRows, PageHeader, Pagination } from "../ui/primitives";
 import { parseOffset, useQueryState } from "../ui/query-state";
 
 const TARGET_LABEL: Record<string, string> = {
@@ -74,6 +73,19 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
   );
 
   const [draft,setDraft]=useState(query);
+  const [filtersOpen,setFiltersOpen]=useState(false);
+  const filterRef=useRef<HTMLDivElement>(null);
+  const recordsRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(recordsRef.current)recordsRef.current.scrollTop=0;},[offset,adminId,targetId,action,query,days]);
+  useEffect(()=>{
+    if(!filtersOpen)return;
+    const close=(e:PointerEvent)=>{if(!filterRef.current?.contains(e.target as Node))setFiltersOpen(false);};
+    document.addEventListener("pointerdown",close);
+    return ()=>document.removeEventListener("pointerdown",close);
+  },[filtersOpen]);
+  const filterCount=Number(!!adminId)+Number(!!action)+Number(!!targetId);
+  const actorName=directory.data?.items.find(x=>x.id===adminId)?.name??"선택된 처리자";
+  const reset=()=>{qs.set({adminId:null,targetId:null,action:null,offset:null});setFiltersOpen(false);};
   function submit(){qs.set({q:draft.trim()||null,offset:null});}
 
   if (!allowed) {
@@ -90,24 +102,31 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
   return (
     <>
       {!embedded&&<><PageHeader title="작업 기록" actions={<button type="button" className="adm-btn" onClick={list.reload}>새로고침</button>} /><SettingsTabs /></>}
-      <div className="adm-settings-filters">
-        <Select className="adm-select" value={daysRaw} onChange={e=>qs.set({days:e.target.value||null})} aria-label="기간">
-          <option value="">전체 기간</option><option value="1">오늘</option><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="90">최근 90일</option>
-        </Select>
-        <Select className="adm-select" value={adminId} onChange={e=>qs.set({adminId:e.target.value||null})} aria-label="처리자">
-          <option value="">모든 처리자</option>
-          {adminId&&!directory.data?.items.some(x=>x.id===adminId)&&<option value={adminId}>선택된 처리자</option>}
-          {directory.data?.items.map(x=><option key={x.id} value={x.id}>{x.name}{x.active?"":" (비활성)"}</option>)}
-        </Select>
-        <Select className="adm-select" value={action} onChange={e=>qs.set({action:e.target.value||null})} aria-label="작업 유형">
-          <option value="">모든 작업</option>{Object.entries(AUDIT_ACTION).map(([k,v])=><option key={k} value={k}>{v}</option>)}
-        </Select>
-        <SearchField label="작업 기록 검색" placeholder="예매번호, 좌석, 사유" value={draft} onChange={v=>setDraft(v.slice(0,60))} onSubmit={submit} onClear={()=>{setDraft("");qs.set({q:null});}}><button type="submit" className="adm-btn adm-btn-sm">검색</button></SearchField>
-        <button type="button" className="adm-btn adm-btn-ghost" onClick={()=>{setDraft("");qs.set({q:null,adminId:null,targetId:null,action:null,days:null,offset:null});}}>초기화</button>
+      <div className="adm-settings-audit" data-embedded={embedded}>
+      <div className="adm-settings-auditTop">
+        <div className="adm-settings-auditToolbar">
+          <select className="adm-settings-auditPeriod" value={daysRaw} onChange={e=>qs.set({days:e.target.value||null})} aria-label="기간">
+            <option value="">전체 기간</option><option value="1">오늘</option><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="90">최근 90일</option>
+          </select>
+          <SearchField label="작업 기록 검색" placeholder="기록 검색" value={draft} onChange={v=>setDraft(v.slice(0,60))} onSubmit={submit} onClear={()=>{setDraft("");qs.set({q:null});}}><button type="submit" className="adm-settings-searchSubmit" aria-label="검색 실행">검색</button></SearchField>
+          <div className="adm-settings-filterAnchor" ref={filterRef} onKeyDown={e=>{if(e.key==="Escape"&&filtersOpen){e.preventDefault();e.stopPropagation();setFiltersOpen(false);}}}>
+            <FilterToggle count={filterCount} open={filtersOpen} onToggle={()=>setFiltersOpen(v=>!v)}/>
+            {filtersOpen&&<div className="adm-settings-filterPop" role="dialog" aria-label="작업 기록 필터">
+              <div className="adm-settings-filterTitle"><strong>필터</strong><button type="button" onClick={()=>setFiltersOpen(false)} aria-label="필터 닫기">×</button></div>
+              <label>처리자<select value={adminId} onChange={e=>qs.set({adminId:e.target.value||null})}><option value="">모든 처리자</option>
+                {adminId&&!directory.data?.items.some(x=>x.id===adminId)&&<option value={adminId}>선택된 처리자</option>}
+                {directory.data?.items.map(x=><option key={x.id} value={x.id}>{x.name}{x.active?"":" (비활성)"}</option>)}
+              </select></label>
+              {directory.status==="error"&&<small>처리자 목록을 불러오지 못했습니다.</small>}
+              <label>작업<select value={action} onChange={e=>qs.set({action:e.target.value||null})}><option value="">모든 작업</option>{Object.entries(AUDIT_ACTION).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+              <div className="adm-settings-filterFoot"><button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={reset}>초기화</button><button type="button" className="adm-btn adm-btn-primary adm-btn-sm" onClick={()=>setFiltersOpen(false)}>완료</button></div>
+            </div>}
+          </div>
+          <button type="button" className="adm-settings-auditRefresh" aria-label="작업 기록 새로고침" title="새로고침" onClick={()=>{list.reload();directory.reload();}}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
+        </div>
+        {filterCount>0&&<div className="adm-settings-filterChips">{adminId&&<button type="button" onClick={()=>qs.set({adminId:null})}>{actorName} ×</button>}{action&&<button type="button" onClick={()=>qs.set({action:null})}>{AUDIT_ACTION[action]??"선택된 작업"} ×</button>}{targetId&&<button type="button" onClick={()=>qs.set({targetId:null})}>대상 ×</button>}</div>}
       </div>
-      <div className="adm-settings-auditMeta"><span>{list.status==="loading"?"조회 중…":freshLabel(list.updatedAt)}</span><button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={()=>{list.reload();directory.reload();}}>새로고침</button></div>
-      {directory.status==="error"&&<p className="muted" role="status">처리자 목록을 조회하지 못했습니다. 검색은 계속 사용할 수 있습니다.</p>}
-      {targetId&&<p className="muted">대상 필터 적용 중</p>}
+      <div className="adm-settings-auditRecords" ref={recordsRef} tabIndex={0} aria-label="작업 기록 목록">
       {list.status === "error" ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : list.status==="loading"||!list.data ? (
@@ -118,8 +137,8 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
         </div>
       ) : (
         <>
-          <div className="adm-table-wrap">
-            <table className="adm-table adm-table-cards">
+          <div className="adm-settings-auditTableWrap">
+            <table className="adm-settings-auditTable">
               <thead>
                 <tr>
                   <th>시각</th>
@@ -131,18 +150,20 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
               <tbody>
                 {list.data.items.map((r) => (
                   <tr key={r.id}>
-                    <td className="time" data-label="시각">{formatDateTime(r.createdAt)}</td>
+                    <td className="time" data-label="시각">{formatDateTime(r.createdAt).slice(5)}</td>
                     <td data-label="처리자">{r.adminName??(r.adminId?"관리자":"시스템")}</td>
-                    <td className="adm-card-title"><strong>{AUDIT_ACTION[r.action]??"기타 작업"}</strong></td>
-                    <td data-label="내용"><div className="adm-audit-target">{r.orderId&&r.orderNumber?<Link className="adm-link mono" href={withFrom(`/admin/orders/${r.orderId}`,`/admin/audit${qs.key?"?"+qs.key:""}`)}>{r.orderNumber}</Link>:r.seatLabel??(targetHref(r.targetType,r.targetId)?<Link className="adm-link" href={targetHref(r.targetType,r.targetId)!}>{textOf(TARGET_LABEL,r.targetType)}</Link>:textOf(TARGET_LABEL,r.targetType))}</div>{(r.beforeStatus||r.afterStatus)&&<div className="muted">{r.beforeStatus||r.afterStatus?`${labelOf(r.action==="MANUAL_SALES_CONTROL"?SALES_STATUS:SEAT_STATUS,r.beforeStatus).label} → ${labelOf(r.action==="MANUAL_SALES_CONTROL"?SALES_STATUS:SEAT_STATUS,r.afterStatus).label}`:"—"}</div>}{r.reason&&<div className="muted">{r.reason}</div>}</td>
+                    <td className="adm-card-title">{AUDIT_ACTION[r.action]??"기타 작업"}</td>
+                    <td data-label="내용"><div className="adm-settings-auditTarget">{r.action==="ADMIN_LOGIN"?"로그인 성공":r.action==="ADMIN_LOGOUT"?"로그아웃 완료":r.orderId&&r.orderNumber?<Link className="adm-link mono" href={withFrom(`/admin/orders/${r.orderId}`,`/admin/audit${qs.key?"?"+qs.key:""}`)}>{r.orderNumber}</Link>:r.seatLabel??(targetHref(r.targetType,r.targetId)?<Link className="adm-link" href={targetHref(r.targetType,r.targetId)!}>{textOf(TARGET_LABEL,r.targetType)}</Link>:textOf(TARGET_LABEL,r.targetType))}</div>{(r.beforeStatus||r.afterStatus)&&<div className="muted">{r.beforeStatus||r.afterStatus?`${labelOf(r.action==="MANUAL_SALES_CONTROL"?SALES_STATUS:SEAT_STATUS,r.beforeStatus).label} → ${labelOf(r.action==="MANUAL_SALES_CONTROL"?SALES_STATUS:SEAT_STATUS,r.afterStatus).label}`:"—"}</div>}{r.reason&&<div className="adm-settings-auditReason">{r.reason}</div>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <Pagination offset={offset} limit={PAGE_SIZE_DEFAULT} count={list.data.items.length} hasMore={list.data.hasMore} onChange={(o) => qs.set({ offset: o ? String(o) : null }, false)} />
         </>
       )}
+      </div>
+      {list.status==="success"&&list.data&&<div className="adm-settings-auditFooter"><Pagination offset={offset} limit={PAGE_SIZE_DEFAULT} count={list.data.items.length} hasMore={list.data.hasMore} onChange={o=>qs.set({offset:o?String(o):null},false)}/></div>}
+      </div>
     </>
   );
 }
