@@ -45,27 +45,3 @@ export async function handleAuditRead(request:Request,deps:AdminRouteDeps):Promi
     return data?response(data,200):unauthorized();
   }catch(e){return failure(e);}
 }
-+values.length;});
-    where.push(`l.action ${group.exclude?'NOT IN':'IN'} (${binds.join(',')})`);
-  }
-  if(params.has('days')){
-    const days=integer('days',7,1,365);
-    values.push(days);
-    where.push(`l.created_at >= ((date_trunc('day',now() AT TIME ZONE 'Asia/Seoul') - (($${values.length}::int - 1)*interval '1 day')) AT TIME ZONE 'Asia/Seoul')`);
-  }
-  const query=params.get('q')?.trim();
-  if(query){if(query.length>60||/[\x00-\x1f\x7f]/u.test(query))throw invalid();values.push(query);const bind='$'+values.length;where.push(`(strpos(lower(concat_ws(' ',a.name,l.admin_id::text,l.target_id::text,CASE WHEN l.admin_id IS NULL THEN '시스템' END,CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN left(l.after_data->>'reason',200) END,o.order_number,s.seat_label)),lower(${bind}::text))>0)`);}
-  values.push(limit+1,offset);
-  // Explicit allowlist: order/seat labels, seat/sales statuses, seat reasons; no raw JSON, reference hashes or PII fields.
-  const rows=await tx(`SELECT l.id,l.admin_id AS "adminId",a.name AS "adminName",l.action,l.target_type AS "targetType",l.target_id AS "targetId",l.created_at AS "createdAt",o.id AS "orderId",o.order_number AS "orderNumber",s.seat_label AS "seatLabel",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE','MANUAL_SALES_CONTROL') THEN l.before_data->>'status' END AS "beforeStatus",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE','MANUAL_SALES_CONTROL') THEN l.after_data->>'status' END AS "afterStatus",CASE WHEN l.action IN ('SEAT_BLOCK','SEAT_UNBLOCK','RESERVE_RELEASE') THEN left(l.after_data->>'reason',200) END AS reason FROM admin_audit_logs l LEFT JOIN admins a ON a.id=l.admin_id LEFT JOIN refunds r ON l.target_type='REFUND' AND r.id=l.target_id LEFT JOIN orders o ON (l.target_type='ORDER' AND o.id=l.target_id) OR (l.target_type='REFUND' AND o.id=r.order_id) OR (l.target_type='BANK_RECEIPT' AND l.action IN ('BANK_EXCEPTION_RETURN_CLAIMED','BANK_EXCEPTION_RETURN_VERIFIED') AND o.id::text=l.after_data->>'orderId') LEFT JOIN session_seats ss ON l.target_type='SESSION_SEAT' AND ss.id=l.target_id LEFT JOIN seats s ON s.id=ss.seat_id ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY l.created_at DESC,l.id DESC LIMIT $${values.length-1}::int OFFSET $${values.length}::int`,values);
-  return {items:rows.slice(0,limit),limit,offset,hasMore:rows.length>limit};
-}
-export async function handleAuditRead(request:Request,deps:AdminRouteDeps):Promise<Response>{
-  try{
-    if(!deps.allowPasswordOnly)return unavailable();
-    const t=token(request);if(!isValidToken(t))return unauthorized();
-    // Provisional conservative permission: SUPER_ADMIN only until Q-015.
-    const data=await deps.tx(async tx=>await requireAdminInTx(tx,t,'AUDIT_READ',deps.allowPasswordOnly)?listAudit(tx,new URL(request.url).searchParams):null);
-    return data?response(data,200):unauthorized();
-  }catch(e){return failure(e);}
-}
