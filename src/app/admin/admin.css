@@ -2933,3 +2933,16 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm .adm-seat-booking-fields{border-top:1px solid var(--adm-line);padding-top:12px;grid-template-columns:82px minmax(0,1fr);font-size:12.5px;gap:8px 8px}
 .adm .adm-seat-booking-link{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--adm-line);padding-top:11px;font-weight:600;color:var(--adm-text);text-decoration:none}
 .adm .adm-seat-booking-link:hover{text-decoration:underline}
+
+/* Seat session controls: compact, quiet actions; destructive confirmation remains in the modal. */
+.adm .adm-seat-session-toolbar{flex-wrap:wrap;gap:8px}
+.adm .adm-seat-session-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.adm .adm-seat-sales-action{height:30px;padding:0 10px;gap:5px;font-size:12px;font-weight:500;border:1px solid var(--adm-line);border-radius:6px;color:var(--adm-text-2);background:#fff}
+.adm .adm-seat-sales-action[data-paused="true"]{color:var(--adm-text);border-color:var(--adm-line-strong)}
+.adm .adm-seat-sales-action:hover:not(:disabled){background:var(--adm-gray-bg);border-color:var(--adm-line-strong);color:var(--adm-text)}
+.adm .adm-seat-refresh{width:30px;height:30px;padding:0;border:0;background:transparent;color:var(--adm-text-3);border-radius:6px}
+.adm .adm-seat-refresh:hover:not(:disabled){background:var(--adm-gray-bg);color:var(--adm-text)}
+.adm .adm-seat-refresh:focus-visible,.adm .adm-seat-sales-action:focus-visible{outline:2px solid var(--adm-focus);outline-offset:2px}
+.adm .adm-seat-refresh[aria-busy="true"] svg{animation:adm-seat-refresh-spin .8s linear infinite}
+@keyframes adm-seat-refresh-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.adm .adm-seat-refresh[aria-busy="true"] svg{animation:none}}

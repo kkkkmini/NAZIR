@@ -172,15 +172,17 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
 
   return (
     <>
-      <div className="adm-row" style={{ marginBottom: 12 }}>
+      <div className="adm-row adm-seat-session-toolbar" style={{ marginBottom: 12 }}>
         <strong style={{ fontSize: 15 }}>{formatSessionTime(session.startsAt)}</strong>
         <StatusBadge map={SALES_STATUS} value={closed ? displayStatus! : session.salesStatus} />
         <span className="adm-spacer" />
-        {manualTransfer && can("SALES_CONTROL") && !closed && ["ON_SALE", "PAUSED"].includes(session.salesStatus) && <button type="button" className="adm-btn adm-btn-sm" disabled={stale || saleChange.busy} onClick={() => { saleChange.reset(); setSalesTarget(session.salesStatus === "PAUSED" ? "ON_SALE" : "PAUSED"); }}>{session.salesStatus === "PAUSED" ? "판매 재개" : "판매 일시 중지"}</button>}
+        <div className="adm-seat-session-actions">
+        {manualTransfer && can("SALES_CONTROL") && !closed && ["ON_SALE", "PAUSED"].includes(session.salesStatus) && <button type="button" className="adm-btn adm-seat-sales-action" data-paused={session.salesStatus === "PAUSED"} disabled={stale || saleChange.busy} onClick={() => { saleChange.reset(); setSalesTarget(session.salesStatus === "PAUSED" ? "ON_SALE" : "PAUSED"); }}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{session.salesStatus === "PAUSED" ? <path d="M5 3.5 12 8l-7 4.5z" /> : <path d="M5.5 3.5v9m5-9v9" />}</svg>{session.salesStatus === "PAUSED" ? "판매 재개" : "판매 중지"}</button>}
         <span className="adm-fresh">{data.status === "loading" ? "다시 조회 중…" : freshLabel(data.updatedAt)}</span>
-        <button type="button" className="adm-btn adm-btn-sm" onClick={data.reload} disabled={data.status === "loading"}>
-          새로고침
+        <button type="button" className="adm-btn adm-seat-refresh" onClick={() => { data.reload(); onChanged(); }} disabled={data.status === "loading"} aria-label="좌석 현황 새로고침" title="새로고침" aria-busy={data.status === "loading"}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6.3M20 4v7h-7" /></svg>
         </button>
+        </div>
       </div>
       <StaleNotice state={data} onRetry={data.reload} what="좌석 상태" />
       {orderId && booking.data && (
@@ -200,7 +202,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
       )}
       {orderId && booking.status === "error" && !booking.data && <p role="alert" className="muted">예매 좌석을 불러오지 못해 자동 선택하지 않았습니다.</p>}
       {session.salesStatus === "PAUSED" && <p className="muted" style={{ fontSize: 13 }}>신규 예매만 일시 중지되었습니다. 기존 예매와 티켓은 유지됩니다.</p>}
-      {salesTarget && <ConfirmDialog title={salesTarget === "PAUSED" ? "판매 일시 중지" : "판매 재개"} description={`${formatSessionTime(session.startsAt)} 회차의 신규 예매만 ${salesTarget === "PAUSED" ? "중지" : "재개"}합니다. 기존 예매와 티켓은 유지됩니다.`} confirmLabel={salesTarget === "PAUSED" ? "판매 중지" : "판매 재개"} tone={salesTarget === "PAUSED" ? "danger" : "primary"} busy={saleChange.busy} error={saleChange.error} onClose={() => setSalesTarget(null)} onConfirm={async () => { const target = salesTarget; const r = await saleChange.run(target); if (!r.ok) return; setSalesTarget(null); setSalesNotice({ target, at: clock() }); data.reload(); onChanged(); }} /> }
+      {salesTarget && <ConfirmDialog key={salesTarget} title={salesTarget === "PAUSED" ? "이 회차의 판매를 중지할까요?" : "이 회차의 판매를 재개할까요?"} description={`${formatSessionTime(session.startsAt)} 회차의 신규 예매만 ${salesTarget === "PAUSED" ? "중지" : "재개"}합니다. 기존 예매와 티켓은 유지됩니다.`} confirmLabel={salesTarget === "PAUSED" ? "판매 중지" : "판매 재개"} confirmPhrase={salesTarget === "PAUSED" ? "판매 중지" : undefined} confirmDisabled={stale || closed || session.salesStatus !== (salesTarget === "PAUSED" ? "ON_SALE" : "PAUSED")} tone={salesTarget === "PAUSED" ? "danger" : "primary"} busy={saleChange.busy} error={saleChange.error} onClose={() => setSalesTarget(null)} onConfirm={async () => { const target = salesTarget; if (stale || closed || session.salesStatus !== (target === "PAUSED" ? "ON_SALE" : "PAUSED")) return; const r = await saleChange.run(target); if (!r.ok) return; setSalesTarget(null); setSalesNotice({ target, at: clock() }); data.reload(); onChanged(); }} /> }
 
       <div className="adm-seat-counts" role="group" aria-label="상태별 강조 — 좌석 작업과 무관하게 배치도에서 해당 상태만 강조">
         <button type="button" className="adm-seat-count" aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>
