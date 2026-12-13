@@ -157,3 +157,14 @@ export function formatWonCompact(value: string | null | undefined): string {
   const rest = n % BigInt(10000);
   return `${man.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")}만${rest === BigInt(0) ? "" : ` ${rest.toString()}`}원`;
 }
+
+/** Elapsed display only; exact timestamps remain in history. */
+export function formatElapsed(iso:string|null|undefined,nowMs:number):string{
+ if(!iso||!Number.isFinite(nowMs))return "—";
+ const at=Date.parse(iso);if(!Number.isFinite(at))return "—";
+ const minutes=Math.max(0,Math.floor((nowMs-at)/60000));
+ if(minutes===0)return "방금 전";
+ if(minutes<60)return minutes+"분 전";
+ if(minutes<1440)return Math.floor(minutes/60)+"시간 전";
+ return Math.floor(minutes/1440)+"일 전";
+}

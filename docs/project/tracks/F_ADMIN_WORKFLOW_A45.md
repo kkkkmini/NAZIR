@@ -1,0 +1,7 @@
+# A45 — Manual admin workflow UX
+
+User approved neutral separator-based payment task, relative time since customer transfer request, an explicit no-background confirmation checkbox, direct customer contact for exceptions, same-session same-price seat movement, and simpler refund account/confirmation flow.
+
+This commit implements the first safe UI slice: relative elapsed time, normal receipt confirmation checkbox (keeps existing assertion and server conditions), neutral layout, common exception record entry, refund destination fields and clipboard controls, and revised payout confirmation copy. Existing bank transaction reference, observed transfer time, amount and permission gates are intentionally preserved. Live seat management has no seat move mutation: the existing MoveSeatDialog requires demo OpsApi, so order detail links to seat map rather than misrepresenting an unsupported live operation. No production actions, policy or DB changes.
+
+Remaining: dedicated transactional live seat-move command with permission and idempotency; admin cancellation with reason and atomic ticket/seat release and refund obligation; actual short-payment protection and contact log, multi-receipt reconciliation and overpayment settlement; claim ownership/recovery and duplicate bank evidence before removing any payout fields. Do not fabricate evidence or reuse demo actions for production. Browser and CI verification required.

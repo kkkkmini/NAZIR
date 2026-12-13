@@ -1,0 +1,3 @@
+import {describe,it,expect} from "vitest";
+import {formatElapsed} from "@/components/admin/model/format";
+describe("formatElapsed",()=>{const start="2026-12-13T10:00:00.000Z",at=Date.parse(start);it.each([[0,"방금 전"],[59,"방금 전"],[60,"1분 전"],[3599,"59분 전"],[3600,"1시간 전"],[10800,"3시간 전"],[86400,"1일 전"]] as const)("formats %s seconds",(seconds,expected)=>expect(formatElapsed(start,at+seconds*1000)).toBe(expected));it("handles invalid and future times",()=>{expect(formatElapsed(null,at)).toBe("—");expect(formatElapsed("invalid",at)).toBe("—");expect(formatElapsed(start,at-1000)).toBe("방금 전");});});

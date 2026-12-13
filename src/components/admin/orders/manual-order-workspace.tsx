@@ -68,7 +68,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
    </div>
   </section>
   <section className="adm-order-section" aria-label="예매 좌석 및 티켓">
-   <div className="adm-order-section-head"><h2>예매 좌석 <span>{o.items.length}매</span>{voidCount>0&&<small> · 유효 {valid}매</small>}</h2><Link className="adm-order-text-action" href={seatHref}>{canMove?"좌석 변경":"좌석 배치도"} <span aria-hidden="true">›</span></Link></div>
+   <div className="adm-order-section-head"><h2>예매 좌석 <span>{o.items.length}매</span>{voidCount>0&&<small> · 유효 {valid}매</small>}</h2><Link className="adm-order-text-action" href={seatHref}>{"좌석 배치도"} <span aria-hidden="true">›</span></Link></div>
    <div className="adm-order-table-wrap"><table className="adm-order-table"><thead><tr><th>좌석</th><th>금액</th><th>티켓 상태</th><th>티켓 번호</th></tr></thead><tbody>{o.items.map(i=><tr key={i.id}><td><strong>{i.seatLabel??"—"}</strong></td><td>{formatWon(i.price)}</td><td>{i.ticketStatus?<StatusBadge map={TICKET_STATUS} value={i.ticketStatus}/>:<Badge>{o.status==="EXPIRED"?"확보 종료":o.status==="CANCELED"?"취소":i.holdStatus==="ACTIVE"||i.holdStatus==="CONFIRMING"?"임시 확보":textOf(HOLD_STATUS,i.holdStatus)}</Badge>}</td><td className="mono">{i.ticketNumber??"—"}</td></tr>)}</tbody></table></div>
   </section>
   {activeRefunds.length===0&&refundPanel}
