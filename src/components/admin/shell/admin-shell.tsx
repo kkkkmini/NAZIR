@@ -4,7 +4,6 @@ import Link from "../ui/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { SettingsModal, type SettingsTab } from "../settings/settings-modal";
-import settingsStyles from "../settings/settings-modal.module.css";
 import { ROLE_LABEL } from "../model/permissions";
 import { toCanonicalPath, useAdminEnv } from "../api/context";
 import { describeError } from "../model/errors";
@@ -124,17 +123,17 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
           </div>
         </nav>
         <div className="adm-side-bottom">
-          {manualTransfer?<div className={settingsStyles.profileArea} onMouseEnter={()=>setProfileMenu(true)} onMouseLeave={()=>setProfileMenu(false)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setProfileMenu(false);}} onKeyDown={e=>{if(e.key==="Escape")setProfileMenu(false);}}>
-            {profileMenu&&<div className={settingsStyles.menu} id="adm-profile-menu">
+          {manualTransfer?<div className="adm-settings-profileArea" onMouseEnter={()=>setProfileMenu(true)} onMouseLeave={()=>setProfileMenu(false)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setProfileMenu(false);}} onKeyDown={e=>{if(e.key==="Escape")setProfileMenu(false);}}>
+            {profileMenu&&<div className="adm-settings-menu" id="adm-profile-menu">
               <button type="button" onClick={()=>openSettings("account")}>설정</button>
               <button type="button" onClick={()=>openSettings("admins")}>관리자 관리</button>
               {me.role==="SUPER_ADMIN"&&<button type="button" onClick={()=>openSettings("audit")}>작업 기록</button>}
               <button type="button" disabled={loggingOut} onClick={doLogout}>{loggingOut?"로그아웃 중…":"로그아웃"}</button>
             </div>}
-            <div className={settingsStyles.profileRow}><button className={settingsStyles.profileButton} type="button" aria-label="설정 열기" onClick={()=>openSettings("account")}>
+            <div className="adm-settings-profileRow"><button className="adm-settings-profileButton" type="button" aria-label="설정 열기" onClick={()=>openSettings("account")}>
               <span className="adm-avatar" aria-hidden="true">{me.name.slice(0,1)}</span>
               <span className="adm-profile-text"><b>{me.name}</b><small>{me.role==="SUPER_ADMIN"?"최고 관리자":"일반 관리자"}</small></span>
-            </button><button className={settingsStyles.menuToggle} type="button" aria-label="프로필 메뉴" aria-expanded={profileMenu} aria-controls={profileMenu?"adm-profile-menu":undefined} onClick={()=>setProfileMenu(x=>!x)}>⌃</button></div>
+            </button><button className="adm-settings-menuToggle" type="button" aria-label="프로필 메뉴" aria-expanded={profileMenu} aria-controls={profileMenu?"adm-profile-menu":undefined} onClick={()=>setProfileMenu(x=>!x)}>⌃</button></div>
           </div>:<>
           <nav className="adm-nav" aria-label="설정">
             <Link href={SETTINGS_ITEM.href} aria-current={isActive(pathname, SETTINGS_ITEM.href) ? "page" : undefined}>

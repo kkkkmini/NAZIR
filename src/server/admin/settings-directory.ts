@@ -1,6 +1,7 @@
 import { isValidToken } from "../lib/cookies";
 import { requireAdminInTx } from "./session-store";
 import { type AdminRouteDeps, response, unauthorized, unavailable, failure, token } from "./auth-route";
+import { previewEmailOtpConfig } from "./preview-email-otp";
 import type { SqlExecutor } from "../db/sql";
 
 /** Directory only: no credentials, session tokens, or other administrators' email for STAFF. */
@@ -17,6 +18,10 @@ export async function handleSettingsDirectory(request:Request,deps:AdminRouteDep
       const actor=await requireAdminInTx(tx,t,"READ",deps.allowPasswordOnly);
       return actor?listSettingsDirectory(tx,actor):null;
     });
-    return rows?response({items:rows},200):unauthorized();
+    if(!rows)return unauthorized();
+    const config=previewEmailOtpConfig(process.env);
+    // Only substitute a visible legacy alias; the existing SQL already hides other staff emails.
+    const items=(rows as {email?:string|null;[key:string]:unknown}[]).map(row=>config&&row.email===config.account?{...row,email:config.recipient}:row);
+    return response({items},200);
   } catch(e){return failure(e);}
 }
