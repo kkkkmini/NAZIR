@@ -94,7 +94,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
             {manualTransfer&&o.paymentMode==="MANUAL_TRANSFER"?<Badge tone={manualStatus(o).tone}>{manualStatus(o).label}</Badge>:<StatusBadge map={ORDER_STATUS} value={o.status} />}
           </span>
         }
-        description={`주문 ${formatDateTime(o.createdAt)} · ${detail.status === "loading" ? "다시 조회 중…" : freshLabel(detail.updatedAt)} · 모든 작업은 서버가 상태를 다시 확인한 뒤 처리합니다.`}
+        description={`주문 ${formatDateTime(o.createdAt)} · ${detail.status === "loading" ? "다시 조회 중…" : freshLabel(detail.updatedAt)}`}
         actions={
           <>
             <button type="button" className="adm-btn" onClick={detail.reload} disabled={detail.status === "loading"}>

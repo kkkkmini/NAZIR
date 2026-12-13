@@ -1,0 +1,7 @@
+# A44 — Order detail information architecture
+
+The user approved a document-style order detail, fewer large buttons, state-based tasks, small seat-change link, and a more menu. Replace the word "신고" in administrator-facing copy with "입금 완료 요청" / "입금 완료 요청 접수". Preserve seat and session management.
+
+Implemented in this iteration: document summary, actual seat/ticket table, existing seat-management deep link, status-specific pending and refund tasks, existing exception/intake/refund registration entry points in compact more menu, chronological display from actual order status logs/deposit request/refund record timestamps, removal of redundant explanatory copy. Existing permission, PII and financial backend checks, OTP policy, and existing action modals remain unchanged. Customer cancellation refunds remain separate from legacy operator-registered refunds.
+
+NEXT: independently review the detailed modal flows (quick deposit approval, exception recording, unpaid order cancellation, seat move, customer refund and payout); implement a dedicated privileged admin cancellation command with reason, immutable audit, server-side unused-ticket checks and atomic ticket invalidation/conditional seat release plus distinct refund obligation. Do NOT label the legacy request-registration endpoint as immediate cancellation or remove receipt evidence fields before replacing the relevant invariant. Secure account reveal/copy, approval verification, real mail and scheduler tests, and release remain pending. No production actions authorized.

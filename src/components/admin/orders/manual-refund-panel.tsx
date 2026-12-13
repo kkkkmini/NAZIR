@@ -11,31 +11,32 @@ const won=(v:string|number)=>Number(v).toLocaleString("ko-KR")+"원";
 const kst=(v:string)=>new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"});
 const iso=(v:string)=>new Date((v.length===16?v+":00":v)+"+09:00").toISOString();
 const err=(e:unknown)=>e instanceof Error?e.message:"요청을 처리하지 못했습니다.";
-export function ManualRefundPanel({orderId,onChanged,refreshKey}:{orderId:string;onChanged:()=>void;refreshKey?:number|null}){
+export function ManualRefundPanel({orderId,onChanged,refreshKey,prepareOpen,setPrepareOpen}:{orderId:string;onChanged:()=>void;refreshKey?:number|null;prepareOpen:boolean;setPrepareOpen:(open:boolean)=>void}){
  const {me}=useAdminSession();
  const [view,setView]=useState<View|null>(null),[revision,setRevision]=useState(0),[error,setError]=useState(""),[notice,setNotice]=useState("");
  useEffect(()=>{if(me.role!=="SUPER_ADMIN")return;const c=new AbortController();const timer=window.setTimeout(async()=>{try{const v=await adminClient().request<View>(path+"?orderId="+encodeURIComponent(orderId),{signal:c.signal});if(!c.signal.aborted){setView(v);setError("");}}catch(e){if(!c.signal.aborted){setView(null);setError(err(e));}}},0);return()=>{clearTimeout(timer);c.abort();};},[orderId,revision,me.role,refreshKey]);
  const done=(message:string)=>{setNotice(message);setRevision(n=>n+1);onChanged();};
- return <section className="adm-panel" aria-label="수동 환불"><div className="adm-panel-head"><h2>환불 처리</h2><span className="adm-spacer"/><button className="adm-btn adm-btn-sm" type="button" onClick={()=>setRevision(n=>n+1)}>새로고침</button></div><div className="adm-panel-body flex flex-col gap-3">
- <p>격리 테스트 전용 · 실제 송금 금지. 기존 테스트 전액 환불 기준이며 반환 좌석은 재판매 전 확인이 필요합니다.</p>
+ if(me.role!=="SUPER_ADMIN"||(!error&&!notice&&!prepareOpen&&(!view||view.refunds.length===0)))return null;
+ return <section className="adm-order-refund-work" aria-label="환불 업무"><div className="adm-order-section-head"><h2>{view?.refunds.some(r=>r.status==="REQUESTED"||r.status==="VERIFYING")?"환불 처리":"환불 기록"}</h2><button className="adm-order-text-action" type="button" onClick={()=>setRevision(n=>n+1)}>새로고침</button></div><div className="adm-order-work-body">
+ <p className="muted">격리 테스트 전용 · 실제 송금 금지</p>
  {me.role!=="SUPER_ADMIN"?<p>최고관리자만 처리할 수 있습니다.</p>:<>
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{!view&&!error&&<p>환불 정보를 확인 중입니다.</p>}
  {view&&<>{view.refunds.filter(r=>r.status==="REQUESTED"||r.status==="VERIFYING").map(r=><RefundAction key={r.id+":"+r.status} orderId={orderId} refund={r} done={done}/>)}
  {view.hasMore&&<p>최근 50건 표시 (처리 중 우선).</p>}
- {view.seats.length>0?<Prepare key={view.seats.map(s=>s.id).join(",")} orderId={orderId} seats={view.seats} done={done}/>:<p>현재 새로 환불 요청을 등록할 수 있는 티켓이 없습니다.</p>}{view.refunds.some(r=>r.status!=="REQUESTED"&&r.status!=="VERIFYING")&&<section><h3 className="font-semibold">환불 기록</h3><div className="flex flex-col gap-2 pt-2">{view.refunds.filter(r=>r.status!=="REQUESTED"&&r.status!=="VERIFYING").map(r=><RefundAction key={r.id+":"+r.status} orderId={orderId} refund={r} done={done}/>)}</div></section>}</>}
+ {view.seats.length>0?<Prepare key={view.seats.map(s=>s.id).join(",")} orderId={orderId} seats={view.seats} done={done} open={prepareOpen} setOpen={setPrepareOpen}/>:prepareOpen?<Modal title="환불 요청 등록" onClose={()=>setPrepareOpen(false)} footer={<button type="button" className="adm-btn" onClick={()=>setPrepareOpen(false)}>닫기</button>}><p>현재 새로 환불 요청을 등록할 수 있는 티켓이 없습니다.</p></Modal>:null}{view.refunds.some(r=>r.status!=="REQUESTED"&&r.status!=="VERIFYING")&&<section><h3 className="font-semibold">환불 기록</h3><div className="flex flex-col gap-2 pt-2">{view.refunds.filter(r=>r.status!=="REQUESTED"&&r.status!=="VERIFYING").map(r=><RefundAction key={r.id+":"+r.status} orderId={orderId} refund={r} done={done}/>)}</div></section>}</>}
  </>}
  </div></section>;
 }
-function Prepare({orderId,seats,done}:{orderId:string;seats:Seat[];done:(m:string)=>void}){
+function Prepare({orderId,seats,done,open,setOpen}:{orderId:string;seats:Seat[];done:(m:string)=>void;open:boolean;setOpen:(open:boolean)=>void}){
  const [ids,setIds]=useState<string[]>([]),[received,setReceived]=useState(""),[channel,setChannel]=useState("EMAIL"),[physical,setPhysical]=useState("NOT_COLLECTED_CONFIRMED"),[checked,setChecked]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const lock=useRef(false),key=useRef<string|null>(null);
- const [open,setOpen]=useState(false),[registered,setRegistered]=useState(false);
+ const [registered,setRegistered]=useState(false);
  const total=seats.filter(s=>ids.includes(s.id)).reduce((n,s)=>n+Number(s.price),0);
  function close(){if(lock.current)return;setOpen(false);if(registered){setRegistered(false);done("환불 요청을 등록했습니다. 아직 송금하지 않았습니다.");}}
  const change=()=>{setChecked(false);key.current=null;};
  async function submit(){if(lock.current||!checked||!ids.length)return;lock.current=true;setBusy(true);setError("");
  try{key.current??=crypto.randomUUID();await adminClient().request(path,{method:"POST",idempotencyKey:key.current,body:{action:"prepare",orderId,orderItemIds:ids,intake:{receivedAt:iso(received),channel,physicalStatus:physical,customerVerified:true}}});setRegistered(true);}catch(e){setError(err(e)+" 상태를 새로고침하여 확인해 주세요.");}finally{lock.current=false;setBusy(false);}}
- return <><button className="adm-btn self-start" type="button" onClick={()=>setOpen(true)}>환불 처리 →</button>{open&&(registered?<Modal title="환불 요청을 등록했습니다." description="아직 송금하지 않았습니다. 환불 업무에서 이어서 처리할 수 있습니다." onClose={close} footer={<button type="button" className="adm-btn adm-btn-primary adm-approval-done" onClick={close}>확인</button>}><div className="adm-approval-mark" aria-hidden="true">✓</div><p>{ids.length}매 · {seats.filter(s=>ids.includes(s.id)).map(s=>s.label).join(", ")} · {won(total)}</p></Modal>:<Modal title="환불 요청 등록" description="고객이 요청한 미사용 좌석을 선택하세요. 현재는 테스트 전액 환불 기준입니다." busy={busy} onClose={close} footer={<button type="button" className="adm-btn" disabled={busy} onClick={close}>닫기</button>}><form className="flex flex-col gap-3 pt-3" onSubmit={e=>{e.preventDefault();void submit();}}>
+ return <>{open&&(registered?<Modal title="환불 요청을 등록했습니다." description="아직 송금하지 않았습니다. 환불 업무에서 이어서 처리할 수 있습니다." onClose={close} footer={<button type="button" className="adm-btn adm-btn-primary adm-approval-done" onClick={close}>확인</button>}><div className="adm-approval-mark" aria-hidden="true">✓</div><p>{ids.length}매 · {seats.filter(s=>ids.includes(s.id)).map(s=>s.label).join(", ")} · {won(total)}</p></Modal>:<Modal title="환불 요청 등록" description="고객이 요청한 미사용 좌석을 선택하세요. 현재는 테스트 전액 환불 기준입니다." busy={busy} onClose={close} footer={<button type="button" className="adm-btn" disabled={busy} onClick={close}>닫기</button>}><form className="flex flex-col gap-3 pt-3" onSubmit={e=>{e.preventDefault();void submit();}}>
  <fieldset disabled={busy} className="flex flex-col gap-2"><legend className="font-semibold">환불할 좌석</legend>
  <button type="button" className="adm-btn adm-btn-sm self-start" onClick={()=>{setIds(ids.length===seats.length?[]:seats.map(s=>s.id));change();}}>{ids.length===seats.length?"전체 해제":"전체 선택"}</button>
  <div className="adm-refund-seat-options">{seats.map(s=><label key={s.id} data-selected={ids.includes(s.id)}><input type="checkbox" checked={ids.includes(s.id)} onChange={e=>{setIds(old=>e.target.checked?[...old,s.id]:old.filter(id=>id!==s.id));change();}}/> {s.label} · {won(s.price)}</label>)}</div>
@@ -78,6 +79,6 @@ function RefundAction({orderId,refund:r,done}:{orderId:string;refund:Refund;done
  <label>송금 시각(한국 시간)<input required type="datetime-local" step="1" className="adm-input block w-full" value={time} disabled={busy||sent} onChange={e=>{setTime(e.target.value);setChecked(false);}}/></label>
  <label><input type="checkbox" checked={checked} disabled={busy||sent} onChange={e=>setChecked(e.target.checked)}/> 테스트 증빙과 대상 주문·금액을 대조했습니다.</label>
  {error&&<p role="alert">{error}</p>}<button type="submit" className="adm-btn adm-btn-primary" disabled={busy||sent||!checked||Number(amount)!==Number(r.amountWon)}>환불 완료</button></form></Modal>}
- {modal==="success"&&<Modal title="환불이 완료되었습니다." description="테스트 환불 원장과 티켓 상태가 갱신되었습니다." onClose={close} footer={<button type="button" className="adm-btn adm-btn-primary adm-approval-done" onClick={close}>확인</button>}><div className="adm-approval-mark" aria-hidden="true">✓</div><div className="adm-receipt-focus"><b>{r.seatLabels.length}매 · {r.seatLabels.join(", ")}</b><strong>{won(r.amountWon)}</strong></div><p>현재 테스트 정책에서는 좌석을 재판매하기 전에 별도 확인이 필요합니다.</p></Modal>}
+ {modal==="success"&&<Modal title="환불이 완료되었습니다." description="테스트 환불 원장과 티켓 상태가 갱신되었습니다." onClose={close} footer={<button type="button" className="adm-btn adm-btn-primary adm-approval-done" onClick={close}>확인</button>}><div className="adm-approval-mark" aria-hidden="true">✓</div><div className="adm-receipt-focus"><b>{r.seatLabels.length}매 · {r.seatLabels.join(", ")}</b><strong>{won(r.amountWon)}</strong></div><p>{r.customerCanceled?"고객 취소 시 티켓과 좌석 처리가 완료되었습니다.":"관리자 등록 환불의 반환 좌석은 재판매 전 확인이 필요합니다."}</p></Modal>}
  {error&&<p role="alert">{error}</p>}</article>;
 }

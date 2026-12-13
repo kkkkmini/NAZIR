@@ -1,35 +1,80 @@
 "use client";
+
+import {useState} from "react";
 import type {OrderDetail} from "../api/types";
 import {formatWon,formatDateTime,sumAmounts} from "../model/format";
 import {HOLD_STATUS,TICKET_STATUS,ORDER_STATUS,LOG_SOURCE,labelOf,textOf} from "../model/labels";
 import {Badge,StatusBadge} from "../ui/primitives";
 import Link from "../ui/link";
 import {PiiValue} from "./pii-reveal";
-
 import {HoldCountdown} from "../ui/hold-countdown";
 import {ManualTransferPanel} from "./manual-transfer-panel";
 import {ManualRefundPanel} from "./manual-refund-panel";
 import {manualStatus} from "../model/manual-order-ux";
+import {useAdminSession} from "../shell/session";
 
 export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,refreshKey}:{order:OrderDetail;sessionLabel:string;showTitle:string;from:string;focusRefund:string|null;onChanged:()=>void;refreshKey:number|null}){
+ const {me}=useAdminSession();
+ const [menu,setMenu]=useState(false);
+ const [exceptionOpen,setExceptionOpen]=useState(false),[intakeOpen,setIntakeOpen]=useState(false),[prepareOpen,setPrepareOpen]=useState(false);
+ const [payer,setPayer]=useState<string|null>(null);
  const status=manualStatus(o),payments=o.payments.filter(p=>p.status==="SUCCEEDED"&&p.provider==="MANUAL_TRANSFER"&&p.role==="PRIMARY");
  const paid=sumAmounts(payments.map(p=>p.approvedAmount)),refunded=sumAmounts(payments.map(p=>p.refundedAmount));
-
- const pending=o.status==="PENDING";
+ const refunds=o.refunds.filter(r=>r.provider==="MANUAL_TRANSFER"&&r.refundType==="SEAT");
+ const activeRefunds=refunds.filter(r=>r.status==="REQUESTED"||r.status==="VERIFYING");
+ const pendingRefund=sumAmounts(activeRefunds.map(r=>r.totalAmount));
+ const pending=o.status==="PENDING",canOperate=me.role==="SUPER_ADMIN";
  const deadline=status.label==="입금 대기"?o.depositDueAt:status.label==="입금 완료 요청 대기"?o.holdExpiresAt:null;
  const valid=o.items.filter(i=>i.ticketStatus==="ISSUED"||i.ticketStatus==="USED").length;
- return <div className="adm-manual-order">
- <section className="adm-panel adm-simple-order"><div className="adm-panel-body">
- <div className="adm-simple-order-top"><div><p className="muted">{sessionLabel} · {showTitle}</p><h2>{o.contactUnmasked?o.customerName??"—":<PiiValue orderId={o.id} field="customerName" masked={o.customerName}/>}</h2><span>{o.contactUnmasked?o.customerPhone??"—":<PiiValue orderId={o.id} field="customerPhone" masked={o.customerPhone}/>}</span></div><div className="adm-simple-order-money"><Badge tone={status.tone}>{status.label}</Badge><strong>{formatWon(o.totalAmount)}</strong><small>{o.items.length}매 · {o.items.map(i=>i.seatLabel??"—").join(", ")}</small></div></div>
- {!pending&&<div className="adm-simple-order-settled"><span>확정 결제 {formatWon(paid)}</span>{refunded&&refunded!=="0"&&<span>환불 {formatWon(refunded)}</span>}<span>유효 티켓 {valid}매</span></div>}
- <div className="adm-simple-order-foot"><span className="muted">예매 {formatDateTime(o.createdAt,true)}</span><Link className="adm-link" href={`/admin/seats?session=${o.sessionId}&order=${o.id}`}>좌석 배치도</Link></div>
- </div></section>
- {pending&&!o.depositReportedAt&&deadline&&o.serverNow&&<div className="adm-manual-timer"><div><b>{status.label==="입금 대기"?"입금 기한까지":"입금 완료 요청 기한까지"}</b><small>{formatDateTime(deadline,true)}</small></div><HoldCountdown key={o.id+":"+deadline} expiresAt={deadline} serverNow={o.serverNow} onExpired={onChanged}/></div>}
- <div className="adm-simple-order-body adm-manual-order">
- <ManualTransferPanel sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} orderId={o.id} onChanged={onChanged} refreshKey={refreshKey}/>
- {(o.status==="PAID"||o.status==="REFUNDED"||o.refunds.length>0)&&<ManualRefundPanel orderId={o.id} onChanged={onChanged} refreshKey={refreshKey}/>}
- </div>
- <section className="adm-panel adm-simple-ticket"><div className="adm-panel-head"><h2>좌석·티켓 · {valid}/{o.items.length}매</h2></div><section><div className="adm-panel-body adm-manual-seat-list">{o.items.map(i=><article key={i.id}><div><strong>{i.seatLabel??"—"}</strong><span>{formatWon(i.price)}</span></div><div>{i.ticketStatus?<StatusBadge map={TICKET_STATUS} value={i.ticketStatus}/>:<Badge>미발권 · {textOf(HOLD_STATUS,i.holdStatus)}</Badge>}</div>{i.ticketNumber&&<small className="mono">{i.ticketNumber}</small>}</article>)}</div></section></section>
- <section className="adm-panel"><div className="adm-panel-head"><h2>처리 이력</h2><span className="adm-spacer"/><Link href="/admin/audit" className="adm-link">전체 작업 기록</Link></div><div className="adm-panel-body">{o.logs.length?<ol className="adm-timeline">{[...o.logs].reverse().map(l=><li key={l.id}>{l.fromStatus?labelOf(ORDER_STATUS,l.fromStatus).label+" → ":""}<strong>{labelOf(ORDER_STATUS,l.toStatus).label}</strong><span className="muted"> · {textOf(LOG_SOURCE,l.source)}</span><time>{formatDateTime(l.createdAt,true)}</time></li>)}</ol>:<p>기록이 없습니다.</p>}<p className="muted">입금 예외 및 환불 상세 기록은 위 업무 영역에서 확인할 수 있습니다.</p></div></section>
+ const voidCount=o.items.filter(i=>i.ticketStatus==="VOID").length;
+ const canMove=o.status==="PAID"&&o.items.some(i=>i.ticketStatus==="ISSUED");
+ const canRegister=canOperate&&canMove;
+ const seatHref=`/admin/seats?session=${o.sessionId}&order=${o.id}`;
+ const refundPanel=(o.status==="PAID"||o.status==="REFUNDED"||refunds.length>0)&&<ManualRefundPanel orderId={o.id} onChanged={onChanged} refreshKey={refreshKey} prepareOpen={prepareOpen} setPrepareOpen={setPrepareOpen}/>;
+ const events=[
+ ...o.logs.map(l=>({id:"log:"+l.id,at:l.createdAt,label:l.fromStatus?labelOf(ORDER_STATUS,l.fromStatus).label+" → "+labelOf(ORDER_STATUS,l.toStatus).label:labelOf(ORDER_STATUS,l.toStatus).label,source:textOf(LOG_SOURCE,l.source)})),
+ ...(o.depositReportedAt?[{id:"deposit-received",at:o.depositReportedAt,label:"입금 완료 요청 접수",source:"고객"}]:[]),
+ ...refunds.flatMap(r=>[{id:"refund:"+r.id,at:r.createdAt,label:"환불 요청 접수 · "+formatWon(r.totalAmount),source:"" },...(r.completedAt?[{id:"refund-complete:"+r.id,at:r.completedAt,label:"환불 완료 · "+formatWon(r.totalAmount),source:""}]:[])])
+ ].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.id.localeCompare(b.id));
+ return <div className="adm-order-document">
+  <div className="adm-order-document-tools">
+   <span>{voidCount>0&&valid>0?`부분 취소 · 유효 티켓 ${valid}매`:"예매 정보"}</span>
+   {canOperate&&<div className="adm-order-more" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(false);}} onKeyDown={e=>{if(e.key==="Escape")setMenu(false);}}>
+    <button type="button" className="adm-order-more-trigger" aria-label="예매 업무 더보기" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+    {menu&&<div className="adm-order-menu" aria-label="추가 예매 업무">
+      <button type="button" onClick={()=>{setMenu(false);setExceptionOpen(true);}}>{pending?"입금 내역 기록":o.status==="EXPIRED"?"지연 입금 기록":"추가·예외 입금 기록"}</button>
+      {pending&&<button type="button" onClick={()=>{setMenu(false);setIntakeOpen(true);}}>고객 취소 요청 접수</button>}
+      {canRegister&&<button type="button" onClick={()=>{setMenu(false);setPrepareOpen(true);}}>환불 요청 등록</button>}
+    </div>}
+   </div>}
+  </div>
+  {pending&&!o.depositReportedAt&&deadline&&o.serverNow&&<div className="adm-order-workline"><div><b>{status.label==="입금 대기"?"입금 기한까지":"입금 완료 요청 기한까지"}</b><small>{formatDateTime(deadline,true)}</small></div><HoldCountdown key={o.id+":"+deadline} expiresAt={deadline} serverNow={o.serverNow} onExpired={onChanged}/></div>}
+  <ManualTransferPanel orderId={o.id} sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} onChanged={onChanged} refreshKey={refreshKey} exceptionOpen={exceptionOpen} setExceptionOpen={setExceptionOpen} intakeOpen={intakeOpen} setIntakeOpen={setIntakeOpen} onPayer={setPayer}/>
+  {activeRefunds.length>0&&refundPanel}
+  <section className="adm-order-facts" aria-label="예매자 및 결제 정보">
+   <div className="adm-order-fact-column">
+    <div><h2>예매자</h2><div className="adm-order-person">{o.contactUnmasked?o.customerName??"—":<PiiValue orderId={o.id} field="customerName" masked={o.customerName}/>}</div><div className="adm-order-contact">{o.contactUnmasked?o.customerPhone??"—":<PiiValue orderId={o.id} field="customerPhone" masked={o.customerPhone}/>}</div></div>
+    <div><h2>공연 정보</h2><b className="adm-order-show">{showTitle}</b><p>{sessionLabel}</p></div>
+   </div>
+   <div className="adm-order-fact-column">
+    <div><h2>{pending?"입금 예정 금액":"예매 금액"}</h2><strong className="adm-order-total">{formatWon(o.totalAmount)}</strong></div>
+    <dl className="adm-order-ledger">
+      <dt>입금자</dt><dd>{payer??"—"}</dd>
+      <dt>입금 확인액</dt><dd>{formatWon(paid)}</dd>
+      <dt>환불 완료액</dt><dd>{formatWon(refunded)}</dd>
+      {activeRefunds.length>0&&<><dt>환불 예정액</dt><dd>{formatWon(pendingRefund)}</dd></>}
+      <dt>결제 방식</dt><dd>계좌이체</dd>
+    </dl>
+   </div>
+  </section>
+  <section className="adm-order-section" aria-label="예매 좌석 및 티켓">
+   <div className="adm-order-section-head"><h2>예매 좌석 <span>{o.items.length}매</span>{voidCount>0&&<small> · 유효 {valid}매</small>}</h2><Link className="adm-order-text-action" href={seatHref}>{canMove?"좌석 변경":"좌석 배치도"} <span aria-hidden="true">›</span></Link></div>
+   <div className="adm-order-table-wrap"><table className="adm-order-table"><thead><tr><th>좌석</th><th>금액</th><th>티켓 상태</th><th>티켓 번호</th></tr></thead><tbody>{o.items.map(i=><tr key={i.id}><td><strong>{i.seatLabel??"—"}</strong></td><td>{formatWon(i.price)}</td><td>{i.ticketStatus?<StatusBadge map={TICKET_STATUS} value={i.ticketStatus}/>:<Badge>{o.status==="EXPIRED"?"확보 종료":o.status==="CANCELED"?"취소":i.holdStatus==="ACTIVE"||i.holdStatus==="CONFIRMING"?"임시 확보":textOf(HOLD_STATUS,i.holdStatus)}</Badge>}</td><td className="mono">{i.ticketNumber??"—"}</td></tr>)}</tbody></table></div>
+  </section>
+  {activeRefunds.length===0&&refundPanel}
+  <section className="adm-order-section" aria-label="처리 이력">
+   <div className="adm-order-section-head"><h2>처리 이력</h2><Link href="/admin/audit" className="adm-order-text-action">전체 작업 기록 <span aria-hidden="true">›</span></Link></div>
+   {events.length>0?<ol className="adm-order-events">{events.map(e=><li key={e.id}><time dateTime={e.at}>{formatDateTime(e.at,true)}</time><span>{e.label}</span><small>{e.source}</small></li>)}</ol>:<p className="muted">기록이 없습니다.</p>}
+  </section>
  </div>;
 }
