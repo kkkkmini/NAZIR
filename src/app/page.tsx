@@ -55,11 +55,11 @@ export default function Home() {
     <div className="theme-a flex flex-1 flex-col">
       <SiteHeader tone="light" />
       <main className="mx-auto w-full max-w-[74rem] flex-1 px-5 pb-12 sm:px-8 lg:pb-20">
-        <section aria-labelledby="show-title" className="grid items-center gap-7 py-7 sm:grid-cols-[minmax(0,.84fr)_minmax(0,1fr)] sm:gap-9 sm:py-12 lg:gap-16 lg:py-14">
-          <div className="relative mx-auto aspect-[1365/2048] w-full max-w-[19rem] overflow-hidden rounded-sm bg-char sm:max-w-[26rem]">
+        <section aria-labelledby="show-title" className="grid items-center gap-5 py-6 sm:grid-cols-[minmax(0,.84fr)_minmax(0,1fr)] sm:gap-9 sm:py-12 lg:gap-16 lg:py-14">
+          <div className="relative mx-auto aspect-[1365/2048] w-full max-w-[15.5rem] overflow-hidden rounded-sm bg-char sm:max-w-[26rem]">
             {nazir.posterUrl && (
               <Image src={nazir.posterUrl} alt={`${showName} 포스터`} fill preload className="object-contain"
-                sizes="(min-width: 64rem) 26rem, (min-width: 40rem) 40vw, (min-width: 23rem) 19rem, 89vw" />
+                sizes="(min-width: 64rem) 26rem, (min-width: 40rem) 40vw, 15.5rem" />
             )}
           </div>
           <div className="min-w-0">

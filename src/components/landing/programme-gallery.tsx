@@ -35,6 +35,15 @@ export function ProgrammeGallery({ title, slides }: { title: string; slides: Pro
 
   return (
     <div className="mx-auto w-full max-w-[32rem]">
+      <div className="mb-3 flex items-center justify-between gap-3 text-char">
+        <button type="button" className={controlClass} disabled={index === 0} onClick={() => goTo(index - 1)}>
+          <span aria-hidden>← </span>이전
+        </button>
+        <p aria-live="polite" className="text-sm tabular-nums text-char-2">{index + 1} / {slides.length}</p>
+        <button type="button" className={controlClass} disabled={index === slides.length - 1} onClick={() => goTo(index + 1)}>
+          다음<span aria-hidden> →</span>
+        </button>
+      </div>
       <ul
         ref={rail}
         aria-label={title}
@@ -53,20 +62,13 @@ export function ProgrammeGallery({ title, slides }: { title: string; slides: Pro
               }}
               className="relative block w-full overflow-hidden rounded-sm bg-wash focus-visible:outline-2 focus-visible:-outline-offset-4"
             >
-              <Image {...card} sizes="(min-width: 64rem) 32rem, (min-width: 40rem) 66vw, 82vw" className="h-auto w-full" />
+              <Image src={card.src} alt={card.alt} width={card.width} height={card.height}
+                sizes="(min-width: 64rem) 32rem, (min-width: 40rem) 66vw, 82vw" className="h-auto w-full" />
+              <span aria-hidden className="absolute right-2 bottom-2 rounded-full bg-char px-3 py-1.5 text-xs font-semibold text-white">크게 보기</span>
             </button>
           </li>
         ))}
       </ul>
-      <div className="mt-4 flex items-center justify-between gap-3 text-char">
-        <button type="button" className={controlClass} disabled={index === 0} onClick={() => goTo(index - 1)}>
-          <span aria-hidden>← </span>이전
-        </button>
-        <p aria-live="polite" className="text-sm tabular-nums text-char-2">{index + 1} / {slides.length}</p>
-        <button type="button" className={controlClass} disabled={index === slides.length - 1} onClick={() => goTo(index + 1)}>
-          다음<span aria-hidden> →</span>
-        </button>
-      </div>
       <dialog
         ref={dialog}
         aria-label={`${title} 크게 보기`}
@@ -83,7 +85,8 @@ export function ProgrammeGallery({ title, slides }: { title: string; slides: Pro
           <p aria-live="polite" className="text-sm font-semibold">{title} · {expandedIndex + 1} / {slides.length}</p>
           <form method="dialog"><button className={controlClass}>닫기</button></form>
         </div>
-        <Image {...slide} sizes="(min-width: 50rem) 46rem, 90vw" className="h-auto w-full" />
+        <Image src={slide.src} alt={slide.alt} width={slide.width} height={slide.height}
+          sizes="(min-width: 50rem) 46rem, 90vw" className="h-auto w-full" />
         <div className="mt-3 flex justify-between">
           <button type="button" className={controlClass} disabled={expandedIndex === 0} onClick={() => expandedGoTo(expandedIndex - 1)}>이전</button>
           <button type="button" className={controlClass} disabled={expandedIndex === slides.length - 1} onClick={() => expandedGoTo(expandedIndex + 1)}>다음</button>
