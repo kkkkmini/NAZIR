@@ -58,7 +58,7 @@ export async function createRefundRequest(tx:SqlExecutor,orderId:string,r:Refund
   const [refund]=await tx<{id:string}>(`INSERT INTO refunds (order_id,payment_id,refund_type,provider,total_amount,status,reason,requested_by_admin_id) VALUES ($1::uuid,$2::uuid,$3,$4,$5::bigint,'REQUESTED',$6,$7::uuid) RETURNING id`,[orderId,p.id,r.refundType,p.provider,total.toString(),r.reason,adminId]);
   if(!refund)throw new Error('Refund insert failed');
   if(r.refundType==='SEAT')for(const item of r.items)await tx(`INSERT INTO refund_items (refund_id,order_id,order_item_id,amount) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::bigint) RETURNING id`,[refund.id,orderId,item.orderItemId,String(item.amount)]);
-  if(adminId!==null)await tx(`INSERT INTO admin_audit_logs (admin_id,action,target_type,target_id,after_data) VALUES ($1::uuid,'REFUND_REQUEST','REFUND',$2::uuid,jsonb_build_object('status','REQUESTED','totalAmount',$3::text,'refundType',$4::text)) RETURNING id`,[adminId,refund.id,total.toString(),r.refundType]);
+  if(adminId!==null)await tx(`INSERT INTO admin_audit_logs (admin_id,action,target_type,target_id,after_data,evidence_note) VALUES ($1::uuid,'REFUND_REQUEST','REFUND',$2::uuid,jsonb_build_object('status','REQUESTED','totalAmount',$3::text,'refundType',$4::text),$5) RETURNING id`,[adminId,refund.id,total.toString(),r.refundType,r.reason]);
   return {id:refund.id,orderId,paymentId:p.id,refundType:r.refundType,totalAmount:total.toString(),status:'REQUESTED' as const};
 }
 /** Pre-PG withdrawal only. Lock order/payment/refund to serialize with requests and future verification. */

@@ -79,9 +79,19 @@ export async function quoteCustomerRefund(tx: SqlExecutor, orderId: string, subj
 /** Caller authenticates and holds the idempotency record in this transaction. */
 export async function requestCustomerRefund(tx: SqlExecutor, orderId: string, subjectId: string, ids: string[],
   quoteToken: string, destination: RefundDestination, quoteKeys: Keyring, piiKeys: Keyring) {
-  await findOrder(tx, orderId, subjectId);
-  const order = await lockOrderForPayment(tx, orderId);
-  if (!order || order.identitySubjectId !== subjectId) throw missing();
+  return releaseImmediateRefund(tx,orderId,ids,{kind:"customer",subjectId,quoteToken,destination,quoteKeys,piiKeys});
+}
+
+/** Caller authorizes the admin and reserves idempotency within this isolated transaction. */
+export async function cancelAdminBooking(tx:SqlExecutor,orderId:string,ids:string[],adminId:string,reason:string){
+ return releaseImmediateRefund(tx,orderId,ids,{kind:"admin",adminId,reason});
+}
+type ReleaseActor={kind:"customer";subjectId:string;quoteToken:string;destination:RefundDestination;quoteKeys:Keyring;piiKeys:Keyring}|{kind:"admin";adminId:string;reason:string};
+async function releaseImmediateRefund(tx:SqlExecutor,orderId:string,ids:string[],actor:ReleaseActor){
+  if(actor.kind==="customer")await findOrder(tx,orderId,actor.subjectId);
+  const order=await lockOrderForPayment(tx,orderId);
+  if(!order||(actor.kind==="customer"&&order.identitySubjectId!==actor.subjectId))throw missing();
+  const subjectId=order.identitySubjectId;
   await lockOrderPayments(tx, orderId);
   const { lines, paymentId, total } = await selectedLines(tx, orderId, subjectId, ids);
   const seats = await lockSeatsSorted(tx, lines.map(line => line.seatId));
@@ -106,25 +116,21 @@ export async function requestCustomerRefund(tx: SqlExecutor, orderId: string, su
         AND (sh.sales_closes_at IS NULL OR sh.sales_closes_at>d.now)) AS sellable
     FROM show_sessions ss JOIN shows sh ON sh.id=ss.show_id CROSS JOIN decision d WHERE ss.id=$1::uuid
   `, [order.showSessionId]);
-  const [expiry, proof] = quoteToken.split(":");
-  const expires = Number(expiry);
-  if (!decision.beforeStart || !Number.isSafeInteger(expires) || decision.now.getTime() >= expires ||
-    !verifyVersioned(quoteKeys, "customer-refund-quote", quoteMessage(orderId, subjectId, paymentId, lines, expires), proof)) {
-    throw new AppError("INVALID_STATE_TRANSITION", "환불 금액을 다시 확인해 주세요.");
+  if(!decision.beforeStart)throw unavailable();
+  if(actor.kind==="customer"){
+   const [expiry,proof]=actor.quoteToken.split(":");const expires=Number(expiry);
+   if(!Number.isSafeInteger(expires)||decision.now.getTime()>=expires||!verifyVersioned(actor.quoteKeys,"customer-refund-quote",quoteMessage(orderId,subjectId,paymentId,lines,expires),proof))throw new AppError("INVALID_STATE_TRANSITION","환불 금액을 다시 확인해 주세요.");
   }
-  const refund = await createRefundRequest(tx, orderId, {
-    paymentId, refundType: "SEAT", reason: "고객 취소 신청",
-    items: lines.map(line => ({ orderItemId: line.id, amount: line.price })),
-  }, null, "CUSTOMER_TRANSFER");
-  const encrypted = encryptPii(piiKeys, "refunds.destination", JSON.stringify({ refundId: refund.id, ...destination }));
+  const refund=await createRefundRequest(tx,orderId,{paymentId,refundType:"SEAT",reason:actor.kind==="customer"?"고객 취소 신청":actor.reason,items:lines.map(line=>({orderItemId:line.id,amount:line.price}))},actor.kind==="admin"?actor.adminId:null,actor.kind==="admin"?"MANUAL_TRANSFER_TEST":"CUSTOMER_TRANSFER");
+  const encrypted=actor.kind==="customer"?encryptPii(actor.piiKeys,"refunds.destination",JSON.stringify({refundId:refund.id,...actor.destination})):null;
   const status = decision.sellable ? "AVAILABLE" : "BLOCKED";
   for (const line of lines) {
     const changed = await tx(`UPDATE session_seats SET status=$2,sold_order_item_id=NULL,updated_at=$4::timestamptz
       WHERE id=$1::uuid AND status='SOLD' AND sold_order_item_id=$3::uuid RETURNING id`,
     [line.seatId, status, line.id, decision.now]);
     if (changed.length !== 1) throw unavailable();
-    await tx(`INSERT INTO seat_status_logs(session_seat_id,from_status,to_status,order_item_id,actor_type)
-      VALUES ($1::uuid,'SOLD',$2,$3::uuid,'SYSTEM') RETURNING id`, [line.seatId, status, line.id]);
+    await tx(`INSERT INTO seat_status_logs(session_seat_id,from_status,to_status,order_item_id,actor_type,admin_id)
+      VALUES ($1::uuid,'SOLD',$2,$3::uuid,$4,$5::uuid) RETURNING id`, [line.seatId,status,line.id,actor.kind==="admin"?"ADMIN":"SYSTEM",actor.kind==="admin"?actor.adminId:null]);
   }
   const voided = await tx(`UPDATE tickets SET status='VOID',voided_at=$2::timestamptz,updated_at=$2::timestamptz
     WHERE id=ANY($1::uuid[]) AND status='ISSUED' RETURNING id`, [tickets.map(ticket => ticket.id), decision.now]);

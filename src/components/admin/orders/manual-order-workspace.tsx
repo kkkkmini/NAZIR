@@ -44,7 +44,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
     {menu&&<div className="adm-order-menu" aria-label="추가 예매 업무">
       <button type="button" onClick={()=>{setMenu(false);setExceptionOpen(true);}}>{pending?"입금 내역 기록":o.status==="EXPIRED"?"지연 입금 기록":"추가·예외 입금 기록"}</button>
       {pending&&<button type="button" onClick={()=>{setMenu(false);setIntakeOpen(true);}}>고객 취소 요청 접수</button>}
-      {canRegister&&<button type="button" onClick={()=>{setMenu(false);setPrepareOpen(true);}}>환불 요청 등록</button>}
+      {canRegister&&<button type="button" onClick={()=>{setMenu(false);setPrepareOpen(true);}}>예매 취소</button>}
     </div>}
    </div>}
   </div>

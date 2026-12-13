@@ -7,7 +7,8 @@ import {csrf,failure,limitedText,response,token,unauthorized,unavailable} from "
 import type {TransferAdminDeps} from "./manual-transfer-route";
 import {prepareManualTestRefund,claimManualTestRefund,verifyManualTestRefund} from "./manual-transfer-refund";
 import {parseSeatRefundIntake} from "./seat-refund-intake";
-import {RefundLimitError,withdrawRefund} from "./refund-request";
+import {RefundLimitError,withdrawRefund,refundReason} from "./refund-request";
+import {cancelAdminBooking} from "../booking/customer-refund";
 import {acquireIdempotency,completeIdempotency,idempotencyKeyHash,parseIdempotencyKey,requestHash} from "../booking/idempotency";
 import {sha256Hex} from "../lib/crypto/hmac";
 import {decryptPii} from "../lib/crypto/pii";
@@ -18,6 +19,11 @@ export function parseManualRefundAction(value:unknown){
  if(!value||typeof value!=="object"||Array.isArray(value))throw invalid();
  const o=value as Record<string,unknown>,keys=Object.keys(o).sort().join(",");
  const orderId=uuid(o.orderId);
+ if(o.action==="cancel"){
+  if(keys!=="action,orderId,orderItemIds,reason"||!Array.isArray(o.orderItemIds)||o.orderItemIds.length<1||o.orderItemIds.length>10)throw invalid();
+  const itemIds=o.orderItemIds.map(uuid).sort();if(new Set(itemIds).size!==itemIds.length)throw invalid();
+  return {action:"cancel" as const,orderId,itemIds,reason:refundReason(o.reason)};
+ }
  if(o.action==="prepare"){
   if(keys!=="action,intake,orderId,orderItemIds"||!Array.isArray(o.orderItemIds)||o.orderItemIds.length<1||o.orderItemIds.length>10)throw invalid();
   const itemIds=o.orderItemIds.map(uuid).sort();if(new Set(itemIds).size!==itemIds.length)throw invalid();
@@ -35,7 +41,7 @@ export function parseManualRefundAction(value:unknown){
  if(o.action!=="verify"||keys!=="action,amountWon,orderId,refundId,sentAt,transactionReference"||typeof o.amountWon!=="number"||!Number.isSafeInteger(o.amountWon)||o.amountWon<=0||typeof o.transactionReference!=="string"||typeof o.sentAt!=="string")throw invalid();
  return {action:"verify" as const,orderId,refundId,amountWon:o.amountWon,transactionReference:o.transactionReference,sentAt:o.sentAt};
 }
-type RefundView={id:string;status:string;amountWon:string;createdAt:Date;seatLabels:string[];claimedAt:Date|null;completedAt:Date|null;customerCanceled:boolean};
+type RefundView={id:string;status:string;amountWon:string;createdAt:Date;seatLabels:string[];claimedAt:Date|null;completedAt:Date|null;customerCanceled:boolean;seatsReleased:boolean;hasDestination:boolean};
 export async function readManualRefundView(tx:SqlExecutor,orderId:string){
  const [order]=await tx<{status:string;paymentId:string|null}>(`SELECT status,confirmed_payment_id AS "paymentId" FROM orders WHERE id=$1::uuid AND payment_mode='MANUAL_TRANSFER'`,[orderId]);
  if(!order)throw new AppError("NOT_FOUND","계좌이체 주문을 찾을 수 없습니다.");
@@ -43,7 +49,7 @@ export async function readManualRefundView(tx:SqlExecutor,orderId:string){
  WHERE i.order_id=$1::uuid AND t.status='ISSUED' AND ss.status='SOLD' AND ss.sold_order_item_id=i.id
  AND NOT EXISTS(SELECT 1 FROM refund_items ri JOIN refunds r ON r.id=ri.refund_id WHERE ri.order_item_id=i.id AND r.status IN ('REQUESTED','VERIFYING','COMPLETED'))
  ORDER BY s.seat_label,i.id`,[orderId]);
- const refunds=await tx<RefundView>(`SELECT r.id,r.status,r.total_amount::text AS "amountWon",r.created_at AS "createdAt",r.completed_at AS "completedAt",r.customer_seats_released_at IS NOT NULL AS "customerCanceled",
+ const refunds=await tx<RefundView>(`SELECT r.id,r.status,r.total_amount::text AS "amountWon",r.created_at AS "createdAt",r.completed_at AS "completedAt",(r.customer_seats_released_at IS NOT NULL AND r.requested_by_admin_id IS NULL) AS "customerCanceled",r.customer_seats_released_at IS NOT NULL AS "seatsReleased",r.refund_destination_encrypted IS NOT NULL AS "hasDestination",
  ARRAY(SELECT s.seat_label FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats s ON s.id=ss.seat_id WHERE ri.refund_id=r.id ORDER BY s.seat_label,i.id) AS "seatLabels",
  (SELECT min(created_at) FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=r.id AND action='MANUAL_REFUND_CLAIMED') AS "claimedAt"
  FROM refunds r WHERE r.order_id=$1::uuid AND r.provider='MANUAL_TRANSFER' AND r.refund_type='SEAT'
@@ -80,10 +86,18 @@ export async function handleManualRefund(request:Request,deps:TransferAdminDeps)
     VALUES ($1::uuid,'PII_REVEAL','REFUND',$2::uuid,jsonb_build_object('field','refundDestination')) RETURNING id`,[admin.id,input.refundId]);
   return {bank:data.bank,accountNumber:data.accountNumber,accountHolder:data.accountHolder};
  }
- const capability=input.action==="prepare"?"REFUND_REQUEST":input.action==="claim"?"REFUND_APPROVE":input.action==="withdraw"?"REFUND_WITHDRAW":"REFUND_VERIFY";
+ const capability=(input.action==="prepare"||input.action==="cancel")?"REFUND_REQUEST":input.action==="claim"?"REFUND_APPROVE":input.action==="withdraw"?"REFUND_WITHDRAW":"REFUND_VERIFY";
  const actor=await requireAdminInTx(tx,session,capability,deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
  if(input.action==="claim"||input.action==="verify"){
  const recorder=await requireAdminInTx(tx,session,"REFUND_RECORD",deps.allowPasswordOnly,true);if(!recorder||recorder.id!==admin.id)return null;
+ }
+ if(input.action==="cancel"){
+  const approver=await requireAdminInTx(tx,session,"REFUND_APPROVE",deps.allowPasswordOnly,true);if(!approver||approver.id!==admin.id)return null;
+  const key=parseIdempotencyKey(request.headers.get("idempotency-key"));
+  const idem=await acquireIdempotency(tx,{scope:"admin.manual-cancel."+input.orderId,ownerKeyHash:sha256Hex("nazir:admin-idempotency:"+admin.id),keyHash:idempotencyKeyHash(key),requestHash:requestHash(input)});
+  if(idem.kind==="replay")return idem.responseBody;
+  const result=await cancelAdminBooking(tx,input.orderId,input.itemIds,admin.id,input.reason);
+  await completeIdempotency(tx,idem.recordId,{resourceType:"ORDER",resourceId:input.orderId,responseStatus:200,responseBody:result});return result;
  }
  if(input.action==="prepare"){
  const key=parseIdempotencyKey(request.headers.get("idempotency-key"));

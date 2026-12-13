@@ -190,6 +190,24 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(await fx.q("SELECT refund_destination_encrypted FROM refunds WHERE id=$1",[customerRefund.id])).toEqual([{refund_destination_encrypted:null}]);
  expect(await fx.state(newOrder.body.orderId)).toMatchObject({status:"PENDING",holds:["ACTIVE"]});
 
+ // Admin cancellation: same released-seat transaction, separate refund obligation.
+ const rebookId=newOrder.body.orderId;
+ expect((await handleManualAttest(request(root+"/attest",{...quick,orderId:rebookId}),deps)).ok).toBe(true);
+ const adminView=await (await handleManualRefund(request(refundPath+"?orderId="+rebookId),deps)).json();expect(adminView.seats).toHaveLength(1);
+ const adminCancel={action:"cancel",orderId:rebookId,orderItemIds:[adminView.seats[0].id],reason:"관리자 테스트 취소"};
+ const adminHeaders={"idempotency-key":randomUUID()};
+ expect((await handleManualRefund(request(refundPath,adminCancel,{...adminHeaders,"x-csrf-token":"wrong"}),deps)).status).toBe(403);
+ const cancelled=await handleManualRefund(request(refundPath,adminCancel,adminHeaders),deps);expect(cancelled.status).toBe(200);const adminRefund=await cancelled.json();
+ expect(await (await handleManualRefund(request(refundPath,adminCancel,adminHeaders),deps)).json()).toEqual(adminRefund);
+ expect((await handleManualRefund(request(refundPath,adminCancel,{"idempotency-key":randomUUID()}),deps)).ok).toBe(false);
+ expect(await fx.q("SELECT r.requested_by_admin_id,r.status,r.refund_destination_encrypted,t.status AS ticket_status,s.status AS seat_status FROM refunds r JOIN refund_items ri ON ri.refund_id=r.id JOIN order_items i ON i.id=ri.order_item_id JOIN tickets t ON t.order_item_id=i.id JOIN session_seats s ON s.id=i.session_seat_id WHERE r.id=$1",[adminRefund.id])).toEqual([{requested_by_admin_id:admin.id,status:"REQUESTED",refund_destination_encrypted:null,ticket_status:"VOID",seat_status:"AVAILABLE"}]);
+ const adminClaim={action:"claim",orderId:rebookId,refundId:adminRefund.id};
+ expect((await handleManualRefund(request(refundPath,{...adminClaim,action:"withdraw"}),deps)).ok).toBe(false);
+ expect(await (await handleManualRefund(request(refundPath,adminClaim),deps)).json()).toMatchObject({status:"VERIFYING",changed:true});
+ await fx.q("SELECT pg_sleep(0.02)");
+ expect(await (await handleManualRefund(request(refundPath,{...adminClaim,action:"verify",transactionReference:randomUUID(),amountWon:40000,sentAt:new Date().toISOString()}),deps)).json()).toMatchObject({status:"COMPLETED",orderStatus:"REFUNDED",releasedSeats:0});
+ expect(await (await handleManualHealth(request(root+"/health"),deps)).json()).toMatchObject({quotaMismatch:0,ticketMismatch:0});
+
  // Historical fixtures only; do not alter immutable timestamps of a created order.
  async function historical(reported:boolean){
   const w=await mkWorld(db),at=new Date(Date.now()-1260000);
