@@ -7,6 +7,8 @@ import { DevNote } from "@/components/site/dev-note";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { getOrderDetail } from "@/server/orders/get-order-detail";
+import { customerRefundEnabled } from "@/server/booking/customer-refund-app-deps";
+import { CustomerRefundForm } from "@/components/orders/customer-refund-form";
 
 export const metadata: Metadata = { title: "예매 상세 | 뮤지컬 〈나지르〉 | NAZIR", robots: { index: false } };
 
@@ -68,6 +70,9 @@ async function DetailLoader({ params }: { params: PageProps<"/orders/[orderId]">
       <>
         {header}
         <OrderDetail order={result} dev={false} listHref={listHref} live />
+        {customerRefundEnabled(process.env) && result.paymentMode === "MANUAL_TRANSFER" &&
+          result.viewer.purpose !== "ORDER_ACCESS" && (result.status === "PAID" || result.status === "REFUNDED") &&
+          <CustomerRefundForm orderId={result.orderId} />}
       </>
     );
   }

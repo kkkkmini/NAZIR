@@ -15,6 +15,7 @@ export const PII_FIELDS = [
   "orders.customer_phone",
   "orders.customer_email",
   "orders.deposit_sender_name",
+  "refunds.destination",
 ] as const;
 export type PiiField = (typeof PII_FIELDS)[number];
 

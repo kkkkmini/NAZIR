@@ -21,6 +21,10 @@ import {RecoverableOutboxRepository} from "../../../src/server/outbox/failure-re
 import {runOutboxBatch} from "../../../src/server/outbox/worker";
 import {handleExceptionReturn,} from "../../../src/server/admin/manual-transfer-route";
 import {handleManualRefund} from "../../../src/server/admin/manual-transfer-refund-route";
+import {handleCustomerRefund} from "../../../src/server/booking/customer-refund-route";
+import {handleManualPreviewSchedule} from "../../../src/server/jobs/manual-preview-schedule";
+import {handleExpireOrdersJob} from "../../../src/server/booking/expiry-job-route";
+import {decryptPii} from "../../../src/server/lib/crypto/pii";
 
 let db:TestDb,prisma:PrismaClient,fx:ReturnType<typeof bookingFixtures>;
 beforeAll(async()=>{db=await cloneTestDb(resolveTestServer(),inject("templateDb"));prisma=new PrismaClient({adapter:new PrismaPg({connectionString:db.url})});fx=bookingFixtures(db,()=>prisma);});
@@ -45,6 +49,7 @@ it("isolated director email authentication through API handlers, receipt confirm
  const login=await handleAdminLogin(request("/api/v1/admin/auth/login",{email:config.recipient,emailCode:code}),deps);
  expect(login.status).toBe(200);adminCookie=login.headers.get("set-cookie")!.split(";")[0];
  expect((await login.json()).role).toBe("SUPER_ADMIN");
+ expect((await handleAdminLogin(request("/api/v1/admin/auth/login",{email:config.recipient,emailCode:code}),deps)).status).toBe(401);
  const [proof]=await fx.q("SELECT mfa_verified_at,preview_email_verified_at FROM admin_sessions WHERE admin_id=$1",[admin.id]);expect(proof.mfa_verified_at).toBeNull();expect(proof.preview_email_verified_at).not.toBeNull();
 
  const world=await fx.world({prices:[40000,40000]}),subject=await mkSubject(db,{subject_key_type:"KAKAO"}),person=await fx.person({subjectId:subject.id,provider:"KAKAO"});
@@ -129,6 +134,62 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(await runOutboxBatch(repo,mirror,policy,10)).toMatchObject({claimed:0});
  expect(await domain()).toEqual(before);
  expect(await fx.q("SELECT status FROM outbox_events WHERE aggregate_id=$1 ORDER BY aggregate_version",[id])).toEqual([{status:"PENDING"},{status:"PENDING"},{status:"PENDING"}]);
+
+ // Cancel the still-issued seat on the original order, then actually reserve it again.
+ const customerDeps={enabled:()=>true,security:deps.security,tx:()=>fx.txDeps(),piiKeys:deps.piiKeys};
+ function customerRequest(body?:unknown,extra:Record<string,string>={},viewer=person){
+  return request("/api/v1/orders/"+id+"/refunds",body,{
+   cookie:"__Host-nz_bind="+viewer.binding+"; __Host-nz_idv="+viewer.token,
+   "x-csrf-token":issueCsrfToken(ring,viewer.binding),...extra,
+  });
+ }
+ const otherOwner=await handleCustomerRefund(customerRequest(undefined,{},p2),id,"read",customerDeps);
+ expect(otherOwner.status).toBe(404);
+ const overview=await (await handleCustomerRefund(customerRequest(),id,"read",customerDeps)).json();
+ expect(overview.seats).toHaveLength(1);
+ const selection={orderItemIds:[overview.seats[0].id]};
+ const quote=await (await handleCustomerRefund(customerRequest(selection),id,"quote",customerDeps)).json();
+ expect(quote).toMatchObject({total:40000,fee:0,quoteToken:expect.any(String)});
+ const destination={bank:"테스트 은행",accountNumber:"012-345-6789",accountHolder:"테스트 예금주",reason:"테스트 사유"};
+ const submission={...selection,...destination,quoteToken:quote.quoteToken};
+ const refundHeaders={"idempotency-key":randomUUID()};
+ expect((await handleCustomerRefund(customerRequest(submission,{...refundHeaders,"x-csrf-token":"wrong"}),id,"request",customerDeps)).status).toBe(403);
+ const changedQuote=quote.quoteToken.replace(/^\d+:/, "1111111111111:");
+ expect((await handleCustomerRefund(customerRequest({...submission,quoteToken:changedQuote},refundHeaders),id,"request",customerDeps)).ok).toBe(false);
+ const attempts=await Promise.all([1,2].map(()=>handleCustomerRefund(customerRequest(submission,refundHeaders),id,"request",customerDeps)));
+ expect(attempts.map(result=>result.status)).toEqual([200,200]);
+ const [customerRefund,replay]=await Promise.all(attempts.map(result=>result.json()));
+ expect(customerRefund).toEqual(replay);
+ expect((await handleCustomerRefund(customerRequest(submission,{"idempotency-key":randomUUID()}),id,"request",customerDeps)).ok).toBe(false);
+ const [saved]=await fx.q(`SELECT r.refund_destination_encrypted AS encrypted,r.status,p.refunded_amount::int AS paid,
+   s.status AS seat_status,s.sold_order_item_id,t.status AS ticket_status,q.counted_seats,s.id AS seat_id
+   FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN refund_items ri ON ri.refund_id=r.id
+   JOIN order_items i ON i.id=ri.order_item_id JOIN session_seats s ON s.id=i.session_seat_id
+   JOIN tickets t ON t.order_item_id=i.id JOIN orders o ON o.id=r.order_id
+   JOIN purchase_quotas q ON q.identity_subject_id=o.identity_subject_id AND q.show_session_id=o.show_session_id
+   WHERE r.id=$1`,[customerRefund.id]);
+ expect(saved).toMatchObject({status:"REQUESTED",paid:40000,seat_status:"AVAILABLE",sold_order_item_id:null,ticket_status:"VOID",counted_seats:0});
+ expect(saved.encrypted).not.toContain("0123456789");
+ expect(JSON.parse(decryptPii(deps.piiKeys(),"refunds.destination",saved.encrypted))).toEqual({
+  refundId:customerRefund.id,...destination,accountNumber:"0123456789",
+ });
+ expect(JSON.stringify(await (await handleCustomerRefund(customerRequest(),id,"read",customerDeps)).json())).not.toContain("0123456789");
+ expect(await (await handleManualHealth(request(root+"/health"),deps)).json()).toMatchObject({quotaMismatch:0,ticketMismatch:0});
+ const newOrder=await createOrder({...fx.orderDeps(),allowManualTransfer:true},{...input,
+  sessionTokenHash:sha256Hex(p2.token),bindingHash:sha256Hex(p2.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),
+  request:parseCreateOrderBody({sessionId:world.sessionId,sessionSeatIds:[saved.seat_id]}),
+ });
+ expect(newOrder.body.orderId).not.toBe(id);
+ const customerClaim={action:"claim",orderId:id,refundId:customerRefund.id};
+ expect((await handleManualRefund(request(refundPath,{...customerClaim,action:"withdraw"}),deps)).ok).toBe(false);
+ expect(await (await handleManualRefund(request(refundPath,customerClaim),deps)).json()).toMatchObject({status:"VERIFYING",changed:true});
+ expect((await handleManualRefund(request(refundPath,{...customerClaim,action:"reveal-destination"}),deps)).status).toBe(401);
+ await fx.q("SELECT pg_sleep(0.02)");
+ const customerEvidence={...customerClaim,action:"verify",transactionReference:randomUUID(),amountWon:40000,sentAt:new Date().toISOString()};
+ expect(await (await handleManualRefund(request(refundPath,customerEvidence),deps)).json()).toMatchObject({status:"COMPLETED",orderStatus:"REFUNDED",releasedSeats:0});
+ expect(await fx.q("SELECT refund_destination_encrypted FROM refunds WHERE id=$1",[customerRefund.id])).toEqual([{refund_destination_encrypted:null}]);
+ expect(await fx.state(newOrder.body.orderId)).toMatchObject({status:"PENDING",holds:["ACTIVE"]});
+
  // Historical fixtures only; do not alter immutable timestamps of a created order.
  async function historical(reported:boolean){
   const w=await mkWorld(db),at=new Date(Date.now()-1260000);
@@ -143,6 +204,21 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(await (await expire()).json()).toMatchObject({scanned:1,expired:1,releasedSeats:1,failed:0,authorizationEnded:false});
  expect(await (await expire()).json()).toMatchObject({scanned:0,expired:0});
  expect(await fx.state(due)).toMatchObject({status:"EXPIRED",holds:["EXPIRED"]});
+ expect(await fx.state(protectedId)).toMatchObject({status:"PENDING",holds:["CONFIRMING"]});
+ const scheduledDue=await historical(false);
+ const cronSecret=randomBytes(32).toString("base64url");
+ const scheduleEnv={...env,CRON_SECRET:cronSecret,NAZIR_TRANSFER_CRON_SECRET:cronSecret,
+  NAZIR_TRANSFER_EXPIRY_JOB_ENABLED:"true",NAZIR_TRANSFER_SCHEDULE_PATH_ENABLED:"true"};
+ const schedule=(authorization:string)=>{
+  const cronRequest=new Request(origin+"/api/v1/internal/jobs/manual-preview",{headers:{authorization}});
+  return handleManualPreviewSchedule(cronRequest,scheduleEnv,
+   ()=>handleExpireOrdersJob(cronRequest,{cronSecret:()=>cronSecret,scope:()=>"manual",tx:()=>fx.txDeps()}),
+   async()=>{throw new Error("Sheets must remain disabled");});
+ };
+ expect((await schedule("Bearer wrong")).status).toBe(401);
+ expect(await fx.state(scheduledDue)).toMatchObject({status:"PENDING",holds:["ACTIVE"]});
+ expect(await (await schedule("Bearer "+cronSecret)).json()).toEqual({results:[{name:"expire-orders",ok:true}]});
+ expect(await fx.state(scheduledDue)).toMatchObject({status:"EXPIRED",holds:["EXPIRED"]});
  expect(await fx.state(protectedId)).toMatchObject({status:"PENDING",holds:["CONFIRMING"]});
  expect((await handleManualAttest(request(root+"/attest",{...quick,orderId:due}),deps)).ok).toBe(false);
  expect(await fx.state(due)).toMatchObject({status:"EXPIRED",holds:["EXPIRED"]});

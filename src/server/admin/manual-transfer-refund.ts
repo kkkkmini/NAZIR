@@ -31,7 +31,7 @@ async function lockRefund(tx:SqlExecutor,id:string){
  const [ref]=await tx<{order_id:string}>(`SELECT order_id FROM refunds WHERE id=$1::uuid`,[id]);
  if(!ref||!await lockOrderForPayment(tx,ref.order_id))throw conflict("REFUND_NOT_FOUND");
  await lockOrderPayments(tx,ref.order_id);
- const [r]=await tx<{id:string;payment_id:string;provider:string;status:string;total_amount:string;refund_type:string;provider_refund_id:string|null;pg_executed_by_admin_id:string|null}>(`SELECT id,payment_id,provider,status,total_amount::text,refund_type,provider_refund_id,pg_executed_by_admin_id FROM refunds WHERE id=$1::uuid FOR UPDATE`,[id]);
+ const [r]=await tx<{id:string;payment_id:string;provider:string;status:string;total_amount:string;refund_type:string;provider_refund_id:string|null;pg_executed_by_admin_id:string|null;customer_seats_released_at:Date|null}>(`SELECT id,payment_id,provider,status,total_amount::text,refund_type,provider_refund_id,pg_executed_by_admin_id,customer_seats_released_at FROM refunds WHERE id=$1::uuid FOR UPDATE`,[id]);
  if(!r||r.provider!=="MANUAL_TRANSFER"||r.refund_type!=="SEAT"||r.provider_refund_id!==null||r.pg_executed_by_admin_id!==null)throw conflict("NOT_MANUAL_REFUND");
  return r;
 }
@@ -41,7 +41,7 @@ export async function claimManualTestRefund(tx:SqlExecutor,id:string,adminId:str
  const r=await lockRefund(tx,id);
  if(r.status==="VERIFYING"||r.status==="COMPLETED")return {id,status:r.status,changed:false};
  if(r.status!=="REQUESTED")throw conflict("NOT_REQUESTED");
- await verifyRecordedSeatIntake(tx,id);
+ if(!r.customer_seats_released_at)await verifyRecordedSeatIntake(tx,id);
  await approveRefund(tx,id,adminId);
  const [claim]=await tx(`UPDATE refunds SET status='VERIFYING',updated_at=clock_timestamp() WHERE id=$1::uuid AND status='REQUESTED' RETURNING id`,[id]);
  if(!claim)throw conflict("CLAIM_LOST");

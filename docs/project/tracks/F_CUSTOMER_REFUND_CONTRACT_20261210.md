@@ -1,4 +1,12 @@
-# Customer refund coordination — design contract, NOT implemented API
+# Customer refund coordination
+
+## Isolated implementation
+
+- Apply migration `20261213200000_customer_refund_release` to the verified isolated manual-transfer test database before deploying this code. Explicitly set `NAZIR_CUSTOMER_REFUND_ENABLED=true` for that Preview branch to expose the customer feature.
+- The owner can request a signed, short-lived quote and cancel selected issued tickets. The sole enabled policy is the bound Phase 1 full refund. Cancellation releases saleable seats and quota atomically, voids tickets and reserves a refund obligation. Closed inventory stays blocked. Money is recorded as refunded only after outgoing evidence is verified.
+- The account destination is encrypted with the versioned PII keyring, excluded from customer history and mirrors, and cleared on verified completion. A payout operator needs the existing TOTP-backed PII and refund permissions to see it after claiming the request. Email OTP does not grant destination access.
+
+## Original design contract
 
 Approved UX: customer authenticated booking detail -> select unused tickets -> optional reason / detail -> bank, account, holder -> server quote (original actual paid amount, fee rate and amount, net refund) -> explicit irreversible cancellation confirmation -> status. Normal cancellation atomically voids selected tickets and returns their seats; independent payable refund obligation remains. No restore/withdraw after cancellation. Admin can register verified phone/SNS requests through same service; manual bank payout, evidence, duplicate prevention, no bank API. 3 business day target, subject to applicable legal deadline. Organizer cancellation separate (full refund and applicable additional compensation).
 

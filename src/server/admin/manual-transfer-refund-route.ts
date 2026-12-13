@@ -10,6 +10,7 @@ import {parseSeatRefundIntake} from "./seat-refund-intake";
 import {RefundLimitError,withdrawRefund} from "./refund-request";
 import {acquireIdempotency,completeIdempotency,idempotencyKeyHash,parseIdempotencyKey,requestHash} from "../booking/idempotency";
 import {sha256Hex} from "../lib/crypto/hmac";
+import {decryptPii} from "../lib/crypto/pii";
 
 const invalid=()=>new AppError("VALIDATION_FAILED","환불 요청 형식을 확인해 주세요.");
 function uuid(value:unknown){if(typeof value!=="string"||!UUID.test(value))throw invalid();return value.toLowerCase();}
@@ -23,6 +24,10 @@ export function parseManualRefundAction(value:unknown){
   return {action:"prepare" as const,orderId,itemIds,intake:parseSeatRefundIntake(o.intake)};
  }
  const refundId=uuid(o.refundId);
+ if(o.action==="reveal-destination"){
+  if(keys!=="action,orderId,refundId")throw invalid();
+  return {action:"reveal-destination" as const,orderId,refundId};
+ }
  if(o.action==="claim"||o.action==="withdraw"){
   if(keys!=="action,orderId,refundId")throw invalid();
   return {action:o.action,orderId,refundId} as {action:"claim"|"withdraw";orderId:string;refundId:string};
@@ -30,7 +35,7 @@ export function parseManualRefundAction(value:unknown){
  if(o.action!=="verify"||keys!=="action,amountWon,orderId,refundId,sentAt,transactionReference"||typeof o.amountWon!=="number"||!Number.isSafeInteger(o.amountWon)||o.amountWon<=0||typeof o.transactionReference!=="string"||typeof o.sentAt!=="string")throw invalid();
  return {action:"verify" as const,orderId,refundId,amountWon:o.amountWon,transactionReference:o.transactionReference,sentAt:o.sentAt};
 }
-type RefundView={id:string;status:string;amountWon:string;createdAt:Date;seatLabels:string[];claimedAt:Date|null;completedAt:Date|null};
+type RefundView={id:string;status:string;amountWon:string;createdAt:Date;seatLabels:string[];claimedAt:Date|null;completedAt:Date|null;customerCanceled:boolean};
 export async function readManualRefundView(tx:SqlExecutor,orderId:string){
  const [order]=await tx<{status:string;paymentId:string|null}>(`SELECT status,confirmed_payment_id AS "paymentId" FROM orders WHERE id=$1::uuid AND payment_mode='MANUAL_TRANSFER'`,[orderId]);
  if(!order)throw new AppError("NOT_FOUND","계좌이체 주문을 찾을 수 없습니다.");
@@ -38,7 +43,7 @@ export async function readManualRefundView(tx:SqlExecutor,orderId:string){
  WHERE i.order_id=$1::uuid AND t.status='ISSUED' AND ss.status='SOLD' AND ss.sold_order_item_id=i.id
  AND NOT EXISTS(SELECT 1 FROM refund_items ri JOIN refunds r ON r.id=ri.refund_id WHERE ri.order_item_id=i.id AND r.status IN ('REQUESTED','VERIFYING','COMPLETED'))
  ORDER BY s.seat_label,i.id`,[orderId]);
- const refunds=await tx<RefundView>(`SELECT r.id,r.status,r.total_amount::text AS "amountWon",r.created_at AS "createdAt",r.completed_at AS "completedAt",
+ const refunds=await tx<RefundView>(`SELECT r.id,r.status,r.total_amount::text AS "amountWon",r.created_at AS "createdAt",r.completed_at AS "completedAt",r.customer_seats_released_at IS NOT NULL AS "customerCanceled",
  ARRAY(SELECT s.seat_label FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats s ON s.id=ss.seat_id WHERE ri.refund_id=r.id ORDER BY s.seat_label,i.id) AS "seatLabels",
  (SELECT min(created_at) FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=r.id AND action='MANUAL_REFUND_CLAIMED') AS "claimedAt"
  FROM refunds r WHERE r.order_id=$1::uuid AND r.provider='MANUAL_TRANSFER' AND r.refund_type='SEAT'
@@ -61,6 +66,20 @@ export async function handleManualRefund(request:Request,deps:TransferAdminDeps)
  const input=parseManualRefundAction(raw);
  const data=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);if(!admin)return null;
+ if(input.action==="reveal-destination"){
+  const payout=await requireAdminInTx(tx,session,"REFUND_RECORD",deps.allowPasswordOnly,true);
+  const reveal=await requireAdminInTx(tx,session,"PII_REVEAL",false,true);
+  if(!payout||!reveal||payout.id!==admin.id||reveal.id!==admin.id)return null;
+  const [row]=await tx<{stored:string}>(`SELECT refund_destination_encrypted AS stored FROM refunds
+    WHERE id=$1::uuid AND order_id=$2::uuid AND provider='MANUAL_TRANSFER' AND status='VERIFYING'
+      AND customer_seats_released_at IS NOT NULL AND refund_destination_encrypted IS NOT NULL FOR SHARE`,[input.refundId,input.orderId]);
+  if(!row)throw new AppError("NOT_FOUND","열람할 환불 계좌가 없습니다.");
+  const data=JSON.parse(decryptPii(deps.piiKeys(),"refunds.destination",row.stored));
+  if(data.refundId!==input.refundId)throw new Error("Refund destination binding mismatch");
+  await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data)
+    VALUES ($1::uuid,'PII_REVEAL','REFUND',$2::uuid,jsonb_build_object('field','refundDestination')) RETURNING id`,[admin.id,input.refundId]);
+  return {bank:data.bank,accountNumber:data.accountNumber,accountHolder:data.accountHolder};
+ }
  const capability=input.action==="prepare"?"REFUND_REQUEST":input.action==="claim"?"REFUND_APPROVE":input.action==="withdraw"?"REFUND_WITHDRAW":"REFUND_VERIFY";
  const actor=await requireAdminInTx(tx,session,capability,deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
  if(input.action==="claim"||input.action==="verify"){

@@ -32,14 +32,15 @@ export function checkRefundBudget(p:RefundPaymentSnapshot,type:RefundRequest['re
 }
 export function refundTotal(r:RefundRequest):bigint{return r.refundType==='SEAT'?r.items.reduce((s,i)=>s+BigInt(i.amount),BigInt(0)):BigInt(r.amount);}
 /** Authenticate outside this function in the same tx. Order -> payment locks, then validation. */
-export async function createRefundRequest(tx:SqlExecutor,orderId:string,r:RefundRequest,adminId:string,mode:"PG"|"MANUAL_TRANSFER_TEST"="PG"){
+export async function createRefundRequest(tx:SqlExecutor,orderId:string,r:RefundRequest,adminId:string|null,mode:"PG"|"MANUAL_TRANSFER_TEST"|"CUSTOMER_TRANSFER"="PG"){
+  if((adminId===null)!==(mode==="CUSTOMER_TRANSFER"))throw invalid();
   if(!UUID.test(orderId))throw invalid();
   const [order]=await tx<{status:string;confirmed_payment_id:string|null}>(`SELECT status,confirmed_payment_id FROM orders WHERE id=$1::uuid FOR UPDATE`,[orderId]);
   if(!order)throw new AppError('NOT_FOUND','주문을 찾을 수 없습니다.');
   const [p]=await tx<{id:string;provider:string;status:string;role:string|null;approved_amount:bigint|null;refunded_amount:bigint}>(`SELECT id,provider,status,role,approved_amount,refunded_amount FROM payments WHERE id=$1::uuid AND order_id=$2::uuid FOR UPDATE`,[r.paymentId,orderId]);
   if(!p)throw new AppError('NOT_FOUND','결제를 찾을 수 없습니다.');
-  if(p.provider==='MANUAL_TRANSFER'&&mode!=="MANUAL_TRANSFER_TEST")throw new RefundLimitError('MANUAL_TRANSFER_REQUIRES_DEDICATED_REFUND');
-  if(mode==="MANUAL_TRANSFER_TEST"&&(p.provider!=='MANUAL_TRANSFER'||r.refundType!=='SEAT'))throw new RefundLimitError('MANUAL_TRANSFER_SEAT_ONLY');
+  if(p.provider==='MANUAL_TRANSFER'&&mode==="PG")throw new RefundLimitError('MANUAL_TRANSFER_REQUIRES_DEDICATED_REFUND');
+  if(mode!=="PG"&&(p.provider!=='MANUAL_TRANSFER'||r.refundType!=='SEAT'))throw new RefundLimitError('MANUAL_TRANSFER_SEAT_ONLY');
   const [sums]=await tx<{completed:bigint;in_progress:bigint}>(`SELECT coalesce(sum(total_amount) FILTER (WHERE status='COMPLETED'),0)::bigint AS completed,coalesce(sum(total_amount) FILTER (WHERE status IN ('REQUESTED','VERIFYING')),0)::bigint AS in_progress FROM refunds WHERE payment_id=$1::uuid`,[p.id]);
   const total=refundTotal(r);
   checkRefundBudget({status:p.status,role:p.role,approved:p.approved_amount===null?null:BigInt(p.approved_amount),refunded:BigInt(p.refunded_amount),completed:BigInt(sums.completed),inProgress:BigInt(sums.in_progress)},r.refundType,total);
@@ -57,7 +58,7 @@ export async function createRefundRequest(tx:SqlExecutor,orderId:string,r:Refund
   const [refund]=await tx<{id:string}>(`INSERT INTO refunds (order_id,payment_id,refund_type,provider,total_amount,status,reason,requested_by_admin_id) VALUES ($1::uuid,$2::uuid,$3,$4,$5::bigint,'REQUESTED',$6,$7::uuid) RETURNING id`,[orderId,p.id,r.refundType,p.provider,total.toString(),r.reason,adminId]);
   if(!refund)throw new Error('Refund insert failed');
   if(r.refundType==='SEAT')for(const item of r.items)await tx(`INSERT INTO refund_items (refund_id,order_id,order_item_id,amount) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::bigint) RETURNING id`,[refund.id,orderId,item.orderItemId,String(item.amount)]);
-  await tx(`INSERT INTO admin_audit_logs (admin_id,action,target_type,target_id,after_data) VALUES ($1::uuid,'REFUND_REQUEST','REFUND',$2::uuid,jsonb_build_object('status','REQUESTED','totalAmount',$3::text,'refundType',$4::text)) RETURNING id`,[adminId,refund.id,total.toString(),r.refundType]);
+  if(adminId!==null)await tx(`INSERT INTO admin_audit_logs (admin_id,action,target_type,target_id,after_data) VALUES ($1::uuid,'REFUND_REQUEST','REFUND',$2::uuid,jsonb_build_object('status','REQUESTED','totalAmount',$3::text,'refundType',$4::text)) RETURNING id`,[adminId,refund.id,total.toString(),r.refundType]);
   return {id:refund.id,orderId,paymentId:p.id,refundType:r.refundType,totalAmount:total.toString(),status:'REQUESTED' as const};
 }
 /** Pre-PG withdrawal only. Lock order/payment/refund to serialize with requests and future verification. */
@@ -67,10 +68,10 @@ export async function withdrawRefund(tx:SqlExecutor,id:string,adminId:string,rea
   if(!ref)throw new AppError('NOT_FOUND','환불 요청을 찾을 수 없습니다.');
   await tx(`SELECT id FROM orders WHERE id=$1::uuid FOR UPDATE`,[ref.order_id]);
   await tx(`SELECT id FROM payments WHERE id=$1::uuid FOR UPDATE`,[ref.payment_id]);
-  const [row]=await tx<{status:string;pg_executed_by_admin_id:string|null;provider_refund_id:string|null}>(`SELECT status,pg_executed_by_admin_id,provider_refund_id FROM refunds WHERE id=$1::uuid FOR UPDATE`,[id]);
+  const [row]=await tx<{status:string;pg_executed_by_admin_id:string|null;provider_refund_id:string|null;customer_seats_released_at:Date|null}>(`SELECT status,pg_executed_by_admin_id,provider_refund_id,customer_seats_released_at FROM refunds WHERE id=$1::uuid FOR UPDATE`,[id]);
   if(!row)throw new AppError('NOT_FOUND','환불 요청을 찾을 수 없습니다.');
   if(row.status==='WITHDRAWN')return {id,status:'WITHDRAWN',changed:false};
-  if(row.status!=='REQUESTED'||row.pg_executed_by_admin_id!==null||row.provider_refund_id!==null)throw new AppError('INVALID_STATE_TRANSITION','PG 실행 전 요청만 철회할 수 있습니다.');
+  if(row.status!=='REQUESTED'||row.pg_executed_by_admin_id!==null||row.provider_refund_id!==null||row.customer_seats_released_at)throw new AppError('INVALID_STATE_TRANSITION','이 환불 요청은 철회할 수 없습니다.');
   await tx(`UPDATE refunds SET status='WITHDRAWN',updated_at=clock_timestamp() WHERE id=$1::uuid RETURNING id`,[id]);
   await tx(`INSERT INTO admin_audit_logs (admin_id,action,target_type,target_id,before_data,after_data,evidence_note) VALUES ($1::uuid,'REFUND_WITHDRAW','REFUND',$2::uuid,'{"status":"REQUESTED"}'::jsonb,'{"status":"WITHDRAWN"}'::jsonb,$3) RETURNING id`,[adminId,id,refundReason(reason)]);
   return {id,status:'WITHDRAWN',changed:true};

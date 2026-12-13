@@ -4,7 +4,7 @@ import {adminClient} from "../api/client";
 import {Badge,Modal} from "../ui/primitives";
 import {useAdminSession} from "../shell/session";
 type Seat={id:string;label:string;price:string};
-type Refund={id:string;status:string;amountWon:string;seatLabels:string[];claimedAt:string|null;completedAt:string|null};
+type Refund={id:string;status:string;amountWon:string;seatLabels:string[];claimedAt:string|null;completedAt:string|null;customerCanceled:boolean};
 type View={orderStatus:string;seats:Seat[];refunds:Refund[];hasMore:boolean};
 const path="/admin/manual-transfer/refunds";
 const won=(v:string|number)=>Number(v).toLocaleString("ko-KR")+"원";
@@ -52,17 +52,27 @@ function RefundAction({orderId,refund:r,done}:{orderId:string;refund:Refund;done
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[reference,setReference]=useState(""),[amount,setAmount]=useState(r.amountWon),[time,setTime]=useState(""),[checked,setChecked]=useState(false),[claimChecked,setClaimChecked]=useState(false),[withdrawChecked,setWithdrawChecked]=useState(false),[sent,setSent]=useState(false);
  const lock=useRef(false);
  const [modal,setModal]=useState<"claim"|"verify"|"withdraw"|"success"|null>(null);
- function close(){if(lock.current)return;setModal(null);if(modal==="success")done("환불 원장 및 티켓·좌석 처리를 완료했습니다.");}
+ const [destination,setDestination]=useState<{bank:string;accountNumber:string;accountHolder:string}|null>(null);
+ function close(){if(lock.current)return;setDestination(null);setModal(null);if(modal==="success")done("환불 확인을 완료했습니다.");}
+ async function revealDestination(){
+  if(lock.current)return;
+  lock.current=true;setBusy(true);setError("");
+  try{setDestination(await adminClient().request(path,{method:"POST",body:{action:"reveal-destination",orderId,refundId:r.id}}));}
+  catch(e){setError(err(e));}finally{lock.current=false;setBusy(false);}
+ }
  async function act(action:"claim"|"withdraw"|"verify"){if(lock.current||sent||(action==="claim"&&!claimChecked)||(action==="withdraw"&&!withdrawChecked)||(action==="verify"&&!checked))return;lock.current=true;setBusy(true);setError("");
  try{const data=await adminClient().request<{changed:boolean}>(path,{method:"POST",body:{action,orderId,refundId:r.id,...(action==="verify"?{transactionReference:reference,amountWon:Number(amount),sentAt:iso(time)}:{})}});setSent(true);if(action==="verify"){setModal("success");}else{setModal(null);done(action==="claim"?(data.changed?"테스트 환불 처리 시작을 기록했습니다. 실제 송금하지 마세요.":"이미 처리 중입니다. 중복 송금하지 마세요."):action==="withdraw"?"송금 전 요청을 철회했습니다.":"환불 원장 및 티켓·좌석 처리를 완료했습니다.");}}catch(e){setError(err(e)+" 송금을 반복하지 말고 기록을 새로고침해 확인하세요.");}finally{lock.current=false;setBusy(false);}}
  return <article id={"refund-"+r.id} className="adm-refund-action"><div className="adm-refund-action-head"><Badge tone={r.status==="VERIFYING"?"amber":r.status==="COMPLETED"?"green":r.status==="REQUESTED"?"blue":"gray"}>{r.status==="REQUESTED"?"처리 시작 대기":r.status==="VERIFYING"?"송금 증빙 확인 필요":r.status==="COMPLETED"?"환불 완료":r.status==="WITHDRAWN"?"철회":r.status}</Badge><strong>{won(r.amountWon)}</strong></div><p>{r.seatLabels.join(", ")}</p>
- {r.completedAt&&<p>완료 {kst(r.completedAt)} · 티켓 무효화 및 좌석 확인 대기</p>}
- {r.status==="REQUESTED"&&<div className="flex flex-wrap gap-2"><button type="button" className="adm-btn adm-btn-primary" onClick={()=>setModal("claim")} disabled={busy||sent}>송금 처리 시작</button><button type="button" className="adm-work-action" onClick={()=>setModal("withdraw")} disabled={busy||sent}>접수 취소</button></div>}
+ {r.customerCanceled&&<p>고객 취소 · 티켓 무효 처리 완료</p>}
+ {r.completedAt&&<p>완료 {kst(r.completedAt)}</p>}
+ {r.status==="REQUESTED"&&<div className="flex flex-wrap gap-2"><button type="button" className="adm-btn adm-btn-primary" onClick={()=>setModal("claim")} disabled={busy||sent}>송금 처리 시작</button>{!r.customerCanceled&&<button type="button" className="adm-work-action" onClick={()=>setModal("withdraw")} disabled={busy||sent}>접수 취소</button>}</div>}
  {r.status==="VERIFYING"&&<button type="button" className="adm-btn adm-btn-primary self-start" onClick={()=>setModal("verify")} disabled={busy||sent}>송금 확인 →</button>}
  {modal==="claim"&&<Modal title="송금 처리 시작" description="환불 대상과 금액을 확인하세요. 테스트 환경에서는 실제 송금하지 않습니다." busy={busy} onClose={close} footer={<><button type="button" className="adm-btn" disabled={busy} onClick={close}>닫기</button><button type="button" className="adm-btn adm-btn-primary" disabled={busy||sent||!claimChecked} onClick={()=>void act("claim")}>송금 처리 시작</button></>}><div className="adm-receipt-focus"><b>{r.seatLabels.length}매 · {r.seatLabels.join(", ")}</b><strong>{won(r.amountWon)}</strong></div><label><input type="checkbox" checked={claimChecked} disabled={busy} onChange={e=>setClaimChecked(e.target.checked)}/> 요청과 환불액을 확인했습니다.</label>{error&&<p role="alert">{error}</p>}</Modal>}
  {modal==="withdraw"&&<Modal title="접수 취소" description="현재 테스트 정책에서 송금 처리 시작 전 접수만 철회할 수 있습니다." busy={busy} onClose={close} footer={<><button type="button" className="adm-btn" disabled={busy} onClick={close}>닫기</button><button type="button" className="adm-btn" disabled={busy||sent||!withdrawChecked} onClick={()=>void act("withdraw")}>접수 취소</button></>}><label><input type="checkbox" checked={withdrawChecked} disabled={busy} onChange={e=>setWithdrawChecked(e.target.checked)}/> 송금 전 요청 철회를 확인합니다.</label>{error&&<p role="alert">{error}</p>}</Modal>}
  {modal==="verify"&&<Modal title="송금 확인" description="은행 거래 내역과 대조하세요. 결과가 불확실하면 다시 송금하지 마세요." busy={busy} onClose={close} footer={<button type="button" className="adm-btn" disabled={busy} onClick={close}>닫기</button>}><div className="adm-receipt-focus"><b>{r.seatLabels.length}매 · {r.seatLabels.join(", ")}</b><strong>{won(r.amountWon)}</strong></div><form className="flex flex-col gap-3" onSubmit={e=>{e.preventDefault();void act("verify");}}>
  <p>격리 테스트 전용 · 실제 송금 금지. 처리 시작 {r.claimedAt?kst(r.claimedAt):"기록 확인 필요"}</p>
+ {r.customerCanceled&&(destination?<p>{destination.bank} · {destination.accountNumber} · {destination.accountHolder}</p>:
+ <button type="button" className="adm-btn self-start" disabled={busy||sent} onClick={()=>void revealDestination()}>환불 계좌 열람 (인증 앱 필요)</button>)}
  <label>송금 참조번호<input required maxLength={100} className="adm-input block w-full" value={reference} disabled={busy||sent} onChange={e=>{setReference(e.target.value);setChecked(false);}}/></label>
  <label>송금 금액(원)<input required type="number" min="1" step="1" className="adm-input block w-full" value={amount} disabled={busy||sent} onChange={e=>{setAmount(e.target.value);setChecked(false);}}/></label>
  <label>송금 시각(한국 시간)<input required type="datetime-local" step="1" className="adm-input block w-full" value={time} disabled={busy||sent} onChange={e=>{setTime(e.target.value);setChecked(false);}}/></label>

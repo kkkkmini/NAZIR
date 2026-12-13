@@ -20,7 +20,7 @@ export interface SettlementEvent {
 export type SettlementEventSink=(tx:SqlExecutor,event:SettlementEvent)=>Promise<void>;
 interface OrderRow {id:string;order_number:string;identity_subject_id:string;show_session_id:string;status:string;confirmed_payment_id:string|null}
 interface PaymentRow {id:string;provider:string;status:string;role:string|null;approved_amount:bigint|null;refunded_amount:bigint;provider_payment_id:string|null;merchant_payment_ref:string;currency:string}
-interface RefundRow {id:string;payment_id:string;provider:string;provider_refund_id:string|null;refund_type:string;status:string;total_amount:bigint;pg_executed_by_admin_id:string|null}
+interface RefundRow {id:string;payment_id:string;provider:string;provider_refund_id:string|null;refund_type:string;status:string;total_amount:bigint;pg_executed_by_admin_id:string|null;customer_seats_released_at:Date|null}
 interface ItemRow {id:string;session_seat_id:string;price:bigint}
 const conflict=(reason:string)=>new AppError('INVALID_STATE_TRANSITION','현재 상태에서는 정산할 수 없습니다.',{reason});
 const missing=()=>new AppError('NOT_FOUND','정산 대상을 찾을 수 없습니다.');
@@ -63,7 +63,7 @@ async function completeRefundWithProof(tx:SqlExecutor,id:string,adminId:string,p
   if((policy!=='AVAILABLE'&&policy!=='BLOCKED')||typeof event!=='function')throw conflict('INTEGRATION_NOT_CONFIGURED');
   const [ref]=await tx<{order_id:string}>(`SELECT order_id FROM refunds WHERE id=$1::uuid`,[id]);if(!ref)throw missing();
   const {order:o,payments,quota}=await lockOrder(tx,ref.order_id);
-  const refunds=await tx<RefundRow>(`SELECT id,payment_id,provider,provider_refund_id,refund_type,status,total_amount,pg_executed_by_admin_id FROM refunds WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[o.id]);
+  const refunds=await tx<RefundRow>(`SELECT id,payment_id,provider,provider_refund_id,refund_type,status,total_amount,pg_executed_by_admin_id,customer_seats_released_at FROM refunds WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[o.id]);
   const r=refunds.find(x=>x.id===id);if(!r)throw missing();
   if(expectedExcess&&(r.refund_type!==(expectedExcess.refundType??'PAYMENT_EXCESS')||r.payment_id!==expectedExcess.paymentId||r.provider_refund_id!==expectedExcess.cancelId||String(r.total_amount)!==expectedExcess.totalAmount||r.pg_executed_by_admin_id!==expectedExcess.executedBy))throw conflict('REFUND_CHANGED');
   const p=payments.find(x=>x.id===r.payment_id);
@@ -86,10 +86,18 @@ async function completeRefundWithProof(tx:SqlExecutor,id:string,adminId:string,p
   const reserved=refunds.filter(x=>x.payment_id===p.id&&['REQUESTED','VERIFYING'].includes(x.status)).reduce((n,x)=>n+BigInt(x.total_amount),BigInt(0));
   if(completed!==BigInt(p.refunded_amount)||completed+reserved>BigInt(p.approved_amount)||total<=BigInt(0))throw conflict('REFUND_LEDGER_MISMATCH');
   const items=await tx<ItemRow & {amount:bigint}>(`SELECT i.id,i.session_seat_id,i.price,ri.amount FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id AND i.order_id=ri.order_id WHERE ri.refund_id=$1::uuid ORDER BY i.id`,[id]);
+  const alreadyReleased=r.customer_seats_released_at!=null;
+  if(alreadyReleased&&(proof.kind!=="MANUAL_TEST"||r.refund_type!=="SEAT"))throw conflict("CUSTOMER_REFUND_PROOF_REQUIRED");
+  let releasedSeats=0;
   if(r.refund_type==='PAYMENT_EXCESS'&&items.length)throw conflict('EXCESS_HAS_ITEMS');
   if(r.refund_type==='SEAT'){
-    if(o.status!=='PAID'||o.confirmed_payment_id!==p.id||!items.length||items.length>10||items.reduce((n,i)=>n+BigInt(i.amount),BigInt(0))!==total||items.some(i=>BigInt(i.amount)!==BigInt(i.price))||quota<items.length)throw conflict('SEAT_REFUND_INCONSISTENT');
+    if(o.status!=='PAID'||o.confirmed_payment_id!==p.id||!items.length||items.length>10||items.reduce((n,i)=>n+BigInt(i.amount),BigInt(0))!==total||items.some(i=>BigInt(i.amount)!==BigInt(i.price)))throw conflict('SEAT_REFUND_INCONSISTENT');
     const duplicate=await tx(`SELECT ri.id FROM refund_items ri JOIN refunds r ON r.id=ri.refund_id WHERE ri.order_item_id=ANY($1::uuid[]) AND r.id<>$2::uuid AND r.status IN ('REQUESTED','VERIFYING','COMPLETED')`,[items.map(i=>i.id),id]);if(duplicate.length)throw conflict('DUPLICATE_SEAT_REFUND');
+    if(alreadyReleased){
+      const tickets=await tx(`SELECT id FROM tickets WHERE order_item_id=ANY($1::uuid[]) AND status='VOID' ORDER BY id FOR UPDATE`,[items.map(i=>i.id)]);
+      if(tickets.length!==items.length)throw conflict('CUSTOMER_TICKETS_NOT_VOID');
+    }else{
+    if(quota<items.length)throw conflict('SEAT_REFUND_INCONSISTENT');
     const seats=await lockSeatsSorted(tx,items.map(i=>i.session_seat_id));
     if(seats.length!==items.length||items.some(i=>!seats.some(s=>s.id===i.session_seat_id&&s.status==='SOLD'&&s.soldOrderItemId===i.id&&s.showSessionId===o.show_session_id)))throw conflict('SEAT_OWNERSHIP_MISMATCH');
     const holds=await tx<{order_item_id:string;status:string}>(`SELECT order_item_id,status FROM seat_holds WHERE order_id=$1::uuid AND order_item_id=ANY($2::uuid[]) ORDER BY id FOR UPDATE`,[o.id,items.map(i=>i.id)]);
@@ -110,17 +118,19 @@ async function completeRefundWithProof(tx:SqlExecutor,id:string,adminId:string,p
     }
     await exactly(tx,`UPDATE tickets SET status='VOID',voided_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=ANY($1::uuid[]) AND status='ISSUED' RETURNING id`,[tickets.map(t=>t.id)],tickets.length);
     await returnQuota(tx,o,items.length);
+    releasedSeats=items.length;
+    }
   }
   await exactly(tx,`UPDATE payments SET refunded_amount=refunded_amount+$2::bigint,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='SUCCEEDED' AND refunded_amount+$2::bigint<=approved_amount RETURNING id`,[p.id,total.toString()]);
-  await exactly(tx,`UPDATE refunds SET status='COMPLETED',verified_at=clock_timestamp(),completed_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1::uuid AND status='VERIFYING' RETURNING id`,[id]);
+  await exactly(tx,`UPDATE refunds SET status='COMPLETED',verified_at=clock_timestamp(),completed_at=clock_timestamp(),updated_at=clock_timestamp(),refund_destination_encrypted=NULL WHERE id=$1::uuid AND status='VERIFYING' RETURNING id`,[id]);
   let status=o.status;
   // Full refund only after all successful payments are fully refunded and no unresolved attempts.
   const allMoney=payments.length>0&&payments.every(x=>x.status==='SUCCEEDED'?x.approved_amount!==null&&BigInt(x.refunded_amount)+(x.id===p.id?total:BigInt(0))===BigInt(x.approved_amount):['FAILED','CANCELED'].includes(x.status));
   const [remaining]=await tx<{n:number}>(`SELECT count(*)::int AS n FROM order_items i WHERE i.order_id=$1::uuid AND NOT EXISTS (SELECT 1 FROM refund_items ri JOIN refunds r ON r.id=ri.refund_id WHERE ri.order_item_id=i.id AND r.status='COMPLETED')`,[o.id]);
   if(allMoney&&(o.status==='UNFULFILLED'||o.status==='PAID'&&remaining.n===0)){await orderTransition(tx,o,'REFUNDED',adminId);status='REFUNDED';}
   await audit(tx,adminId,'REFUND_COMPLETE','REFUND',id,'VERIFYING','COMPLETED');
-  await event(tx,{kind:'REFUND_COMPLETED',orderId:o.id,orderNumber:o.order_number,status,releasedSeats:items.length,refundId:id,refundAmount:total.toString()});
-  return {id,status:'COMPLETED' as const,changed:true,orderStatus:status,releasedSeats:items.length};
+  await event(tx,{kind:'REFUND_COMPLETED',orderId:o.id,orderNumber:o.order_number,status,releasedSeats,refundId:id,refundAmount:total.toString()});
+  return {id,status:'COMPLETED' as const,changed:true,orderStatus:status,releasedSeats};
 }
 /** Conservative D-014 path only. Keeps review cases open for excess refund handling. */
 export async function releaseReviewSeats(tx:SqlExecutor,orderId:string,adminId:string,note:string,event:SettlementEventSink){

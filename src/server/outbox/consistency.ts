@@ -19,7 +19,8 @@ export async function inspectConsistency(sql:SqlExecutor, environment:"productio
         WHERE o.identity_subject_id=q.identity_subject_id AND o.show_session_id=q.show_session_id
           AND (h.status IN ('ACTIVE','CONFIRMING') OR (h.status='CONVERTED' AND NOT EXISTS (
             SELECT 1 FROM refund_items ri JOIN refunds rf ON rf.id=ri.refund_id
-            WHERE ri.order_item_id=h.order_item_id AND rf.refund_type='SEAT' AND rf.status='COMPLETED'
+            WHERE ri.order_item_id=h.order_item_id AND rf.refund_type='SEAT'
+              AND (rf.status='COMPLETED' OR rf.customer_seats_released_at IS NOT NULL)
           )))) AS derived
     FROM purchase_quotas q
   ), quota_bad AS (

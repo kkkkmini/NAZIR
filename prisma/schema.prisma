@@ -538,6 +538,8 @@ model Refund {
   status              String    @db.VarChar(20) // CHECK: REQUESTED | VERIFYING | COMPLETED | FAILED | WITHDRAWN
   reason              String?
   requestedByAdminId  String?   @map("requested_by_admin_id") @db.Uuid
+  customerSeatsReleasedAt DateTime? @map("customer_seats_released_at") @db.Timestamptz(6)
+  refundDestinationEncrypted String? @map("refund_destination_encrypted")
   pgExecutedByAdminId String?   @map("pg_executed_by_admin_id") @db.Uuid
   verifiedAt          DateTime? @map("verified_at") @db.Timestamptz(6)
   completedAt         DateTime? @map("completed_at") @db.Timestamptz(6)
