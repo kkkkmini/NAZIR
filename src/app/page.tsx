@@ -10,7 +10,8 @@ import { ChevronRightIcon } from "@/components/site/icons";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { LandingSchedule } from "@/components/landing/landing-schedule";
-import { nazir, type CreditEntry } from "@/content/nazir";
+import { nazir } from "@/content/nazir";
+import { castPortraits, directorLetter } from "@/content/nazir-assets";
 import { luminaArtHall } from "@/content/venue";
 
 /**
@@ -61,11 +62,10 @@ const TABS = [
   { id: "schedule", label: "일정·가격" },
   { id: "about", label: "공연 소개" },
   { id: "credits", label: "출연진·창작진" },
+  { id: "visit", label: "관람 안내" },
   { id: "guide", label: "예매 안내" },
 ];
 
-const hasAbout = Boolean(nazir.synopsis?.length || nazir.description?.length);
-const hasCredits = Boolean(nazir.cast?.length || nazir.creatives?.length);
 const showName = `${nazir.genre} ${nazir.title}`;
 
 /** 본문 섹션 공통 틀 — 세 섹션이 같은 제목·여백·구분선을 쓴다. */
@@ -80,22 +80,39 @@ function Section({ id, title, children, last = false }: { id: string; title: str
   );
 }
 
-function Pending({ children }: { children: React.ReactNode }) {
-  return <p className="text-[0.9375rem] leading-relaxed text-char-3">{children}</p>;
-}
-
-function CreditList({ title, entries }: { title: string; entries: CreditEntry[] }) {
+function ShowCredits() {
   return (
-    <div className="flex flex-col gap-3">
-      <h3 className="text-sm font-semibold text-char-2">{title}</h3>
-      <dl className="grid grid-cols-[5rem_1fr] gap-x-4 gap-y-2 text-[0.9375rem]">
-        {entries.map((e) => (
-          <div key={`${e.role}-${e.name}`} className="contents">
-            <dt className="text-char-3">{e.role}</dt>
-            <dd className="text-char">{e.name}</dd>
-          </div>
-        ))}
-      </dl>
+    <div className="grid gap-9">
+      <div>
+        <h3 className="mb-4 text-base font-semibold text-char">출연진 <span className="ml-1 text-xs tracking-wider text-char-3">CAST</span></h3>
+        <ul className="grid grid-cols-2 gap-x-5 sm:grid-cols-3">
+          {nazir.cast?.map(({ id, role, name }) => {
+            const portrait = castPortraits[id];
+            return (
+              <li key={id} className="min-w-0 border-t border-rule py-3 sm:py-4">
+                {portrait && (
+                  <div className="relative mb-3 aspect-[3/4] overflow-hidden rounded bg-wash">
+                    <Image src={portrait} alt="" fill sizes="(min-width: 80rem) 17rem, (min-width: 40rem) 29vw, 44vw" className="object-cover" />
+                  </div>
+                )}
+                <p className="text-xs text-char-3">{role}</p>
+                <p className="mt-0.5 text-base font-semibold text-char">{name}</p>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div>
+        <h3 className="mb-4 text-base font-semibold text-char">제작진</h3>
+        <dl className="grid gap-x-6 sm:grid-cols-2">
+          {nazir.creatives?.map(({ role, name }) => (
+            <div key={`${role}-${name}`} className="flex items-baseline justify-between gap-3 border-t border-rule py-3 text-sm">
+              <dt className="text-char-3">{role}</dt>
+              <dd className="shrink-0 font-medium text-char">{name}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </div>
   );
 }
@@ -138,7 +155,7 @@ export default function Home() {
 
             <div className="col-span-2 flex flex-col gap-6 sm:col-span-1 sm:col-start-2 md:gap-7">
               <p className="text-[0.9375rem] leading-relaxed text-char-2 md:text-base">
-                {nazir.tagline ?? "시놉시스와 출연진 등 작품 정보는 확정되는 대로 이 페이지에서 공개합니다."}
+                {nazir.tagline}
               </p>
 
               {/* 관람 정보 표. 미확정 항목은 칸만 두고 안내는 한 번만 표시한다. */}
@@ -209,6 +226,32 @@ export default function Home() {
             </Suspense>
           </Section>
 
+          <Section id="about" title="공연 소개">
+            <div className="max-w-[42rem]">
+              <h3 className="text-base font-semibold text-char">시놉시스</h3>
+              {nazir.synopsis?.map((paragraph) => (
+                <p key={paragraph} className="mt-3 break-keep text-base leading-[1.85] text-char-2">{paragraph}</p>
+              ))}
+            </div>
+            <div className="mt-8">
+              <h3 className="text-base font-semibold text-char">연출의 인사말</h3>
+              <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+                {directorLetter.map(({ src, alt }) => (
+                  <li key={src}>
+                    <a href={src} aria-label={`${alt} 크게 보기`} className="block rounded border border-rule bg-wash focus-visible:outline-2 focus-visible:outline-offset-4">
+                      <Image src={src} alt={alt} width={1268} height={1691} sizes="(min-width: 80rem) 27rem, (min-width: 64rem) 32vw, (min-width: 40rem) 46vw, 92vw" className="h-auto w-full rounded" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <a href="https://www.nazir.cloud/about/greeting" className="mt-3 inline-block text-sm text-char-2 underline underline-offset-4">공식 홈페이지에서 연출의 인사말 보기</a>
+            </div>
+          </Section>
+
+          <Section id="credits" title="출연진·창작진">
+            <ShowCredits />
+          </Section>
+
           <Section id="visit" title="관람 안내">
             <ul className="flex max-w-[42rem] flex-col gap-2 text-[0.9375rem] leading-relaxed text-char-2">
               {nazir.visitorNotes.map((n) => (
@@ -227,29 +270,6 @@ export default function Home() {
                   {luminaArtHall.name} · {luminaArtHall.address}
                 </dd>
               </dl>
-            )}
-          </Section>
-
-          <Section id="about" title="공연 소개">
-            {hasAbout ? (
-              <div className="flex max-w-[42rem] flex-col gap-4 text-[0.9375rem] leading-[1.8] text-char-2 md:text-base">
-                {nazir.synopsis?.map((p, i) => <p key={`s${i}`}>{p}</p>)}
-                {nazir.description?.map((p, i) => <p key={`d${i}`}>{p}</p>)}
-              </div>
-            ) : (
-              <Pending>시놉시스와 작품 설명은 공연 정보가 확정되는 대로 공개합니다.</Pending>
-            )}
-          </Section>
-
-          {/* 작품 전체 기준. 회차별 캐스팅은 표시하지 않는다(D3). */}
-          <Section id="credits" title="출연진·창작진">
-            {hasCredits ? (
-              <div className="grid gap-8 sm:grid-cols-2 sm:gap-12">
-                {nazir.cast?.length ? <CreditList title="출연진" entries={nazir.cast} /> : null}
-                {nazir.creatives?.length ? <CreditList title="창작진" entries={nazir.creatives} /> : null}
-              </div>
-            ) : (
-              <Pending>출연진과 창작진은 확정되는 대로 공개합니다.</Pending>
             )}
           </Section>
 

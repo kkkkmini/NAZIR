@@ -40,3 +40,15 @@
 - Customer refund is still isolated at /orders/refund-preview; common contract explicitly blocks live calls. Real detail has honest support path, not fake request button. Stale transfer read disables copy/report and warns against sending; server rules unchanged. Cross-device payer projection, early cancel/refund lifecycle, actual refund history, operational configuration and browser QA remain launch gates. Filter counts limited to returned page, no global count promise. CI and protected preview verification required before integration. No local or browser test executed in this connector turn.
 
 - Follow-up: explicit router.refresh for list and ticket views, distinguish original seat count on non-PAID orders, fail closed on missing confirmation for manual orders. No policy/backend changes.
+
+## 2026-12-13 — customer landing content and asset handoff
+
+| Content or asset | Source and replacement |
+| --- | --- |
+| Logline and synopsis | [Official work page](https://www.nazir.cloud/about/work). Text lives in `src/content/nazir.ts`. |
+| Show-wide cast and production credits | [Official cast](https://www.nazir.cloud/people?tab=%EB%B0%B0%EC%9A%B0) and [official team](https://www.nazir.cloud/people). The cast IDs in `src/content/nazir.ts` identify the corresponding portrait slots. |
+| Cast portraits | Awaiting approved photography. Add portrait WebPs under `public/nazir/` and set their paths by cast ID in `src/content/nazir-assets.ts`. The layout uses a 3:4 crop and displays name and role before photos arrive. |
+| Director’s letter | Two original 1268 × 1691 WebPs exported from the [official greeting page](https://www.nazir.cloud/about/greeting). Stored as `public/nazir/about-letter-1.webp` and `about-letter-2.webp`. Replace these with approved originals of the same ratio or update the displayed dimensions to match. |
+| Existing poster | `public/IMG_4489.jpeg`, retained. Its path is in `src/content/nazir-assets.ts`. |
+
+- The official work page lists approximately two hours including intermission. The ticket site retains the approved 110 minutes including a 10-minute intermission. The official production schedule lists February 12–13 while the official work page and ticket site list February 12–14. Ticket site dates and the server catalog remain authoritative for this change. No price, session or payment configuration was edited.
