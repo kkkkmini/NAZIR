@@ -2998,3 +2998,36 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm .adm-settings-dialog[open]{display:block;position:fixed;inset:0;margin:auto;max-width:none;max-height:none;z-index:1000}
 .adm .adm-settings-dialog:not([open]){display:none}
 .adm .adm-settings-profileButton .adm-profile-text{min-width:0;flex:1}
+
+/* Settings refinement — no selectors outside the settings surface. */
+.adm .adm-settings-dialog[open]{width:min(1080px,calc(100vw - 40px));height:min(720px,calc(100dvh - 48px));border-color:#dedede}
+.adm-settings-header{height:62px;padding:0 26px}
+.adm-settings-layout{height:calc(100% - 62px);grid-template-columns:186px minmax(0,1fr)}
+.adm-settings-tabs{padding:18px 12px;gap:4px}
+.adm-settings-tabs button{font-size:14px;min-height:38px;font-weight:500}
+.adm-settings-tabs button[aria-current="page"]{background:#e9e9e9;color:#181818;font-weight:600}
+.adm-settings-pane{padding:28px 30px}
+.adm-settings-pane h3{font-size:20px;letter-spacing:-.025em}
+.adm-settings-sectionHead{margin-bottom:18px}
+.adm-settings-accountHero{display:flex;align-items:center;gap:14px;padding:6px 0 23px}
+.adm-settings-accountHero>div{flex:1;min-width:0}
+.adm-settings-accountHero strong,.adm-settings-accountHero small{display:block}
+.adm-settings-accountHero strong{font-size:17px}
+.adm-settings-accountHero small{font-size:12px;color:#777;margin-top:3px}
+.adm-settings-largeAvatar{width:46px;height:46px;flex:none;border-radius:50%;background:#ededed;color:#444;display:grid;place-items:center;font-size:19px;font-weight:600}
+.adm-settings-rows>div{min-height:51px;padding:14px 0}
+.adm-settings-rows dt{font-size:13px}.adm-settings-rows dd{font-size:14px}
+.adm-settings-search{width:min(100%,320px);margin-bottom:14px}
+.adm-settings-notice{font-size:12px;color:#745320;background:#fbf8ef;border:1px solid #ece3ca;padding:10px 12px;border-radius:5px;margin:0 0 16px;line-height:1.55}
+.adm-settings-accountTable th{background:#fafafa}.adm-settings-accountTable td{padding:14px 10px}
+.adm-settings-editor{display:grid;gap:16px;max-width:480px;border:1px solid #e5e5e5;border-radius:8px;padding:22px}
+.adm-settings-editor label{display:grid;gap:6px;font-size:13px;font-weight:500}
+.adm-settings-editor input:not([type=checkbox]),.adm-settings-editor select{width:100%}
+.adm-settings-editor label:has(input[type=checkbox]){display:flex;align-items:center}
+.adm-settings-editor .adm-settings-sectionHead{justify-content:flex-end;margin:6px 0 0}
+.adm-settings-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.adm-settings-filters .adm-dd{width:100%;max-width:none}
+.adm-settings-filters .adm-sfield{grid-column:span 2;min-width:0}
+.adm-settings-filters .adm-btn-ghost{justify-self:end}
+.adm-settings-auditMeta{margin:14px 0 8px}
+@media(max-width:650px){.adm .adm-settings-dialog[open]{width:calc(100vw - 16px);height:calc(100dvh - 24px)}.adm-settings-header{padding:0 16px}.adm-settings-layout{grid-template-columns:minmax(0,1fr)}.adm-settings-tabs{padding:8px}.adm-settings-pane{padding:18px 16px}.adm-settings-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.adm-settings-filters .adm-sfield{grid-column:1/-1}.adm-settings-editor{padding:16px}}

@@ -13,3 +13,6 @@ Second pass: backup status uses a dedicated guarded queue-metadata endpoint, avo
 
 ## Hotfix: deployed CSS and legacy identity display
 User screenshot showed settings dialog unstyled (same previously observed seat CSS module issue). Replace module class bindings with explicit settings-prefixed selectors in admin root stylesheet. Keep exact CSRF origin and auth guards. Map visible legacy preview account alias to configured verified-email recipient in directory response; no account identity or session change, no exposure for hidden staff rows. Existing session can survive revisiting stable branch URL. No production activation.
+
+## Functional follow-up
+Fixed missing PostgreSQL bind marker in KST audit period; stronger unit assertion. Brought account CRUD code from validated 01480e7 without replacing concurrent settings CSS or labels; profile and account registration opt-in separately from verified email sender. Pending managed accounts cannot authenticate until sender is configured, and the UI explicitly says so. Existing internal director alias displayed as verified email, update keeps internal identifier. Self profile refreshes session display. Additive nullable phone column migration is idempotent for isolated preview. No production gate change. Emergency snapshot remains on separate branch for further review.

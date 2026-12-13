@@ -5,7 +5,7 @@ import { ADMIN_IDLE_MS, ADMIN_ABSOLUTE_MS, adminCan, nextIdleExpiry, type AdminR
 import { auditAdminAuth } from './audit';
 import { consumeAdminTotp } from './mfa-counter';
 import type {AdminAccess} from './auth-access';
-import { previewEmailOtpConfig, eligibleEmailAccount, matchesPreviewEmail, previewEmailActionAllowed, emailOtpDigest, type PreviewEmailOtpConfig } from './preview-email-otp';
+import { previewEmailOtpForAccount, eligibleEmailAccount, matchesPreviewEmail, previewEmailActionAllowed, emailOtpDigest, type PreviewEmailOtpConfig } from './preview-email-otp';
 import { timingSafeEqual, randomInt } from 'node:crypto';
 interface AdminRow { id: string; email: string; name: string; role: string; is_active: boolean; password_hash: string; mfa_secret_encrypted: string | null }
 interface SessionRow { id: string; admin_id: string; status: string; idle_ms: unknown; absolute_ms: unknown; mfa_verified_at: unknown }
@@ -35,7 +35,7 @@ export async function loginAdmin(deps: AdminAuthDeps, email: string, password: s
     if (!enabled(a) || a.password_hash !== candidate.password_hash || a.email !== accountEmail || a.mfa_secret_encrypted !== candidate.mfa_secret_encrypted) return null;
     const now = await clock(tx);
     const enrolled = a.mfa_secret_encrypted !== null;
-    if(deps.allowPasswordOnly==='MFA_REQUIRED'&&!enrolled)return null;
+    if(deps.allowPasswordOnly==='MFA_REQUIRED'&&!enrolled&&!emailProof?.config.managed)return null;
     if(emailProof){
       if(!deps.mfaKey || !eligibleEmailAccount(a,emailProof.config) || !/^[0-9]{6}$/.test(emailProof.code))return null;
       const [challenge]=await tx<{preview_email_otp_hash:string|null;valid:boolean}>(`SELECT preview_email_otp_hash, preview_email_otp_sent_at > clock_timestamp()-interval '5 minutes' AS valid FROM admins WHERE id=$1::uuid`,[a.id]);
@@ -68,7 +68,7 @@ export async function requireAdminInTx(tx: SqlExecutor, token: string | null, ac
   const [s]=await tx<SessionRow>(`SELECT id,admin_id,status,floor(extract(epoch FROM idle_expires_at)*1000)::bigint AS idle_ms,floor(extract(epoch FROM absolute_expires_at)*1000)::bigint AS absolute_ms,mfa_verified_at FROM admin_sessions WHERE admin_id=$1::uuid AND token_hash=$2 FOR UPDATE`,[a.id,hash]);
   if(!s)return null;
   if((a.mfa_secret_encrypted !== null) !== (s.mfa_verified_at != null) || (requireMfa||allowPasswordOnly==='MFA_REQUIRED') && s.mfa_verified_at == null){
-    const config=previewEmailOtpConfig(process.env);
+    const config=previewEmailOtpForAccount(process.env,a.email);
     // Email proof is intentionally NOT a TOTP proof. An explicit rehearsal-only policy permits selected test actions.
     if(allowPasswordOnly!=='MFA_REQUIRED' || s.mfa_verified_at!=null || !config || !eligibleEmailAccount(a,config) || !previewEmailActionAllowed(config,a.role,action,requireMfa))return null;
     const [proof]=await tx<{verified:boolean}>(`SELECT preview_email_verified_at IS NOT NULL AS verified FROM admin_sessions WHERE id=$1::uuid`,[s.id]);
