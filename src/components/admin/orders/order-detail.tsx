@@ -88,16 +88,16 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
         crumbs={[{ href: back.href, label: `← ${back.label}` }]}
         title={
           <span style={{ display: "inline-flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <span className="mono" style={{ fontSize: 19 }}>
+            <span className="adm-order-number">
               {o.orderNumber}
             </span>
             {manualTransfer&&o.paymentMode==="MANUAL_TRANSFER"?<Badge tone={manualStatus(o).tone}>{manualStatus(o).label}</Badge>:<StatusBadge map={ORDER_STATUS} value={o.status} />}
           </span>
         }
-        description={`주문 ${formatDateTime(o.createdAt)} · ${detail.status === "loading" ? "다시 조회 중…" : freshLabel(detail.updatedAt)}`}
+        description={`예매 ${formatDateTime(o.createdAt)} · ${detail.status === "loading" ? "다시 조회 중…" : freshLabel(detail.updatedAt)}`}
         actions={
           <>
-            <button type="button" className="adm-btn" onClick={detail.reload} disabled={detail.status === "loading"}>
+            <button type="button" className="adm-order-refresh" onClick={detail.reload} disabled={detail.status === "loading"}>
               {detail.status === "loading" ? "새로고침 중…" : "새로고침"}
             </button>
             {canRequest && (

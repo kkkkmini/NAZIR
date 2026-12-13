@@ -40,7 +40,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
   <div className="adm-order-document-tools">
    <span>{voidCount>0&&valid>0?`부분 취소 · 유효 티켓 ${valid}매`:"예매 정보"}</span>
    {canOperate&&<div className="adm-order-more" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(false);}} onKeyDown={e=>{if(e.key==="Escape")setMenu(false);}}>
-    <button type="button" className="adm-order-more-trigger" aria-label="예매 업무 더보기" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+    <button type="button" className="adm-order-more-trigger" aria-label="예매 업무 더보기" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>더보기 <span aria-hidden="true">⌄</span></button>
     {menu&&<div className="adm-order-menu" aria-label="추가 예매 업무">
       <button type="button" onClick={()=>{setMenu(false);setExceptionOpen(true);}}>{pending?"입금 내역 기록":o.status==="EXPIRED"?"지연 입금 기록":"추가·예외 입금 기록"}</button>
       {pending&&<button type="button" onClick={()=>{setMenu(false);setIntakeOpen(true);}}>고객 취소 요청 접수</button>}
