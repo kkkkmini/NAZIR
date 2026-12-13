@@ -15,6 +15,7 @@ import { loginHref, useAdminSession } from "../shell/session";
 import { useMutation } from "../ui/hooks";
 import { Badge, Callout, ConfirmDialog, PageHeader } from "../ui/primitives";
 import { AdminAccounts, SettingsTabs } from "./ops-settings";
+import { SettingsPane } from "./settings-modal";
 
 /**
  * 관리자 설정: 내 계정, MFA 등록·교체, (최고 관리자) 계정 제어.
@@ -22,10 +23,11 @@ import { AdminAccounts, SettingsTabs } from "./ops-settings";
  */
 export function SettingsView({manualTransfer=false}:{manualTransfer?:boolean}={}) {
   const { me, can } = useAdminSession();
+  if(manualTransfer)return <SettingsPane tab="account"/>;
   return (
     <>
       <PageHeader title="설정" />
-      {!manualTransfer&&<SettingsTabs />}
+      <SettingsTabs />
       <section className="adm-panel">
         <div className="adm-panel-head">
           <h2>내 계정</h2>
@@ -43,7 +45,7 @@ export function SettingsView({manualTransfer=false}:{manualTransfer?:boolean}={}
           </dl>
         </div>
       </section>
-      {manualTransfer?<section className="adm-panel adm-settings-clean"><div className="adm-panel-head"><h2>운영 설정</h2></div><div className="adm-panel-body"><a href="/admin/settings/security"><span><b>로그인 및 보안</b><small>이메일 인증 및 세션 설정</small></span><span aria-hidden="true">›</span></a><a href="/admin/audit"><span><b>작업 기록</b><small>예매, 입금, 환불 등의 처리 이력</small></span><span aria-hidden="true">›</span></a><a href="/admin/system"><span><b>서비스 상태</b><small>시스템 및 기술 진단</small></span><span aria-hidden="true">›</span></a><a href="/admin/sheets"><span><b>Google Sheets 연동</b><small>연동 상태 확인</small></span><span aria-hidden="true">›</span></a><p className="muted">승인된 관리자만 접근할 수 있으며 계정 및 권한 변경은 별도 관리 경로에서 처리합니다.</p></div></section>:<><AdminAccounts />{can("ADMIN_MANAGE") ? <AccountControlSection selfId={me.id} /> : null}</>}
+      <AdminAccounts />{can("ADMIN_MANAGE") ? <AccountControlSection selfId={me.id} /> : null}
     </>
   );
 }

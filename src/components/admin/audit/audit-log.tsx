@@ -103,7 +103,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
         <Select className="adm-select" value={action} onChange={e=>qs.set({action:e.target.value||null})} aria-label="작업 유형">
           <option value="">모든 작업</option>{Object.entries(AUDIT_ACTION).map(([k,v])=><option key={k} value={k}>{v}</option>)}
         </Select>
-        <SearchField label="작업 기록 검색" placeholder="예매번호, 좌석, 사유" value={draft} onChange={v=>setDraft(v.slice(0,60))} onSubmit={submit} onClear={()=>{setDraft("");qs.set({q:null});}}/>
+        <SearchField label="작업 기록 검색" placeholder="예매번호, 좌석, 사유" value={draft} onChange={v=>setDraft(v.slice(0,60))} onSubmit={submit} onClear={()=>{setDraft("");qs.set({q:null});}}><button type="submit" className="adm-btn adm-btn-sm">검색</button></SearchField>
         <button type="button" className="adm-btn adm-btn-ghost" onClick={()=>{setDraft("");qs.set({q:null,adminId:null,targetId:null,action:null,days:null,offset:null});}}>초기화</button>
       </div>
       <div className={styles.auditMeta}><span>{list.status==="loading"?"조회 중…":freshLabel(list.updatedAt)}</span><button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={()=>{list.reload();directory.reload();}}>새로고침</button></div>
@@ -111,7 +111,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
       {targetId&&<p className="muted">대상 필터 적용 중</p>}
       {list.status === "error" ? (
         <ErrorState error={list.error} onRetry={list.reload} />
-      ) : !list.data ? (
+      ) : list.status==="loading"||!list.data ? (
         <LoadingRows cols={4} />
       ) : list.data.items.length === 0 ? (
         <div className="adm-table-wrap">

@@ -27,8 +27,8 @@
 .rows dd{margin:0;text-align:right;font-size:13px;overflow-wrap:anywhere}
 .note{color:#666;font-size:12px;line-height:1.65;margin:12px 0}
 .filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}
-.filters :global(.adm-select){max-width:160px;min-width:100px}
-.filters :global(.adm-search-field){flex:1;min-width:150px}
+.filters :global(.adm-dd){max-width:160px;min-width:100px}
+.filters :global(.adm-sfield){flex:1;min-width:180px}.filters :global(.adm-dd){flex:0 1 140px}.filters :global(.adm-sfield) button[type=submit]{flex:none;height:30px}
 .auditMeta{display:flex;align-items:center;justify-content:space-between;color:#777;font-size:12px;margin-bottom:10px}
 .accountTable{overflow:auto;border-top:1px solid #ddd}
 .accountTable table{width:100%;border-collapse:collapse;font-size:13px}
@@ -36,4 +36,4 @@
 .accountTable th{font-weight:500;color:#666;white-space:nowrap}
 .accountTable small{display:block;color:#777;margin-top:4px;overflow-wrap:anywhere}
 .active{color:#28734a}.inactive{color:#777}
-@media(max-width:650px){.dialog{width:calc(100vw - 16px);height:calc(100dvh - 24px)}.header{padding:0 16px}.layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.tabs{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid #eee;padding:8px}.tabs button{padding:8px 10px}.pane{padding:16px}.filters :global(.adm-select){max-width:100%}}
+@media(max-width:650px){.dialog{width:calc(100vw - 16px);height:calc(100dvh - 24px)}.header{padding:0 16px}.layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.tabs{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid #eee;padding:8px}.tabs button{padding:8px 10px}.pane{padding:16px}.filters :global(.adm-dd){max-width:100%}}

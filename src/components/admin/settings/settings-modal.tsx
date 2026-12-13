@@ -7,6 +7,7 @@ import {ErrorState,LoadingRows} from "../ui/primitives";
 import {formatDateTime} from "../model/format";
 import {AuditLogView} from "../audit/audit-log";
 import {useSettingsDirectory} from "./directory";
+import Link from "../ui/link";
 import styles from "./settings-modal.module.css";
 
 export type SettingsTab="account"|"admins"|"audit"|"backup"|"health";
@@ -61,7 +62,7 @@ function DirectoryPane(){
 type CashStatus={asOf:string;mirror:{pending:number;processing:number;sent:number;retry:number;dead:number}};
 export function BackupPane(){
  const {me}=useAdminSession();
- const r=useAsync(signal=>me.role==="SUPER_ADMIN"?adminClient().request<CashStatus>("/admin/manual-transfer/cash",{signal}):Promise.resolve(null),[me.role]);
+ const r=useAsync(signal=>me.role==="SUPER_ADMIN"?adminClient().request<CashStatus>("/admin/manual-transfer/backup-status",{signal}):Promise.resolve(null),[me.role]);
  if(me.role!=="SUPER_ADMIN")return <p>최고 관리자만 조회할 수 있습니다.</p>;
  return <><div className={styles.sectionHead}><h4>Google Sheets · 비상 운영 백업</h4><button className="adm-btn adm-btn-sm" type="button" onClick={r.reload}>새로고침</button></div>
  <p className={styles.note}>외부 문서 연결 및 독립 백업은 검증되지 않았습니다. 아래 수치는 DB 전송 대기열 기록이며 실제 Google Sheets 저장 성공을 보장하지 않습니다.</p>
@@ -76,5 +77,5 @@ function HealthPane(){
  return <><div className={styles.sectionHead}><h4>최근 확인 결과</h4><button className="adm-btn adm-btn-sm" type="button" onClick={h.reload}>새로고침</button></div>
  <Rows rows={[["DB 조회","성공"],["좌석 자동 만료",job("expire-orders")],["Sheets 전송 작업",job("deliver-outbox")],["카카오 로그인","별도 확인 필요"],["관리자 이메일 인증","별도 확인 필요"]]}/>
  <p className={styles.note}>기준 {formatDateTime(data.asOf)} · 최근 실행 결과이며 현재 서비스 전체의 정상 작동을 보장하지 않습니다.</p>
- <details><summary>기술 진단</summary><Rows rows={[["주문 좌석·금액 불일치",data.orderMismatch],["점유 상태 불일치",data.holdMismatch],["티켓 소유권 불일치",data.ticketMismatch],["좌석 수량 불일치",data.quotaMismatch],["Outbox 이력 누락",data.missingHistory]]}/></details></>;
+ <details><summary>기술 진단</summary><Rows rows={[["주문 좌석·금액 불일치",data.orderMismatch],["점유 상태 불일치",data.holdMismatch],["티켓 소유권 불일치",data.ticketMismatch],["좌석 수량 불일치",data.quotaMismatch],["Outbox 이력 누락",data.missingHistory]]}/><p className={styles.note}><Link className="adm-link" href="/admin/system">상세 진단 및 수동 만료 처리</Link></p></details></>;
 }
