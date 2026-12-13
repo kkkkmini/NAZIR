@@ -10,3 +10,6 @@ Sheets is an emergency operating mirror, not authoritative or a replacement for 
 F must coordinate multi-recipient OTP, verified sending domain, account CRUD with CSRF and permission locks, session revocation on role/active/email changes, last super-admin invariant, phone storage/privacy, server staff audit policy, real Sheets writer/scheduler/snapshot credentials, and restricted DB permissions. No production gates weakened.
 
 Second pass: backup status uses a dedicated guarded queue-metadata endpoint, avoiding cash report data. Preserve direct diagnostic route and manual expiry action via the technical details link. Search is explicitly submittable and pending results are not shown as current.
+
+## Hotfix: deployed CSS and legacy identity display
+User screenshot showed settings dialog unstyled (same previously observed seat CSS module issue). Replace module class bindings with explicit settings-prefixed selectors in admin root stylesheet. Keep exact CSRF origin and auth guards. Map visible legacy preview account alias to configured verified-email recipient in directory response; no account identity or session change, no exposure for hidden staff rows. Existing session can survive revisiting stable branch URL. No production activation.

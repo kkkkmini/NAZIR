@@ -6,7 +6,6 @@ import { ActivityView, SettingsTabs } from "../settings/ops-settings";
 import Link from "../ui/link";
 import { useState } from "react";
 import { useSettingsDirectory } from "../settings/directory";
-import styles from "../settings/settings-modal.module.css";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import { SearchField } from "../orders/search-ui";
 import { withFrom } from "../model/back";
@@ -91,7 +90,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
   return (
     <>
       {!embedded&&<><PageHeader title="작업 기록" actions={<button type="button" className="adm-btn" onClick={list.reload}>새로고침</button>} /><SettingsTabs /></>}
-      <div className={styles.filters}>
+      <div className="adm-settings-filters">
         <Select className="adm-select" value={daysRaw} onChange={e=>qs.set({days:e.target.value||null})} aria-label="기간">
           <option value="">전체 기간</option><option value="1">오늘</option><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="90">최근 90일</option>
         </Select>
@@ -106,7 +105,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
         <SearchField label="작업 기록 검색" placeholder="예매번호, 좌석, 사유" value={draft} onChange={v=>setDraft(v.slice(0,60))} onSubmit={submit} onClear={()=>{setDraft("");qs.set({q:null});}}><button type="submit" className="adm-btn adm-btn-sm">검색</button></SearchField>
         <button type="button" className="adm-btn adm-btn-ghost" onClick={()=>{setDraft("");qs.set({q:null,adminId:null,targetId:null,action:null,days:null,offset:null});}}>초기화</button>
       </div>
-      <div className={styles.auditMeta}><span>{list.status==="loading"?"조회 중…":freshLabel(list.updatedAt)}</span><button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={()=>{list.reload();directory.reload();}}>새로고침</button></div>
+      <div className="adm-settings-auditMeta"><span>{list.status==="loading"?"조회 중…":freshLabel(list.updatedAt)}</span><button type="button" className="adm-btn adm-btn-ghost adm-btn-sm" onClick={()=>{list.reload();directory.reload();}}>새로고침</button></div>
       {directory.status==="error"&&<p className="muted" role="status">처리자 목록을 조회하지 못했습니다. 검색은 계속 사용할 수 있습니다.</p>}
       {targetId&&<p className="muted">대상 필터 적용 중</p>}
       {list.status === "error" ? (
