@@ -162,7 +162,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
         </>
       )}
       </div>
-      {list.status==="success"&&list.data&&<div className="adm-settings-auditFooter"><Pagination offset={offset} limit={PAGE_SIZE_DEFAULT} count={list.data.items.length} hasMore={list.data.hasMore} onChange={o=>qs.set({offset:o?String(o):null},false)}/></div>}
+      {list.status==="ready"&&list.data&&<div className="adm-settings-auditFooter"><Pagination offset={offset} limit={PAGE_SIZE_DEFAULT} count={list.data.items.length} hasMore={list.data.hasMore} onChange={o=>qs.set({offset:o?String(o):null},false)}/></div>}
       </div>
     </>
   );
