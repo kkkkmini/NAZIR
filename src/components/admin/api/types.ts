@@ -159,6 +159,9 @@ export interface AdminSeat {
   hasLiveHold: boolean;
   reserveReleaseEligible?: boolean;
   blockKind?: 'APPROVED_RESERVE'|'OPERATOR'|'RESTRICTED'|null;
+  blockReason?: string | null;
+  blockedAt?: string | null;
+  blockedBy?: string | null;
   /**
    * 데모 어댑터 전용 표시 필드(실서버 응답에는 없다 → undefined).
    * 서버는 예비 사석과 기타 차단을 구분하지 않으므로 실서버 화면에서는 모두 '판매 차단'으로 표시한다.

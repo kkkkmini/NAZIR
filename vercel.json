@@ -9,7 +9,8 @@
       "track-f/integrated-preview": false,
       "track-f/manual-transfer-launch": false,
       "track-f/manual-transfer-customer": false,
-      "track-f/manual-transfer-admin": false
+      "track-f/manual-transfer-admin": false,
+      "track-f/admin-seat-management": false
     }
   },
   "schedules": {

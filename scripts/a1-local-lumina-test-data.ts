@@ -99,6 +99,8 @@ async function main() {
             venueId: VENUE_ID,
             price: BigInt(i.final_price_krw),
             status: i.db_status,
+            // Synthetic local/test fixture only: reserve allocation is explicit in the inventory, never inferred from color or all BLOCKED seats.
+            reserveReleaseEligible: i.allocation === "RESERVE" && i.db_status === "BLOCKED",
           };
         }),
         skipDuplicates: true,

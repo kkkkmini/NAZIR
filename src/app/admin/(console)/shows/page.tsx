@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import {connection} from "next/server";
+import {redirect} from "next/navigation";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import { Suspense } from "react";
 import { ShowsView } from "@/components/admin/shows/shows";
@@ -15,4 +16,4 @@ export default function Page() {
   );
 }
 
-async function RuntimeShows(){await connection();return <ShowsView manualTransfer={manualTransferDevEnabled(process.env)}/>;}
+async function RuntimeShows(){await connection();if(manualTransferDevEnabled(process.env))redirect("/admin/seats");return <ShowsView/>;}

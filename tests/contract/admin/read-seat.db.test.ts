@@ -29,7 +29,9 @@ describe('admin reads and seat mutation in PostgreSQL',()=>{
   it('blocks and unblocks once each with atomic audit and status logs',()=>db.rolledBack(async c=>{
     const w=await mkWorld(c),a=await mkAdmin(c);const tx=exec(c);
     expect((await changeSeat(tx,w.s1a.id,'SEAT_BLOCK',a.id,'operator block')).changed).toBe(true);expect((await changeSeat(tx,w.s1a.id,'SEAT_BLOCK',a.id,'operator block')).changed).toBe(false);
+    const blocked=await adminSessionSeats(tx,w.s1.id);expect(blocked.seats).toContainEqual(expect.objectContaining({id:w.s1a.id,blockKind:'OPERATOR',blockReason:'operator block',blockedAt:expect.anything(),blockedBy:expect.any(String)}));
     expect((await changeSeat(tx,w.s1a.id,'SEAT_UNBLOCK',a.id,'approved')).changed).toBe(true);
+    expect((await adminSessionSeats(tx,w.s1.id)).seats).toContainEqual(expect.objectContaining({id:w.s1a.id,blockReason:null,blockedAt:null,blockedBy:null}));
     expect((await c.query("SELECT after_data->>'reason' AS reason FROM admin_audit_logs WHERE target_id=$1 AND action='SEAT_UNBLOCK'",[w.s1a.id])).rows).toEqual([{reason:'approved'}]);
     expect((await c.query('SELECT id FROM admin_audit_logs WHERE target_id=$1',[w.s1a.id])).rowCount).toBe(2);expect((await c.query('SELECT id FROM seat_status_logs WHERE session_seat_id=$1',[w.s1a.id])).rowCount).toBe(2);
   }));
@@ -109,4 +111,10 @@ it("manual health reports known inconsistent order/hold/history and never mutate
  const o=await mkOrder(c,w.ref(w.u1,w.is1),{payment_mode:"MANUAL_TRANSFER",created_at:at,deposit_due_at:new Date(at.getTime()+600000),hold_expires_at:new Date(at.getTime()+1200000)});
  expect(await readManualHealth(exec(c))).toMatchObject({orderMismatch:1,missingHistory:1,dueUnreported:1,protectedReported:0});
  expect((await c.query("SELECT status FROM orders WHERE id=$1",[o.id])).rows[0].status).toBe("PENDING");
+}));
+
+it('allows explicitly eligible reserve seats to be opened with audit, while leaving restricted seats closed',()=>db.rolledBack(async c=>{
+ const w=await mkWorld(c),a=await mkAdmin(c); await c.query("UPDATE session_seats SET status='BLOCKED',reserve_release_eligible=true WHERE id=$1",[w.s1a.id]);
+ expect((await adminSessionSeats(exec(c),w.s1.id)).seats).toContainEqual(expect.objectContaining({id:w.s1a.id,blockKind:'APPROVED_RESERVE',blockReason:null}));
+ expect(await changeSeat(exec(c),w.s1a.id,'SEAT_UNBLOCK',a.id,'approved reserve')).toMatchObject({changed:true,status:'AVAILABLE'});
 }));

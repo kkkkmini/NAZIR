@@ -1,0 +1,9 @@
+.toasts { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 71; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
+.toast { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 14px; border-radius: 8px; background: #242424; color: #fff; font-size: 13px; box-shadow: 0 6px 20px #0002; animation: enter .18s ease-out; }
+.toast button { background: none; border: 0; color: #ddd; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.toast p { margin: 5px 0 0; color: #ddd; }
+.toast ul { margin: 6px 0 0; padding-left: 16px; max-height: 30vh; overflow: auto; }
+.sessionStatus { display: block; font-size: 11px; font-weight: 400; margin-top: 2px; }
+.inlineNotice { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
