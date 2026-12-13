@@ -7,7 +7,7 @@ import {ErrorState,LoadingRows} from "../ui/primitives";
 import {formatDateTime} from "../model/format";
 import {AuditLogView} from "../audit/audit-log";
 import {useSettingsDirectory,type DirectoryAdmin} from "./directory";
-import {describeError} from "../model/errors";
+import {describeError,errorCode} from "../model/errors";
 import Link from "../ui/link";
 
 export type SettingsTab="account"|"admins"|"audit"|"backup"|"health";
@@ -28,7 +28,7 @@ export function SettingsModal({initial,onClose}:{initial:SettingsTab;onClose:()=
   <header className="adm-settings-header"><h2 id="settings-modal-title">설정</h2><button className="adm-settings-close" type="button" aria-label="설정 닫기" onClick={onClose}>×</button></header>
   <div className="adm-settings-layout">
    <nav className="adm-settings-tabs" aria-label="설정 메뉴">{tabs.map(t=><button key={t.id} type="button" aria-current={selected.id===t.id?"page":undefined} onClick={()=>setTab(t.id)}>{t.label}</button>)}</nav>
-   <div className="adm-settings-pane"><SettingsPane tab={selected.id}/></div>
+   <div className="adm-settings-pane" data-settings-tab={selected.id}><SettingsPane tab={selected.id}/></div>
   </div>
  </dialog>;
 }
@@ -45,14 +45,14 @@ type AccountDraft={id:string|null;name:string;email:string;phone:string;role:"ST
 const editDraft=(a:DirectoryAdmin):AccountDraft=>({id:a.id,name:a.name,email:a.email??"",phone:a.phone??"",role:a.role,active:a.active});
 function AccountEditor({draft:initial,self,onClose,onSaved}:{draft:AccountDraft;self:boolean;onClose:()=>void;onSaved:()=>void}){
  const [draft,setDraft]=useState(initial),[error,setError]=useState(""),[busy,setBusy]=useState(false);const lock=useRef(false);
- async function save(){if(lock.current)return;lock.current=true;setBusy(true);setError("");try{await adminClient().request("/admin/settings-directory",{method:"POST",body:draft});onSaved();}catch(e){setError(describeError(e));}finally{lock.current=false;setBusy(false);}}
+ async function save(){if(lock.current)return;lock.current=true;setBusy(true);setError("");try{await adminClient().request("/admin/settings-directory",{method:"POST",body:draft});onSaved();}catch(e){setError(errorCode(e)==="RATE_LIMIT_UNAVAILABLE"?"저장 요청을 확인하는 시스템에 문제가 있습니다. 잠시 후 다시 시도해 주세요.":describeError(e));}finally{lock.current=false;setBusy(false);}}
  return <form className="adm-settings-editor" onSubmit={e=>{e.preventDefault();void save();}}>
-  <h4>{draft.id?"관리자 정보 수정":"관리자 추가"}</h4><p className="adm-settings-note">이메일은 로그인 계정입니다. 권한 또는 활성 상태를 변경하면 기존 로그인 세션이 종료됩니다.</p>
+  <h4>{draft.id?"관리자 정보 수정":"관리자 추가"}</h4><p className="adm-settings-note">{self?"이름과 전화번호를 수정할 수 있습니다. 이메일은 로그인 계정으로 유지됩니다.":"권한 또는 활성 상태를 변경하면 기존 로그인 세션이 종료됩니다."}</p>
   <label>이름<input className="adm-input" required maxLength={100} value={draft.name} onChange={e=>setDraft(x=>({...x,name:e.target.value}))}/></label>
   <label>이메일<input className="adm-input" required type="email" disabled={self} value={draft.email} onChange={e=>setDraft(x=>({...x,email:e.target.value}))}/></label>
   <label>전화번호<input className="adm-input" required type="tel" placeholder="010-0000-0000" value={draft.phone} onChange={e=>setDraft(x=>({...x,phone:e.target.value}))}/></label>
   {!self&&<><label>권한<select className="adm-input" value={draft.role} onChange={e=>setDraft(x=>({...x,role:e.target.value==="SUPER_ADMIN"?"SUPER_ADMIN":"STAFF"}))}><option value="STAFF">일반 관리자</option><option value="SUPER_ADMIN">최고 관리자</option></select></label>{draft.id&&<label><input type="checkbox" checked={draft.active} onChange={e=>setDraft(x=>({...x,active:e.target.checked}))}/> 계정 활성화</label>}</>}
-  {error&&<p role="alert">{error}</p>}<div className="adm-settings-sectionHead"><button type="button" className="adm-btn" disabled={busy} onClick={onClose}>취소</button><button className="adm-btn adm-btn-primary" disabled={busy} type="submit">{busy?"저장 중…":"저장"}</button></div>
+  {error&&<p className="adm-settings-saveError" role="alert">{error}</p>}<div className="adm-settings-sectionHead"><button type="button" className="adm-btn" disabled={busy} onClick={onClose}>취소</button><button className="adm-btn adm-btn-primary" disabled={busy} type="submit">{busy?"저장 중…":"저장"}</button></div>
  </form>;
 }
 function AccountPane(){

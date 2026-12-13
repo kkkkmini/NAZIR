@@ -44,6 +44,7 @@ export interface RateLimiterDeps {
   policies: Map<PolicyName, RateLimitPolicy>;
 }
 
+export const ADMIN_ACTOR_DIMENSION = "admin_id";
 const DIMENSION = /^[a-z][a-z0-9_]{0,31}$/;
 
 export function rateLimitKey(keys: Keyring, policy: string, parts: [dimension: string, value: string][]): string {

@@ -3,6 +3,7 @@ import { operationalEnvironment } from '../outbox/operational-config';
 import {resolveAdminAccess} from './auth-access';
 import { getSecurityConfig } from '../identity/app-deps';
 import { prismaTx } from '../identity/start-app-deps';
+import { ADMIN_ACTOR_DIMENSION } from "../rate-limit/service";
 import { getRateLimit } from '../rate-limit/app-deps';
 import { resolveClientIp } from '../rate-limit/client-ip';
 import { AppError } from '../lib/errors';
@@ -30,7 +31,7 @@ export function adminRouteDeps(request: Request): AdminRouteDeps & AccountContro
         throw new AppError('RATE_LIMIT_UNAVAILABLE','일시적으로 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.');
       }
       await rate.limiter.enforce('admin.control.ip', [['ip', ip]]);
-      await rate.limiter.enforce('admin.control.actor', [['adminId', adminId]]);
+      await rate.limiter.enforce('admin.control.actor', [[ADMIN_ACTOR_DIMENSION, adminId]]);
     },
     limitMfa: async email=>{
       let rate: ReturnType<typeof getRateLimit>; let ip:string;
