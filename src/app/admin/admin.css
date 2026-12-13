@@ -2907,8 +2907,10 @@ html:has(.adm){scrollbar-gutter:stable}
 
 /* Seat manager only: global admin stylesheet is loaded by the admin root. */
 .adm .adm-seat-notices{position:fixed;right:20px;bottom:20px;bottom:max(20px,env(safe-area-inset-bottom));z-index:75;display:flex;flex-direction:column;gap:8px;width:max-content;max-width:min(420px,calc(100vw - 40px));pointer-events:none}
-.adm .adm-seat-notice{pointer-events:auto;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:13px 15px;border-radius:8px;background:#242424;color:#fff;font-size:13px;line-height:1.5;box-shadow:0 6px 20px #0002;animation:adm-seat-notice-enter .2s ease-out}
-.adm .adm-seat-notice button{background:transparent;border:0;color:#ddd;font:inherit;font-size:18px;line-height:1;cursor:pointer;padding:2px 4px;flex:none}
+.adm .adm-seat-notice{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px 7px 12px;border-radius:6px;background:#242424;color:#fff;font-size:12px;line-height:1.4;box-shadow:0 3px 12px #0002;animation:adm-seat-notice-enter .2s ease-out}
+.adm .adm-seat-notice strong{font-weight:500}
+.adm .adm-seat-notice:has(p),.adm .adm-seat-notice:has(ul){align-items:flex-start}
+.adm .adm-seat-notice button{background:transparent;border:0;color:#ddd;font:inherit;font-size:15px;line-height:1;cursor:pointer;padding:1px 3px;flex:none}
 .adm .adm-seat-notice p{margin:5px 0 0;color:#ddd}
 .adm .adm-seat-notice ul{margin:6px 0 0;padding-left:16px;max-height:30vh;overflow:auto}
 .adm .adm-sesspick-times button .adm-seat-session-time,.adm .adm-sesspick-times button .adm-seat-session-status{display:block;text-align:center;white-space:nowrap}
