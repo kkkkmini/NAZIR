@@ -3067,3 +3067,31 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm-settings-auditFooter .adm-table-foot{border:0}
 .adm-settings-saveError{font-size:12px;color:#9a3535;line-height:1.55}
 @media(max-width:650px){.adm-settings-auditToolbar{gap:5px}.adm .adm-settings-auditPeriod{max-width:100px;font-size:12px;padding:0 4px}.adm-settings-auditToolbar .adm-sfield{max-width:none}.adm-settings-filterPop{right:-35px}.adm-settings-auditTable{min-width:520px}.adm-settings-auditRefresh{width:28px}.adm-settings-searchSubmit{display:none}}
+
+/* Settings audit: the column headings are the filters. No separate filter form. */
+.adm-settings-auditTop{padding-bottom:15px}
+.adm-settings-auditHeading{display:flex;align-items:center;justify-content:space-between;min-height:30px;gap:8px}
+.adm-settings-auditActions{display:flex;align-items:center;gap:6px;margin-left:auto}
+.adm-settings-auditIcon,.adm-settings-auditPages button{display:grid;place-items:center;background:transparent;border:0;border-radius:5px;color:#666;cursor:pointer;width:30px;height:30px;padding:0}
+.adm-settings-auditIcon:hover,.adm-settings-auditPages button:hover:not(:disabled){background:#f2f2f2;color:#222}
+.adm-settings-auditReset{font-size:12px;color:#777;background:none;border:0;padding:4px 8px;cursor:pointer}
+.adm-settings-auditReset:hover{color:#222;text-decoration:underline}
+.adm-settings-auditSearch{margin-top:10px;max-width:380px}
+.adm-settings-auditSearch .adm-sfield{height:34px}
+.adm-settings-auditTable th{height:44px;padding:8px 9px;vertical-align:middle}
+.adm-settings-headerFilter{position:relative;display:flex;align-items:center;gap:5px;width:max-content;max-width:100%;min-height:28px;border-radius:4px;padding:3px 5px;margin-left:-5px;cursor:pointer}
+.adm-settings-headerFilter:hover,.adm-settings-headerFilter:focus-within{background:#f2f2f2}
+.adm-settings-headerFilter:focus-within{outline:2px solid var(--adm-focus);outline-offset:1px}
+.adm-settings-headerFilter[data-active]{color:#222}
+.adm-settings-headerFilterText{display:flex;align-items:baseline;gap:5px;min-width:0;white-space:nowrap}
+.adm-settings-headerFilterText small{font-size:11px;color:#777;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.adm-settings-headerFilter[data-active] small{color:#222;font-weight:600}
+.adm-settings-headerFilter svg{flex:none}
+.adm-settings-headerFilter select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;font-size:13px}
+.adm-settings-auditFooter{display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:10px 0 0;min-height:40px}
+.adm-settings-auditRange{font-size:12px;color:#888;font-variant-numeric:tabular-nums;margin-right:auto}
+.adm-settings-auditPages{display:flex;align-items:center;gap:6px;font-size:12px;font-variant-numeric:tabular-nums}
+.adm-settings-auditPages span{min-width:18px;text-align:center;color:#555}
+.adm-settings-auditPages button:disabled{opacity:.28;cursor:default}
+.adm-settings-auditPages button:focus-visible,.adm-settings-auditIcon:focus-visible{outline:2px solid var(--adm-focus);outline-offset:1px}
+.adm-settings-auditTable td[colspan="4"]{white-space:normal}

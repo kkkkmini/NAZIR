@@ -19,3 +19,6 @@ Fixed missing PostgreSQL bind marker in KST audit period; stronger unit assertio
 
 ## Audit polish and account save hotfix
 Live Preview POST returned RATE_LIMIT_UNAVAILABLE; account control actor dimension was camel-case adminId, rejected by the existing lowercase key validator. Use canonical admin_id, preserve per-IP and per-actor limits, add regression test. No authentication bypass. Audit toolbar now compact with secondary actor/action popover and active chips; fixed title, toolbar and table header, separately scrolling records, footer outside. Root CSS scoped to settings. No production or database changes.
+
+## Owner-approved header filters
+Replace toolbar filter form with native menus on timestamp, actor, and action column headers. Visible selected values, optional icon-triggered search and reset, sticky headers remain available on empty/loading/error states. Page range and previous/next chevrons (no guessed total count). No changes to audit server permissions or DB.
