@@ -6,7 +6,6 @@ import { BookingEntry } from "@/components/landing/booking-entry";
 import { FixedBookingBar } from "@/components/landing/fixed-booking-bar";
 import { LandingPrice, LandingSchedule } from "@/components/landing/landing-schedule";
 import { ProductionStories } from "@/components/landing/production-stories";
-import { ScheduleLink } from "@/components/landing/schedule-link";
 import { SectionTabs } from "@/components/landing/section-tabs";
 import { ShowCast, ShowCharacters, ShowCreativeTeam } from "@/components/landing/show-people";
 import { SiteFooter } from "@/components/site/site-footer";
@@ -23,9 +22,10 @@ const facts = [
 ].filter(({ value }) => value);
 
 const tabs = [
-  { id: "about", label: "작품 이야기" },
+  { id: "about", label: "작품" },
   { id: "credits", label: "출연진" },
-  { id: "production", label: "제작 이야기" },
+  { id: "production", label: "제작기" },
+  { id: "creative", label: "제작진" },
   { id: "visit", label: "관람·예매" },
 ];
 
@@ -78,18 +78,18 @@ export default function Home() {
             </dl>
             <div id="hero-booking-bar" className="mt-6 flex flex-wrap items-center gap-4 sm:mt-7">
               <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
-              <ScheduleLink />
+              <a href="#schedule" className="text-sm font-semibold text-char underline underline-offset-4">회차 보기</a>
             </div>
             <div className="mt-3"><Suspense fallback={null}><RuntimeBookingNotice /></Suspense></div>
           </div>
         </section>
 
-        <details id="schedule" className="scroll-mt-28 border-y border-rule py-4 sm:py-5">
-          <summary className="cursor-pointer text-base font-bold text-char">공연 회차·가격</summary>
+        <section id="schedule" aria-labelledby="schedule-title" className="scroll-mt-28 border-y border-rule py-6 sm:py-8">
+          <h2 id="schedule-title" className="text-lg font-bold text-char sm:text-xl">공연 회차·가격</h2>
           <div className="mt-5 max-w-3xl">
             <Suspense fallback={<div className="h-32 bg-wash" />}><LandingSchedule /></Suspense>
           </div>
-        </details>
+        </section>
 
         <SectionTabs tabs={tabs} />
 
@@ -125,10 +125,10 @@ export default function Home() {
             </div>
           </div>
           <div id="guide" className="mt-8 scroll-mt-28">
-            <details className="border-y border-rule py-4">
-              <summary className="cursor-pointer font-bold text-char">예매 안내</summary>
+            <section aria-label="예매 안내" className="border-t border-rule pt-6">
+              <h3 className="text-lg font-bold text-char">예매 전에 알아두세요</h3>
               <div className="mt-5"><Suspense fallback={null}><RuntimeBookingGuide /></Suspense></div>
-            </details>
+            </section>
             <div className="mt-7">
               <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
             </div>
@@ -136,7 +136,7 @@ export default function Home() {
         </Section>
       </main>
       <SiteFooter tone="light" />
-      <div className="h-[calc(4.25rem+env(safe-area-inset-bottom,0px))] bg-wash lg:hidden" aria-hidden />
+      <div className="h-[calc(4.25rem+env(safe-area-inset-bottom,0px))] bg-wash" aria-hidden />
       <FixedBookingBar targetId="hero-booking-bar" title={showName} cta={
         <Suspense fallback={<BookingCta size="sm" label="예매 준비 중" />}><BookingEntry size="sm" /></Suspense>
       } />
@@ -182,11 +182,11 @@ async function RuntimeBookingGuide() {
     "같은 카카오 계정으로 내 예매에 접속하면 진행 중인 주문과 입금 안내를 다시 확인할 수 있습니다.",
   ] : bookingNotes;
   return <>
-    <ol className="grid border-t border-rule md:grid-cols-5 md:border-t-0">
+    <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {steps.map((s, i) => (
         <li
           key={s.title}
-          className="grid grid-cols-[2rem_1fr] gap-x-3 border-b border-rule py-3.5 md:flex md:flex-col md:gap-2 md:border-b-0 md:border-t-2 md:border-t-rule md:py-0 md:pr-5 md:pt-4 first:md:border-t-char"
+          className="grid grid-cols-[1.5rem_1fr] gap-x-2 border-t border-rule pt-3"
         >
           <span className="text-[0.8125rem] font-semibold tabular-nums text-char-3">{String(i + 1).padStart(2, "0")}</span>
           <div className="flex flex-col gap-1">
@@ -197,7 +197,7 @@ async function RuntimeBookingGuide() {
       ))}
     </ol>
     <div className="mt-8 flex flex-col gap-3 md:mt-10">
-      <h3 className="text-sm font-semibold text-char">예매 전에 확인해 주세요</h3>
+      <h4 className="text-sm font-semibold text-char">{manual ? "입금과 예매 확인" : "결제와 예매 확인"}</h4>
       <ul className="flex flex-col gap-2 text-[0.8125rem] leading-relaxed text-char-2 md:text-sm">
         {notes.map((n) => (
           <li key={n} className="flex gap-2">
