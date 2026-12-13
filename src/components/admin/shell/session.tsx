@@ -13,6 +13,7 @@ interface SessionValue {
   can: (c: Capability) => boolean;
   /** 실패하면 예외를 던진다 — 서버가 세션을 끝냈다고 확인되지 않으면 로그인 화면으로 이동하지 않는다. */
   logout: () => Promise<void>;
+  refreshProfile?: () => Promise<void>;
 }
 
 /**
@@ -90,11 +91,12 @@ export function AdminSessionProvider({ children, fallback }: { children: ReactNo
     router.replace(loginHref("", "signed-out"));
   }, [router]);
 
+  const refreshProfile=useCallback(async()=>{try{const me=await adminClient().me();setState({status:"signed-in",me});}catch{/* Keep the current session UI on transient read failure. */}},[]);
   const value = useMemo<SessionValue | null>(() => {
     if (state.status !== "signed-in") return null;
     const me = state.me;
-    return { me, can: (c) => can(me.role, c), logout };
-  }, [state, logout]);
+    return { me, can: (c) => can(me.role, c), logout, refreshProfile };
+  }, [state, logout, refreshProfile]);
 
 
   if (state.status === "checking") return <>{fallback("checking")}</>;

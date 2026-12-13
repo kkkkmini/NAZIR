@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS phone_encrypted text;
+COMMIT;

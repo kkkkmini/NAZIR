@@ -2,7 +2,7 @@
 import { createHmac } from 'node:crypto';
 import { rehearsalOperationsAllowed } from '../config/rehearsal-preview';
 import {manualTransferPreviewAllowed} from '../config/manual-transfer-preview';
-export interface PreviewEmailOtpConfig {account:string;recipient:string;apiKey:string;allowTestOperations?:boolean;manualTransferTest?:boolean}
+export interface PreviewEmailOtpConfig {account:string;recipient:string;apiKey:string;allowTestOperations?:boolean;manualTransferTest?:boolean;managed?:boolean;from?:string}
 const ACCOUNT='director-preview@example.test';
 export function previewEmailOtpConfig(env:Record<string,string|undefined>):PreviewEmailOtpConfig|null {
   const manual=manualTransferPreviewAllowed(env);
@@ -12,8 +12,31 @@ export function previewEmailOtpConfig(env:Record<string,string|undefined>):Previ
   return {account:ACCOUNT,recipient,apiKey,...(manual?{manualTransferTest:true}:{}),...(env.NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS==='true'?{allowTestOperations:true}:{})};
 }
 interface EmailAccount {id:string;email:string;role:string;is_active:boolean;password_hash:string;mfa_secret_encrypted:string|null}
+export const MANAGED_EMAIL_PASSWORD="!managed-email-only-v1";
+/** New recipients are opt-in and limited to the existing exact isolated Preview.
+ * The verified sending identity must be configured separately from Resend's sandbox sender. */
+export function managedAccountsEnabled(env:Record<string,string|undefined>):boolean {
+  const config=previewEmailOtpConfig(env);
+  return config?.manualTransferTest===true&&config.allowTestOperations===true&&env.NAZIR_ADMIN_PROFILE_EDIT_ENABLED==="true";
+}
+export function managedEmailEnabled(env:Record<string,string|undefined>):boolean {
+  const base=previewEmailOtpConfig(env),from=env.NAZIR_ADMIN_EMAIL_FROM?.trim();
+  return !!base?.manualTransferTest&&base.allowTestOperations===true&&env.NAZIR_ADMIN_MANAGED_EMAIL_ENABLED==="true"&&!!from&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)&&!from.toLowerCase().endsWith("@resend.dev");
+}
+export function resolvePreviewEmailOtp(env:Record<string,string|undefined>,email:string):PreviewEmailOtpConfig|null{
+  const base=previewEmailOtpConfig(env);
+  if(!base)return null;
+  if(matchesPreviewEmail(email,base))return base;
+  const address=email.trim().toLowerCase();
+  if(!managedEmailEnabled(env)||address===base.account||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)||address.endsWith(".test"))return null;
+  return {...base,account:address,recipient:address,managed:true,from:env.NAZIR_ADMIN_EMAIL_FROM!.trim()};
+}
+export function previewEmailOtpForAccount(env:Record<string,string|undefined>,email:string):PreviewEmailOtpConfig|null{
+  const base=previewEmailOtpConfig(env);
+  return base?.account===email?base:resolvePreviewEmailOtp(env,email);
+}
 export function matchesPreviewEmail(email:string,c:PreviewEmailOtpConfig):boolean{return email.trim().toLowerCase()===c.recipient.toLowerCase();}
-export function eligibleEmailAccount(a:EmailAccount,c:PreviewEmailOtpConfig):boolean{return a.is_active&&(a.role==='STAFF'||(a.role==='SUPER_ADMIN'&&c.allowTestOperations===true))&&a.email===c.account&&a.mfa_secret_encrypted!==null;}
+export function eligibleEmailAccount(a:EmailAccount,c:PreviewEmailOtpConfig):boolean{return a.is_active&&(a.role==='STAFF'||(a.role==='SUPER_ADMIN'&&c.allowTestOperations===true))&&a.email===c.account&&(c.managed?a.password_hash===MANAGED_EMAIL_PASSWORD&&a.mfa_secret_encrypted===null:a.mfa_secret_encrypted!==null);}
 export function emailOtpDigest(key:Buffer,a:EmailAccount,c:PreviewEmailOtpConfig,binding:string,code:string):string {
   return createHmac('sha256',key).update(JSON.stringify(['nazir-preview-email-passwordless-v2',a.id,a.email,a.password_hash,a.mfa_secret_encrypted,c.recipient,binding,code])).digest('hex');
 }
@@ -28,7 +51,7 @@ export function previewEmailOtpMessage(code:string){
 export async function sendPreviewEmailOtp(config:PreviewEmailOtpConfig,recipient:string,code:string):Promise<void>{
   if(recipient!==config.recipient||!/^\d{6}$/.test(code))throw new Error('EMAIL_OTP_SEND_FAILED');
   try {
-    const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({from:'NAZIR Preview <onboarding@resend.dev>',to:[recipient],...previewEmailOtpMessage(code)}),signal:AbortSignal.timeout(8000),cache:'no-store'});
+    const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({from:config.from??'NAZIR Preview <onboarding@resend.dev>',to:[recipient],...previewEmailOtpMessage(code)}),signal:AbortSignal.timeout(8000),cache:'no-store'});
     if(!r.ok)throw new Error('EMAIL_OTP_SEND_FAILED');
   } catch {throw new Error('EMAIL_OTP_SEND_FAILED');}
 }
