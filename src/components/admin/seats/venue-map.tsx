@@ -12,6 +12,7 @@ export const VIEW_LABEL: Record<SeatView, string> = {
   SOLD: "판매 완료",
   RESERVE: "예비 사석",
   BLOCKED: "판매 차단",
+  INVITATION: "초청석",
 };
 
 /**

@@ -3150,3 +3150,14 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm .adm-settings-dangerButton{background:#a23838;color:#fff;border-color:#a23838}
 .adm .adm-settings-dangerButton:hover:not(:disabled){background:#872d2d}
 @media(max-width:650px){.adm-settings-directoryTitle{gap:8px}.adm-settings-directoryToolbar{flex-wrap:wrap}.adm-settings-directorySearch{width:auto;flex:1;min-width:100px}.adm-settings-editorFields{grid-template-columns:minmax(0,1fr)}.adm-settings-editorFields label:nth-child(2){grid-column:auto;grid-row:auto}.adm-settings-editor{margin-top:8px}.adm-settings-directory .adm-settings-accountTable table{min-width:520px}}
+
+/* Field allocation: intentionally restrained, scoped to the admin console. */
+.adm .adm-vseat[data-view="INVITATION"]:not([aria-pressed="true"]){background:#e1e8ef;border-color:#a7bacb;color:#3c5268;}
+.adm .adm-selbar .adm-field-action{background:transparent;border:1px solid #77777e;color:#fff;white-space:nowrap;}
+.adm .adm-selbar .adm-field-action:hover:not(:disabled){background:#38383d;}
+.adm .adm-field-allocation-summary,.adm .adm-field-allocation-total{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #ececef;padding:12px 0;margin-bottom:12px;font-size:13px;}
+.adm .adm-field-allocation-summary span{overflow-wrap:anywhere;color:#55555b;}
+.adm .adm-field-allocation-summary b{white-space:nowrap;font-weight:600;}
+.adm .adm-field-allocation-total strong{font-size:21px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.04em;}
+.adm .adm-field-allocation-check{display:flex;align-items:center;gap:8px;font-size:13px;}
+.adm .adm-field-allocation-check input{accent-color:#222;}

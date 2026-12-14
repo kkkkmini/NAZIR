@@ -7,12 +7,11 @@ export async function readTicketSales(tx: SqlExecutor) {
     ), daily AS (
       SELECT (event.at AT TIME ZONE 'Asia/Seoul')::date AS day,
              sum(event.tickets) AS tickets, sum(event.amount) AS amount
-      FROM tickets t
-      JOIN order_items item ON item.id = t.order_item_id
-      CROSS JOIN LATERAL (
-        VALUES (t.issued_at, 1, item.price), (t.voided_at, 0, -item.price)
-      ) AS event(at, tickets, amount)
-      WHERE event.at <= CURRENT_TIMESTAMP
+      FROM (
+        SELECT e.at,e.tickets,e.amount FROM tickets t JOIN order_items item ON item.id=t.order_item_id
+        CROSS JOIN LATERAL (VALUES (t.issued_at,1,item.price),(t.voided_at,0,-item.price)) AS e(at,tickets,amount)
+        UNION ALL SELECT field_created_at,1,field_amount FROM session_seats WHERE field_kind='WALK_IN'
+      ) event WHERE event.at <= CURRENT_TIMESTAMP
       GROUP BY 1
     ), baseline AS (
       SELECT coalesce(sum(amount), 0) AS amount

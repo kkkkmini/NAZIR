@@ -45,10 +45,12 @@ export function seatGrid(seats: readonly AdminSeat[]): SeatSection[] {
  * 화면 표시 분류. RESERVE(예비 사석)는 서버가 구분해 줄 때(현재는 데모 데이터만)만 쓰고, 그 밖의 차단은 BLOCKED.
  * 실서버 응답에는 reserve 필드가 없으므로 실제 운영 화면에서 사석을 추정하지 않는다.
  */
-export type SeatView = SeatDisplayStatus | "RESERVE";
-export const SEAT_VIEWS: readonly SeatView[] = ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED"];
+export type SeatView = SeatDisplayStatus | "RESERVE" | "INVITATION";
+export const SEAT_VIEWS: readonly SeatView[] = ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED", "INVITATION"];
 
 export function seatView(seat: AdminSeat): SeatView {
+  if(seat.fieldKind==="INVITATION")return "INVITATION";
+  if(seat.fieldKind==="WALK_IN")return "SOLD";
   return seat.displayStatus === "BLOCKED" && (seat.reserve === true || seat.blockKind==="APPROVED_RESERVE") ? "RESERVE" : seat.displayStatus;
 }
 
@@ -56,7 +58,7 @@ export type SeatCounts = Record<SeatView, number> & { total: number; sellable: n
 
 /** sellable = 판매 대상(판매 가능 + 점유 + 판매 완료). 차단·사석은 제외. */
 export function seatCounts(seats: readonly AdminSeat[]): SeatCounts {
-  const c: SeatCounts = { AVAILABLE: 0, HELD: 0, SOLD: 0, BLOCKED: 0, RESERVE: 0, total: seats.length, sellable: 0 };
+  const c: SeatCounts = { AVAILABLE: 0, HELD: 0, SOLD: 0, BLOCKED: 0, RESERVE: 0, INVITATION: 0, total: seats.length, sellable: 0 };
   for (const s of seats) c[seatView(s)] += 1;
   c.sellable = c.AVAILABLE + c.HELD + c.SOLD;
   return c;
@@ -66,6 +68,7 @@ export type SeatOp = "BLOCK" | "UNBLOCK";
 export type SeatOpCheck = { ok: true; note?: string } | { ok: false; reason: string };
 
 export function canChangeSeat(seat: AdminSeat, op: SeatOp): SeatOpCheck {
+  if(seat.fieldKind)return {ok:false,reason:"초청 또는 현장 판매로 배정된 좌석입니다."};
   if (seat.status === "SOLD") return { ok: false, reason: "판매 완료 좌석은 변경할 수 없습니다." };
   if (seat.displayStatus === "HELD") return { ok: false, reason: "예매 진행 중(임시 점유) 좌석은 변경할 수 없습니다." };
   if (op === "BLOCK") {

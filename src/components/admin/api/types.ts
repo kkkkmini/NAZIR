@@ -143,6 +143,8 @@ export interface AdminSeat {
   id: string;
   /** 물리 상태: AVAILABLE | SOLD | BLOCKED */
   status: "AVAILABLE" | "SOLD" | "BLOCKED";
+  fieldKind?: "INVITATION" | "WALK_IN" | null;
+  fieldGroupId?: string | null;
   price: string;
   svgSeatId: string;
   sectionName: string | null;

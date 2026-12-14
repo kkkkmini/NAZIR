@@ -17,9 +17,10 @@ export async function changeSeat(tx:SqlExecutor,id:string,action:SeatAction,admi
   if ((release || reason!==undefined) && (!reason || reason.length<2 || reason.length > 200 || /[\x00-\x1f\x7f]/u.test(reason))) {
     throw new AppError('VALIDATION_FAILED','좌석 변경 사유를 2~200자로 입력해 주세요.');
   }
-  const [seat]=await tx<{status:string;sold_order_item_id:string|null;reserve_release_eligible:boolean}>(`SELECT status,sold_order_item_id,reserve_release_eligible FROM session_seats WHERE id=$1::uuid FOR UPDATE`,[id]);
+  const [seat]=await tx<{status:string;sold_order_item_id:string|null;reserve_release_eligible:boolean;field_kind:string|null}>(`SELECT status,sold_order_item_id,reserve_release_eligible,field_kind FROM session_seats WHERE id=$1::uuid FOR UPDATE`,[id]);
   if(!seat)throw new AppError('NOT_FOUND','좌석을 찾을 수 없습니다.');
   const from=action==='SEAT_BLOCK'?'AVAILABLE':'BLOCKED';const to=action==='SEAT_BLOCK'?'BLOCKED':'AVAILABLE';
+  if(seat.field_kind)throw seatConflict('FIELD_ALLOCATION');
   if(seat.sold_order_item_id!==null)throw seatConflict('SOLD');
   // Inspect all live holds after the seat lock. Never acquire an order lock in this transaction.
   const holds=await tx(`SELECT id FROM seat_holds WHERE session_seat_id=$1::uuid AND status IN ('ACTIVE','CONFIRMING')`,[id]);
