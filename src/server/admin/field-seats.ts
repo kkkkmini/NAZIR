@@ -22,7 +22,7 @@ export function parseFieldInput(raw:unknown):FieldInput {
  const name=text(o.name,100),phone=text(o.phone,30),memo=text(o.memo,200);
  if(o.action!=="RELEASE"&&!name)throw invalid();
  if(phone&&!/^[0-9+() -]{7,30}$/.test(phone))throw invalid();
- if(o.action==="WALK_IN"&&(o.confirmed!==true||typeof o.amount!=="string"||!/^\d{1,12}$/.test(o.amount)||BigInt(o.amount)<=0n))throw invalid();
+ if(o.action==="WALK_IN"&&(o.confirmed!==true||typeof o.amount!=="string"||!/^\d{1,12}$/.test(o.amount)||BigInt(o.amount)<=BigInt(0)))throw invalid();
  return {action:o.action,sessionId:o.sessionId,seatIds:o.seatIds,name,phone,memo,confirmed:o.confirmed===true,amount:typeof o.amount==="string"?o.amount:"0"};
 }
 
@@ -59,7 +59,7 @@ export async function changeFieldSeats(tx:SqlExecutor,adminId:string,keys:Keyrin
   if(holds.length||rows.some(r=>r.field_kind!==null)||locked.some(s=>s.soldOrderItemId!==null||s.status==="SOLD"||(s.status!=="AVAILABLE"&&!(input.action==="INVITATION"&&rows.find(r=>r.id===s.id)?.reserve_release_eligible))))throw conflict("이미 판매·점유·배정되었거나 개방 승인되지 않은 좌석이 포함되어 있습니다.");
   if(input.action==="WALK_IN"){
    if(!sameKstSalesDay(policy.starts_at,policy.now))throw conflict("현장 판매는 해당 회차의 공연 당일, 시작 전까지만 가능합니다.");
-   if(!input.confirmed||BigInt(input.amount)!==locked.reduce((n,s)=>n+s.price,0n)||locked.some(s=>s.price<=0n))throw conflict("입금 확인 금액과 현재 좌석 가격이 일치하지 않습니다.");
+   if(!input.confirmed||BigInt(input.amount)!==locked.reduce((n,s)=>n+s.price,BigInt(0))||locked.some(s=>s.price<=BigInt(0)))throw conflict("입금 확인 금액과 현재 좌석 가격이 일치하지 않습니다.");
   }
  }
  const group=rows[0]?.field_group_id??randomUUID();
@@ -85,5 +85,5 @@ export async function readFieldSeat(tx:SqlExecutor,keys:Keyring,sessionId:string
  const [r]=await tx<{kind:FieldKind;groupId:string;name:string;phone:string|null;memo:string|null;adminName:string;createdAt:Date;admittedAt:Date|null}>(`SELECT ss.field_kind AS kind,ss.field_group_id AS "groupId",ss.field_name_encrypted AS name,ss.field_phone_encrypted AS phone,ss.field_memo_encrypted AS memo,a.name AS "adminName",ss.field_created_at AS "createdAt",ss.field_admitted_at AS "admittedAt" FROM session_seats ss JOIN admins a ON a.id=ss.field_admin_id WHERE ss.id=$1::uuid AND ss.show_session_id=$2::uuid AND ss.field_kind IS NOT NULL`,[seatId,sessionId]);
  if(!r)throw new AppError("NOT_FOUND","현장 배정 기록을 찾을 수 없습니다.");
  const seats=await tx<{id:string;label:string;amount:string;admittedAt:Date|null}>(`SELECT ss.id,coalesce(s.seat_label,s.row_label||'-'||s.seat_number::text) AS label,ss.field_amount::text AS amount,ss.field_admitted_at AS "admittedAt" FROM session_seats ss JOIN seats s ON s.id=ss.seat_id WHERE ss.show_session_id=$1::uuid AND ss.field_group_id=$2::uuid ORDER BY s.row_label,s.seat_number`,[sessionId,r.groupId]);
- return {...r,name:decryptPii(keys,"session_seats.field_name",r.name),phone:r.phone?decryptPii(keys,"session_seats.field_phone",r.phone):null,memo:r.memo?decryptPii(keys,"session_seats.field_memo",r.memo):null,seats,totalAmount:seats.reduce((n,s)=>n+BigInt(s.amount),0n).toString()};
+ return {...r,name:decryptPii(keys,"session_seats.field_name",r.name),phone:r.phone?decryptPii(keys,"session_seats.field_phone",r.phone):null,memo:r.memo?decryptPii(keys,"session_seats.field_memo",r.memo):null,seats,totalAmount:seats.reduce((n,s)=>n+BigInt(s.amount),BigInt(0)).toString()};
 }

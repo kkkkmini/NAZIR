@@ -45,7 +45,7 @@ function FieldForm({action,sessionId,startsAt,seats,disabled,onClose,onDone,init
  const [phone,setPhone]=useState(initial?.phone??"");
  const [memo,setMemo]=useState(initial?.memo??"");
  const [confirmed,setConfirmed]=useState(false);
- const amount=action==="WALK_IN"?seats.reduce((n,s)=>n+BigInt(s.price),0n).toString():"0";
+ const amount=action==="WALK_IN"?seats.reduce((n,s)=>n+BigInt(s.price),BigInt(0)).toString():"0";
  const labels=seats.map(seatName);
  const m=useMutation(()=>adminClient().request("/admin/manual-transfer/field-seats",{method:"POST",body:{action,sessionId,seatIds:seats.map(s=>s.id),name,phone,memo,confirmed,amount}}));
  const title=action==="INVITATION"?"초청석 배정":action==="WALK_IN"?"현장 판매 등록":action==="EDIT"?"초청 정보 수정":"초청석 해제";
