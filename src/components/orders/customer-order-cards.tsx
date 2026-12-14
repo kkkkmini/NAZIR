@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { formatWon, fullFmt, timeFmt } from "@/components/booking/format";
 import { RefreshOrderView } from "./refresh-order-view";
@@ -37,7 +38,9 @@ function CustomerOrderCard({order,dev}:{order:OrderListItem;dev:boolean}) {
   const status=manual?(order.status==="PAID"&&allOrderTicketsVoid(order.items)?"예매 취소 · 환불 처리 중":transferStatusLabel(order)):({PENDING:"결제 대기",PAID:"예매 확정",CANCELED:"예매 취소",REFUNDED:"환불 완료",EXPIRED:"예매 기한 만료",PAYMENT_CONFIRMING:"결제 확인 중",PAYMENT_UNKNOWN:"결제 확인 중",REVIEW_REQUIRED:"운영팀 확인 중",UNFULFILLED:"발권되지 않음"})[order.status];
   const action=order.status==="PAID"?"예매 상세":order.status==="REFUNDED"?"환불 내역 확인":order.status==="CANCELED"?"취소 내역 확인":order.status==="EXPIRED"?"만료 내역 확인":order.transferPhase==="DEPOSIT_OPEN"?"입금 안내 보기":order.transferPhase==="REPORT_ONLY"?"입금 신고 이어가기":"진행 상태 확인";
   return <article data-order-row={order.status} className="overflow-hidden rounded-lg border border-rule bg-paper">
-    {canOpen&&<div className="bg-[#292824] px-5 py-5 text-white"><p className="text-[0.625rem] tracking-[0.2em] text-[#d4c3a0]">MUSICAL · RESERVATION</p><p className="mt-1 font-serif text-3xl tracking-[0.18em]">NAZIR</p></div>}
+    {canOpen&&<div className="flex items-center bg-[#151515] px-5 py-4">
+      <Image src="/nazir/brand/title-light.webp" alt="뮤지컬 나지르" width={440} height={219} className="h-auto w-24 brightness-0 invert" />
+    </div>}
     <div className="grid gap-3 p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-bold">{status}{dev&&" [DEV]"}</p><span className="text-xs text-char-3">{order.status==="PAID"?`${seats.length}매`:`최초 ${seats.length}석`}</span></div>
       <p className="font-semibold">{order.show.title}</p>

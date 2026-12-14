@@ -22,7 +22,7 @@ export function ProductionStories() {
           <h3 className="mb-5 text-xl font-bold tracking-tight text-char sm:text-2xl">제작 과정</h3>
           <ol className="border-l border-rule pl-5">
             {productionTimeline.map(({ date, title }) => (
-              <li key={title} className="relative pb-4 last:pb-0 before:absolute before:top-1.5 before:-left-[1.5rem] before:size-1.5 before:rounded-full before:bg-[#795c36]">
+              <li key={title} className="relative pb-4 last:pb-0 before:absolute before:top-1.5 before:-left-[1.5rem] before:size-1.5 before:rounded-full before:bg-char">
                 <p className="text-xs tabular-nums text-char-3">{date}</p>
                 <p className="mt-0.5 text-sm font-semibold text-char">{title}</p>
               </li>

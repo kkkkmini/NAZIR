@@ -34,7 +34,7 @@ function CastTile({ profile, ensemble = false, onOpen }: {
           className="object-cover object-[center_38%] transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
         <span aria-hidden="true" className="absolute right-2 bottom-2 grid size-7 place-items-center rounded-full bg-black/70 text-base leading-none font-medium text-white sm:size-8">+</span>
       </div>
-      <span className="mt-2.5 block text-xs font-semibold text-[#795c36] sm:text-sm">{role}</span>
+      <span className="mt-2.5 block text-xs font-semibold text-char-2 sm:text-sm">{role}</span>
       <span className={ensemble ? "block font-semibold text-char" : "block text-xl font-bold tracking-tight text-char sm:text-[1.625rem]"}>{name}</span>
     </button>
   );
@@ -86,7 +86,7 @@ export function CastGallery({ profiles }: { profiles: CastProfile[] }) {
             </div>
             <div className="min-w-0">
               <h3 id={titleId} className="text-3xl font-bold tracking-tight">{selected.role}</h3>
-              <p className="mt-1 text-base font-semibold text-[#795c36]">{selected.name}</p>
+              <p className="mt-1 text-base font-semibold text-char-2">{selected.name}</p>
               <p className="mt-4 break-keep text-base leading-relaxed text-char-2">
                 {selected.description ?? "배역 소개를 준비 중입니다."}
               </p>

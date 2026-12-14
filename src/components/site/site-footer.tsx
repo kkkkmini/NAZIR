@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { BUSINESS_INFO } from "./business-info";
 
@@ -22,7 +23,8 @@ export function SiteFooter({ tone = "dark" }: { tone?: "dark" | "light" }) {
     <footer className={light ? "border-t border-rule bg-wash text-char" : "border-t border-line bg-deep text-ink"}>
       <div className="mx-auto flex max-w-[77.5rem] flex-col gap-6 px-5 py-10 sm:px-8 md:flex-row md:justify-between md:py-12">
         <div className="flex flex-col gap-4">
-          <p className={"text-sm font-extrabold tracking-[0.3em]" + (light ? " text-char" : "")}>NAZIR</p>
+          <Image src="/nazir/brand/title-light.webp" alt="뮤지컬 나지르" width={440} height={219}
+            className={`h-auto w-20 brightness-0 ${light ? "" : "invert"}`} />
           <nav aria-label="정책 및 안내">
             <ul className={"flex flex-wrap gap-x-5 gap-y-2 text-sm " + (light ? "text-char-2" : "text-ink/85")}>
               {policyLinks.map((l) => (

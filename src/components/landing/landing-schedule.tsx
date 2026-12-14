@@ -49,7 +49,7 @@ export async function LandingSchedule() {
           const weekday = weekdayFmt.format(date);
           return (
             <li key={day} className="grid grid-cols-[minmax(3.75rem,auto)_minmax(0,1fr)] items-baseline gap-x-5 py-3.5 sm:block sm:px-4 sm:py-5 sm:first:pl-0 lg:px-7">
-              <p aria-label={day + " " + weekday} className="flex items-baseline gap-1.5 whitespace-nowrap text-sm font-semibold text-[#795c36]">
+              <p aria-label={day + " " + weekday} className="flex items-baseline gap-1.5 whitespace-nowrap text-sm font-semibold text-char-2">
                 <span className="text-lg font-bold tracking-tight tabular-nums sm:text-xl">{shortDayFmt.format(date).replace("/", ".")}</span>
                 <span>{weekday}</span>
               </p>
