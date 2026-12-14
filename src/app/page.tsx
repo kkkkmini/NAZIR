@@ -7,7 +7,7 @@ import { FixedBookingBar } from "@/components/landing/fixed-booking-bar";
 import { LandingPrice, LandingSchedule } from "@/components/landing/landing-schedule";
 import { ProductionStories } from "@/components/landing/production-stories";
 import { SectionTabs } from "@/components/landing/section-tabs";
-import { ShowCast, ShowCharacters, ShowCreativeTeam } from "@/components/landing/show-people";
+import { ShowCast, ShowCreativeTeam } from "@/components/landing/show-people";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { nazir } from "@/content/nazir";
@@ -98,10 +98,9 @@ export default function Home() {
             <h3 className="text-base font-bold text-char">시놉시스</h3>
             {nazir.synopsis?.map((paragraph) => <p key={paragraph} className="mt-2 break-keep text-base leading-[1.85] text-char-2 sm:text-lg">{paragraph}</p>)}
           </div>
-          <ShowCharacters />
         </Section>
 
-        <Section id="credits" title="출연진">
+        <Section id="credits" title="출연진과 작품 속 인물">
           <ShowCast />
         </Section>
 

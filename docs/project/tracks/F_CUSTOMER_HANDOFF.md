@@ -62,4 +62,5 @@
 ### Cast photo layout preview
 
 - `public/nazir/cast-lighting-preview.webp` is an original generated image of empty stage lighting. It is reused as a labeled temporary visual in the 3:4 role and ensemble layouts.
-- Add each approved portrait under `public/nazir/` and set its path in `castPortraits` in `src/content/nazir-assets.ts` using the ID from `src/content/nazir.ts`. Supplying a portrait replaces that slot and its temporary-image label. Remove the shared visual once every slot has approved photography.
+- Add each approved portrait under `public/nazir/` and set its path in `castPortraits` in `src/content/nazir-assets.ts` using the ID from `src/content/nazir.ts`. The gallery crops to square and details use a separate crop from the same file. Supplying a portrait replaces the temporary visual. Remove the shared visual once every slot has approved photography.
+- Add approved role introductions to `characterDescriptions` in `src/content/nazir-programme.ts` using the same cast IDs. Existing descriptions come from the official character page. A role with no introduction displays a preparation message in its dialog.

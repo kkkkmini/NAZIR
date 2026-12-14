@@ -3,7 +3,6 @@ import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { STATE_LABEL } from "@/components/booking/session-labels";
 import { getBookingSessions } from "@/server/booking/get-booking-sessions";
 import type { BookingSessionsResult } from "@/server/booking/session-types";
-import { luminaArtHall } from "@/content/venue";
 
 /**
  * A1 공연 일정·가격·판매 상태 — 서버(공개 카탈로그) 값만 표시한다(R-E).
@@ -35,23 +34,16 @@ export async function LandingPrice() {
 export async function LandingSchedule() {
   const r = await loadLandingSessions();
   if (!r || r.kind !== "live" || r.sessions.length === 0) {
-    return <p className="text-[0.9375rem] leading-relaxed text-char-3" data-schedule="pending">회차와 가격은 예매 오픈 일정과 함께 안내합니다.</p>;
+    return <p className="text-[0.9375rem] leading-relaxed text-char-3" data-schedule="pending">공연 회차는 예매 오픈 일정과 함께 안내합니다.</p>;
   }
   const byDay = new Map<string, typeof r.sessions>();
   for (const session of [...r.sessions].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))) {
     const day = dayFmt.format(new Date(session.startsAt));
     byDay.set(day, [...(byDay.get(day) ?? []), session]);
   }
-  const price = priceText(r.prices);
   return (
     <div data-schedule="live">
-      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-char-2">
-        <span>{luminaArtHall.name}</span>
-        <span aria-hidden>·</span>
-        <span className="font-semibold text-char" data-price>{price ?? "가격 추후 공개"}</span>
-        {price && <span className="text-xs text-char-3">예매 수수료 없음</span>}
-      </p>
-      <ul className="mt-5 divide-y divide-rule border-t border-rule sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <ul className="divide-y divide-rule border-t border-rule sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {[...byDay.entries()].map(([day, list]) => {
           const date = new Date(list[0].startsAt);
           const weekday = weekdayFmt.format(date);
