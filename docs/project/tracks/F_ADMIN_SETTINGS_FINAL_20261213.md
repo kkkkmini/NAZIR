@@ -28,3 +28,6 @@ Replace OS select with fixed, keyboard accessible menu portaled into the enclosi
 
 ## Account lifecycle and directory layout
 Managed email accounts can be activated, deactivated or deleted by another authenticated super-admin under the existing advisory lock, CSRF and rate limits. Deletion tombstones email and password, clears phone and OTP, revokes active sessions, preserves admin ID/name for foreign-key/audit history, hides the row and allows a new registration with the original email. Legacy and self accounts cannot be deleted. No migration required; no existing account changed by deployment. Directory toolbar, compact action menu and confirmation dialog use scoped root CSS. Production guards unchanged.
+
+## Shell and loading polish
+Reference: ChatGPT account-menu interaction, Linear account/admin separation, Carbon skeleton/inline loading. One click target for account menu, no hover-trigger, outside/Escape dismissal, keyboard navigation; same settings entry points. Static server and session-check fallback share an inert shell with no identity or real data. Shared row skeletons and local loading indicators use neutral reduced-motion-aware styling. No auth gate, request-time rendering or API semantics changed.

@@ -60,8 +60,8 @@ export function PageHeader({ title, description, crumbs, actions }: { title: Rea
 /* ───────── 상태 UI ───────── */
 export function LoadingRows({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <div className="adm-table-wrap" aria-busy="true" aria-label="불러오는 중">
-      <table className="adm-table">
+    <div className="adm-table-wrap adm-loadingRows" role="status" aria-busy="true" aria-label="불러오는 중">
+      <table className="adm-table" aria-hidden="true">
         <tbody>
           {Array.from({ length: rows }, (_, r) => (
             <tr key={r}>
@@ -80,9 +80,9 @@ export function LoadingRows({ rows = 6, cols = 5 }: { rows?: number; cols?: numb
 
 export function LoadingBlock({ label = "불러오는 중…" }: { label?: string }) {
   return (
-    <div className="adm-state" aria-busy="true">
-      <div className="adm-skeleton" style={{ width: 180 }} />
-      <span>{label}</span>
+    <div className="adm-loadingBlock" role="status" aria-busy="true" aria-label={label}>
+      <span className="adm-loadingSpinner" aria-hidden="true" />
+      <span className="adm-loadingLabel">{label}</span>
     </div>
   );
 }

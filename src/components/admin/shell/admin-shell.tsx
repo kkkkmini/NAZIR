@@ -2,13 +2,14 @@
 
 import Link from "../ui/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SettingsModal, type SettingsTab } from "../settings/settings-modal";
 import { ROLE_LABEL } from "../model/permissions";
 import { toCanonicalPath, useAdminEnv } from "../api/context";
 import { describeError } from "../model/errors";
-import { ErrorState, LoadingBlock, ToastProvider, useToast } from "../ui/primitives";
+import { ErrorState, ToastProvider, useToast } from "../ui/primitives";
 import { AdminSessionProvider, useAdminSession } from "./session";
+import { ConsoleLoading } from "./console-loading";
 
 type Icon = "home" | "alert" | "ticket" | "seat" | "order" | "card" | "refund" | "pulse" | "sheet" | "log" | "gear";
 
@@ -81,6 +82,14 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
   const [loggingOut, setLoggingOut] = useState(false);
   const [settings,setSettings]=useState<SettingsTab|null>(null);
   const [profileMenu,setProfileMenu]=useState(false);
+  const profileRef=useRef<HTMLDivElement>(null);
+  const profileTrigger=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if(!profileMenu)return;
+    const outside=(e:PointerEvent)=>{if(!profileRef.current?.contains(e.target as Node))setProfileMenu(false);};
+    document.addEventListener("pointerdown",outside);
+    return()=>document.removeEventListener("pointerdown",outside);
+  },[profileMenu]);
   function openSettings(tab:SettingsTab){setSettings(tab);setProfileMenu(false);setOpen(false);}
   // 경로가 바뀌면 모바일 메뉴를 닫는다(렌더 중 상태 조정 패턴).
   const [navPath, setNavPath] = useState(pathname);
@@ -123,17 +132,20 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
           </div>
         </nav>
         <div className="adm-side-bottom">
-          {manualTransfer?<div className="adm-settings-profileArea" onMouseEnter={()=>setProfileMenu(true)} onMouseLeave={()=>setProfileMenu(false)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setProfileMenu(false);}} onKeyDown={e=>{if(e.key==="Escape")setProfileMenu(false);}}>
-            {profileMenu&&<div className="adm-settings-menu" id="adm-profile-menu">
-              <button type="button" onClick={()=>openSettings("account")}>설정</button>
-              <button type="button" onClick={()=>openSettings("admins")}>관리자 관리</button>
-              {me.role==="SUPER_ADMIN"&&<button type="button" onClick={()=>openSettings("audit")}>작업 기록</button>}
-              <button type="button" disabled={loggingOut} onClick={doLogout}>{loggingOut?"로그아웃 중…":"로그아웃"}</button>
+          {manualTransfer?<div className="adm-settings-profileArea" ref={profileRef} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setProfileMenu(false);}} onKeyDown={e=>{if(e.key==="Escape"&&profileMenu){e.preventDefault();e.stopPropagation();setProfileMenu(false);profileTrigger.current?.focus();}if(profileMenu&&(e.key==="ArrowDown"||e.key==="ArrowUp")){e.preventDefault();const items=Array.from(profileRef.current?.querySelectorAll<HTMLButtonElement>(".adm-settings-menu button:not(:disabled)")??[]);const index=items.indexOf(document.activeElement as HTMLButtonElement);const next=index<0?(e.key==="ArrowDown"?0:items.length-1):(index+(e.key==="ArrowDown"?1:-1)+items.length)%items.length;items[next]?.focus();}}}>
+            <button ref={profileTrigger} className="adm-settings-profileButton adm-profile-single" type="button" aria-label={me.name+" 계정 메뉴"} aria-expanded={profileMenu} aria-controls={profileMenu?"adm-profile-menu":undefined} onClick={()=>setProfileMenu(v=>!v)}>
+              <span className="adm-avatar" aria-hidden="true">{me.name.trim().slice(0,1)||"A"}</span>
+              <span className="adm-profile-text"><b>{me.name}</b><small>{ROLE_LABEL[me.role]}</small></span>
+              <svg className="adm-profile-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 10 4-4 4 4m-8 4 4 4 4-4"/></svg>
+            </button>
+            {profileMenu&&<div className="adm-settings-menu adm-profile-popover" id="adm-profile-menu" aria-label="계정 메뉴">
+              <div className="adm-profile-menuIdentity"><strong>{me.name}</strong><small>{ROLE_LABEL[me.role]}</small></div>
+              <button type="button" onClick={()=>openSettings("account")}><NavIcon name="gear"/>설정</button>
+              <button type="button" onClick={()=>openSettings("admins")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m2-14a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5"/></svg>관리자 관리</button>
+              {me.role==="SUPER_ADMIN"&&<button type="button" onClick={()=>openSettings("audit")}><NavIcon name="log"/>작업 기록</button>}
+              <div className="adm-profile-menuDivider"/>
+              <button type="button" disabled={loggingOut} onClick={doLogout}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 4H5v16h5m4-12 4 4-4 4m-6-4h10"/></svg>{loggingOut?"로그아웃 중…":"로그아웃"}</button>
             </div>}
-            <div className="adm-settings-profileRow"><button className="adm-settings-profileButton" type="button" aria-label="설정 열기" onClick={()=>openSettings("account")}>
-              <span className="adm-avatar" aria-hidden="true">{me.name.slice(0,1)}</span>
-              <span className="adm-profile-text"><b>{me.name}</b><small>{me.role==="SUPER_ADMIN"?"최고 관리자":"일반 관리자"}</small></span>
-            </button><button className="adm-settings-menuToggle" type="button" aria-label="프로필 메뉴" aria-expanded={profileMenu} aria-controls={profileMenu?"adm-profile-menu":undefined} onClick={()=>setProfileMenu(x=>!x)}>⌃</button></div>
           </div>:<>
           <nav className="adm-nav" aria-label="설정">
             <Link href={SETTINGS_ITEM.href} aria-current={isActive(pathname, SETTINGS_ITEM.href) ? "page" : undefined}>
@@ -183,9 +195,7 @@ export function AdminConsole({ children,manualTransfer=false }: { children: Reac
       <AdminSessionProvider
         fallback={(s) =>
           s === "checking" ? (
-            <div className="adm-auth">
-              <LoadingBlock label="관리자 세션을 확인하는 중…" />
-            </div>
+            <ConsoleLoading />
           ) : s === "unavailable" ? (
             <div className="adm-auth">
               <div className="adm-auth-card">
