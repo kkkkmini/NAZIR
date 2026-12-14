@@ -3,11 +3,12 @@ import {connection} from "next/server";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import { AdminConsole } from "@/components/admin/shell/admin-shell";
 import { RequestTime } from "@/components/admin/shell/request-time";
+import { ConsoleLoading } from "@/components/admin/shell/console-loading";
 
 export default function ConsoleLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <Suspense fallback={<p>운영 콘솔 확인 중…</p>}><RuntimeConsole>{children}</RuntimeConsole></Suspense>
+      <Suspense fallback={<ConsoleLoading />}><RuntimeConsole>{children}</RuntimeConsole></Suspense>
       <RequestTime />
     </>
   );

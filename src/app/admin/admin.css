@@ -3150,3 +3150,46 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm .adm-settings-dangerButton{background:#a23838;color:#fff;border-color:#a23838}
 .adm .adm-settings-dangerButton:hover:not(:disabled){background:#872d2d}
 @media(max-width:650px){.adm-settings-directoryTitle{gap:8px}.adm-settings-directoryToolbar{flex-wrap:wrap}.adm-settings-directorySearch{width:auto;flex:1;min-width:100px}.adm-settings-editorFields{grid-template-columns:minmax(0,1fr)}.adm-settings-editorFields label:nth-child(2){grid-column:auto;grid-row:auto}.adm-settings-editor{margin-top:8px}.adm-settings-directory .adm-settings-accountTable table{min-width:520px}}
+
+/* One account control, click-to-open, predictable focus and dismissal. */
+.adm-side-bottom:has(.adm-profile-single){border-top:0;padding-top:10px;gap:0}
+.adm-settings-profileArea:has(.adm-profile-single){min-width:0}
+.adm .adm-profile-single{width:100%;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 9px;border-radius:7px;text-align:left;background:transparent;border:0}
+.adm .adm-profile-single:hover,.adm .adm-profile-single[aria-expanded="true"]{background:#f2f2f2}
+.adm .adm-profile-single:focus-visible{outline:2px solid var(--adm-focus);outline-offset:1px}
+.adm .adm-profile-single .adm-avatar{width:32px;height:32px;background:#e7e7e8;font-size:13px}
+.adm .adm-profile-single .adm-profile-text{gap:3px}
+.adm .adm-profile-single .adm-profile-text b{font-size:13px;font-weight:600}
+.adm .adm-profile-single .adm-profile-text small{font-size:11px}
+.adm-profile-chevron{color:#777;flex:none;margin-left:auto}
+.adm .adm-profile-popover{bottom:calc(100% + 6px);left:0;right:0;padding:5px;border:1px solid #e1e1e1;box-shadow:0 6px 22px #00000014;border-radius:9px;z-index:30}
+.adm-profile-menuIdentity{padding:9px 10px 11px;border-bottom:1px solid #eee;margin-bottom:4px;min-width:0}
+.adm-profile-menuIdentity strong,.adm-profile-menuIdentity small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm-profile-menuIdentity strong{font-size:13px;font-weight:600}
+.adm-profile-menuIdentity small{font-size:11px;color:#777;margin-top:3px}
+.adm .adm-profile-popover button{display:flex;align-items:center;gap:9px;min-height:34px;padding:7px 9px;font-size:13px;border:0;border-radius:5px}
+.adm .adm-profile-popover button svg{width:16px;height:16px;flex:none;color:#666}
+.adm-profile-menuDivider{height:1px;background:#eee;margin:4px 3px}
+/* Shared, neutral loading states. Server fallback and session check use the same shell. */
+.adm-console-loading{pointer-events:none;min-height:100vh}
+.adm-console-loading .adm-sidebar{overflow:hidden}
+.adm-console-loadingNav{display:grid;gap:8px;padding:0 10px}
+.adm-console-loadingNav>div{display:flex;align-items:center;gap:11px;height:39px}
+.adm-console-loadingNav>div>.adm-skeleton:first-child{width:16px;height:16px;flex:none}
+.adm-console-loadingNav>div>.adm-skeleton:last-child{height:11px}
+.adm-console-loadingProfile{display:flex;align-items:center;gap:10px;margin-top:auto;padding:10px}
+.adm-console-loadingProfile>.adm-skeleton{width:32px;height:32px;flex:none;border-radius:50%}
+.adm-console-loadingProfile>div{display:grid;gap:6px}
+.adm-console-loadingProfile>div>.adm-skeleton:first-child{width:70px;height:11px}
+.adm-console-loadingProfile>div>.adm-skeleton:last-child{width:52px;height:9px}
+.adm-console-loadingBody{min-height:calc(100vh - 52px);display:grid;place-items:center}
+.adm-loadingSpinner{display:block;width:19px;height:19px;box-sizing:border-box;border:2px solid #e7e7e7;border-top-color:#777;border-radius:50%;animation:adm-loadingSpin .8s linear infinite;flex:none}
+.adm-loadingBlock{display:flex;min-height:132px;align-items:center;justify-content:center;gap:9px;padding:22px 12px;color:#777;font-size:12px}
+.adm-loadingLabel{font-size:12px;color:#777}
+.adm-loadingRows .adm-skeleton{height:10px;border-radius:3px;background:#eee;animation:adm-loadingPulse 1.6s ease-in-out infinite}
+.adm-loadingRows .adm-table td{padding-top:13px;padding-bottom:13px}
+.adm-console-loading .adm-skeleton{background:#eee;animation:adm-loadingPulse 1.6s ease-in-out infinite}
+@keyframes adm-loadingSpin{to{transform:rotate(360deg)}}
+@keyframes adm-loadingPulse{50%{opacity:.5}}
+@media(prefers-reduced-motion:reduce){.adm-loadingSpinner,.adm-console-loading .adm-skeleton,.adm-loadingRows .adm-skeleton{animation:none}}
+@media(max-width:760px){.adm-console-loadingSide{display:none}.adm-console-loading{display:block}.adm-console-loadingBody{min-height:calc(100dvh - 52px)}}
