@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { IdentityStartMode } from "@/server/identity/identity-start-mode";
@@ -107,7 +108,7 @@ export function LookupStart({ mode,manualTransfer=false }: { mode: IdentityStart
   const label = verified ? "본인인증 완료" : mode === "not-ready" ? "본인인증 준비 중" : view === "starting" ? "인증 화면으로 이동 중…" : manualTransfer?"카카오 로그인":"휴대전화 본인인증";
   const error =
     view === "error-provider"
-      ? "휴대전화 본인확인 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
+      ? manualTransfer ? "카카오에 연결하지 못했어요. 다시 시도해 주세요." : "휴대전화 본인확인 서비스에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
       : view === "error-rate"
         ? "요청이 많습니다. 잠시 후 다시 시도해 주세요."
         : view === "error-other"
@@ -131,6 +132,29 @@ export function LookupStart({ mode,manualTransfer=false }: { mode: IdentityStart
       {label}
       {dev && view !== "starting" && <span className="ml-2 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">DEV</span>}
     </button>
+  );
+
+  if (manualTransfer) return (
+    <section aria-labelledby="lookup-heading" className="mx-auto flex min-h-[min(55vh,28rem)] w-full max-w-[23rem] flex-col justify-center gap-6 py-10 sm:py-14">
+      <div className="grid gap-2 text-center">
+        <h1 id="lookup-heading" className="text-2xl font-bold tracking-tight md:text-[1.75rem]">내 예매</h1>
+        <p className="text-sm leading-relaxed text-char-2">예매할 때 사용한 카카오 계정으로<br className="hidden sm:block"/> 로그인해 주세요.</p>
+      </div>
+      <div className="grid gap-3">
+        {error && <p role="alert" className="text-center text-sm leading-relaxed text-char-2">{error}</p>}
+        {verified ? <button type="button" onClick={()=>window.location.reload()} className="min-h-12 rounded-md bg-btn px-4 text-sm font-semibold text-white">내 예매 다시 조회</button> :
+          <button type="button" onClick={start} disabled={!canStart} aria-busy={view==="starting"} data-action="start-lookup" className="relative flex min-h-12 w-full items-center justify-center rounded-[6px] bg-[#FEE500] px-12 text-[0.9375rem] font-semibold text-[#191919] transition-colors hover:bg-[#F4DA00] disabled:cursor-not-allowed disabled:opacity-60">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="absolute left-4 size-5 fill-current"><path d="M12 4C6.48 4 2 7.45 2 11.7c0 2.77 1.87 5.2 4.68 6.56l-.94 3.44a.35.35 0 0 0 .52.4l4.01-2.66c.57.07 1.15.11 1.73.11 5.52 0 10-3.45 10-7.7S17.52 4 12 4Z"/></svg>
+            {view==="starting"?"로그인하는 중…":mode==="not-ready"?"카카오 로그인 준비 중":"카카오 로그인"}{dev&&view!=="starting"?" (DEV)":""}
+          </button>}
+        {mode==="not-ready"&&<p className="text-center text-xs text-char-3">현재 예매 확인을 이용할 수 없습니다.</p>}
+      </div>
+      <Link href="/policies/support" className="self-center text-xs text-char-3 underline underline-offset-4 hover:text-char">예매 관련 문의</Link>
+      {dev&&<details className="text-xs text-char-3"><summary className="cursor-pointer">[DEV] 상태 미리보기</summary><div className="mt-2 grid gap-2">
+        <label>시작 결과 <select value={startResult} onChange={e=>{setStartResult(e.target.value as PreviewStartResult);setView("idle");}} data-dev-start-sim>{PREVIEW_START_RESULTS.map(r=><option key={r} value={r}>{r}</option>)}</select></label>
+        <label>복귀 결과 <select value={callbackResult} onChange={e=>setCallbackResult(e.target.value as PreviewCallbackResult)} data-dev-callback-sim>{PREVIEW_CALLBACK_RESULTS.map(r=><option key={r} value={r}>{CALLBACK_LABEL[r]}</option>)}</select></label>
+      </div></details>}
+    </section>
   );
 
   return (

@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLoading } from "@/components/site/customer-loading";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -166,7 +167,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
   }
 
   if (!selection) return <section className="grid gap-4">
-    <p role={notice ? "alert" : "status"}>{notice || "선택한 좌석을 확인하고 있습니다."}</p>
+    {notice ? <p role="alert">{notice}</p> : <CustomerLoading label="선택한 좌석을 확인하는 중"/>}
     {recovery === "seats" && <Link href={seatsHref}>좌석 다시 선택</Link>}
     {recovery === "retry" && <button className={button} onClick={() => { setNotice(""); setRecovery(null); setAttempt(value => value + 1); }}>좌석 다시 확인</button>}
   </section>;
@@ -312,14 +313,14 @@ function TransferStatus({ orderId }: { orderId: string }) {
     }
   }
 
-  if (order?.status === "PAID") return <p role="status">예매가 확정되었습니다. 예매 상세를 불러오고 있습니다.</p>;
+  if (order?.status === "PAID") return <CustomerLoading label="예매 상세를 불러오는 중"/>;
 
   return <div className="mx-auto grid w-full max-w-2xl gap-6 md:gap-8">
     {notice && <p role="alert" className="border-l-2 border-char bg-wash px-4 py-3 text-sm text-char-2">{notice}{order && " 아래는 마지막으로 확인한 주문 정보입니다."}</p>}
     {reportNotice && order?.transferPhase !== "REPORTED" && <p role="alert">{reportNotice}</p>}
     {notice && !denied && <button className="justify-self-start underline" onClick={() => setRefresh(value => value + 1)}>주문 상태 다시 확인</button>}
     {order && <TransferDetails order={order} busy={busy} stale={Boolean(notice)} report={() => void report()} refresh={() => setRefresh(value => value + 1)} />}
-    {!order && !notice && <p role="status">주문 정보를 확인하고 있습니다.</p>}
+    {!order && !notice && <CustomerLoading label="주문 정보를 확인하는 중"/>}
     <Link className={outlineButton} href="/orders">내 예매 확인</Link>
   </div>;
 }

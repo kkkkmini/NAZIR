@@ -1,3 +1,4 @@
+import { CustomerLoading } from "@/components/site/customer-loading";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -32,7 +33,7 @@ export default function SeatsPage(props: PageProps<"/booking/seats">) {
               <SeatsSubtitle />
             </Suspense>
           </div>
-          <Suspense fallback={<div className="h-96 animate-pulse bg-wash motion-reduce:animate-none" />}>
+          <Suspense fallback={<CustomerLoading label="좌석 정보를 불러오는 중"/>}>
             <SeatsLoader searchParams={props.searchParams} />
           </Suspense>
         </div>

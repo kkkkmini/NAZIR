@@ -1,3 +1,4 @@
+import { CustomerLoading } from "@/components/site/customer-loading";
 import { manualTransferDevEnabled } from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -24,7 +25,7 @@ export default function OrderDetailPage(props: PageProps<"/orders/[orderId]">) {
       <SiteHeader tone="light" />
       <main className="flex-1">
         <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-8 md:py-12">
-          <Suspense fallback={<div className="h-80 animate-pulse bg-wash motion-reduce:animate-none" />}>
+          <Suspense fallback={<CustomerLoading label="예매 정보를 불러오는 중"/>}>
             <DetailLoader params={props.params} />
           </Suspense>
         </div>

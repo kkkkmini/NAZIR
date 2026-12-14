@@ -1,3 +1,4 @@
+import { CustomerLoading } from "@/components/site/customer-loading";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -25,11 +26,7 @@ export default function OrdersPage(props: PageProps<"/orders">) {
       <SiteHeader tone="light" />
       <main className="flex-1">
         <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
-          <div className="flex flex-col gap-1.5">
-            <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">내 예매</h1>
-            <p className="text-sm text-char-2">예매에 사용한 계정 또는 인증 정보로 예매 내역을 확인합니다.</p>
-          </div>
-          <Suspense fallback={<div className="h-72 animate-pulse bg-wash motion-reduce:animate-none" />}>
+          <Suspense fallback={<CustomerLoading label="내 예매를 불러오는 중"/>}>
             <OrdersEntry searchParams={props.searchParams} />
           </Suspense>
         </div>
@@ -51,6 +48,7 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
   if (list.kind === "live") {
     return (
       <div className="flex flex-col gap-6 md:gap-9">
+        <h1 className="text-2xl font-bold tracking-tight text-char md:text-[1.75rem]">내 예매</h1>
         {devPreviewEnabled() && <DevNote>테스트 환경의 실제 주문 목록입니다(테스트 DB). 실제 예매가 아닙니다.</DevNote>}
         <OrderList view={list} dev={false} manual={manual} filter={filter} />
       </div>
@@ -59,6 +57,7 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
   if (list.kind === "dev-sample") {
     return (
       <div className="flex flex-col gap-6 md:gap-9">
+        <h1 className="text-2xl font-bold tracking-tight text-char md:text-[1.75rem]">내 예매</h1>
         <DevNote>내 예매 목록 미리보기입니다. 고정 샘플이며 실제 주문이 아닙니다.</DevNote>
         <OrderList view={list} dev manual={manual} filter={filter} />
       </div>
@@ -68,7 +67,8 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
     <div className="flex flex-col gap-6 md:gap-9">
       {mode === "dev-preview" && <DevNote>개발용 미리보기입니다. 실제 본인인증을 하지 않으며 조회 인증 세션도 발급되지 않습니다.</DevNote>}
       {mode === "live" && !manualTransferDevEnabled(process.env) && devPreviewEnabled() && <DevNote>개발·테스트용 Mock 본인인증으로 진행합니다. 실제 휴대전화 본인확인이 아닙니다.</DevNote>}
-      <LookupStart mode={mode} manualTransfer={manualTransferDevEnabled(process.env)} />
+      {!manual && <h1 className="text-2xl font-bold tracking-tight text-char md:text-[1.75rem]">내 예매</h1>}
+      <LookupStart mode={mode} manualTransfer={manual} />
     </div>
   );
 }

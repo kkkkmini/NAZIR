@@ -1,3 +1,4 @@
+import { CustomerLoading } from "@/components/site/customer-loading";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -31,7 +32,7 @@ export default function PaymentResultPage(props: PageProps<"/booking/orders/[ord
       <main className="flex-1">
         <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-5 px-5 py-6 pb-12 sm:px-8 md:gap-9 md:py-12">
           <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">결제 결과</h1>
-          <Suspense fallback={<div className="h-80 animate-pulse bg-wash motion-reduce:animate-none" />}>
+          <Suspense fallback={<CustomerLoading label="예매 정보를 불러오는 중"/>}>
             <ResultLoader params={props.params} searchParams={props.searchParams} />
           </Suspense>
         </div>

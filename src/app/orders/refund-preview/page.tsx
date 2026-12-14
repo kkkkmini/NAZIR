@@ -1,3 +1,4 @@
+import { CustomerLoadingPage } from "@/components/site/customer-loading";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -9,7 +10,7 @@ import { SiteHeader } from "@/components/site/site-header";
 export const metadata: Metadata = { title: "환불 UX 검수 · NAZIR", robots: { index: false, follow: false } };
 
 export default function Page() {
-  return <Suspense fallback={<p>검수 화면 확인 중…</p>}><PreviewLoader/></Suspense>;
+  return <Suspense fallback={<CustomerLoadingPage label="검수 화면을 불러오는 중"/>}><PreviewLoader/></Suspense>;
 }
 async function PreviewLoader() {
   await connection();

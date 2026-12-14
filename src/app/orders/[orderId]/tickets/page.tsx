@@ -1,3 +1,4 @@
+import { CustomerLoading } from "@/components/site/customer-loading";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -11,7 +12,7 @@ export const metadata:Metadata={title:"모바일 티켓 · NAZIR",robots:{index:
 const secondary="inline-flex min-h-11 items-center justify-center rounded-sm border border-rule px-4 text-sm font-medium text-char hover:bg-wash";
 
 export default function Page(props:PageProps<"/orders/[orderId]/tickets">){
-  return <div className="theme-a flex flex-1 flex-col"><SiteHeader tone="light"/><main className="mx-auto grid w-full max-w-[30rem] gap-5 px-5 py-6 sm:px-8 md:py-10"><Suspense fallback={<p role="status">티켓 상태를 확인하고 있습니다.</p>}><Loader params={props.params}/></Suspense></main></div>;
+  return <div className="theme-a flex flex-1 flex-col"><SiteHeader tone="light"/><main className="mx-auto grid w-full max-w-[30rem] gap-5 px-5 py-6 sm:px-8 md:py-10"><Suspense fallback={<CustomerLoading label="티켓을 불러오는 중"/>}><Loader params={props.params}/></Suspense></main></div>;
 }
 async function Loader({params}:{params:PageProps<"/orders/[orderId]/tickets">["params"]}){
   const {orderId}=await params;

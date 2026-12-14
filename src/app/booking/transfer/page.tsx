@@ -1,3 +1,4 @@
+import { CustomerLoadingPage } from "@/components/site/customer-loading";
 import {Suspense} from "react";
 import {connection} from "next/server";
 import {notFound} from "next/navigation";
@@ -5,7 +6,7 @@ import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-custome
 import {ManualTransferCheckout} from "@/components/order/manual-transfer-checkout";
 import {BookingStepHeader} from "@/components/booking/booking-step-header";
 import {nazir} from "@/content/nazir";
-export default function Page(props:PageProps<"/booking/transfer">){return <Suspense fallback={<p>예매 정보 확인 중…</p>}><Loader searchParams={props.searchParams}/></Suspense>;}
+export default function Page(props:PageProps<"/booking/transfer">){return <Suspense fallback={<CustomerLoadingPage label="예매 정보를 불러오는 중"/>}><Loader searchParams={props.searchParams}/></Suspense>;}
 async function Loader({searchParams}:{searchParams:PageProps<"/booking/transfer">["searchParams"]}){
  await connection();if(!manualTransferDevEnabled(process.env))notFound();
  const p=await searchParams;

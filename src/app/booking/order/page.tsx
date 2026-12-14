@@ -1,3 +1,4 @@
+import { CustomerLoading } from "@/components/site/customer-loading";
 import { redirect } from "next/navigation";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
@@ -33,7 +34,7 @@ export default function OrderPage(props: PageProps<"/booking/order">) {
             <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">주문 확인·결제</h1>
             <p className="text-sm text-char-2">예매 정보를 확인한 뒤 결제를 진행해 주세요.</p>
           </div>
-          <Suspense fallback={<div className="h-80 animate-pulse bg-wash motion-reduce:animate-none" />}>
+          <Suspense fallback={<CustomerLoading label="예매 정보를 불러오는 중"/>}>
             <OrderLoader searchParams={props.searchParams} />
           </Suspense>
         </div>

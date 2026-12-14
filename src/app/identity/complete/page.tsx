@@ -1,10 +1,10 @@
+import { CustomerLoadingPage } from "@/components/site/customer-loading";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { IdentityCompleteScreen } from "@/components/identity/identity-complete";
 import { isIdentityPurpose } from "@/components/identity/purpose";
 import { isPreviewCallbackResult, PREVIEW_VID } from "@/components/identity/preview-results";
-import { SiteHeader } from "@/components/site/site-header";
 import { nazir } from "@/content/nazir";
 import { getBookingSessions } from "@/server/booking/get-booking-sessions";
 import { getIdentityStartMode } from "@/server/identity/identity-start-mode";
@@ -22,12 +22,7 @@ export const metadata: Metadata = { title: "본인인증 확인 | 뮤지컬 〈�
 export default function IdentityCompletePage(props: PageProps<"/identity/complete">) {
   return (
     <Suspense
-      fallback={
-        <div className="theme-a flex flex-1 flex-col">
-          <SiteHeader tone="light" />
-          <div className="mx-auto h-48 w-full max-w-[45rem] animate-pulse bg-wash motion-reduce:animate-none" />
-        </div>
-      }
+      fallback={<CustomerLoadingPage label="로그인 확인 중"/>}
     >
       <CompleteLoader searchParams={props.searchParams} />
     </Suspense>

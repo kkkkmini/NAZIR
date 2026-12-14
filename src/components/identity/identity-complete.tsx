@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLoading } from "@/components/site/customer-loading";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { clearTransferRecovery, readTransferRecovery, transferOrderHref } from "@/components/order/transfer-links";
@@ -72,7 +73,7 @@ export function IdentityCompleteScreen(props: Props) {
           {props.kind === "preview" && (
             <DevNote>본인인증 결과 미리보기입니다. 실제 본인인증이 아니며 인증 세션은 발급되지 않습니다.</DevNote>
           )}
-          {purpose !== undefined &&
+          {purpose === undefined ? <CustomerLoading label="로그인 정보를 확인하는 중"/> :
             (props.kind === "live" ? (
               <LiveComplete {...props} purpose={purpose} onClaimed={setClaimed} />
             ) : (
@@ -96,6 +97,12 @@ function toLiveFailure(e: unknown): LiveState {
   if (code === "BROWSER_BINDING_MISMATCH") return { s: "failed", reason: "binding-mismatch" };
   if (code === "IDENTITY_VERIFICATION_FAILED" || code === "NOT_FOUND" || code === "VALIDATION_FAILED") return { s: "failed", reason: "failed" };
   return { s: "retryable", message: e instanceof IdentityApiError ? e.message : "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요." };
+}
+
+function ContinueToOrders(){
+  const router=useRouter();
+  useEffect(()=>{router.replace("/orders");},[router]);
+  return <div className="grid justify-items-center gap-2"><CustomerLoading label="내 예매로 이동 중"/><Link href="/orders" className="text-sm text-char-3 underline underline-offset-4">내 예매로 이동</Link></div>;
 }
 
 function LiveComplete(
@@ -139,7 +146,7 @@ function LiveComplete(
     };
   }, [vid, attempt, onClaimed]);
 
-  if (state.s === "checking") return <Result title="본인인증 결과를 확인하고 있습니다" body="잠시만 기다려 주세요." busy />;
+  if (state.s === "checking") return <CustomerLoading label={props.manualTransfer?"카카오 로그인 확인 중":"인증 확인 중"}/>;
 
   if (state.s === "retryable") {
     return (
@@ -165,6 +172,7 @@ function LiveComplete(
     const name = state.displayName ? `${state.displayName} 님, ` : "";
     const until = timeFmt.format(new Date(state.expiresAt));
     if (state.purpose === "LOOKUP") {
+      if(props.manualTransfer) return <ContinueToOrders/>;
       return (
         <Result status="success" title={props.manualTransfer?"카카오 인증이 완료되었습니다":"본인인증이 완료되었습니다"} body={`${name}${until}까지 예매 내역을 확인할 수 있습니다.`}>
           <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm text-char-2">
@@ -229,9 +237,7 @@ function IdentityComplete(props: Exclude<Props, { kind: "live" }> & { purpose: I
 
   const { result, showTitle, sessions } = props;
 
-  if (checking) {
-    return <Result title="본인인증 결과를 확인하고 있습니다" body="잠시만 기다려 주세요." busy />;
-  }
+  if (checking) return <CustomerLoading label="인증 확인 중"/>;
 
   if (result === "success" && purpose === "LOOKUP") {
     return (
@@ -511,6 +517,6 @@ function ManualTransferContinue({ selectedId }: { selectedId: string | null | un
     return () => window.clearTimeout(timer);
   }, [router, selectedId]);
 
-  if (checking) return <p role="status">예매 정보를 확인하고 있습니다.</p>;
+  if (checking) return <CustomerLoading compact label="예매 정보를 확인하는 중"/>;
   return <Link href="/booking" className={primary}>회차 선택으로 돌아가기</Link>;
 }

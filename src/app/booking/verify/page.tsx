@@ -1,3 +1,4 @@
+import { CustomerLoading } from "@/components/site/customer-loading";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import {connection} from "next/server";
@@ -22,8 +23,8 @@ export default function VerifyPage() {
       <RuntimeBookingStepHeader current={3} showTitle={nazir.title} tone="light" />
       <main className="flex-1">
         <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
-          <Suspense fallback={<div className="h-12 animate-pulse bg-wash"/>}><VerifyHeading/></Suspense>
-          <Suspense fallback={<div className="h-72 animate-pulse bg-wash motion-reduce:animate-none" />}>
+          <Suspense fallback={<div aria-hidden="true" className="h-12"/>}><VerifyHeading/></Suspense>
+          <Suspense fallback={<CustomerLoading label="로그인 정보를 불러오는 중"/>}>
             <VerifyLoader />
           </Suspense>
         </div>
