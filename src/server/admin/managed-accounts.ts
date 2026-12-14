@@ -7,6 +7,7 @@ import {managedAccountsEnabled,MANAGED_EMAIL_PASSWORD,previewEmailOtpConfig} fro
 import {csrf,failure,limitedText,response,token,unauthorized,unavailable,type AdminRouteDeps} from "./auth-route";
 import type {AccountControlLimit} from "./account-control";
 import {UUID} from "./queries";
+import {applyManagedLifecycle,parseManagedLifecycle} from "./managed-lifecycle";
 const invalid=()=>new AppError("VALIDATION_FAILED","관리자 정보를 확인해 주세요.");
 export function parseManagedAccount(raw:unknown){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw invalid();
@@ -25,16 +26,19 @@ export async function handleManagedAccount(request:Request,deps:AdminRouteDeps&A
   csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
   if((request.headers.get("content-type")??"").split(";")[0].trim()!=="application/json")throw invalid();
   let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
-  const input=parseManagedAccount(raw);
+  const lifecycle=parseManagedLifecycle(raw);
+  const input=lifecycle?null:parseManagedAccount(raw);
   const actor=await deps.tx(tx=>requireAdminInTx(tx,session,"READ",deps.allowPasswordOnly));
   if(!actor)return unauthorized();
-  if(actor.id!==input.id&&actor.role!=="SUPER_ADMIN")throw new AdminPermissionDenied();
+  if((lifecycle||actor.id!==input?.id)&&actor.role!=="SUPER_ADMIN")throw new AdminPermissionDenied();
   await deps.limitAccountControl(actor.id);
-  const phone=encryptPii(loadKeyring(process.env,"NAZIR_PII_ENC"),"admins.phone",input.phone);
+  const phone=input?encryptPii(loadKeyring(process.env,"NAZIR_PII_ENC"),"admins.phone",input.phone):null;
   const result=await deps.tx(async tx=>{
    await tx("SELECT 1 AS locked FROM pg_advisory_xact_lock(16299122,15001)",[]);
    const a=await requireAdminInTx(tx,session,"READ",deps.allowPasswordOnly);
    if(!a||a.id!==actor.id||a.sessionId!==actor.sessionId)return null;
+   if(lifecycle)return applyManagedLifecycle(tx,a,lifecycle);
+   if(!input)throw invalid();
    const self=input.id===a.id;
    if(!self&&a.role!=="SUPER_ADMIN")throw new AdminPermissionDenied();
    const legacy=previewEmailOtpConfig(process.env)!;

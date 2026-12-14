@@ -3107,3 +3107,46 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm-settings-headerMenu button:hover,.adm-settings-headerMenu button:focus-visible{background:#f2f2f2;outline:none}
 .adm-settings-headerMenu button[aria-selected="true"]{font-weight:600;color:#202020}
 .adm-settings-headerMenu button svg{flex:none}
+
+/* Settings directory: consistent toolbar, quiet rows and compact account actions. */
+.adm-settings-directory{min-width:0;display:flex;flex-direction:column;gap:14px}
+.adm-settings-directoryTitle{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:34px;margin-bottom:4px}
+.adm-settings-directoryTitle .adm-btn{height:34px;white-space:nowrap;font-size:13px}
+.adm-settings-directoryToolbar{display:flex;align-items:center;gap:8px;min-width:0}
+.adm-settings-count{color:#737373;font-size:12px;white-space:nowrap;margin-right:auto}
+.adm-settings-directorySearch{display:flex;align-items:center;gap:7px;padding:0 9px;border:1px solid #e1e1e1;border-radius:6px;color:#777;height:34px;min-width:0;width:min(235px,48%)}
+.adm-settings-directorySearch input{width:100%;min-width:0;border:0;outline:none;background:none;font:inherit;font-size:13px;color:#222}
+.adm-settings-directorySearch:focus-within{outline:2px solid var(--adm-focus)}
+.adm-settings-rowMore{border:0;background:transparent;color:#666;width:32px;height:32px;border-radius:5px;display:inline-grid;place-items:center;cursor:pointer;padding:0;flex:none}
+.adm-settings-rowMore:hover,.adm-settings-rowMore[aria-expanded="true"]{background:#f1f1f1;color:#222}
+.adm-settings-rowMore:focus-visible{outline:2px solid var(--adm-focus)}
+.adm-settings-directory .adm-settings-accountTable{margin:0;border-color:#e5e5e5}
+.adm-settings-directory .adm-settings-accountTable table{min-width:550px;table-layout:auto}
+.adm-settings-directory .adm-settings-accountTable th{font-size:12px;background:#fff;font-weight:500;padding:11px 8px;color:#777}
+.adm-settings-directory .adm-settings-accountTable td{vertical-align:middle;padding:13px 8px;line-height:1.45}
+.adm-settings-directory .adm-settings-accountTable td:first-child{min-width:150px;max-width:260px;overflow-wrap:anywhere}
+.adm-settings-directory .adm-settings-accountTable td:last-child:has(.adm-settings-rowMore){width:36px;text-align:right}
+.adm-settings-directory .adm-settings-accountTable small.adm-settings-selfLabel{display:inline;color:#888;font-size:11px;font-weight:400;margin-left:6px}
+.adm-settings-phone{white-space:nowrap;font-variant-numeric:tabular-nums;color:#555}
+.adm-settings-accountMenu button.adm-settings-dangerItem{border-top:1px solid #eee;margin-top:4px;color:#a23939;border-radius:0 0 4px 4px}
+.adm-settings-inlineNotice,.adm-settings-empty{font-size:13px;color:#666;margin:0;padding:10px 0}
+.adm-settings-empty{text-align:center;padding:28px}
+.adm-settings-textButton{border:0;background:none;color:#777;font-size:13px;cursor:pointer}
+.adm-settings-editor{max-width:620px;border:0;padding:0;gap:22px;margin-top:18px}
+.adm-settings-editorHead{border-bottom:1px solid #e9e9e9;padding-bottom:12px}
+.adm-settings-editorHead h4{font-size:16px}
+.adm-settings-editorHead .adm-settings-note{margin:6px 0 0}
+.adm-settings-editorFields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 20px}
+.adm-settings-editorFields label:nth-child(2){grid-column:1/-1;grid-row:2}
+.adm-settings-editorFields label{min-width:0}
+.adm-settings-editorFields input,.adm-settings-editorFields select{min-height:38px}
+.adm-settings-editor .adm-settings-sectionHead{border-top:1px solid #eee;padding-top:16px;gap:8px}
+.adm-settings-confirmDialog{position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 32px));max-width:none;padding:24px;border:1px solid #e0e0e0;border-radius:10px;background:#fff;color:#222;box-shadow:0 12px 40px #0002}
+.adm-settings-confirmDialog::backdrop{background:#0003}
+.adm-settings-confirmDialog h3{font-size:17px;margin:0 0 18px}
+.adm-settings-confirmDialog p{font-size:13px;line-height:1.65;margin:12px 0;color:#555;overflow-wrap:anywhere}
+.adm-settings-confirmEmail{display:block;color:#777}
+.adm-settings-confirmActions{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}
+.adm .adm-settings-dangerButton{background:#a23838;color:#fff;border-color:#a23838}
+.adm .adm-settings-dangerButton:hover:not(:disabled){background:#872d2d}
+@media(max-width:650px){.adm-settings-directoryTitle{gap:8px}.adm-settings-directoryToolbar{flex-wrap:wrap}.adm-settings-directorySearch{width:auto;flex:1;min-width:100px}.adm-settings-editorFields{grid-template-columns:minmax(0,1fr)}.adm-settings-editorFields label:nth-child(2){grid-column:auto;grid-row:auto}.adm-settings-editor{margin-top:8px}.adm-settings-directory .adm-settings-accountTable table{min-width:520px}}

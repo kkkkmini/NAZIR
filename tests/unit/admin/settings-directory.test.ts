@@ -3,7 +3,7 @@ import {listSettingsDirectory} from "../../../src/server/admin/settings-director
 import type {SqlExecutor} from "../../../src/server/db/sql";
 describe("settings directory",()=>{
  it("uses role-gated email projection without credentials",async()=>{
-  const tx:SqlExecutor=async<T>(sql:string,args:unknown[])=>{expect(sql).toContain("CASE WHEN $1::boolean OR id=$2::uuid THEN email ELSE NULL END");expect(sql).not.toMatch(/password|mfa_secret|token_hash/);expect(args).toEqual([false,"staff-id"]);return [] as T[];};
+  const tx:SqlExecutor=async<T>(sql:string,args:unknown[])=>{expect(sql).toContain("CASE WHEN $1::boolean OR id=$2::uuid THEN email ELSE NULL END");expect(sql).not.toMatch(/password|mfa_secret|token_hash/);expect(sql).toContain("email NOT LIKE");expect(args).toEqual([false,"staff-id"]);return [] as T[];};
   await listSettingsDirectory(tx,{id:"staff-id",role:"STAFF"});
  });
  it("includes email for authorized super administrator",async()=>{

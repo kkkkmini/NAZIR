@@ -15,3 +15,31 @@ describe("managed accounts",()=>{
   expect(eligibleEmailAccount({...a,is_active:false},c)).toBe(false);
  });
 });
+
+import {applyManagedLifecycle,parseManagedLifecycle,DELETED_MANAGED_PASSWORD} from "../../../src/server/admin/managed-lifecycle";
+import type {SqlExecutor} from "../../../src/server/db/sql";
+describe("managed account lifecycle",()=>{
+ const actor={id:"00000000-0000-4000-8000-000000000001",role:"SUPER_ADMIN"};
+ const id="00000000-0000-4000-8000-000000000002";
+ it("rejects invalid actions, staff and self mutation before SQL",async()=>{
+  const tx:SqlExecutor=async()=>{throw Error("unexpected SQL");};
+  expect(()=>parseManagedLifecycle({id,action:"PURGE"})).toThrow();
+  expect(()=>parseManagedLifecycle({id,action:"DELETE",extra:true})).toThrow();
+  await expect(applyManagedLifecycle(tx,{...actor,role:"STAFF"},{id,action:"DELETE"})).rejects.toThrow();
+  await expect(applyManagedLifecycle(tx,actor,{id:actor.id,action:"DELETE"})).rejects.toThrow();
+ });
+ it("preserves audit identity, frees email, clears OTP and revokes sessions atomically",async()=>{
+  const calls:{sql:string;args:unknown[]}[]=[];
+  const tx:SqlExecutor=async<T>(sql:string,args:unknown[])=>{calls.push({sql,args});return (sql.startsWith("SELECT")?[{id,role:"STAFF",is_active:true,password_hash:MANAGED_EMAIL_PASSWORD}]:[{id}]) as T[];};
+  expect(await applyManagedLifecycle(tx,actor,{id,action:"DELETE"})).toEqual({id,active:false,deleted:true});
+  expect(calls[1].sql).toContain("phone_encrypted=NULL");expect(calls[1].args).toEqual([id,"deleted-managed+"+id+"@accounts.test",DELETED_MANAGED_PASSWORD]);
+  expect(calls[2].sql).toContain("status='REVOKED'");expect(calls[3].args).toContain("ADMIN_DELETE");
+  expect(calls.every(c=>!c.sql.includes("DELETE FROM admins"))).toBe(true);
+ });
+ it("does not reactivate deleted or legacy accounts",async()=>{
+  for(const password_hash of [DELETED_MANAGED_PASSWORD,"legacy"]){
+   const tx:SqlExecutor=async<T>()=>[{id,role:"STAFF",is_active:false,password_hash}] as T[];
+   await expect(applyManagedLifecycle(tx,actor,{id,action:"ACTIVATE"})).rejects.toThrow();
+  }
+ });
+});
