@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRef, useState } from "react";
 import { fullFmt } from "@/components/booking/format";
 import type { OrderListItem } from "@/server/orders/order-list-types";
@@ -15,23 +16,30 @@ export function MobileTicketPreview({ showTitle, startsAt, venue, orderNumber, i
   const used=ticket.ticketStatus==="USED";
   function move(delta:number){setIndex(Math.max(0,Math.min(current+delta,tickets.length-1)));}
   return <section aria-label="모바일 티켓" className="mx-auto grid w-full max-w-[25rem] gap-4">
-    <div className="overflow-hidden rounded-lg border border-rule bg-paper touch-pan-y" onTouchStart={e=>{const t=e.touches[0];touchStart.current=t?{x:t.clientX,y:t.clientY}:null;}} onTouchCancel={()=>{touchStart.current=null;}} onTouchEnd={e=>{const t=e.changedTouches[0],start=touchStart.current;touchStart.current=null;if(!t||!start)return;const dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1);}}>
-      <div className={`${used?"bg-[#696762]":"bg-[#292824]"} px-6 py-6 text-white`}>
-        <p className="text-[0.625rem] font-semibold tracking-[0.2em] text-[#e2d2b3]">MUSICAL · MOBILE TICKET</p>
-        <p className="mt-2 text-center font-serif text-4xl tracking-[0.18em]">NAZIR</p>
-        <p className="mt-1 text-center text-sm text-[#eee8dc]">{showTitle}</p>
+    <div className="overflow-hidden rounded-xl border border-[#e2d5c8] bg-[#fcf8f1] text-[#2d1711] shadow-sm touch-pan-y" onTouchStart={e=>{const t=e.touches[0];touchStart.current=t?{x:t.clientX,y:t.clientY}:null;}} onTouchCancel={()=>{touchStart.current=null;}} onTouchEnd={e=>{const t=e.changedTouches[0],start=touchStart.current;touchStart.current=null;if(!t||!start)return;const dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1);}}>
+      <div className="grid justify-items-center gap-3 border-b-2 border-[#c39145] bg-[#240f0b] px-5 py-5 text-center text-[#fff3db]">
+        <Image src="/nazir/brand/title-gold.webp" alt={showTitle} width={640} height={323} className="h-auto w-37 mix-blend-lighten sm:w-40" />
+        <p className="text-xs font-semibold text-[#ecd7af]">모바일 티켓</p>
       </div>
-      <div className="grid gap-3 px-5 py-5" aria-live="polite">
-        <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold tracking-wider text-char-3">SEAT NUMBER</p><p className="rounded-sm border border-rule px-2 py-1 text-xs font-medium">{used?"사용 완료":"발권 완료"}</p></div>
-        <p className="text-center text-3xl font-bold tracking-tight">{ticket.label}</p>
-        <div className="grid gap-1 border-t border-rule pt-3"><p className="text-sm font-semibold">{fullFmt.format(new Date(startsAt))}</p><p className="text-sm text-char-2">{venue}</p></div>
-      </div>
-      <div className="grid justify-items-center gap-2 border-t border-dashed border-rule px-5 py-5 text-center">
-        <div className="grid min-h-32 w-full place-content-center gap-2 rounded-sm border border-rule bg-wash p-4">
-          <p className="font-semibold">{used?"이미 사용된 티켓입니다.":"입장 검증 준비 중"}</p><p className="text-xs leading-relaxed text-char-2">{used?"입장용 QR을 표시하지 않습니다.":"현재 티켓은 예매 확인용입니다. 실제 입장용 QR은 아직 발급되지 않습니다."}</p>
+      <div className="grid gap-4 px-5 py-5 sm:px-6" aria-live="polite">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-[#6f4c2d]">좌석</p>
+          <p className={`rounded-full px-2.5 py-1 text-xs font-semibold ${used?"bg-[#e5ded7] text-[#534740]":"bg-[#f1e1bf] text-[#553818]"}`}>{used?"사용 완료":"발권 완료"}</p>
         </div>
-        <p className="text-xs text-char-3">티켓 번호</p><p className="break-all text-sm font-semibold tabular-nums">{ticket.ticketNumber}</p>
-        <p className="break-all text-xs text-char-3">예매 번호 {orderNumber}</p>
+        <p className="text-4xl leading-none font-bold tracking-tight">{ticket.label}</p>
+        <div className="grid gap-1"><p className="text-sm font-semibold">{fullFmt.format(new Date(startsAt))}</p><p className="text-sm text-[#674d3e]">{venue}</p></div>
+      </div>
+      <div className="grid gap-4 border-t border-dashed border-[#cbb49e] px-5 py-5 sm:px-6">
+        <div className="flex items-start justify-between gap-3">
+          <dl className="grid min-w-0 gap-2">
+            <div><dt className="text-xs text-[#674d3e]">티켓 번호</dt><dd className="mt-0.5 break-all text-sm font-semibold tabular-nums">{ticket.ticketNumber}</dd></div>
+            <div><dt className="text-xs text-[#674d3e]">예매 번호</dt><dd className="mt-0.5 break-all text-sm font-semibold tabular-nums">{orderNumber}</dd></div>
+          </dl>
+          <Image src="/nazir/brand/crest.webp" alt="" width={224} height={248} className="h-auto w-10 shrink-0 sm:w-12" />
+        </div>
+        <p className="rounded-sm bg-[#f2e8dc] px-3 py-2.5 text-xs leading-relaxed text-[#503529]">
+          {used?"이미 사용된 티켓입니다. 입장용 QR을 표시하지 않습니다.":"예매 확인용 티켓입니다. 입장용 QR은 아직 발급되지 않습니다."}
+        </p>
       </div>
     </div>
     {tickets.length>1&&<div className="flex items-center justify-between gap-3">

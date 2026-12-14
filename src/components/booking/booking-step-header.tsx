@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandHomeLink } from "@/components/site/brand-home-link";
 
 const STEPS = ["회차 선택", "좌석 선택", "본인인증", "결제"] as const;
 
@@ -16,9 +17,7 @@ function LightStepHeader({ current, showTitle,manualTransfer }: { current: numbe
     <header className="sticky top-0 z-30 border-b border-rule bg-paper">
       <div className="mx-auto flex h-14 max-w-[77.5rem] items-center justify-between gap-6 px-5 sm:px-8 md:h-16">
         <div className="flex min-w-0 items-center gap-3.5">
-          <Link href="/" className="text-base font-extrabold tracking-[0.3em] text-char md:text-lg" aria-label="NAZIR 홈">
-            NAZIR
-          </Link>
+          <BrandHomeLink variant="compact" />
           {/* 좁은 화면(<400px)에서는 본문에 공연명이 다시 나오므로 헤더의 공연명을 생략한다(잘린 "뮤…" 방지). */}
           <span className="hidden h-3.5 w-px bg-rule min-[400px]:block" aria-hidden />
           <span className="hidden truncate text-sm font-medium text-char-2 min-[400px]:inline md:text-[0.9375rem]">뮤지컬 {showTitle}</span>

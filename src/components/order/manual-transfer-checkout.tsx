@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { formatWon, fullFmt, timeFmt } from "@/components/booking/format";
 import { clearWishSeats, readWish } from "@/components/booking/wish-seats";
@@ -217,6 +217,9 @@ function TransferContact({ sessionId }: { sessionId: string }) {
 }
 
 function TransferStatus({ orderId }: { orderId: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const detailHref = `/orders/${encodeURIComponent(orderId)}`;
   const [order, setOrder] = useState<TransferOrder | null>(null);
   const [notice, setNotice] = useState("");
   const [reportNotice, setReportNotice] = useState("");
@@ -255,6 +258,11 @@ function TransferStatus({ orderId }: { orderId: string }) {
         setOrder(result);
         setDenied(false);
         setNotice("");
+        if (result.status === "PAID") {
+          if (pathname === detailHref) router.refresh();
+          else router.replace(detailHref);
+          return;
+        }
         if (result.status !== "PENDING") return;
         delay = 5000;
       } catch {
@@ -279,7 +287,7 @@ function TransferStatus({ orderId }: { orderId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onVisible);
     };
-  }, [orderId, refresh]);
+  }, [detailHref, orderId, pathname, refresh, router]);
 
   async function report() {
     if (submitting.current) return;
@@ -303,6 +311,8 @@ function TransferStatus({ orderId }: { orderId: string }) {
       setRefresh(value => value + 1);
     }
   }
+
+  if (order?.status === "PAID") return <p role="status">예매가 확정되었습니다. 예매 상세를 불러오고 있습니다.</p>;
 
   return <div className="mx-auto grid w-full max-w-2xl gap-6 md:gap-8">
     {notice && <p role="alert" className="border-l-2 border-char bg-wash px-4 py-3 text-sm text-char-2">{notice}{order && " 아래는 마지막으로 확인한 주문 정보입니다."}</p>}
@@ -345,8 +355,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
     }
   }
 
-  const title = order.status === "PAID" ? "예매 확정"
-    : reported ? "입금 확인 중"
+  const title = reported ? "입금 확인 중"
     : deposit ? "계좌이체 안내"
     : canReport ? "입금 종료 · 신고 가능"
     : expired ? "예매 기한 만료"
@@ -435,6 +444,5 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
     {order.status === "CANCELED" && <p className="text-sm text-char-2">취소된 주문입니다. 이 주문으로 송금하지 마세요. 이미 송금하셨다면 예매 번호와 함께 문의해 주세요.</p>}
     {order.status === "REFUNDED" && <p className="text-sm text-char-2">환불 처리된 주문입니다. 입장에 사용할 수 없습니다.</p>}
     {(title === "운영팀 확인 필요" || order.status === "CANCELED" || order.status === "REFUNDED") && <Link className="underline" href={support}>고객 문의 안내</Link>}
-    {order.status === "PAID" && <><Link className={button} href={`/orders/${encodeURIComponent(order.orderId)}/tickets`}>모바일 티켓 보기</Link><Link className={outlineButton} href={`/orders/${encodeURIComponent(order.orderId)}`}>예매 상세 보기</Link></>}
   </>;
 }
