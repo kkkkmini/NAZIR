@@ -25,3 +25,6 @@ Replace toolbar filter form with native menus on timestamp, actor, and action co
 
 ## Audit filter menu refinement
 Replace OS select with fixed, keyboard accessible menu portaled into the enclosing dialog, outside the scroll surface. Group operations into booking/cancel, payment, refund, seats/sessions, admins/login and other. Server filters full audit history via parameterized allowlist; preserve exact action query compatibility and raw records; other covers uncategorized actions. No permission changes.
+
+## Account lifecycle and directory layout
+Managed email accounts can be activated, deactivated or deleted by another authenticated super-admin under the existing advisory lock, CSRF and rate limits. Deletion tombstones email and password, clears phone and OTP, revokes active sessions, preserves admin ID/name for foreign-key/audit history, hides the row and allows a new registration with the original email. Legacy and self accounts cannot be deleted. No migration required; no existing account changed by deployment. Directory toolbar, compact action menu and confirmation dialog use scoped root CSS. Production guards unchanged.

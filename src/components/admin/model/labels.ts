@@ -161,6 +161,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   ADMIN_MFA_ENROLL: "MFA 등록",
   ADMIN_MFA_ROTATE: "MFA 교체",
   ADMIN_DEACTIVATE: "계정 비활성화",
+  ADMIN_ACTIVATE: "계정 활성화",
+  ADMIN_DELETE: "계정 삭제",
   ADMIN_REVOKE_SESSIONS: "세션 전체 폐기",
   ADMIN_TEST_BOOTSTRAP: "초기 테스트 관리자 생성",
   SEAT_BLOCK: "좌석 차단",
