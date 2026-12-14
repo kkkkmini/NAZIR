@@ -15,3 +15,7 @@ Approved scope: small number of invitation seats and walk-ins, existing seat man
 6. SMS/Alimtalk deferred per user.
 
 Base: c084c04b6940f597d4510dca07fd2dc1ca11a62d. Production DB untouched.
+
+## 2026-12-15 field seat allocation slice
+- Added physical BLOCKED seat allocation fields with a DB CHECK (prevents normal unblock while assigned), encrypted contacts, explicit group, audit, prior reserve eligibility preserved, invitation release remains blocked. Highest admin only, exact manual-transfer Preview route. Walk-ins additionally require bank approval capability and explicit actual transfer confirmation, KST performance day before starts_at enforced by DB clock after seat locks. UI hides walk-in action outside that window; invitation count hidden when zero. Sale totals include recorded walk-in amounts; invitations are excluded. Existing online order/payment identities are never fabricated.
+- Remaining before full operational launch: order-list cross-source projection and cash reconciliation/report/refund workflow for walk-in, combined admission/search and field role, real-device visual QA and PII retention policy. Do not use walk-in operationally before reconciliation and refund policy are complete. Preview only. No live database migration or production deployment.

@@ -11,7 +11,8 @@
       "track-f/manual-transfer-customer": false,
       "track-f/manual-transfer-admin": false,
       "track-f/admin-seat-management": false,
-      "track-f/field-operations": false
+      "track-f/field-operations": false,
+      "track-f/field-seat-allocation": false
     }
   },
   "schedules": {

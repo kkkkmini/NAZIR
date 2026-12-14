@@ -209,6 +209,7 @@ const vocab = (table: string, column: string, values: readonly string[], suffix 
 });
 
 export const CHECKS: CheckSpec[] = [
+  {table:'session_seats',name:'session_seats_field_allocation_ck',columns:['field_kind','field_group_id','field_name_encrypted','field_phone_encrypted','field_memo_encrypted','field_amount','field_created_at','field_admin_id','field_admitted_at','status','sold_order_item_id','price']},
   { table: "session_seats", name: "session_seats_reserve_release_requires_blocked", columns: ["reserve_release_eligible", "status"] },
  {name:"operational_alert_deliveries_status_ck",table:"operational_alert_deliveries",columns:["status"]},
  {name:"operational_alert_deliveries_attempt_ck",table:"operational_alert_deliveries",columns:["attempt_count"]},
@@ -350,6 +351,7 @@ export const COMPOSITE_FKS: CompositeFk[] = [
 /** Money columns: bigint KRW (DATABASE.md §1.2). */
 export const BIGINT_COLUMNS: [table: string, column: string][] = [
   ["session_seats", "price"],
+  ["session_seats", "field_amount"],
   ["orders", "total_amount"],
   ["order_items", "price"],
   ["bank_receipts", "amount"],

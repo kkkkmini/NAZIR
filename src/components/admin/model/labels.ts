@@ -80,6 +80,7 @@ export const SEAT_STATUS: Record<string, LabelDef> = {
   SOLD: { label: "판매 완료", tone: "gray" },
   BLOCKED: { label: "판매 차단", tone: "red" },
   RESERVE: { label: "예비 사석", tone: "purple" },
+  INVITATION: { label: "초청석", tone: "gray" },
 };
 
 export const SALES_STATUS: Record<string, LabelDef> = {

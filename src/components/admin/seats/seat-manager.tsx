@@ -19,6 +19,7 @@ import { useQueryState } from "../ui/query-state";
 import { useSessionDirectory } from "../ui/sessions";
 import { BIND_FAILURE_TEXT, bindLayout } from "../venue/layout";
 import { SeatLegend, SeatRowsFallback, VenueMap, VIEW_LABEL } from "./venue-map";
+import { FieldAllocationDialog, FieldAllocationInfo, canWalkInToday, type FieldAction } from "./field-allocation";
 
 /**
  * 좌석 관리 — 실제 공연장 배치도가 화면의 중심.
@@ -72,6 +73,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
   const { can } = useAdminSession();
   const toast = useToast();
   const [reason, setReason] = useState("");
+  const [fieldAction,setFieldAction]=useState<FieldAction|null>(null);
   const [moving, setMoving] = useState<{ orderItemId: string; fromLabel: string; price: string; target?: string; pick?: boolean } | null>(null);
   const data = useAsync(async () => {
     const [seats, version] = await Promise.all([api.sessionSeats(sessionId), api.seatMapVersion(sessionId).catch(() => null)]);
@@ -119,7 +121,15 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
   const { session } = data.data;
   const targets = op === "BLOCK" ? blockable : unblockable;
   // 실서버는 예비 사석을 따로 표시하지 않는다 — 사석 칸은 서버가 구분해 줄 때(데모)만 보인다.
-  const views: SeatView[] = ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED"];
+  const views: SeatView[] = ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED", ...(counts.INVITATION>0||filter==="INVITATION"?["INVITATION" as const]:[])];
+  const fieldEnabled=manualTransfer&&env.mode==="live"&&can("SEAT_UNBLOCK");
+  const fieldSelection=chosen.length>0&&chosen.length===selected.size&&chosen.length<=10&&chosen.every(s=>!s.fieldKind&&!s.hasLiveHold);
+  const beforeStart=!!data.data.serverNow&&Date.parse(data.data.serverNow)<Date.parse(session.startsAt)&&session.salesStatus!=="CANCELED";
+  const invitationEligible=beforeStart&&fieldSelection&&chosen.every(s=>s.status==="AVAILABLE"||s.blockKind==="APPROVED_RESERVE");
+  const walkInEligible=fieldSelection&&chosen.every(s=>s.status==="AVAILABLE");
+  const walkInToday=canWalkInToday(session.startsAt,data.data.serverNow)&&session.salesStatus!=="CANCELED";
+  const invitationGroup=beforeStart&&chosen.length>0&&chosen.every(s=>s.fieldKind==="INVITATION"&&s.fieldGroupId===chosen[0].fieldGroupId);
+  const wholeGroup=invitationGroup&&seats.filter(s=>s.fieldGroupId===chosen[0].fieldGroupId).length===chosen.length;
   const reserveTargets = targets.filter((s) => s.reserve === true || s.blockKind==="APPROVED_RESERVE").length;
   const pick = booking.data && orderId ? bookingSeatIds(booking.data, sessionId, new Set(byId.keys())) : null;
   // 한 번만 적용: 이후 운영자가 해제·재선택해도 다시 덮어쓰지 않는다(비동기 재등장 방지).
@@ -283,7 +293,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
           {moving?.pick && (
             <div className="adm-seat-inline-notice"><span>{moving.fromLabel}에서 옮길 판매 가능 좌석을 선택하세요.</span><button type="button" className="adm-btn adm-btn-sm" onClick={() => setMoving(null)}>취소</button></div>
           )}
-          {focused && <SeatInfo key={`${focused.id}:${focused.orderId ?? ""}:${seatView(focused)}:${focused.depositReportedAt ?? ""}`} seat={focused} seats={seats} sessionId={sessionId} saleOpen={saleOpen} serverNow={data.data.serverNow} onExpired={data.reload} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
+          {focused?.fieldKind ? <FieldAllocationInfo key={`${focused.id}:${focused.fieldGroupId}`} seat={focused} sessionId={sessionId} allowed={fieldEnabled}/> : focused && <SeatInfo key={`${focused.id}:${focused.orderId ?? ""}:${seatView(focused)}:${focused.depositReportedAt ?? ""}`} seat={focused} seats={seats} sessionId={sessionId} saleOpen={saleOpen} serverNow={data.data.serverNow} onExpired={data.reload} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
         </aside>
       </div>
 
@@ -294,22 +304,27 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
           </span>
           <span className="adm-spacer" />
           {stale && <small>최신 상태 확인 후 작업할 수 있습니다</small>}
-          {can("SEAT_UNBLOCK") && (
+          {can("SEAT_UNBLOCK") && !invitationGroup && (
             <button type="button" className="adm-btn adm-btn-sm adm-btn-light" disabled={unblockable.length === 0 || stale} onClick={() => { batch.reset(); setOp("UNBLOCK"); }}>
               {unblockable.length ? `${unblockable.length}석 판매 개방` : "판매 개방"}
             </button>
           )}
-          {can("SEAT_BLOCK") && (
+          {can("SEAT_BLOCK") && !invitationGroup && (
             <button type="button" className="adm-btn adm-btn-sm adm-btn-danger" disabled={blockable.length === 0 || stale} onClick={() => { batch.reset(); setOp("BLOCK"); }}>
               {blockable.length ? `${blockable.length}석 차단` : "판매 차단"}
             </button>
           )}
+          {fieldEnabled&&invitationEligible&&<button type="button" className="adm-btn adm-btn-sm adm-field-action" disabled={stale||session.salesStatus==="CANCELED"} onClick={()=>setFieldAction("INVITATION")}>초청석 배정</button>}
+          {fieldEnabled&&walkInToday&&walkInEligible&&<button type="button" className="adm-btn adm-btn-sm adm-field-action" disabled={stale} onClick={()=>setFieldAction("WALK_IN")}>현장 판매</button>}
+          {fieldEnabled&&wholeGroup&&<button type="button" className="adm-btn adm-btn-sm adm-field-action" disabled={stale} onClick={()=>setFieldAction("EDIT")}>정보 수정</button>}
+          {fieldEnabled&&invitationGroup&&<button type="button" className="adm-btn adm-btn-sm adm-field-action" disabled={stale} onClick={()=>setFieldAction("RELEASE")}>초청석 해제</button>}
           <button type="button" className="adm-btn adm-btn-sm" onClick={clearAll}>
             취소
           </button>
         </div>
       )}
 
+      {fieldAction&&<FieldAllocationDialog key={fieldAction} action={fieldAction} sessionId={sessionId} startsAt={session.startsAt} seats={chosen} disabled={stale||(fieldAction==="WALK_IN"&&(!walkInToday||!walkInEligible))||(fieldAction==="INVITATION"&&!invitationEligible)||(fieldAction==="EDIT"&&!wholeGroup)||(fieldAction==="RELEASE"&&!invitationGroup)} onClose={()=>setFieldAction(null)} onDone={()=>{setFieldAction(null);clearAll();data.reload();onChanged();toast("좌석 작업을 완료했습니다.");}}/>}
       {op && (
         <ConfirmDialog
           title={op === "BLOCK" ? `${targets.length}석 판매 차단` : `${targets.length}석 판매 개방`}
@@ -533,7 +548,7 @@ function ResultSummary({ results, byId, verified, reloading, onClose }: { result
   </div>;
 }
 
-const SHORT_LABEL: Record<SeatView, string> = { AVAILABLE: "가능", HELD: "점유", SOLD: "판매", RESERVE: "사석", BLOCKED: "차단" };
+const SHORT_LABEL: Record<SeatView, string> = { AVAILABLE: "가능", HELD: "점유", SOLD: "판매", RESERVE: "사석", BLOCKED: "차단", INVITATION: "초청석" };
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const kst = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3_600_000);

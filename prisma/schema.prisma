@@ -121,6 +121,16 @@ model SessionSeat {
   price           BigInt // CHECK >= 0
   status          String   @db.VarChar(20) // CHECK: AVAILABLE | SOLD | BLOCKED ; HELD is never stored (§11.1)
   reserveReleaseEligible Boolean @default(false) @map("reserve_release_eligible")
+  fieldKind String? @map("field_kind") @db.VarChar(20)
+  fieldGroupId String? @map("field_group_id") @db.Uuid
+  fieldNameEncrypted String? @map("field_name_encrypted")
+  fieldPhoneEncrypted String? @map("field_phone_encrypted")
+  fieldMemoEncrypted String? @map("field_memo_encrypted")
+  fieldAmount BigInt? @map("field_amount")
+  fieldCreatedAt DateTime? @map("field_created_at") @db.Timestamptz(6)
+  fieldAdminId String? @map("field_admin_id") @db.Uuid
+  fieldAdmittedAt DateTime? @map("field_admitted_at") @db.Timestamptz(6)
+  fieldAdmin Admin? @relation("FieldAllocatedSeats", fields: [fieldAdminId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "session_seats_field_admin_fk")
   soldOrderItemId String?  @map("sold_order_item_id") @db.Uuid // sale owner (A-013)
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -137,6 +147,7 @@ model SessionSeat {
   @@unique([id, showSessionId], map: "session_seats_id_session_uq")
   @@unique([soldOrderItemId], map: "session_seats_sold_order_item_id_uq")
   @@index([showSessionId, status], map: "session_seats_session_status_idx")
+  @@index([fieldGroupId], map: "session_seats_field_group_idx")
   @@map("session_seats")
 }
 
@@ -620,6 +631,7 @@ model Admin {
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  fieldAllocatedSeats SessionSeat[] @relation("FieldAllocatedSeats")
   bankReceipts        BankReceipt[]
   manualAttestations ManualPaymentAttestation[]
   sessions            AdminSession[]
