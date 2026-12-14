@@ -47,6 +47,7 @@ export async function changeFieldSeats(tx:SqlExecutor,adminId:string,keys:Keyrin
  if(locked.length!==input.seatIds.length||locked.some(s=>s.showSessionId!==input.sessionId))throw conflict("선택한 회차의 좌석이 아닙니다.");
  const policy=await sessionPolicy(tx,input.sessionId);
  const rows=await tx<FieldRow>(`SELECT id,field_kind,field_group_id,field_admitted_at,reserve_release_eligible FROM session_seats WHERE id=ANY($1::uuid[]) ORDER BY id`,[input.seatIds]);
+ if(rows.length!==locked.length)throw conflict("좌석 상태를 다시 확인해 주세요.");
  if(input.action==="EDIT"||input.action==="RELEASE"){
   if(rows.some(r=>r.field_kind!=="INVITATION"||r.field_admitted_at!==null)||new Set(rows.map(r=>r.field_group_id)).size!==1)throw conflict("입장하지 않은 같은 초청 그룹의 좌석만 변경할 수 있습니다.");
   if(input.action==="EDIT"){

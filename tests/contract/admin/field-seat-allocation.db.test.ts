@@ -1,0 +1,54 @@
+import {afterAll,beforeAll,describe,expect,inject,it} from "vitest";
+import type {PoolClient} from "pg";
+import {cloneTestDb,destroyTestDb,resolveTestServer,type TestDb} from "../schema/helpers/pg";
+import {mkWorld,mkAdmin,mkOrder,mkOrderItem,mkHold,update} from "../schema/helpers/fixtures";
+import type {SqlExecutor} from "../../../src/server/db/sql";
+import {changeFieldSeats,parseFieldInput,readFieldSeat} from "../../../src/server/admin/field-seats";
+import {changeSeat} from "../../../src/server/admin/seat-mutations";
+import {adminSessionSeats} from "../../../src/server/admin/queries";
+let db:TestDb;
+const keys={name:"test",currentVersion:"v1",keys:new Map([["v1",Buffer.alloc(32,8)]])};
+beforeAll(async()=>{db=await cloneTestDb(resolveTestServer(),inject("templateDb"));});
+afterAll(async()=>{if(db)await destroyTestDb(db);});
+const exec=(c:PoolClient):SqlExecutor=>async<T>(sql:string,params:unknown[]) => (await c.query(sql,params)).rows as T[];
+describe("field seat allocation",()=>{
+ it("allocates one group atomically, masks map data, edits and safely releases invitations",()=>db.rolledBack(async c=>{
+  const w=await mkWorld(c),a=await mkAdmin(c),tx=exec(c);
+  const body={action:"INVITATION",sessionId:w.s1.id,seatIds:[w.s1a.id,w.s1b.id],name:"테스트관객",phone:"010-0000-0000",memo:"테스트"};
+  const r=await changeFieldSeats(tx,a.id,keys,parseFieldInput(body));
+  const map=await adminSessionSeats(tx,w.s1.id);
+  expect(map.seats).toContainEqual(expect.objectContaining({id:w.s1a.id,status:"BLOCKED",fieldKind:"INVITATION",fieldGroupId:r.groupId}));
+  expect(JSON.stringify(map)).not.toContain("테스트관객");
+  expect(await readFieldSeat(tx,keys,w.s1.id,w.s1a.id)).toMatchObject({name:"테스트관객",totalAmount:"0",seats:expect.any(Array)});
+  await expect(changeSeat(tx,w.s1a.id,"SEAT_UNBLOCK",a.id,"unblock")).rejects.toMatchObject({details:{reason:"FIELD_ALLOCATION"}});
+  await expect(changeFieldSeats(tx,a.id,keys,parseFieldInput({...body,action:"EDIT",seatIds:[w.s1a.id],name:"수정"}))).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+  await changeFieldSeats(tx,a.id,keys,parseFieldInput({...body,action:"EDIT",name:"수정"}));
+  expect(await readFieldSeat(tx,keys,w.s1.id,w.s1b.id)).toMatchObject({name:"수정"});
+  await changeFieldSeats(tx,a.id,keys,parseFieldInput({...body,action:"RELEASE"}));
+  expect((await c.query("SELECT status,field_kind,field_name_encrypted FROM session_seats WHERE id=$1",[w.s1a.id])).rows[0]).toEqual({status:"BLOCKED",field_kind:null,field_name_encrypted:null});
+ }));
+ it("rejects a whole batch when a live hold or unapproved blocked seat is included",()=>db.rolledBack(async c=>{
+  const w=await mkWorld(c),a=await mkAdmin(c),tx=exec(c);
+  const order=await mkOrder(c,w.ref(w.u1,w.is1));
+  const i=await mkOrderItem(c,{orderId:order.id,sessionId:w.s1.id,sessionSeatId:w.s1a.id});
+  await mkHold(c,{orderId:order.id,orderItemId:i.id,sessionSeatId:w.s1a.id});
+  const input=parseFieldInput({action:"INVITATION",sessionId:w.s1.id,seatIds:[w.s1a.id,w.s1b.id],name:"테스트"});
+  await expect(changeFieldSeats(tx,a.id,keys,input)).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+  expect((await c.query("SELECT status,field_kind FROM session_seats WHERE id=$1",[w.s1b.id])).rows[0]).toEqual({status:"AVAILABLE",field_kind:null});
+  await update(c,"session_seats",w.s1b.id,{status:"BLOCKED",reserve_release_eligible:false});
+  await expect(changeFieldSeats(tx,a.id,keys,{...input,seatIds:[w.s1b.id]})).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+ }));
+ it("requires KST performance date and actual exact receipt; cannot reopen a walk-in",()=>db.rolledBack(async c=>{
+  const w=await mkWorld(c),a=await mkAdmin(c),tx=exec(c);
+  const input=parseFieldInput({action:"WALK_IN",sessionId:w.s1.id,seatIds:[w.s1a.id],name:"현장 관객",confirmed:true,amount:"100000"});
+  await expect(changeFieldSeats(tx,a.id,keys,input)).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+  await c.query("UPDATE show_sessions SET starts_at=((date_trunc('day',clock_timestamp() AT TIME ZONE 'Asia/Seoul')+interval '1 day'-interval '1 millisecond') AT TIME ZONE 'Asia/Seoul'),sales_status='CLOSED' WHERE id=$1",[w.s1.id]);
+  await expect(changeFieldSeats(tx,a.id,keys,{...input,amount:"1"})).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+  await changeFieldSeats(tx,a.id,keys,input);
+  expect(await readFieldSeat(tx,keys,w.s1.id,w.s1a.id)).toMatchObject({kind:"WALK_IN",totalAmount:"100000"});
+  await expect(changeFieldSeats(tx,a.id,keys,{...input,action:"RELEASE"})).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
+  await c.query("SAVEPOINT guard");
+  await expect(c.query("UPDATE session_seats SET status='AVAILABLE' WHERE id=$1",[w.s1a.id])).rejects.toMatchObject({code:"23514"});
+  await c.query("ROLLBACK TO SAVEPOINT guard");
+ }));
+});

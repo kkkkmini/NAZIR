@@ -16,8 +16,8 @@ export function canWalkInToday(startsAt:string,serverNow?:string){
  return Number.isFinite(s)&&Number.isFinite(n)&&n<s&&Math.floor((n+32400000)/86400000)===Math.floor((s+32400000)/86400000);
 }
 
-export function FieldAllocationInfo({seat,sessionId,allowed,version}:{seat:AdminSeat;sessionId:string;allowed:boolean;version:number|null}){
- const r=useAsync(()=>allowed?detail(sessionId,seat.id):Promise.resolve(null),[sessionId,seat.id,allowed,version]);
+export function FieldAllocationInfo({seat,sessionId,allowed}:{seat:AdminSeat;sessionId:string;allowed:boolean}){
+ const r=useAsync(()=>allowed?detail(sessionId,seat.id):Promise.resolve(null),[sessionId,seat.id,allowed]);
  const invite=seat.fieldKind==="INVITATION";
  return <section className="adm-panel">
   <div className="adm-panel-head"><h2>{seatName(seat)}</h2><span className="adm-spacer"/><span className="adm-row" style={{gap:6,fontSize:12.5}}><span className="adm-swatch adm-vseat" data-view={invite?"INVITATION":"SOLD"}/>{invite?"초청석":"현장 판매"}</span></div>

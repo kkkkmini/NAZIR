@@ -124,10 +124,11 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
   const views: SeatView[] = ["AVAILABLE", "HELD", "SOLD", "RESERVE", "BLOCKED", ...(counts.INVITATION>0||filter==="INVITATION"?["INVITATION" as const]:[])];
   const fieldEnabled=manualTransfer&&env.mode==="live"&&can("SEAT_UNBLOCK");
   const fieldSelection=chosen.length>0&&chosen.length===selected.size&&chosen.length<=10&&chosen.every(s=>!s.fieldKind&&!s.hasLiveHold);
-  const invitationEligible=fieldSelection&&chosen.every(s=>s.status==="AVAILABLE"||s.blockKind==="APPROVED_RESERVE");
+  const beforeStart=!!data.data.serverNow&&Date.parse(data.data.serverNow)<Date.parse(session.startsAt)&&session.salesStatus!=="CANCELED";
+  const invitationEligible=beforeStart&&fieldSelection&&chosen.every(s=>s.status==="AVAILABLE"||s.blockKind==="APPROVED_RESERVE");
   const walkInEligible=fieldSelection&&chosen.every(s=>s.status==="AVAILABLE");
   const walkInToday=canWalkInToday(session.startsAt,data.data.serverNow)&&session.salesStatus!=="CANCELED";
-  const invitationGroup=chosen.length>0&&chosen.every(s=>s.fieldKind==="INVITATION"&&s.fieldGroupId===chosen[0].fieldGroupId);
+  const invitationGroup=beforeStart&&chosen.length>0&&chosen.every(s=>s.fieldKind==="INVITATION"&&s.fieldGroupId===chosen[0].fieldGroupId);
   const wholeGroup=invitationGroup&&seats.filter(s=>s.fieldGroupId===chosen[0].fieldGroupId).length===chosen.length;
   const reserveTargets = targets.filter((s) => s.reserve === true || s.blockKind==="APPROVED_RESERVE").length;
   const pick = booking.data && orderId ? bookingSeatIds(booking.data, sessionId, new Set(byId.keys())) : null;
@@ -292,7 +293,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
           {moving?.pick && (
             <div className="adm-seat-inline-notice"><span>{moving.fromLabel}에서 옮길 판매 가능 좌석을 선택하세요.</span><button type="button" className="adm-btn adm-btn-sm" onClick={() => setMoving(null)}>취소</button></div>
           )}
-          {focused?.fieldKind ? <FieldAllocationInfo key={`${focused.id}:${focused.fieldGroupId}`} seat={focused} sessionId={sessionId} allowed={fieldEnabled} version={data.updatedAt}/> : focused && <SeatInfo key={`${focused.id}:${focused.orderId ?? ""}:${seatView(focused)}:${focused.depositReportedAt ?? ""}`} seat={focused} seats={seats} sessionId={sessionId} saleOpen={saleOpen} serverNow={data.data.serverNow} onExpired={data.reload} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
+          {focused?.fieldKind ? <FieldAllocationInfo key={`${focused.id}:${focused.fieldGroupId}`} seat={focused} sessionId={sessionId} allowed={fieldEnabled}/> : focused && <SeatInfo key={`${focused.id}:${focused.orderId ?? ""}:${seatView(focused)}:${focused.depositReportedAt ?? ""}`} seat={focused} seats={seats} sessionId={sessionId} saleOpen={saleOpen} serverNow={data.data.serverNow} onExpired={data.reload} onMove={ops && can("SEAT_BLOCK") ? (m) => setMoving({ ...m, pick: true }) : undefined} />}
         </aside>
       </div>
 
@@ -303,12 +304,12 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
           </span>
           <span className="adm-spacer" />
           {stale && <small>최신 상태 확인 후 작업할 수 있습니다</small>}
-          {can("SEAT_UNBLOCK") && (
+          {can("SEAT_UNBLOCK") && !invitationGroup && (
             <button type="button" className="adm-btn adm-btn-sm adm-btn-light" disabled={unblockable.length === 0 || stale} onClick={() => { batch.reset(); setOp("UNBLOCK"); }}>
               {unblockable.length ? `${unblockable.length}석 판매 개방` : "판매 개방"}
             </button>
           )}
-          {can("SEAT_BLOCK") && (
+          {can("SEAT_BLOCK") && !invitationGroup && (
             <button type="button" className="adm-btn adm-btn-sm adm-btn-danger" disabled={blockable.length === 0 || stale} onClick={() => { batch.reset(); setOp("BLOCK"); }}>
               {blockable.length ? `${blockable.length}석 차단` : "판매 차단"}
             </button>
