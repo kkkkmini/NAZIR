@@ -227,7 +227,7 @@ export async function rejectUnfundedReportInTx(tx:SqlExecutor,orderId:string,adm
  if(!exceptionAccountAlias&&evidence.length)throw conflict();
  if(exceptionAccountAlias){
    // Only known, attributable mismatches; ambiguous or allocated evidence needs human investigation.
-   if(!evidence.length||evidence.some(e=>e.action!=="BANK_RECEIPT_REVIEW_REQUIRED"||!e.receipt_id||!["UNDERPAID","OVERPAID","LATE"].includes(e.reason??"")))throw conflict();
+   if(!evidence.length||evidence.some(e=>e.action!=="BANK_RECEIPT_REVIEW_REQUIRED"||!e.receipt_id||!["UNDERPAID","OVERPAID","LATE","REVIEW_ONLY"].includes(e.reason??"")))throw conflict();
    const ids=[...new Set(evidence.map(e=>e.receipt_id!))].sort();
    for(const id of ids){
     const [r]=await tx<{id:string;account_alias:string}>(`SELECT id,account_alias FROM bank_receipts WHERE id::text=$1 FOR UPDATE`,[id]);

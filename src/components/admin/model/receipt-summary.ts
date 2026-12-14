@@ -1,0 +1,7 @@
+/** Review subtotal only; not a payment allocation. */
+export type ReceiptReviewSummaryRow={receiptId:string;amountWon:string;allocation:"UNALLOCATED"|"THIS_ORDER"|"OTHER_ORDER";returnStatus:"NONE"|"VERIFYING"|"COMPLETED";reviewEligible:boolean};
+export function receiptSummary(rows:ReceiptReviewSummaryRow[],hasMore:boolean,approvedAmount:string|null,totalAmount:string|null){
+ const approved=Number(approvedAmount??0),total=Number(totalAmount??0);let recorded=0,complete=!hasMore&&totalAmount!==null&&approvedAmount!==null&&Number.isSafeInteger(approved)&&approved>=0&&Number.isSafeInteger(total)&&total>=0;
+ const seen=new Set<string>();for(const r of rows){if(seen.has(r.receiptId))continue;seen.add(r.receiptId);if(r.allocation==="THIS_ORDER"||r.returnStatus==="COMPLETED")continue;if(r.allocation!=="UNALLOCATED"||r.returnStatus!=="NONE"||!r.reviewEligible){complete=false;continue;}const n=Number(r.amountWon);if(!Number.isSafeInteger(n)||n<=0||!Number.isSafeInteger(recorded+n)){complete=false;continue;}recorded+=n;}
+ if(!Number.isSafeInteger(approved+recorded))complete=false;return {approved:Number.isSafeInteger(approved)&&approved>=0?approved:0,recorded,remaining:total-approved-recorded,complete};
+}

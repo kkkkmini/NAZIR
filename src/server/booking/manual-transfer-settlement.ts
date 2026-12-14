@@ -29,10 +29,10 @@ export async function recordBankReceiptInTx(tx:SqlExecutor,adminId:string,input:
  if(created)await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'BANK_RECEIPT_RECORDED','BANK_RECEIPT',$2::uuid,jsonb_build_object('amount',$3::text)) RETURNING id`,[adminId,existing.id,checked.amount.toString()]);
  return {receiptId:existing.id,changed:!!created};
 }
-export type ManualApproval={kind:"sold";orderId:string;paymentId:string;tickets:{id:string;ticketNumber:string;orderItemId:string}[]}|{kind:"already_applied";orderId:string;paymentId:string}|{kind:"exception";orderId:string;receiptId:string;reason:ReceiptDecision|"RECEIPT_ALLOCATED"|"ACCOUNT_MISMATCH"|"RECEIPT_REVIEW_OTHER_ORDER"|"RECEIPT_RETURN_CLAIMED"|"ATTESTED_ORDER_REVIEW"};
+export type ManualApproval={kind:"sold";orderId:string;paymentId:string;tickets:{id:string;ticketNumber:string;orderItemId:string}[]}|{kind:"already_applied";orderId:string;paymentId:string}|{kind:"exception";orderId:string;receiptId:string;reason:ReceiptDecision|"RECEIPT_ALLOCATED"|"ACCOUNT_MISMATCH"|"RECEIPT_REVIEW_OTHER_ORDER"|"RECEIPT_RETURN_CLAIMED"|"ATTESTED_ORDER_REVIEW"|"REVIEW_ONLY"};
 /** Caller must enforce a dedicated admin capability in the SAME transaction. No HTTP exposure yet.
  * Lock order: authenticated admin -> quota -> order -> payment -> receipt -> seats -> holds. */
-export async function approveBankReceiptInTx(tx:SqlExecutor,adminId:string,orderId:string,receiptId:string,expectedAccountAlias:string):Promise<ManualApproval>{
+export async function approveBankReceiptInTx(tx:SqlExecutor,adminId:string,orderId:string,receiptId:string,expectedAccountAlias:string,recordOnly=false):Promise<ManualApproval>{
  if(!UUID.test(orderId)||!UUID.test(receiptId))throw new AppError("VALIDATION_FAILED","주문과 입금 기록을 확인해 주세요.");
  await requireActiveActor(tx,adminId);
  const locked=await lockOrderForPayment(tx,orderId);if(!locked)throw new AppError("NOT_FOUND","주문을 찾을 수 없습니다.");
@@ -58,6 +58,7 @@ export async function approveBankReceiptInTx(tx:SqlExecutor,adminId:string,order
  const decision=decideReceipt({accountAlias:r.account_alias,transactionReference:"internal",amount:BigInt(r.amount),receivedAt:r.received_at},{status:locked.snapshot.status,total:locked.snapshot.totalAmount,createdAt:o.created_at,depositDueAt:o.deposit_due_at,dbNow:clock.at,ownsAllSeats:ownsAll});
  if(decision!=="NORMAL")return exception(decision);
  if(!clock.timely)return exception("LATE");
+ if(recordOnly)return exception("REVIEW_ONLY");
  if(!o.deposit_reported_at){
  const changed=await tx<{id:string}>(`UPDATE seat_holds SET status='CONFIRMING',updated_at=clock_timestamp() WHERE order_id=$1::uuid AND status='ACTIVE' RETURNING id`,[orderId]);
  if(changed.length!==holds.length)throw new Error("manual settlement hold set changed");
@@ -78,7 +79,7 @@ export const approveBankReceipt=(deps:BookingTxDeps,adminId:string,orderId:strin
 /** One operator action, same transaction. Acquire order/payment locks before inserting
  * the receipt so the established quota -> order -> payment -> receipt lock order is preserved.
  * Exceptions keep the observed receipt and an auditable order association, but never issue tickets. */
-export async function confirmBankReceiptInTx(tx:SqlExecutor,adminId:string,orderId:string,input:ReceiptObservation):Promise<ManualApproval>{
+export async function confirmBankReceiptInTx(tx:SqlExecutor,adminId:string,orderId:string,input:ReceiptObservation,recordOnly=false):Promise<ManualApproval>{
  await requireActiveActor(tx,adminId);
  if(!UUID.test(orderId))throw new AppError("VALIDATION_FAILED","주문을 확인해 주세요.");
  const locked=await lockOrderForPayment(tx,orderId);
@@ -87,7 +88,7 @@ export async function confirmBankReceiptInTx(tx:SqlExecutor,adminId:string,order
  if(o?.payment_mode!=="MANUAL_TRANSFER")throw new AppError("INVALID_STATE_TRANSITION","계좌이체 주문이 아닙니다.");
  await lockOrderPayments(tx,orderId);
  const receipt=await recordBankReceiptInTx(tx,adminId,input);
- const result=await approveBankReceiptInTx(tx,adminId,orderId,receipt.receiptId,input.accountAlias);
+ const result=await approveBankReceiptInTx(tx,adminId,orderId,receipt.receiptId,input.accountAlias,recordOnly);
  if(result.kind==="exception"){
    // A claimed outgoing return is already bound to one order. A later attempt to reuse
    // the receipt must not create a new financial association that strands that return.

@@ -23,9 +23,9 @@ export function parseTransferAdminBody(body:unknown,action:TransferAdminAction){
  if(!body||typeof body!=="object"||Array.isArray(body))throw invalid();
  const o=body as Record<string,unknown>;
  if(action==="record"||action==="confirm"){
- if(Object.keys(o).sort().join(",")!==(action==="confirm"?"amountWon,orderId,receivedAt,transactionReference":"amountWon,receivedAt,transactionReference")||typeof o.amountWon!=="number"||!Number.isSafeInteger(o.amountWon)||o.amountWon<=0||typeof o.receivedAt!=="string"||typeof o.transactionReference!=="string")throw invalid();
+ if(Object.keys(o).sort().join(",")!==(action==="confirm"?(o.recordOnly===true?"amountWon,orderId,receivedAt,recordOnly,transactionReference":"amountWon,orderId,receivedAt,transactionReference"):"amountWon,receivedAt,transactionReference")||typeof o.amountWon!=="number"||!Number.isSafeInteger(o.amountWon)||o.amountWon<=0||typeof o.receivedAt!=="string"||typeof o.transactionReference!=="string")throw invalid();
  const evidence={amountWon:o.amountWon,receivedAt:o.receivedAt,transactionReference:o.transactionReference};
- if(action==="confirm"){if(typeof o.orderId!=="string"||!UUID.test(o.orderId))throw invalid();return {kind:"confirm" as const,orderId:o.orderId,...evidence};}
+ if(action==="confirm"){if(typeof o.orderId!=="string"||!UUID.test(o.orderId))throw invalid();return {kind:"confirm" as const,orderId:o.orderId,...evidence,...(o.recordOnly===true?{recordOnly:true as const}:{})};}
  return {kind:"record" as const,...evidence};
  }
  if(Object.keys(o).sort().join(",")!=="orderId,receiptId"||typeof o.orderId!=="string"||!UUID.test(o.orderId)||typeof o.receiptId!=="string"||!UUID.test(o.receiptId))throw invalid();
@@ -44,7 +44,7 @@ export async function handleTransferAdminWrite(request:Request,deps:TransferAdmi
  if(!admin)return null;
  if(body.kind==="confirm"){
  const recorder=await requireAdminInTx(tx,session,"BANK_RECEIPT_RECORD",deps.allowPasswordOnly,true);if(!recorder||recorder.id!==admin.id)return null;
- return confirmBankReceiptInTx(tx,admin.id,body.orderId,{accountAlias:alias,amountWon:body.amountWon,receivedAt:body.receivedAt,transactionReference:body.transactionReference});
+ return confirmBankReceiptInTx(tx,admin.id,body.orderId,{accountAlias:alias,amountWon:body.amountWon,receivedAt:body.receivedAt,transactionReference:body.transactionReference},body.recordOnly===true);
  }
  return body.kind==="record"?recordBankReceiptInTx(tx,admin.id,{accountAlias:alias,amountWon:body.amountWon,receivedAt:body.receivedAt,transactionReference:body.transactionReference}):approveBankReceiptInTx(tx,admin.id,body.orderId,body.receiptId,alias);
  });

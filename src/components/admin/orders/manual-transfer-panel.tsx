@@ -2,21 +2,22 @@
 import {useState,useEffect,useRef,type ReactNode} from "react";
 import {Modal} from "../ui/primitives";
 import {formatElapsed} from "../model/format";
+import {receiptSummary} from "../model/receipt-summary";
 import {QuickReceiptApproval} from "./quick-receipt-approval";
 import {adminClient} from "../api/client";
 import {useAdminSession} from "../shell/session";
 type Row={id:string;status:string;order_number:string;total_amount:string;customerName:string|null;customerPhone:string|null;depositSenderName:string|null;deposit_due_at:string;hold_expires_at:string;deposit_reported_at:string|null;server_now:string;phase:string};
-type Review={id:string;receiptId:string;reason:string;amountWon:string;receivedAt:string;recordedAt:string;allocation:"UNALLOCATED"|"THIS_ORDER"|"OTHER_ORDER";returnStatus:"NONE"|"VERIFYING"|"COMPLETED";returnEligible:boolean};
+type Review={id:string;receiptId:string;reason:string;amountWon:string;receivedAt:string;recordedAt:string;allocation:"UNALLOCATED"|"THIS_ORDER"|"OTHER_ORDER";returnStatus:"NONE"|"VERIFYING"|"COMPLETED";returnEligible:boolean;reviewEligible:boolean};
 type Reviews={items:Review[];hasMore:boolean};
 const ALLOCATION:Record<Review["allocation"],string>={UNALLOCATED:"결제 미연결",THIS_ORDER:"이 주문의 결제에 연결됨",OTHER_ORDER:"다른 주문의 결제에 연결됨"};
 type Intake={id:string;kind:"CANCELLATION"|"REFUND";receivedAt:string;recordedAt:string};
 type Intakes={items:Intake[];hasMore:boolean};
 type Result={kind:"sold"|"already_applied"|"exception";reason?:string;receiptId?:string};
-const REASON:Record<string,string>={ATTESTED_ORDER_REVIEW:"관리자 확인 주문 · 기존 거래와 중복 여부 확인 필요",LATE:"입금 기한 경과",EARLY:"주문 생성 이전 입금",UNDERPAID:"입금 금액 부족",OVERPAID:"입금 금액 초과",SEATS_RELEASED:"좌석 보호 종료 또는 발권 불가",ALREADY_PAID:"이미 결제된 주문",RECEIPT_ALLOCATED:"다른 주문에 연결된 거래",ACCOUNT_MISMATCH:"수납 계좌 불일치",RECEIPT_REVIEW_OTHER_ORDER:"다른 주문에서도 검토된 거래 · 자동 승인 불가",RECEIPT_RETURN_CLAIMED:"반환 처리 시작된 입금 · 발권 금지",FUTURE:"미래 입금 시각"};
+const REASON:Record<string,string>={REVIEW_ONLY:"입금 기록 · 검토 대기",ATTESTED_ORDER_REVIEW:"관리자 확인 주문 · 기존 거래와 중복 여부 확인 필요",LATE:"입금 기한 경과",EARLY:"주문 생성 이전 입금",UNDERPAID:"입금 금액 부족",OVERPAID:"입금 금액 초과",SEATS_RELEASED:"좌석 보호 종료 또는 발권 불가",ALREADY_PAID:"이미 결제된 주문",RECEIPT_ALLOCATED:"다른 주문에 연결된 거래",ACCOUNT_MISMATCH:"수납 계좌 불일치",RECEIPT_REVIEW_OTHER_ORDER:"다른 주문에서도 검토된 거래 · 자동 승인 불가",RECEIPT_RETURN_CLAIMED:"반환 처리 시작된 입금 · 발권 금지",FUTURE:"미래 입금 시각"};
 const won=(v:string)=>Number(v).toLocaleString("ko-KR")+"원";
 const date=(v:string)=>new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"});
 const errorText=(e:unknown)=>e instanceof Error?e.message:"요청을 처리하지 못했습니다.";
-export function ManualTransferPanel({orderId,onChanged,refreshKey,sessionLabel,seatLabel,exceptionOpen,setExceptionOpen,intakeOpen,setIntakeOpen,onPayer}:{orderId:string;onChanged:()=>void;refreshKey?:number|null;sessionLabel?:string;seatLabel?:string;exceptionOpen:boolean;setExceptionOpen:(open:boolean)=>void;intakeOpen:boolean;setIntakeOpen:(open:boolean)=>void;onPayer:(payer:string|null)=>void}){
+export function ManualTransferPanel({orderId,onChanged,refreshKey,sessionLabel,seatLabel,exceptionOpen,setExceptionOpen,intakeOpen,setIntakeOpen,onPayer,approvedAmount,approvedAt}:{orderId:string;onChanged:()=>void;refreshKey?:number|null;sessionLabel?:string;seatLabel?:string;exceptionOpen:boolean;setExceptionOpen:(open:boolean)=>void;intakeOpen:boolean;setIntakeOpen:(open:boolean)=>void;onPayer:(payer:string|null)=>void;approvedAmount:string|null;approvedAt:string|null}){
  const {me}=useAdminSession();
  const [clock,setClock]=useState<number|null>(null);
  useEffect(()=>{const tick=()=>setClock(Date.now());const first=window.setTimeout(tick,0);const timer=window.setInterval(tick,15000);return()=>{clearTimeout(first);clearInterval(timer);};},[]);
@@ -24,53 +25,63 @@ export function ManualTransferPanel({orderId,onChanged,refreshKey,sessionLabel,s
  const [row,setRow]=useState<Row|null>(null),[error,setError]=useState(""),[refresh,setRefresh]=useState(0),[notice,setNotice]=useState(""),[reviews,setReviews]=useState<Reviews|null>(null),[intakes,setIntakes]=useState<Intakes|null>(null);
  useEffect(()=>{if(me.role!=="SUPER_ADMIN"||approvalOpen)return;const c=new AbortController();const first=window.setTimeout(async()=>{try{const r=await adminClient().request<{items:Row[];receiptReviews?:Reviews;requestIntakes?:Intakes}>("/admin/manual-transfer/queue?orderId="+encodeURIComponent(orderId),{signal:c.signal});if(!c.signal.aborted){setRow(r.items[0]??null);onPayer(r.items[0]?.depositSenderName??null);setReviews(r.receiptReviews??null);setIntakes(r.requestIntakes??null);setError("");}}catch(e){if(!c.signal.aborted){setRow(null);onPayer(null);setReviews(null);setIntakes(null);setError(errorText(e));}}},0);return()=>{c.abort();clearTimeout(first);};},[orderId,refresh,refreshKey,me.role,approvalOpen,onPayer]);
  if(me.role!=="SUPER_ADMIN")return null;
- const hasRecords=!!reviews?.items.length||!!intakes?.items.length;
  const active=row?.status==="PENDING";
- if(row&&!active&&!hasRecords&&!error&&!notice&&!exceptionOpen&&!intakeOpen)return null;
+ const summary=receiptSummary(reviews?.items??[],reviews?.hasMore??false,approvedAmount,row?.total_amount??null);
+ const reviewPending=active&&!!reviews?.items.length;
+ const short=reviewPending&&summary.complete&&summary.recorded>0&&summary.remaining>0;
+ const hasPrior=!!reviews?.items.length||Number(approvedAmount)>0;
  return <section className="adm-order-payment-work" aria-label="입금 업무"><div className="adm-order-work-body">
  {error&&<div className="adm-order-workline"><p role="alert">{error}</p><button type="button" className="adm-work-action" onClick={()=>setRefresh(n=>n+1)}>다시 조회</button></div>}{notice&&<p role="status">{notice}</p>}
  {!row&&!error&&<p>계좌이체 주문 정보를 확인 중입니다.</p>}
  {row&&<>
- {active&&row.phase==="REPORTED"&&<div className="adm-order-workline adm-order-reported-line"><div><b>입금 확인 필요</b><small title={row.deposit_reported_at?date(row.deposit_reported_at):undefined}>{row.deposit_reported_at?"입금 완료 요청 · "+formatElapsed(row.deposit_reported_at,clock??Date.parse(row.server_now)):"은행 거래 확인 필요"}</small></div>{reviews?.items.length===0&&intakes?.items.length===0&&<QuickReceiptApproval compact={row.phase!=="REPORTED"} orderId={row.id} amount={row.total_amount} payer={row.depositSenderName} deadline={row.deposit_due_at} customer={row.customerName} sessionLabel={sessionLabel} seatLabel={seatLabel} onOpenChange={setApprovalOpen} onException={()=>setExceptionOpen(true)} onDone={()=>{setRefresh(n=>n+1);onChanged();}}/>}</div>}
+ {active&&row.phase==="REPORTED"&&!reviewPending&&<div className="adm-order-workline adm-order-reported-line"><div><b>입금 확인 필요</b><small title={row.deposit_reported_at?date(row.deposit_reported_at):undefined}>{row.deposit_reported_at?"입금 완료 요청 · "+formatElapsed(row.deposit_reported_at,clock??Date.parse(row.server_now)):"은행 거래 확인 필요"}</small></div>{reviews?.items.length===0&&intakes?.items.length===0&&<QuickReceiptApproval compact={row.phase!=="REPORTED"} orderId={row.id} amount={row.total_amount} payer={row.depositSenderName} deadline={row.deposit_due_at} customer={row.customerName} sessionLabel={sessionLabel} seatLabel={seatLabel} onOpenChange={setApprovalOpen} onException={()=>setExceptionOpen(true)} onDone={()=>{setRefresh(n=>n+1);onChanged();}}/>}</div>}
  {active&&row.phase!=="REPORTED"&&row.phase!=="RELEASE_DUE"&&reviews?.items.length===0&&intakes?.items.length===0&&<QuickReceiptApproval compact={row.phase!=="REPORTED"} orderId={row.id} amount={row.total_amount} payer={row.depositSenderName} deadline={row.deposit_due_at} customer={row.customerName} sessionLabel={sessionLabel} seatLabel={seatLabel} onOpenChange={setApprovalOpen} onException={()=>setExceptionOpen(true)} onDone={()=>{setRefresh(n=>n+1);onChanged();}}/>}
- {exceptionOpen&&<Modal title="입금 내역 확인" description="격리 테스트에서는 가상 거래만 기록합니다." busy={exceptionBusy} onClose={()=>setExceptionOpen(false)} footer={<button type="button" className="adm-btn" disabled={exceptionBusy} onClick={()=>setExceptionOpen(false)}>닫기</button>}><ConfirmReceipt key={row.id} row={row} onBusy={setExceptionBusy} done={m=>{setExceptionOpen(false);setNotice(m);setRefresh(n=>n+1);onChanged();}}/></Modal>}
- {reviews&&reviews.items.length>0&&<section aria-label="입금 예외 기록" className="flex flex-col gap-2">
- <div className="adm-order-section-head"><h3 className="font-semibold">입금 내역 확인</h3><button type="button" className="adm-order-text-action" onClick={()=>setExceptionOpen(true)}>추가 입금 기록 ›</button></div><p className="muted">고객에게 직접 연락해 입금 내역을 확인해 주세요. 미연결 거래의 반환은 티켓 환불과 별개입니다.</p>
- {reviews.items.map(r=><article key={r.id} className="rounded border p-3"><strong>{REASON[r.reason]??"입금 검토 필요"} · {won(r.amountWon)}</strong><p>입금 {date(r.receivedAt)} · 기록 {date(r.recordedAt)}</p><p>{ALLOCATION[r.allocation]??"결제 연결 상태 확인 필요"}</p><p className="muted adm-record-id">기록 번호 {r.receiptId}</p>{reviews.items.find(x=>x.receiptId===r.receiptId)?.id===r.id&&<ExceptionReturn key={r.receiptId+":"+r.returnStatus} orderId={row.id} review={r} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}</article>)}
- {reviews.hasMore&&<p>최근 50건만 표시합니다. 추가 기록은 감사 로그에서 확인해 주세요.</p>}</section>}
+ {reviewPending&&<div className="adm-order-review-task"><div><b>{short?"입금 부족":"입금 내역 검토"}</b>{short&&<strong>{won(String(summary.remaining))}</strong>}<small>{row.phase==="REPORTED"?"입금 완료 요청으로 좌석 보호 중":"좌석 상태 확인 필요"}</small><small>{short?"고객에게 직접 연락해 차액 입금을 안내해 주세요.":"고객의 입금 내역을 대조해 주세요."}</small></div><button type="button" className="adm-btn adm-btn-primary" onClick={()=>setExceptionOpen(true)}>{short?"추가 입금 확인":"입금 기록"}</button></div>}
+ {exceptionOpen&&<Modal title={short?"추가 입금 확인":hasPrior?"추가 입금 기록":"입금 기록"} description="격리 테스트에서는 가상 거래만 기록합니다." busy={exceptionBusy} onClose={()=>setExceptionOpen(false)} footer={<button type="button" className="adm-btn" disabled={exceptionBusy} onClick={()=>setExceptionOpen(false)}>닫기</button>}><ConfirmReceipt key={row.id} row={row} summary={summary} hasPrior={hasPrior} onBusy={setExceptionBusy} done={m=>{setExceptionOpen(false);setNotice(m);setRefresh(n=>n+1);onChanged();}}/></Modal>}
+ <section aria-label="입금 내역" className="adm-order-receipt-history">
+ <div className="adm-order-section-head"><h3>입금 내역</h3><button type="button" className="adm-order-text-action" onClick={()=>setExceptionOpen(true)}>{hasPrior?"+ 추가 기록":"+ 입금 기록"}</button></div>
+ {Number(approvedAmount)>0&&<div className="adm-order-receipt-entry"><div><b>결제 승인</b><small>{approvedAt?date(approvedAt):"입금 확인 완료"}</small></div><strong>{won(approvedAmount!)}</strong></div>}
+ {approvedAmount==="0"&&!reviews?.items.length&&<p className="muted">확인된 입금 내역 없음</p>}
+ {summary.recorded>0&&<dl className="adm-order-ledger adm-order-receipt-summary"><dt>{summary.complete?"검토 중인 입금 합계":"표시된 검토 기록 합계"}</dt><dd>{won(String(summary.recorded))}</dd>{active&&summary.complete&&<><dt>{summary.remaining>0?"부족 금액":"차액"}</dt><dd>{won(String(Math.abs(summary.remaining)))}</dd></>}</dl>}
+ {reviews?.items.filter((r,i,all)=>all.findIndex(x=>x.receiptId===r.receiptId)===i).map(r=><article key={r.receiptId} className="adm-order-receipt-record"><div className="adm-order-receipt-entry"><div><b>{REASON[r.reason]??"입금 검토 필요"}</b><small>{date(r.receivedAt)}</small></div><strong>{won(r.amountWon)}</strong></div><p>{ALLOCATION[r.allocation]}{r.returnStatus==="COMPLETED"?" · 반환 완료":r.returnStatus==="VERIFYING"?" · 반환 확인 중":""}</p><ExceptionReturn key={r.receiptId+":"+r.returnStatus} orderId={row.id} review={r} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/></article>)}
+ {reviews?.hasMore&&<p className="muted">최근 50건만 표시합니다.</p>}</section>
  {!!intakes?.items.length&&!intakeOpen&&<button type="button" className="adm-work-action self-start" onClick={()=>setIntakeOpen(true)}>고객 요청 기록 보기 →</button>}{intakeOpen&&<Modal title="고객 요청 기록" onClose={()=>setIntakeOpen(false)} footer={<button type="button" className="adm-btn" onClick={()=>setIntakeOpen(false)}>닫기</button>}><RequestIntake key={"intake:"+row.id+":"+row.status} row={row} intakes={intakes} done={m=>{setNotice(m);setRefresh(n=>n+1);}}/></Modal>}
  {row.status==="PENDING"&&!row.deposit_reported_at&&reviews?.items.length===0&&intakes?.items.some(i=>i.kind==="CANCELLATION")&&<CancelUnpaid orderId={row.id} intakes={intakes.items.filter(i=>i.kind==="CANCELLATION")} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
  {row.status==="PENDING"&&row.phase==="REPORTED"&&Date.parse(row.server_now)>=Date.parse(row.hold_expires_at)&&reviews?.items.length===0&&<RejectUnfundedReport orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
- {row.status==="PENDING"&&row.phase==="REPORTED"&&Date.parse(row.server_now)>=Date.parse(row.hold_expires_at)&&reviews&&!reviews.hasMore&&reviews.items.length>0&&reviews.items.every(r=>r.allocation==="UNALLOCATED"&&["UNDERPAID","OVERPAID","LATE"].includes(r.reason))&&<CloseMismatch orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
+ {row.status==="PENDING"&&row.phase==="REPORTED"&&Date.parse(row.server_now)>=Date.parse(row.hold_expires_at)&&reviews&&!reviews.hasMore&&reviews.items.length>0&&reviews.items.every(r=>r.allocation==="UNALLOCATED"&&["UNDERPAID","OVERPAID","LATE","REVIEW_ONLY"].includes(r.reason))&&<CloseMismatch orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
  {row.status==="PENDING"&&row.phase==="RELEASE_DUE"&&<ExpireDue orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
 
 </>}
  </div></section>;
 }
-function ConfirmReceipt({row,done,onBusy}:{row:Row;done:(m:string)=>void;onBusy:(busy:boolean)=>void}){
- const [ref,setRef]=useState(""),[amount,setAmount]=useState(row.status==="PENDING"?row.total_amount:""),[time,setTime]=useState(""),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
+function ConfirmReceipt({row,summary,hasPrior,done,onBusy}:{row:Row;summary:ReturnType<typeof receiptSummary>;hasPrior:boolean;done:(m:string)=>void;onBusy:(busy:boolean)=>void}){
+ const [ref,setRef]=useState(""),[amount,setAmount]=useState(""),[time,setTime]=useState(""),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const inFlight=useRef(false);
  const [completed,setCompleted]=useState(false);
- const amountMatches=Number(amount)===Number(row.total_amount),onTime=!!time&&Date.parse((time.length===16?time+":00":time)+"+09:00")<Date.parse(row.deposit_due_at),mayIssue=row.status==="PENDING"&&row.phase!=="RELEASE_DUE"&&amountMatches&&onTime;
+ const entered=Number(amount),validAmount=Number.isSafeInteger(entered)&&entered>0;
+ const next=summary.approved+summary.recorded+(validAmount?entered:0),difference=Number(row.total_amount)-next;
+ const onTime=!!time&&Date.parse((time.length===16?time+":00":time)+"+09:00")<Date.parse(row.deposit_due_at);
+ const mayIssue=!hasPrior&&row.status==="PENDING"&&row.phase!=="RELEASE_DUE"&&entered===Number(row.total_amount)&&onTime;
  async function confirm(){
- if(inFlight.current||!verified||completed)return;inFlight.current=true;setBusy(true);onBusy(true);setError("");
+ if(inFlight.current||!verified||completed||!validAmount)return;inFlight.current=true;setBusy(true);onBusy(true);setError("");
  try{
  const receivedAt=time.length===16?time+":00+09:00":time+"+09:00";
- const r=await adminClient().request<Result>("/admin/manual-transfer/confirm",{method:"POST",body:{orderId:row.id,amountWon:Number(amount),receivedAt,transactionReference:ref}});
+ const r=await adminClient().request<Result>("/admin/manual-transfer/confirm",{method:"POST",body:{orderId:row.id,amountWon:Number(amount),receivedAt,transactionReference:ref,...(hasPrior&&row.status==="PENDING"?{recordOnly:true}:{})}});
  if(r.kind==="sold"){setCompleted(true);done("입금 확인 및 예매 확정이 완료되었습니다.");}
  else if(r.kind==="already_applied"){setCompleted(true);done("이미 이 주문의 결제에 연결된 거래입니다. 새 발권이나 환불을 실행하지 않았습니다.");}
  else if(r.kind==="exception"){setVerified(false);const message=(REASON[r.reason??""]??"검토 필요")+" · 입금 기록은 보존했으며 자동 발권하지 않았습니다.";done(message);}
  else throw Error("처리 결과를 확인하지 못했습니다.");
  }catch(e){setError(errorText(e)+" 같은 거래 정보로 다시 확인할 수 있습니다.");}finally{setBusy(false);onBusy(false);inFlight.current=false;}}
  return <form className="adm-manual-form" onSubmit={e=>{e.preventDefault();void confirm();}}>
- <dl className="adm-order-ledger"><dt>입금자</dt><dd>{row.depositSenderName??"—"}</dd><dt>예매 금액</dt><dd>{won(row.total_amount)}</dd></dl>
- <div className="adm-field"><label htmlFor="receipt-amount">실제 입금액 (원)</label><input id="receipt-amount" className="adm-input adm-order-receipt-amount" required type="number" min="1" step="1" value={amount} disabled={busy||completed} onChange={e=>{setAmount(e.target.value);setVerified(false);}}/></div>
- <div className="adm-order-cancel-total"><span>{row.status!=="PENDING"?"추가 입금액":Number(amount)<Number(row.total_amount)?"부족 금액":Number(amount)>Number(row.total_amount)?"초과 금액":"차액"}</span><strong>{won(String(row.status!=="PENDING"?Math.max(0,Number(amount)||0):Math.abs(Number(row.total_amount)-(Number(amount)||0))))}</strong></div>
- <div className="adm-field"><label htmlFor="receipt-reference">은행 거래 참조번호</label><input id="receipt-reference" className="adm-input" required maxLength={100} value={ref} disabled={busy||completed} onChange={e=>{setRef(e.target.value);setVerified(false);}} placeholder="거래 내역의 식별번호"/><span className="adm-hint">같은 거래를 중복 기록하지 않기 위해 필요합니다.</span></div>
- <div className="adm-field"><label htmlFor="receipt-time">입금 시각 (한국 시간)</label><input id="receipt-time" className="adm-input" required type="datetime-local" step="1" value={time} disabled={busy||completed} onChange={e=>{setTime(e.target.value);setVerified(false);}}/></div>
- <label className="adm-order-confirm-check"><input type="checkbox" checked={verified} disabled={busy||completed} onChange={e=>{setVerified(e.target.checked);}}/><span>실제 입금액을 직접 확인했으며, 이미 처리된 거래가 아님을 확인했습니다.</span></label>
- {!amountMatches&&row.status==="PENDING"&&Number(amount)>0&&<p className="adm-next">{won(String(Math.abs(Number(amount)-Number(row.total_amount))))} {Number(amount)>Number(row.total_amount)?"초과":"부족"} · 발권하지 않고 예외 검토로 기록합니다.</p>}{error&&<p role="alert">{error}</p>}
- <button type="submit" className="adm-btn adm-btn-primary adm-manual-submit" disabled={busy||!verified||completed}>{busy?"입금 확인 중…":completed?"처리 완료":mayIssue?"입금 확인 및 예매 확정":"입금 기록 및 검토"}</button>
+ <div className="adm-receipt-context"><span>{row.customerName??"—"}</span><span>{row.order_number}</span></div>
+ <div className="adm-field"><label htmlFor="receipt-amount">{hasPrior?"이번에 추가로 입금된 금액":"실제 입금액"}</label><div className="adm-receipt-amount-input"><input id="receipt-amount" className="adm-input adm-order-receipt-amount" required type="number" min="1" step="1" inputMode="numeric" value={amount} disabled={busy||completed} onChange={e=>{setAmount(e.target.value);setVerified(false);}} placeholder="금액 입력"/><span>원</span></div></div>
+ <div className="adm-receipt-calculation"><dl className="adm-order-ledger"><dt>예매 금액</dt><dd>{won(row.total_amount)}</dd>{summary.approved>0&&<><dt>기존 결제 승인액</dt><dd>{won(String(summary.approved))}</dd></>}{summary.recorded>0&&<><dt>기존 검토 기록액</dt><dd>{won(String(summary.recorded))}</dd></>}{hasPrior&&validAmount&&summary.complete&&<><dt>예상 기록 합계</dt><dd>{won(String(next))}</dd></>}</dl>
+ {validAmount&&summary.complete&&<div className="adm-receipt-difference"><span>{difference>0?"부족 금액":difference<0?"초과 금액":"남은 금액"}</span><strong>{won(String(Math.abs(difference)))}</strong></div>}{!summary.complete&&<p className="adm-hint">확인되지 않은 거래가 있어 전체 합계를 표시하지 않습니다.</p>}</div>
+ <fieldset className="adm-receipt-evidence" disabled={busy||completed}><legend>거래 확인 정보</legend><div className="adm-field"><label htmlFor="receipt-reference">은행 거래 참조번호</label><input id="receipt-reference" className="adm-input" required maxLength={100} value={ref} onChange={e=>{setRef(e.target.value);setVerified(false);}} placeholder="거래 식별번호"/></div><div className="adm-field"><label htmlFor="receipt-time">입금 시각 (한국 시간)</label><input id="receipt-time" className="adm-input" required type="datetime-local" step="1" value={time} onChange={e=>{setTime(e.target.value);setVerified(false);}}/></div><p className="adm-hint">중복 거래 방지를 위한 정보입니다.</p></fieldset>
+ <label className="adm-order-confirm-check"><input type="checkbox" checked={verified} disabled={busy||completed} onChange={e=>setVerified(e.target.checked)}/><span>실제 입금액을 직접 확인했으며, 이미 처리된 거래가 아님을 확인했습니다.</span></label>
+ {hasPrior&&row.status==="PENDING"&&<p className="adm-hint">여러 거래의 합계는 검토용입니다. 합산 발권은 아직 지원하지 않습니다.</p>}
+ {error&&<p role="alert">{error}</p>}
+ <button type="submit" className="adm-btn adm-btn-primary adm-manual-submit" disabled={busy||!verified||completed||!validAmount}>{busy?"입금 확인 중…":completed?"처리 완료":mayIssue?"입금 확인 및 예매 확정":"입금 기록"}</button>
  </form>;
 }
 

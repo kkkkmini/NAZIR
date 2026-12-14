@@ -15,6 +15,8 @@ it("keeps new financial capabilities restricted to super admin pending operating
 it("combined confirmation requires order and actual evidence, not a client success flag",()=>{
  const good={orderId:"8a47b2c1-5ed8-4e7d-929d-25e1bf04a642",amountWon:40000,receivedAt:"2026-12-07T10:00:00Z",transactionReference:"bank-real-ref"};
  expect(parseTransferAdminBody(good,"confirm")).toEqual({kind:"confirm",...good});
+ expect(parseTransferAdminBody({...good,recordOnly:true},"confirm")).toEqual({kind:"confirm",...good,recordOnly:true});
+ expect(()=>parseTransferAdminBody({...good,recordOnly:false},"confirm")).toThrow();
  for(const changes of [{orderId:"x"},{amountWon:0},{transactionReference:null},{receiptId:good.orderId},{verified:true}])expect(()=>parseTransferAdminBody({...good,...changes},"confirm")).toThrow();
 });
 
