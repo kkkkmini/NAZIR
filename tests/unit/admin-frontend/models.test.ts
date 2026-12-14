@@ -100,7 +100,15 @@ describe("seat model", () => {
 
   it("counts by display status", () => {
     const c = seatCounts([seat("1"), seat("2", { status: "SOLD", displayStatus: "SOLD" }), seat("3", { displayStatus: "HELD", hasLiveHold: true })]);
-    expect(c).toEqual({ AVAILABLE: 1, HELD: 1, SOLD: 1, BLOCKED: 0, RESERVE: 0, total: 3, sellable: 3 });
+    expect(c).toEqual({ AVAILABLE: 1, HELD: 1, SOLD: 1, BLOCKED: 0, RESERVE: 0, INVITATION: 0, total: 3, sellable: 3 });
+  });
+
+  it("counts invitation allocations separately and paid walk-ins as sold without allowing reopen", () => {
+    const invited=seat("1",{status:"BLOCKED",displayStatus:"BLOCKED",fieldKind:"INVITATION"});
+    const walkIn=seat("2",{status:"BLOCKED",displayStatus:"BLOCKED",fieldKind:"WALK_IN"});
+    expect(seatCounts([invited,walkIn])).toMatchObject({INVITATION:1,SOLD:1,BLOCKED:0,total:2,sellable:1});
+    expect(canChangeSeat(invited,"UNBLOCK").ok).toBe(false);
+    expect(canChangeSeat(walkIn,"UNBLOCK").ok).toBe(false);
   });
 
   it("refuses to change sold or held seats and only unblocks blocked seats", () => {
