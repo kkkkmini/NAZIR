@@ -103,8 +103,8 @@ it("records mismatched observed receipts without sale or duplicated review recor
  expect((await fx.state(a.body.orderId)).status).toBe("PENDING");
  const [counts]=await fx.q("SELECT (SELECT count(*)::int FROM payments WHERE order_id=$1) AS payments,(SELECT count(*)::int FROM admin_audit_logs WHERE target_id=$1 AND action='BANK_RECEIPT_REVIEW_REQUIRED') AS reviews",[a.body.orderId]);expect(counts).toMatchObject({payments:0,reviews:1});
  const review=await listTransferReceiptReviews(fx.q,a.body.orderId);
- expect(review).toMatchObject({hasMore:false,items:[{reason:"UNDERPAID",amountWon:"30000",allocation:"UNALLOCATED",receiptId:(result as {receiptId:string}).receiptId}]});
- expect(Object.keys(review.items[0]).sort()).toEqual(["allocation","amountWon","id","reason","receiptId","receivedAt","recordedAt","returnStatus","returnEligible"].sort());
+ expect(review).toMatchObject({hasMore:false,items:[{reason:"UNDERPAID",amountWon:"30000",allocation:"UNALLOCATED",reviewEligible:true,returnEligible:false,receiptId:(result as {receiptId:string}).receiptId}]});
+ expect(Object.keys(review.items[0]).sort()).toEqual(["allocation","amountWon","id","reason","receiptId","receivedAt","recordedAt","returnStatus","returnEligible","reviewEligible"].sort());
  expect(await listTransferReceiptReviews(fx.q,randomUUID())).toEqual({items:[],hasMore:false});
  const other=await fx.world({prices:[30000]});const otherSubject=await mkSubject(db,{subject_key_type:"KAKAO"});const otherPerson=await fx.person({subjectId:otherSubject.id,provider:"KAKAO"});
  const b=await createOrder({...fx.orderDeps(),allowManualTransfer:true},{sessionTokenHash:sha256Hex(otherPerson.token),bindingHash:sha256Hex(otherPerson.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:other.sessionId,sessionSeatIds:other.seats}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"}});
