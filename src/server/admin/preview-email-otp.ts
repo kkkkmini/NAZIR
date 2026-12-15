@@ -2,9 +2,20 @@
 import { createHmac } from 'node:crypto';
 import { rehearsalOperationsAllowed } from '../config/rehearsal-preview';
 import {manualTransferPreviewAllowed} from '../config/manual-transfer-preview';
-export interface PreviewEmailOtpConfig {account:string;recipient:string;apiKey:string;allowTestOperations?:boolean;manualTransferTest?:boolean;managed?:boolean;from?:string}
+import {protectedPhase1QaAllowed} from '../config/phase1-protected-qa';
+export interface PreviewEmailOtpConfig {account:string;recipient:string;apiKey:string;allowTestOperations?:boolean;manualTransferTest?:boolean;managed?:boolean;from?:string;protectedQa?:boolean}
 const ACCOUNT='director-preview@example.test';
 export function previewEmailOtpConfig(env:Record<string,string|undefined>):PreviewEmailOtpConfig|null {
+  if (protectedPhase1QaAllowed(env)) {
+    const recipient=env.NAZIR_PHASE1_QA_ADMIN_EMAIL?.trim().toLowerCase();
+    const apiKey=env.RESEND_API_KEY?.trim(),from=env.NAZIR_ADMIN_EMAIL_FROM?.trim();
+    if(env.NAZIR_ADMIN_STRICT_MFA!=="true"||env.NAZIR_ADMIN_EMAIL_OTP_ENABLED!=="true"||
+       !recipient||recipient.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)||recipient.endsWith(".test")||
+       !apiKey||apiKey==="disabled-manual-transfer-preview"||!from||
+       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)||from.toLowerCase().endsWith("@resend.dev"))return null;
+    // One explicitly enrolled QA operator. Email proof is NOT TOTP or public production authority.
+    return {account:recipient,recipient,apiKey,from,managed:true,protectedQa:true,manualTransferTest:true,allowTestOperations:true};
+  }
   const manual=manualTransferPreviewAllowed(env);
   if((!rehearsalOperationsAllowed(env)&&!manual)||env.NAZIR_ADMIN_STRICT_MFA!=='true'||env.NAZIR_ADMIN_EMAIL_OTP_ENABLED!=='true')return null;
   const recipient=env.NAZIR_ADMIN_EMAIL_OTP_RECIPIENT?.trim();const apiKey=env.RESEND_API_KEY?.trim();
@@ -17,18 +28,18 @@ export const MANAGED_EMAIL_PASSWORD="!managed-email-only-v1";
  * The verified sending identity must be configured separately from Resend's sandbox sender. */
 export function managedAccountsEnabled(env:Record<string,string|undefined>):boolean {
   const config=previewEmailOtpConfig(env);
-  return config?.manualTransferTest===true&&config.allowTestOperations===true&&env.NAZIR_ADMIN_PROFILE_EDIT_ENABLED==="true";
+  return !config?.protectedQa&&config?.manualTransferTest===true&&config.allowTestOperations===true&&env.NAZIR_ADMIN_PROFILE_EDIT_ENABLED==="true";
 }
 export function managedEmailEnabled(env:Record<string,string|undefined>):boolean {
   const base=previewEmailOtpConfig(env),from=env.NAZIR_ADMIN_EMAIL_FROM?.trim();
-  return !!base?.manualTransferTest&&base.allowTestOperations===true&&env.NAZIR_ADMIN_MANAGED_EMAIL_ENABLED==="true"&&!!from&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)&&!from.toLowerCase().endsWith("@resend.dev");
+  return !base?.protectedQa&&!!base?.manualTransferTest&&base.allowTestOperations===true&&env.NAZIR_ADMIN_MANAGED_EMAIL_ENABLED==="true"&&!!from&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)&&!from.toLowerCase().endsWith("@resend.dev");
 }
 export function resolvePreviewEmailOtp(env:Record<string,string|undefined>,email:string):PreviewEmailOtpConfig|null{
   const base=previewEmailOtpConfig(env);
   if(!base)return null;
   if(matchesPreviewEmail(email,base))return base;
   const address=email.trim().toLowerCase();
-  if(!managedEmailEnabled(env)||address===base.account||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)||address.endsWith(".test"))return null;
+  if(base.protectedQa||!managedEmailEnabled(env)||address===base.account||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)||address.endsWith(".test"))return null;
   return {...base,account:address,recipient:address,managed:true,from:env.NAZIR_ADMIN_EMAIL_FROM!.trim()};
 }
 export function previewEmailOtpForAccount(env:Record<string,string|undefined>,email:string):PreviewEmailOtpConfig|null{
@@ -74,5 +85,5 @@ export function previewMockOrderContactAllowed(env:Record<string,string|undefine
 /** Only the configured director in exact isolated manual transfer Preview. No production PII grant. */
 export function previewManualOrderContactAllowed(env:Record<string,string|undefined>,admin:{email:string;role:string}):boolean {
  const config=previewEmailOtpConfig(env);
- return !!config&&config.manualTransferTest===true&&config.allowTestOperations===true&&admin.role==="SUPER_ADMIN"&&admin.email===config.account;
+ return !!config&&!config.protectedQa&&config.manualTransferTest===true&&config.allowTestOperations===true&&admin.role==="SUPER_ADMIN"&&admin.email===config.account;
 }

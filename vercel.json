@@ -13,13 +13,5 @@
       "track-f/admin-seat-management": false,
       "track-f/field-operations": false
     }
-  },
-  "schedules": {
-    "manual-preview-expire-orders": {
-      "schedule": "*/15 * * * *",
-      "timezone": "Asia/Seoul",
-      "path": "/api/v1/internal/jobs/manual-preview",
-      "requestMethod": "GET"
-    }
   }
 }

@@ -1,3 +1,4 @@
+import {protectedPhase1QaAllowed} from "../config/phase1-protected-qa";
 import 'server-only';
 import { operationalEnvironment } from '../outbox/operational-config';
 import {resolveAdminAccess} from './auth-access';
@@ -12,7 +13,7 @@ import { parseMfaKey } from './mfa-secret';
 import type { AccountControlLimit } from './account-control';
 
 export function adminRouteDeps(request: Request): AdminRouteDeps & AccountControlLimit {
-  const raw=operationalEnvironment(process.env)!=='production'?process.env.NAZIR_ADMIN_MFA_KEY:undefined;
+  const raw=(operationalEnvironment(process.env)!=='production'||protectedPhase1QaAllowed(process.env))?process.env.NAZIR_ADMIN_MFA_KEY:undefined;
   let mfaKey:Buffer|undefined;
   if(raw){try{mfaKey=parseMfaKey(raw);}catch{/* Enrolled accounts fail closed on missing/invalid key. */}}
   return {

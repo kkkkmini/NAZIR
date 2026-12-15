@@ -1,3 +1,4 @@
+import {protectedPhase1QaAllowed} from "./phase1-protected-qa";
 import {isManualTransferPreviewBranch,manualTransferPreviewAllowed} from "./manual-transfer-preview";
 /**
  * Runtime configuration and provider stage guard.
@@ -256,6 +257,11 @@ export function loadRuntimeConfig(env: Env = process.env): RuntimeConfig {
   if(isManualTransferPreviewBranch(env)){
     if(!manualTransferPreviewAllowed(env))throw new ConfigError(["manual transfer Preview must use its exact isolated runtime database and explicit providers"]);
     return {runtimeEnv:"test",runtimeEnvAssumed:false,payment:{kind:"manual_transfer",stage:"SANDBOX",toss:null,methods:{enabled:[],cardCompanies:[]}},identity:{kind:"kakao",stage:"SANDBOX",nice:null},mockControlRoutesEnabled:false};
+  }
+  // The protected rehearsal uses production security checks and the isolated production DB,
+  // but the payment evidence remains synthetic. Public manual-transfer activation is separate.
+  if (protectedPhase1QaAllowed(env)) {
+    return {runtimeEnv:"production",runtimeEnvAssumed:false,payment:{kind:"manual_transfer",stage:"SANDBOX",toss:null,methods:{enabled:[],cardCompanies:[]}},identity:{kind:"kakao",stage:"LIVE",nice:null},mockControlRoutesEnabled:false};
   }
   const paymentRaw = read(env, "PAYMENT_PROVIDER") ?? defaultKind(runtimeEnv, "mock");
   const identityRaw = read(env, "IDENTITY_PROVIDER") ?? defaultKind(runtimeEnv, "mock");
