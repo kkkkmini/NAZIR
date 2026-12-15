@@ -151,6 +151,21 @@ export function loadSecurityConfig(env: Env, runtimeEnv: string): SecurityConfig
 }
 
 /**
+ * Customer and admin requests have independent exact origins in production.
+ * Preview/local retain their existing single-origin configuration. No wildcard
+ * or request-controlled origin is accepted; binding/session cookies stay host-only.
+ */
+export function loadAdminSecurityConfig(env: Env, runtimeEnv: string): SecurityConfig {
+  if (runtimeEnv !== "production") return loadSecurityConfig(env, runtimeEnv);
+  const customer = loadSecurityConfig(env, runtimeEnv);
+  const violations: string[] = [];
+  const origin = parseAppOrigin({ NAZIR_APP_ORIGIN: env.NAZIR_ADMIN_APP_ORIGIN }, runtimeEnv, violations);
+  if (violations.length || !origin || origin === customer.appOrigin)
+    throw new SecretConfigError(["NAZIR_ADMIN_APP_ORIGIN must be a distinct exact HTTPS origin"]);
+  return { appOrigin: origin, csrfKeys: customer.csrfKeys };
+}
+
+/**
  * Every keyring the server uses (A-043, A-044, A-045). Each has its own variables, and no key material may appear in
  * two of them (checked at startup, every environment).
  */

@@ -1,6 +1,6 @@
 import "server-only";
 import { getRuntimeConfig } from "../config/server-config";
-import { loadSecurityConfig, type SecurityConfig } from "../lib/secrets";
+import { loadSecurityConfig, loadAdminSecurityConfig, type SecurityConfig } from "../lib/secrets";
 
 let cached: SecurityConfig | null = null;
 
@@ -8,4 +8,10 @@ let cached: SecurityConfig | null = null;
 export function getSecurityConfig(): SecurityConfig {
   if (!cached) cached = loadSecurityConfig(process.env, getRuntimeConfig().runtimeEnv);
   return cached;
+}
+
+let adminCached: SecurityConfig | null = null;
+export function getAdminSecurityConfig(): SecurityConfig {
+  if (!adminCached) adminCached = loadAdminSecurityConfig(process.env, getRuntimeConfig().runtimeEnv);
+  return adminCached;
 }

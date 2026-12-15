@@ -14,6 +14,7 @@ import {
   assertDistinctKeyrings,
   assertStartupSecurityConfig,
   loadSecurityConfig,
+  loadAdminSecurityConfig,
   parseKeyring,
   type Keyring,
 } from "@/server/lib/secrets";
@@ -281,5 +282,28 @@ describe("Security configuration (fail-closed)", () => {
   it("readCookie ignores other cookies and similar names", () => {
     expect(readCookie(`x${BINDING_COOKIE}=a; ${BINDING_COOKIE}=b`, BINDING_COOKIE)).toBe("b");
     expect(readCookie(null, BINDING_COOKIE)).toBeNull();
+  });
+});
+
+
+describe("Production admin origin separation", () => {
+  const adminOrigin = "https://admin.example.com";
+  const env = { ...ENV, NAZIR_ADMIN_APP_ORIGIN: adminOrigin };
+  it("accepts only the configured origin for each mutation surface", () => {
+    const customer = loadSecurityConfig(env, "production");
+    const admin = loadAdminSecurityConfig(env, "production");
+    const token = issueCsrfToken(customer.csrfKeys, VALID_BIND);
+    const headers = (origin: string) => new Headers({ origin, "sec-fetch-site": "same-origin", "x-csrf-token": token });
+    expect(() => assertCsrf(headers(ORIGIN), customer.appOrigin, customer.csrfKeys, VALID_BIND)).not.toThrow();
+    expect(() => assertCsrf(headers(adminOrigin), admin.appOrigin, admin.csrfKeys, VALID_BIND)).not.toThrow();
+    expect(() => assertCsrf(headers(ORIGIN), admin.appOrigin, admin.csrfKeys, VALID_BIND)).toThrow();
+    expect(() => assertCsrf(headers(adminOrigin), customer.appOrigin, customer.csrfKeys, VALID_BIND)).toThrow();
+  });
+  it("fails closed on missing, identical, malformed or wildcard production admin origin", () => {
+    for (const value of [undefined, ORIGIN, "http://admin.example.com", "https://admin.example.com/path", "https://*.example.com"])
+      expect(() => loadAdminSecurityConfig({ ...ENV, NAZIR_ADMIN_APP_ORIGIN: value }, "production")).toThrow(SecretConfigError);
+  });
+  it("keeps the existing Preview origin", () => {
+    expect(loadAdminSecurityConfig(env, "test").appOrigin).toBe(ORIGIN);
   });
 });

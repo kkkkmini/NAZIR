@@ -1,7 +1,7 @@
 import 'server-only';
 import { operationalEnvironment } from '../outbox/operational-config';
 import {resolveAdminAccess} from './auth-access';
-import { getSecurityConfig } from '../identity/app-deps';
+import { getAdminSecurityConfig } from '../identity/app-deps';
 import { prismaTx } from '../identity/start-app-deps';
 import { ADMIN_ACTOR_DIMENSION } from "../rate-limit/service";
 import { getRateLimit } from '../rate-limit/app-deps';
@@ -17,7 +17,7 @@ export function adminRouteDeps(request: Request): AdminRouteDeps & AccountContro
   if(raw){try{mfaKey=parseMfaKey(raw);}catch{/* Enrolled accounts fail closed on missing/invalid key. */}}
   return {
     mfaKey,
-    security:getSecurityConfig,
+    security:getAdminSecurityConfig,
     tx:prismaTx,
     // Default-off deployed runtime. Strict MFA is opt-in for isolated integration Preview only.
     allowPasswordOnly: resolveAdminAccess(process.env,mfaKey!==undefined),
