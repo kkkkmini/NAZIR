@@ -1,4 +1,5 @@
 import { cache } from "react";
+import Link from "next/link";
 import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { STATE_LABEL } from "@/components/booking/session-labels";
 import { getBookingSessions } from "@/server/booking/get-booking-sessions";
@@ -43,25 +44,36 @@ export async function LandingSchedule() {
   }
   return (
     <div data-schedule="live">
-      <ul className="divide-y divide-rule border-t border-rule sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <ul className="grid grid-cols-3 divide-x divide-rule">
         {[...byDay.entries()].map(([day, list]) => {
           const date = new Date(list[0].startsAt);
           const weekday = weekdayFmt.format(date);
           return (
-            <li key={day} className="grid grid-cols-[minmax(3.75rem,auto)_minmax(0,1fr)] items-baseline gap-x-5 py-3.5 sm:block sm:px-4 sm:py-5 sm:first:pl-0 lg:px-7">
-              <p aria-label={day + " " + weekday} className="flex items-baseline gap-1.5 whitespace-nowrap text-sm font-semibold text-char-2">
-                <span className="text-lg font-bold tracking-tight tabular-nums sm:text-xl">{shortDayFmt.format(date).replace("/", ".")}</span>
-                <span>{weekday}</span>
+            <li key={day} className="min-w-0 px-1.5 first:pl-0 last:pr-0 sm:px-3">
+              <p aria-label={day + " " + weekday} className="mb-1 text-center text-xs font-medium tabular-nums text-char-2 sm:text-sm">
+                {shortDayFmt.format(date).replace("/", ".")} ({weekday})
               </p>
-              <ul className="flex flex-wrap items-baseline gap-x-4 gap-y-2 sm:mt-2 lg:gap-x-7">
-                {list.map((session) => (
-                  <li key={session.id} data-session-state={session.state} className="flex flex-col">
-                    <time dateTime={session.startsAt} className="text-xl leading-none font-bold tracking-tight tabular-nums text-char lg:text-[1.75rem]">
-                      {timeFmt.format(new Date(session.startsAt))}
-                    </time>
-                    {!session.sellable && <span className="mt-1 text-xs font-medium text-char-3">{STATE_LABEL[session.state]}</span>}
-                  </li>
-                ))}
+              <ul className="grid">
+                {list.map((session) => {
+                  const time = timeFmt.format(new Date(session.startsAt));
+                  return (
+                    <li key={session.id} data-session-state={session.state}>
+                      {session.sellable ? (
+                        <Link href={`/booking/seats?session=${encodeURIComponent(session.id)}`} prefetch={false}
+                          aria-label={`${day} ${weekday} ${time} 좌석 선택`}
+                          className="group flex min-h-11 items-center justify-center gap-1 rounded-sm px-1 text-sm font-semibold tabular-nums text-char underline decoration-char/30 underline-offset-4 transition-colors hover:bg-wash hover:decoration-char focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-char sm:text-[0.9375rem]">
+                          <time dateTime={session.startsAt}>{time}</time>
+                          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-3 shrink-0 text-char-3 group-hover:text-char"><path d="m6 4 4 4-4 4" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                        </Link>
+                      ) : (
+                        <div aria-label={`${day} ${weekday} ${time} ${STATE_LABEL[session.state]}`} className="flex min-h-11 flex-col items-center justify-center px-1 text-char-3">
+                          <time dateTime={session.startsAt} className="text-sm font-medium tabular-nums">{time}</time>
+                          <span className="text-center text-[0.625rem] leading-tight sm:text-xs">{STATE_LABEL[session.state]}</span>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </li>
           );

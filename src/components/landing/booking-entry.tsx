@@ -4,7 +4,8 @@ import { ChevronRightIcon } from "@/components/site/icons";
 import { devPreviewEnabled } from "@/server/dev/dev-preview";
 import type { BookingSessionView } from "@/server/booking/session-types";
 import { BookingCta, bookingButtonClass } from "./booking-cta";
-import { loadLandingSessions } from "./landing-schedule";
+import { loadLandingSessions, priceText } from "./landing-schedule";
+import { nazir } from "@/content/nazir";
 
 /**
  * A1 예매 시작 진입점 — 서버가 계산한 회차 판매 상태(R-E)로만 정한다.
@@ -49,4 +50,25 @@ function closedLabel(sessions: BookingSessionView[]): string {
   if (states.has("PAUSED")) return "판매 일시 중지";
   if ([...states].every((s) => s === "CLOSED" || s === "CANCELED")) return "판매 종료";
   return "현재 예매할 수 있는 회차가 없습니다";
+}
+
+/** Single interactive ticket-shaped shortcut. Prices and availability come from the same catalog as the hero. */
+export async function FloatingBookingEntry() {
+  await connection();
+  const r = await loadLandingSessions();
+  if (r?.kind !== "live" && !(r?.kind === "dev-fixture" && devPreviewEnabled())) return null;
+  const sellable = r.sessions.some(s => s.sellable);
+  if (!sellable) return null;
+  const price = r.kind === "live" ? priceText(r.prices) : null;
+  return (
+    <Link href="/booking" data-booking-state={r.kind === "live" ? "on-sale" : "dev-preview"} data-floating-booking
+      className="flex min-h-[3.75rem] w-full items-center gap-3 rounded-lg bg-[#171717] px-4 py-2.5 text-white shadow-[0_6px_22px_#00000029] transition-colors hover:bg-[#292929] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-char sm:px-5">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.6875rem] leading-tight text-white/70 sm:text-xs">{nazir.period ?? nazir.title}</span>
+        <span className="mt-1 block text-sm font-semibold leading-tight tabular-nums sm:text-base">{price ?? nazir.title}</span>
+      </span>
+      <span aria-hidden="true" className="h-8 w-px shrink-0 bg-white/25"/>
+      <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold sm:text-[0.9375rem]">예매하기<ChevronRightIcon className="size-4"/>{(r.kind==="dev-fixture"||r.testData)&&<span className="text-[0.5625rem] font-medium text-white/75">{r.kind==="dev-fixture"?"DEV":"TEST"}</span>}</span>
+    </Link>
+  );
 }

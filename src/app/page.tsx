@@ -2,7 +2,7 @@ import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BOOKING_NOTICE, BookingCta } from "@/components/landing/booking-cta";
-import { BookingEntry } from "@/components/landing/booking-entry";
+import { BookingEntry, FloatingBookingEntry } from "@/components/landing/booking-entry";
 import { FixedBookingBar } from "@/components/landing/fixed-booking-bar";
 import { LandingPrice, LandingSchedule } from "@/components/landing/landing-schedule";
 import { ProductionStories } from "@/components/landing/production-stories";
@@ -76,18 +76,18 @@ export default function Home() {
               ))}
               <Suspense fallback={null}><HeroPrice /></Suspense>
             </dl>
-            <div id="hero-booking-bar" className="mt-6 flex flex-wrap items-center gap-4 sm:mt-7">
-              <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
-              <a href="#schedule" className="text-sm font-semibold text-char underline underline-offset-4">회차 보기</a>
+            <div id="hero-booking-bar" className="mt-5 grid gap-4 sm:mt-6">
+              <section id="schedule" aria-labelledby="schedule-title" className="scroll-mt-28 border-t border-rule pt-3">
+                <h2 id="schedule-title" className="text-xs font-medium text-char-3">공연 일정</h2>
+                <div className="mt-2">
+                  <Suspense fallback={<div aria-busy="true" aria-label="공연 일정을 불러오는 중" className="h-[6.75rem]"/>}><LandingSchedule /></Suspense>
+                </div>
+              </section>
+              <div className="grid [&>*]:min-h-14 [&>*]:w-full">
+                <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
+              </div>
             </div>
-            <div className="mt-3"><Suspense fallback={null}><RuntimeBookingNotice /></Suspense></div>
-          </div>
-        </section>
-
-        <section id="schedule" aria-labelledby="schedule-title" className="scroll-mt-28 border-y border-rule py-6 sm:py-8">
-          <h2 id="schedule-title" className="text-xl font-bold tracking-tight text-char sm:text-2xl">공연 일정</h2>
-          <div className="mt-2.5">
-            <Suspense fallback={<div className="h-32 bg-wash" />}><LandingSchedule /></Suspense>
+            <div className="mt-2"><Suspense fallback={null}><RuntimeBookingNotice /></Suspense></div>
           </div>
         </section>
 
@@ -135,10 +135,10 @@ export default function Home() {
         </Section>
       </main>
       <SiteFooter tone="light" />
-      <div className="h-[calc(4.25rem+env(safe-area-inset-bottom,0px))] bg-wash" aria-hidden />
-      <FixedBookingBar targetId="hero-booking-bar" title={showName} cta={
-        <Suspense fallback={<BookingCta size="sm" label="예매 준비 중" />}><BookingEntry size="sm" /></Suspense>
-      } />
+      <div className="h-[calc(6rem+env(safe-area-inset-bottom,0px))] bg-wash" aria-hidden />
+      <FixedBookingBar targetId="hero-booking-bar">
+        <Suspense fallback={null}><FloatingBookingEntry /></Suspense>
+      </FixedBookingBar>
     </div>
   );
 }
