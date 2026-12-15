@@ -12,7 +12,7 @@ export function FixedBookingBar({ targetId, children }: { targetId: string; chil
     // Match the observer root margin so the mobile transition cannot miss its threshold.
     const update = () => setVisible(target.getBoundingClientRect().bottom <= 64);
     update();
-    if (!("IntersectionObserver" in window)) {
+    if (typeof window.IntersectionObserver !== "function") {
       window.addEventListener("scroll", update, { passive: true });
       window.addEventListener("resize", update);
       return () => { window.removeEventListener("scroll", update); window.removeEventListener("resize", update); };
