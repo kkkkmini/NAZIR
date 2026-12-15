@@ -21,7 +21,7 @@ export function MobileTicketPreview({ showTitle, startsAt, venue, items, cancele
   const current=found>=0?found:firstTicketIndex(tickets), ticket=tickets[current];
   const touchStart=useRef<{x:number;y:number}|null>(null);
   const selectedTab=useRef<HTMLButtonElement|null>(null);
-  useEffect(()=>{selectedTab.current?.scrollIntoView({block:"nearest",inline:"nearest"});},[current]);
+  useEffect(()=>{const tab=selectedTab.current, strip=tab?.parentElement;if(!tab||!strip)return;const a=tab.getBoundingClientRect(), b=strip.getBoundingClientRect();if(a.left<b.left)strip.scrollLeft+=a.left-b.left;else if(a.right>b.right)strip.scrollLeft+=a.right-b.right;},[current]);
   if(!ticket)return <p role="status" className="border-y border-rule py-6 text-sm text-char-2">확인 가능한 발권 티켓이 없습니다. 예매 상세에서 상태를 확인해 주세요.</p>;
   const used=ticket.ticketStatus==="USED", date=new Date(startsAt), parts=shortDate(date);
   const label=ticket.label.replace(/\s+/g,"");
