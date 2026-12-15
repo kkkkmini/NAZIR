@@ -9,14 +9,17 @@ export function FixedBookingBar({ targetId, children }: { targetId: string; chil
   useEffect(() => {
     const target = document.getElementById(targetId);
     if (!target) return;
-    const update = () => setVisible(target.getBoundingClientRect().bottom <= (window.matchMedia("(min-width: 768px)").matches ? 64 : 56));
+    // Match the observer root margin so the mobile transition cannot miss its threshold.
+    const update = () => setVisible(target.getBoundingClientRect().bottom <= 64);
     update();
     if (!("IntersectionObserver" in window)) {
       window.addEventListener("scroll", update, { passive: true });
       window.addEventListener("resize", update);
       return () => { window.removeEventListener("scroll", update); window.removeEventListener("resize", update); };
     }
-    const observer = new IntersectionObserver(update, { rootMargin: "-64px 0px 0px" });
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setVisible(!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 64));
+    }, { rootMargin: "-64px 0px 0px" });
     observer.observe(target);
     window.addEventListener("resize", update);
     return () => { observer.disconnect(); window.removeEventListener("resize", update); };
