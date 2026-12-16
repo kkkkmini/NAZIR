@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { connection } from "next/server";
-import { ChevronRightIcon } from "@/components/site/icons";
+import { BookingDialog } from "./booking-dialog";
 import { devPreviewEnabled } from "@/server/dev/dev-preview";
 import type { BookingSessionView } from "@/server/booking/session-types";
-import { BookingCta, bookingButtonClass } from "./booking-cta";
+import { BookingCta } from "./booking-cta";
 import { loadLandingSessions } from "./landing-schedule";
 
 /**
@@ -19,22 +18,14 @@ export async function BookingEntry({ size = "lg" }: { size?: "lg" | "sm" }) {
   if (r?.kind === "live" && r.sessions.length > 0) {
     if (r.sessions.some((s) => s.sellable)) {
       return (
-        <Link href="/booking" data-booking-state="on-sale" className={bookingButtonClass(size) + " bg-btn text-white hover:bg-btn-hover"}>
-          예매하기
-          <ChevronRightIcon className="h-4 w-4" />
-          {r.testData && <span className="ml-1 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">TEST</span>}
-        </Link>
+        <BookingDialog sessions={r.sessions} size={size} dev={false} testData={r.testData} />
       );
     }
     return <BookingCta size={size} label={closedLabel(r.sessions)} state="not-sellable" />;
   }
   if (r?.kind === "dev-fixture" && devPreviewEnabled()) {
     return (
-      <Link href="/booking" data-booking-state="dev-preview" className={bookingButtonClass(size) + " bg-btn text-white hover:bg-btn-hover"}>
-        예매하기
-        <ChevronRightIcon className="h-4 w-4" />
-        <span className="ml-1 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">DEV</span>
-      </Link>
+      <BookingDialog sessions={r.sessions} size={size} dev />
     );
   }
   return <BookingCta size={size} label={size === "sm" ? "예매 준비 중" : undefined} />;
