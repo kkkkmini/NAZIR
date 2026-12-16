@@ -1,5 +1,6 @@
 /** Strictly isolated Preview alternative; email is not a production MFA factor. */
 import { createHmac } from 'node:crypto';
+import { adminCan } from './session-policy';
 import { rehearsalOperationsAllowed } from '../config/rehearsal-preview';
 import {manualTransferPreviewAllowed} from '../config/manual-transfer-preview';
 import {protectedPhase1QaAllowed} from '../config/phase1-protected-qa';
@@ -28,18 +29,18 @@ export const MANAGED_EMAIL_PASSWORD="!managed-email-only-v1";
  * The verified sending identity must be configured separately from Resend's sandbox sender. */
 export function managedAccountsEnabled(env:Record<string,string|undefined>):boolean {
   const config=previewEmailOtpConfig(env);
-  return !config?.protectedQa&&config?.manualTransferTest===true&&config.allowTestOperations===true&&env.NAZIR_ADMIN_PROFILE_EDIT_ENABLED==="true";
+  return config?.manualTransferTest===true&&config.allowTestOperations===true&&env.NAZIR_ADMIN_PROFILE_EDIT_ENABLED==="true";
 }
 export function managedEmailEnabled(env:Record<string,string|undefined>):boolean {
   const base=previewEmailOtpConfig(env),from=env.NAZIR_ADMIN_EMAIL_FROM?.trim();
-  return !base?.protectedQa&&!!base?.manualTransferTest&&base.allowTestOperations===true&&env.NAZIR_ADMIN_MANAGED_EMAIL_ENABLED==="true"&&!!from&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)&&!from.toLowerCase().endsWith("@resend.dev");
+  return !!base?.manualTransferTest&&base.allowTestOperations===true&&env.NAZIR_ADMIN_MANAGED_EMAIL_ENABLED==="true"&&!!from&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)&&!from.toLowerCase().endsWith("@resend.dev");
 }
 export function resolvePreviewEmailOtp(env:Record<string,string|undefined>,email:string):PreviewEmailOtpConfig|null{
   const base=previewEmailOtpConfig(env);
   if(!base)return null;
   if(matchesPreviewEmail(email,base))return base;
   const address=email.trim().toLowerCase();
-  if(base.protectedQa||!managedEmailEnabled(env)||address===base.account||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)||address.endsWith(".test"))return null;
+  if(!managedEmailEnabled(env)||address===base.account||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)||address.endsWith(".test"))return null;
   return {...base,account:address,recipient:address,managed:true,from:env.NAZIR_ADMIN_EMAIL_FROM!.trim()};
 }
 export function previewEmailOtpForAccount(env:Record<string,string|undefined>,email:string):PreviewEmailOtpConfig|null{
@@ -72,6 +73,10 @@ export async function sendPreviewEmailOtp(config:PreviewEmailOtpConfig,recipient
 const TEST_ACTIONS=new Set(['SEAT_BLOCK','SEAT_UNBLOCK','REFUND_REQUEST','REFUND_WITHDRAW','REFUND_APPROVE','REFUND_RECORD','REFUND_VERIFY','REVIEW_GENERAL','AUDIT_READ']);
 export function previewEmailActionAllowed(c:PreviewEmailOtpConfig,role:string,action:string,requireMfa:boolean):boolean {
   if(action==='READ')return !requireMfa;
+  // Explicit protected Phase 1 business actions, still constrained by the role matrix.
+  if(c.protectedQa&&c.allowTestOperations&&c.manualTransferTest) {
+    return adminCan(role,action)&&(TEST_ACTIONS.has(action)||['BANK_RECEIPT_READ','BANK_RECEIPT_RECORD','BANK_RECEIPT_APPROVE','SALES_CONTROL'].includes(action));
+  }
   const transferAction=c.manualTransferTest===true&&['BANK_RECEIPT_READ','BANK_RECEIPT_RECORD','BANK_RECEIPT_APPROVE','SALES_CONTROL'].includes(action);
   return c.allowTestOperations===true&&role==='SUPER_ADMIN'&&(TEST_ACTIONS.has(action)||transferAction);
 }
