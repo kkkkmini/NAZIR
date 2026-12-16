@@ -38,20 +38,17 @@ export default function Home() {
     <div className="theme-a flex flex-1 flex-col">
       <SiteHeader tone="light" />
       <main className="mx-auto w-full max-w-[74rem] flex-1 px-5 pb-12 sm:px-8 lg:pb-20">
-        <section aria-label={showName} className="relative -mx-5 overflow-hidden bg-[#141414] sm:-mx-8">
-          <div className="mx-auto grid max-w-[64rem] items-center gap-4 px-5 py-5 sm:grid-cols-[1fr_1fr] sm:gap-10 sm:px-10 sm:py-9">
-            <div className="order-2 pb-8 text-white sm:order-1 sm:pb-0">
-              <p className="text-xs font-semibold tracking-[0.22em] text-white/65">{nazir.genre} · {nazir.producer}</p>
-              <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-6xl">{nazir.title}</h1>
-              <p className="mt-2 text-sm tracking-[0.25em] text-white/70">{nazir.titleLatin}</p>
-              <p className="mt-4 max-w-sm break-keep text-lg font-medium leading-relaxed">{nazir.tagline}</p>
-            </div>
-            <div className="relative order-1 mx-auto aspect-[1365/2048] w-full max-w-[13rem] sm:order-2 sm:max-w-[17rem]">
-              {nazir.posterUrl && <Image src={nazir.posterUrl} alt={showName + " 공연 포스터"} fill preload className="object-contain" sizes="(min-width:640px) 272px, 208px" />}
-            </div>
+        <section aria-label={showName} className="relative isolate -mx-5 overflow-hidden bg-[#101010] text-white sm:-mx-8">
+          <div aria-hidden="true" className="absolute inset-y-0 -right-[29%] left-[25%] -z-10 sm:right-0 sm:left-[32%]">
+            <Image src="/nazir/brand/c2-stage-poster.jpeg" alt="" fill preload className="object-cover object-[50%_27%] sm:object-[50%_23%]" sizes="(min-width: 640px) 68vw, 100vw" />
+            <div className="absolute inset-0" style={{background:"linear-gradient(90deg,#101010 0%,rgba(16,16,16,.65) 14%,transparent 59%),linear-gradient(0deg,#101010 0%,transparent 27%)"}} />
+          </div>
+          <div className="mx-auto flex min-h-[280px] max-w-[64rem] flex-col items-start justify-center px-5 pt-[30px] pb-[68px] sm:min-h-[365px] sm:px-0 sm:pt-[52px] sm:pb-[107px]">
+            <h1><Image src="/nazir/brand/c2-title.webp" alt="뮤지컬 나지르" width={440} height={219} className="h-auto w-[188px] brightness-0 invert sm:w-[264px]" priority /></h1>
+            <p className="mt-4 break-keep text-[23px] leading-[1.3] font-bold tracking-[-0.058em] sm:mt-5 sm:text-[34px]">그러던 어느 날,<br/>내 삶에 찾아온 노래</p>
           </div>
         </section>
-        <section id="hero-booking-bar" className="relative z-10 mx-auto -mt-7 mb-3 w-full max-w-[64rem] rounded-md border border-rule bg-paper p-4 sm:p-7">
+        <section id="hero-booking-bar" className="relative z-10 mx-auto -mt-9 mb-3 sm:-mt-10 w-full max-w-[64rem] rounded-md border border-rule bg-paper p-4 sm:p-7">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-xl font-bold tracking-tight text-char sm:text-2xl">티켓 예매</h2>
             <div className="text-lg font-bold tabular-nums text-char sm:text-2xl"><Suspense fallback={null}><LandingPrice /></Suspense></div>
