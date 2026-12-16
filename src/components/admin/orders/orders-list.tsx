@@ -14,7 +14,7 @@ import {Badge} from "../ui/primitives";
 import { ORDER_STATUS, labelOf } from "../model/labels";
 import { useAsync } from "../ui/hooks";
 import Link, { useAdminRouter } from "../ui/link";
-import { Callout, EmptyState, ErrorState, freshLabel, LoadingRows, PageHeader, Pagination, StaleNotice, StatusBadge } from "../ui/primitives";
+import { Callout, EmptyState, ErrorState, freshLabel, LoadingRows, PageHeader, Pagination, RefreshButton, StaleNotice, StatusBadge } from "../ui/primitives";
 import { oneOf, parseOffset, useQueryState } from "../ui/query-state";
 import { useSessionDirectory } from "../ui/sessions";
 
@@ -63,16 +63,6 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
       <PageHeader
         title="예매 관리"
         description={manualTransfer?"전체 예매를 조회하고 고객 문의에 대응합니다.":"이름·전화번호·예매번호로 찾고 상태·회차로 좁혀 봅니다."}
-        actions={
-          <>
-            <span className="adm-fresh" style={{ alignSelf: "center" }}>
-              {list.status === "loading" ? "조회 중…" : freshLabel(list.updatedAt)}
-            </span>
-            <button type="button" className="adm-btn" onClick={list.reload} disabled={list.status === "loading"}>
-              새로고침
-            </button>
-          </>
-        }
       />
       <div className="adm-finder">
         <div className="adm-finder-top">
@@ -138,7 +128,7 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
         />
       </div>
       
-      {list.data && <p className="adm-result-count" aria-live="polite">검색 결과 {list.data.items.length}{list.data.hasMore ? "+" : ""}건(이 페이지)</p>}
+      <div className="adm-list-toolbar">{list.data && <p className="adm-result-count" aria-live="polite">검색 결과 {list.data.items.length}{list.data.hasMore ? "+" : ""}건(이 페이지)</p>}<div className="adm-refresh-group"><span className="adm-fresh">{list.status === "loading" ? "조회 중…" : freshLabel(list.updatedAt)}</span><RefreshButton onClick={list.reload} disabled={list.status === "loading"}/></div></div>
       {draftError && <Callout tone="red">{draftError}</Callout>}
       <StaleNotice state={list} onRetry={list.reload} what="주문 목록" />
       {list.status === "error" && !list.data ? (
