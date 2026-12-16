@@ -1,9 +1,8 @@
-import Link from "next/link";
+import { BookingDialog } from "./booking-dialog";
 import { connection } from "next/server";
-import { ChevronRightIcon } from "@/components/site/icons";
 import { devPreviewEnabled } from "@/server/dev/dev-preview";
 import type { BookingSessionView } from "@/server/booking/session-types";
-import { BookingCta, bookingButtonClass } from "./booking-cta";
+import { BookingCta } from "./booking-cta";
 import { loadLandingSessions, priceText } from "./landing-schedule";
 import { nazir } from "@/content/nazir";
 
@@ -20,22 +19,14 @@ export async function BookingEntry({ size = "lg" }: { size?: "lg" | "sm" }) {
   if (r?.kind === "live" && r.sessions.length > 0) {
     if (r.sessions.some((s) => s.sellable)) {
       return (
-        <Link href="/booking" data-booking-state="on-sale" className={bookingButtonClass(size) + " bg-btn text-white hover:bg-btn-hover"}>
-          예매하기
-          <ChevronRightIcon className="h-4 w-4" />
-          {r.testData && <span className="ml-1 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">TEST</span>}
-        </Link>
+        <BookingDialog sessions={r.sessions} size={size} dev={false} testData={r.testData} />
       );
     }
     return <BookingCta size={size} label={closedLabel(r.sessions)} state="not-sellable" />;
   }
   if (r?.kind === "dev-fixture" && devPreviewEnabled()) {
     return (
-      <Link href="/booking" data-booking-state="dev-preview" className={bookingButtonClass(size) + " bg-btn text-white hover:bg-btn-hover"}>
-        예매하기
-        <ChevronRightIcon className="h-4 w-4" />
-        <span className="ml-1 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">DEV</span>
-      </Link>
+      <BookingDialog sessions={r.sessions} size={size} dev />
     );
   }
   return <BookingCta size={size} label={size === "sm" ? "예매 준비 중" : undefined} />;
@@ -61,14 +52,6 @@ export async function FloatingBookingEntry() {
   if (!sellable) return null;
   const price = r.kind === "live" ? priceText(r.prices) : null;
   return (
-    <Link href="/booking" data-booking-state={r.kind === "live" ? "on-sale" : "dev-preview"} data-floating-booking
-      className="flex min-h-[3.75rem] w-full items-center gap-3 rounded-lg bg-[#171717] px-4 py-2.5 text-white shadow-[0_6px_22px_#00000029] transition-colors hover:bg-[#292929] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-char sm:px-5">
-      <span className="min-w-0 flex-1">
-        <span className="block text-[0.6875rem] leading-tight text-white/70 sm:text-xs">{nazir.period ?? nazir.title}</span>
-        <span className="mt-1 block text-sm font-semibold leading-tight tabular-nums sm:text-base">{price ?? nazir.title}</span>
-      </span>
-      <span aria-hidden="true" className="h-8 w-px shrink-0 bg-white/25"/>
-      <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold sm:text-[0.9375rem]">예매하기<ChevronRightIcon className="size-4"/>{(r.kind==="dev-fixture"||r.testData)&&<span className="text-[0.5625rem] font-medium text-white/75">{r.kind==="dev-fixture"?"DEV":"TEST"}</span>}</span>
-    </Link>
+    <BookingDialog sessions={r.sessions} size="sm" dev={r.kind === "dev-fixture"} testData={r.kind === "live" && r.testData} floatingPrice={price ?? nazir.title} floatingPeriod={nazir.period ?? nazir.title} />
   );
 }
