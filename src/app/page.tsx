@@ -1,10 +1,10 @@
 import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { BOOKING_NOTICE, BookingCta } from "@/components/landing/booking-cta";
+import { BookingCta } from "@/components/landing/booking-cta";
 import { BookingEntry } from "@/components/landing/booking-entry";
 import { FixedBookingBar } from "@/components/landing/fixed-booking-bar";
-import { LandingPrice, LandingSchedule } from "@/components/landing/landing-schedule";
+import { LandingPrice } from "@/components/landing/landing-schedule";
 import { ProductionStories } from "@/components/landing/production-stories";
 import { SectionTabs } from "@/components/landing/section-tabs";
 import { ShowCast, ShowCreativeTeam } from "@/components/landing/show-people";
@@ -14,19 +14,12 @@ import { nazir } from "@/content/nazir";
 import { luminaArtHall } from "@/content/venue";
 import { manualTransferDevEnabled } from "@/server/booking/manual-transfer-customer";
 
-const facts = [
-  { label: "공연 기간", value: nazir.period },
-  { label: "공연장", value: nazir.venue },
-  { label: "관람 시간", value: nazir.runningTime },
-  { label: "관람 연령", value: nazir.ageRating },
-].filter(({ value }) => value);
-
 const tabs = [
-  { id: "about", label: "작품" },
+  { id: "about", label: "작품 소개" },
   { id: "credits", label: "출연진" },
   { id: "production", label: "제작기" },
   { id: "creative", label: "제작진" },
-  { id: "visit", label: "관람·예매" },
+  { id: "visit", label: "관람 안내" },
 ];
 
 const showName = `${nazir.genre} ${nazir.title}`;
@@ -40,55 +33,24 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-async function HeroPrice() {
-  const price = await LandingPrice();
-  return price && (
-    <div className="border-t border-rule pt-3">
-      <dt className="text-xs font-medium text-char-3">티켓 가격</dt>
-      <dd className="mt-1 text-sm font-semibold text-char sm:text-base">{price}</dd>
-    </div>
-  );
-}
-
 export default function Home() {
   return (
     <div className="theme-a flex flex-1 flex-col">
       <SiteHeader tone="light" />
       <main className="mx-auto w-full max-w-[74rem] flex-1 px-5 pb-12 sm:px-8 lg:pb-20">
-        <section aria-labelledby="show-title" className="grid items-center gap-5 py-6 sm:grid-cols-[minmax(0,.84fr)_minmax(0,1fr)] sm:gap-9 sm:py-12 lg:gap-16 lg:py-14">
-          <div className="relative mx-auto aspect-[1365/2048] w-full max-w-[15.5rem] overflow-hidden rounded-sm bg-char sm:max-w-[26rem]">
-            {nazir.posterUrl && (
-              <Image src={nazir.posterUrl} alt={`${showName} 포스터`} fill preload className="object-contain"
-                sizes="(min-width: 64rem) 26rem, (min-width: 40rem) 40vw, 15.5rem" />
-            )}
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-char-3">{nazir.genre} · {nazir.producer}</p>
-            <h1 id="show-title" className="mt-2 text-[2.75rem] leading-none font-bold tracking-tight text-char sm:text-6xl lg:text-7xl">{nazir.title}</h1>
-            <p className="mt-2 text-sm font-semibold tracking-[0.3em] text-char-3">{nazir.titleLatin}</p>
-            <p className="mt-5 max-w-[30rem] break-keep text-lg leading-relaxed font-medium text-char sm:text-xl lg:mt-6">{nazir.tagline}</p>
-            <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3">
-              {facts.map(({ label, value }) => (
-                <div key={label} className="border-t border-rule pt-3">
-                  <dt className="text-xs font-medium text-char-3">{label}</dt>
-                  <dd className="mt-1 break-keep text-sm font-semibold text-char sm:text-base">{value}</dd>
-                </div>
-              ))}
-              <Suspense fallback={null}><HeroPrice /></Suspense>
-            </dl>
-            <div id="hero-booking-bar" className="mt-6 flex flex-wrap items-center gap-4 sm:mt-7">
-              <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
-              <a href="#schedule" className="text-sm font-semibold text-char underline underline-offset-4">회차 보기</a>
-            </div>
-            <div className="mt-3"><Suspense fallback={null}><RuntimeBookingNotice /></Suspense></div>
+        <section aria-label={showName} className="relative -mx-5 overflow-hidden bg-[#141414] sm:-mx-8">
+          <div className="relative h-[20rem] sm:h-[25rem]">
+            {nazir.posterUrl && <Image src={nazir.posterUrl} alt={showName + " 공연 포스터"} fill preload className="object-cover object-center" sizes="100vw" />}
           </div>
         </section>
-
-        <section id="schedule" aria-labelledby="schedule-title" className="scroll-mt-28 border-y border-rule py-6 sm:py-8">
-          <h2 id="schedule-title" className="text-xl font-bold tracking-tight text-char sm:text-2xl">공연 일정</h2>
-          <div className="mt-2.5">
-            <Suspense fallback={<div className="h-32 bg-wash" />}><LandingSchedule /></Suspense>
+        <section id="hero-booking-bar" className="relative z-10 -mt-10 rounded-[4px] border border-rule bg-paper p-4 sm:p-8">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-char sm:text-2xl">티켓 예매</h1>
+            <div className="text-lg font-bold tabular-nums text-char sm:text-2xl"><Suspense fallback={null}><LandingPrice /></Suspense></div>
           </div>
+          <p className="mt-3 text-sm text-char-2"><strong className="text-char">{nazir.period}</strong><span className="mx-2 text-char-3">|</span>{nazir.venue}</p>
+          <p className="mt-1 text-xs text-char-3">{nazir.runningTime} · {nazir.ageRating}</p>
+          <div className="mt-5 [&>*]:w-full"><Suspense fallback={<BookingCta />}><BookingEntry /></Suspense></div>
         </section>
 
         <SectionTabs tabs={tabs} />
@@ -136,7 +98,7 @@ export default function Home() {
       </main>
       <SiteFooter tone="light" />
       <div className="h-[calc(4.25rem+env(safe-area-inset-bottom,0px))] bg-wash" aria-hidden />
-      <FixedBookingBar targetId="hero-booking-bar" title={showName} cta={
+      <FixedBookingBar targetId="hero-booking-bar" title={showName} price={<Suspense fallback={null}><LandingPrice /></Suspense>} cta={
         <Suspense fallback={<BookingCta size="sm" label="예매 준비 중" />}><BookingEntry size="sm" /></Suspense>
       } />
     </div>
@@ -160,11 +122,6 @@ const bookingNotes = [
   "결제 결과를 확인하는 동안에는 좌석이 보호되며, 다시 결제하지 않아도 됩니다.",
   "결제 완료 후 취소·환불은 취소·환불 규정에 따릅니다.",
 ];
-
-async function RuntimeBookingNotice() {
-  await connection();
-  return <p className="text-xs leading-relaxed text-char-3">{manualTransferDevEnabled(process.env) ? "좌석을 고른 뒤 카카오 계정으로 로그인합니다." : BOOKING_NOTICE}</p>;
-}
 
 async function RuntimeBookingGuide() {
   await connection();
