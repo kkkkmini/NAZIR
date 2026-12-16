@@ -4,7 +4,7 @@ import {encryptPii} from "../../../src/server/lib/crypto/pii";
 import type {Keyring} from "../../../src/server/lib/secrets";
 import type {SqlExecutor} from "../../../src/server/db/sql";
 const ring:Keyring={name:"test",currentVersion:"v1",keys:new Map([["v1",Buffer.alloc(32,1)]])};
-const grids=BACKUP_TABS.map((title,sheetId)=>({title,sheetId,gridProperties:{rowCount:100,columnCount:15}})).concat([{title:"비상 운영",sheetId:99,gridProperties:{rowCount:100,columnCount:15}}]);
+const grids=BACKUP_TABS.map<{title:string;sheetId:number;gridProperties:{rowCount:number;columnCount:number}}>((title,sheetId)=>({title,sheetId,gridProperties:{rowCount:100,columnCount:15}})).concat([{title:"비상 운영",sheetId:99,gridProperties:{rowCount:100,columnCount:15}}]);
 describe("operational backup",()=>{
  it("writes literal cells atomically and excludes manual tab",()=>{
  const tabs=BACKUP_TABS.map(name=>({name,rows:[["header"],["=IMPORTXML(1)"]]}));
