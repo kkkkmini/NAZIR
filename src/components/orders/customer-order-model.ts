@@ -77,3 +77,17 @@ export function bookingTicketHref(orderId: string, context: BookingReturn = {}):
 export function bookingTicketBackHref(orderId: string, context: BookingReturn = {}, dev = false): string {
   return context.from === "list" ? bookingListHref(context, dev) : bookingDetailHref(orderId, context);
 }
+
+/** The auditorium's labels may be localized; never invent a seat when parsing fails. */
+export function mobileSeat(label: string) {
+  const match = /^([A-J])\s*(?:열\s*)?(\d{1,2})\s*(?:번)?$/i.exec(label.trim());
+  if (!match) return { row: "—", number: "—", code: label };
+  const row = match[1].toUpperCase(), number = String(Number(match[2]));
+  return { row, number, code: row + number.padStart(2, "0") };
+}
+/** Stable display reference, not an admission credential. Includes void seats in the original ordering. */
+export function mobileTicketNumber(orderNumber: string, originalItems: readonly Item[], ticket: Item): string {
+  const ids = [...new Set(originalItems.map(item => item.seatId))].sort();
+  const index = ids.indexOf(ticket.seatId);
+  return index >= 0 ? orderNumber + "-" + String(index + 1).padStart(2, "0") : (ticket.ticketNumber ?? orderNumber);
+}
