@@ -1,4 +1,5 @@
 import { describe,expect,it } from "vitest";
+import { mobileSeat, mobileTicketNumber } from "@/components/orders/customer-order-model";
 import {customerOrderGroups,displayTickets,firstTicketIndex,orderSeatSummary,parseOrderFilter,ticketHref,bookingTab,selectBookingTab,bookingListHref,bookingDetailHref,bookingRefundPolicyHref,bookingRefundHref,bookingTicketHref,bookingTicketBackHref} from "@/components/orders/customer-order-model";
 import type {OrderListItem} from "@/server/orders/order-list-types";
 const items=[{seatId:"1",label:"E9",price:40000,ticketNumber:"T1",ticketStatus:"USED"},{seatId:"2",label:"E10",price:40000,ticketNumber:"T2",ticketStatus:"VOID"},{seatId:"3",label:"E11",price:40000,ticketNumber:"T3",ticketStatus:"ISSUED"},{seatId:"4",label:"E12",price:40000,ticketStatus:"ISSUED"}];
@@ -39,4 +40,17 @@ describe("customer booking wallet navigation",()=>{
    expect(bookingRefundPolicyHref("a/b",ctx)).toBe("/orders/a%2Fb/refund-policy?filter=active&page=2");
    expect(bookingRefundHref("a/b",{filter:"https://evil.example",page:"-1"})).toBe("/orders/a%2Fb/refund");
  });
+});
+
+describe("mobile ticket display", () => {
+  it("normalizes Korean and compact seat labels", () => {
+    expect(mobileSeat("C열 9번")).toEqual({row:"C",number:"9",code:"C09"});
+    expect(mobileSeat("C10").code).toBe("C10");
+    expect(mobileSeat("B 07").code).toBe("B07");
+    expect(mobileSeat("unknown").code).toBe("unknown");
+  });
+  it("keeps display references stable on reorder and partial cancellation", () => {
+    expect(mobileTicketNumber("NZ-1", items, items[2])).toBe("NZ-1-03");
+    expect(mobileTicketNumber("NZ-1", [...items].reverse(), items[2])).toBe("NZ-1-03");
+  });
 });
