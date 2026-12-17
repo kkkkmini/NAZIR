@@ -2,7 +2,7 @@ import type {SqlExecutor} from "../db/sql";
 import {AppError} from "../lib/errors";
 import {UUID,lockOrderForPayment,lockOrderPayments} from "../payments/tx-common";
 export type AmountReview={id:string;amountWon:string;returnedWon:string;returnPendingWon:string;revision:number;recordedAt:Date};
-export type AmountReviewInput={orderId:string;expectedId:string|null;action:"record";amountWon:number}|{orderId:string;expectedId:string;action:"claim_return"|"verify_return"};
+export type AmountReviewInput={orderId:string;expectedId:string|null;action:"record"|"correct";amountWon:number}|{orderId:string;expectedId:string;action:"claim_return"|"verify_return"};
 const invalid=()=>new AppError("VALIDATION_FAILED","확인한 입금액을 입력해 주세요.");
 const conflict=()=>new AppError("INVALID_STATE_TRANSITION","입금 기록 또는 주문 상태가 변경되었습니다. 다시 확인해 주세요.");
 export function parseAmountReview(raw:unknown):AmountReviewInput{
@@ -10,7 +10,7 @@ export function parseAmountReview(raw:unknown):AmountReviewInput{
  const x=raw as Record<string,unknown>,keys=Object.keys(x).sort().join(",");
  const {orderId,expectedId,action,amountWon}=x;
  if(typeof orderId!=="string"||!UUID.test(orderId)||!(expectedId===null||(typeof expectedId==="string"&&UUID.test(expectedId))))throw invalid();
- if(action==="record"&&keys==="action,amountWon,expectedId,orderId"&&typeof amountWon==="number"&&Number.isSafeInteger(amountWon)&&amountWon>=0)return {orderId,expectedId,action,amountWon};
+ if((action==="record"||action==="correct")&&keys==="action,amountWon,expectedId,orderId"&&typeof amountWon==="number"&&Number.isSafeInteger(amountWon)&&amountWon>=0)return {orderId,expectedId,action,amountWon};
  if((action==="claim_return"||action==="verify_return")&&keys==="action,expectedId,orderId"&&typeof expectedId==="string")return {orderId,expectedId,action};
  throw invalid();
 }
@@ -33,8 +33,10 @@ export async function saveAmountReview(tx:SqlExecutor,adminId:string,raw:unknown
  if((prior?.id??null)!==input.expectedId)throw conflict();
  let amount=BigInt(prior?.amountWon??allocated),returned=BigInt(prior?.returnedWon??0),pending=BigInt(prior?.returnPendingWon??0);
  const target=status==="PENDING"?locked.snapshot.totalAmount:allocated;
- if(input.action==="record"){
-  if(pending>zero||BigInt(input.amountWon)<amount||BigInt(input.amountWon)<returned+allocated)throw conflict();
+ if(input.action==="record"||input.action==="correct"){
+  if(pending>zero||BigInt(input.amountWon)<returned+allocated)throw conflict();
+  if(input.action==="record"&&BigInt(input.amountWon)<amount)throw conflict();
+  if(input.action==="correct"&&(!prior||BigInt(input.amountWon)>=amount))throw conflict();
   if(prior&&amount===BigInt(input.amountWon))return prior;
   amount=BigInt(input.amountWon);
  }else if(input.action==="claim_return"){
