@@ -12,6 +12,7 @@ import {readManualHealth} from "./manual-transfer-health";
 import {readManualCashReport,readManualMirrorStatus,manualCashCsv} from "./manual-transfer-cash";
 import {WORKLIST_JOINS,WORKLIST_FILTERS,readManualWorkCounts} from "./manual-transfer-worklist";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
+import {parseAmountReview,readAmountReview,saveAmountReview} from "../booking/manual-receipt-amount-review";
 import {requireAdminInTx} from "./session-store";
 import {csrf,failure,limitedText,response,token,unauthorized,unavailable,type AdminRouteDeps} from "./auth-route";
 export interface TransferAdminDeps extends AdminRouteDeps{
@@ -62,7 +63,7 @@ export async function handleTransferAdminQueue(request:Request,deps:TransferAdmi
  const result=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);if(!admin)return null;
  const rows=await tx<QueueRow>(`SELECT o.id,o.status,o.order_number,o.total_amount::text,o.deposit_due_at,o.hold_expires_at,o.deposit_reported_at,statement_timestamp() AS server_now,o.customer_name,o.customer_phone,o.deposit_sender_name,o.show_session_id,s.starts_at,
- (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count, ARRAY(SELECT st.seat_label FROM order_items i JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats st ON st.id=ss.seat_id WHERE i.order_id=o.id ORDER BY st.seat_label LIMIT 10) AS seat_labels, reviews.n AS review_count,reviews.unresolved AS unresolved_count,refunds.n AS refund_count,refunds.requested AS refund_requested,refunds.verifying AS refund_verifying,refunds.amount AS refund_amount,requests.n AS request_count,completed.at AS completed_at,
+ (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS seat_count, ARRAY(SELECT st.seat_label FROM order_items i JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats st ON st.id=ss.seat_id WHERE i.order_id=o.id ORDER BY st.seat_label LIMIT 10) AS seat_labels, reviews.n+CASE WHEN amount_review.id IS NULL THEN 0 ELSE 1 END AS review_count,reviews.unresolved+CASE WHEN (amount_review.id IS NOT NULL AND (o.status='PENDING' OR amount_review.pending>0 OR amount_review.amount-amount_review.returned>CASE WHEN o.paid_at IS NOT NULL THEN o.total_amount ELSE 0 END)) THEN 1 ELSE 0 END AS unresolved_count,refunds.n AS refund_count,refunds.requested AS refund_requested,refunds.verifying AS refund_verifying,refunds.amount AS refund_amount,requests.n AS request_count,completed.at AS completed_at,
  CASE WHEN o.status<>'PENDING' THEN 'CLOSED' WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END AS phase
  FROM orders o JOIN show_sessions s ON s.id=o.show_session_id
  ${WORKLIST_JOINS}
@@ -73,7 +74,8 @@ export async function handleTransferAdminQueue(request:Request,deps:TransferAdmi
  const items=rows.slice(0,Number(limit)).map(({customer_name,customer_phone,deposit_sender_name,...r})=>({...r,customerName:clear("orders.customer_name",customer_name),customerPhone:clear("orders.customer_phone",customer_phone),depositSenderName:clear("orders.deposit_sender_name",deposit_sender_name),contactVerified:false}));
  const receiptReviews=orderId!==null&&items.length===1?await listTransferReceiptReviews(tx,orderId):undefined;
  const requestIntakes=orderId!==null&&items.length===1?await listTransferIntakes(tx,orderId):undefined;
- return {items,limit:Number(limit),offset:Number(offset),hasMore:rows.length>Number(limit),...(receiptReviews?{receiptReviews}:{}),...(requestIntakes?{requestIntakes}:{})};
+ const amountReview=orderId!==null&&items.length===1?await readAmountReview(tx,orderId):null;
+ return {items,limit:Number(limit),offset:Number(offset),hasMore:rows.length>Number(limit),...(receiptReviews?{receiptReviews}:{}),...(requestIntakes?{requestIntakes,amountReview}:{})};
  });
  return result===null?unauthorized():response(result,200);
  }catch(e){return failure(e);}
@@ -272,13 +274,32 @@ export async function handleManualAttest(request:Request,deps:TransferAdminDeps)
  csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
  if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
  let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
- if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).sort().join(",")!=="amountWon,assertion,orderId")throw invalid();
- const {orderId,amountWon,assertion}=raw as Record<string,unknown>;
- if(typeof orderId!=="string"||!UUID.test(orderId)||typeof amountWon!=="number"||!Number.isSafeInteger(amountWon)||amountWon<=0||assertion!=="MATCHED_TIMELY_UNUSED_DEPOSIT")throw invalid();
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||!["amountWon,assertion,orderId","amountWon,assertion,orderId,reviewId"].includes(Object.keys(raw).sort().join(",")))throw invalid();
+ const {orderId,amountWon,assertion,reviewId}=raw as Record<string,unknown>;
+ if(typeof orderId!=="string"||!UUID.test(orderId)||typeof amountWon!=="number"||!Number.isSafeInteger(amountWon)||amountWon<=0||assertion!=="MATCHED_TIMELY_UNUSED_DEPOSIT"||(reviewId!==undefined&&(typeof reviewId!=="string"||!UUID.test(reviewId))))throw invalid();
  const data=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_APPROVE",deps.allowPasswordOnly,true);if(!admin)return null;
  const recorder=await requireAdminInTx(tx,session,"BANK_RECEIPT_RECORD",deps.allowPasswordOnly,true);if(!recorder||recorder.id!==admin.id)return null;
- return attestManualReceiptInTx(tx,admin.id,orderId,deps.accountAlias(),amountWon);
+ return attestManualReceiptInTx(tx,admin.id,orderId,deps.accountAlias(),amountWon,typeof reviewId==="string"?reviewId:undefined);
+ });
+ return data===null?unauthorized():response(data,200);
+ }catch(e){return failure(e);}
+}
+
+export async function handleAmountReview(request:Request,deps:TransferAdminDeps):Promise<Response>{
+ try{
+ if(!deps.enabled()||!deps.allowPasswordOnly)return unavailable();
+ if(request.method!=="POST")throw invalid();
+ csrf(request,deps);const session=token(request);if(!isValidToken(session))return unauthorized();
+ if((request.headers.get("content-type")??"").split(";")[0].trim().toLowerCase()!=="application/json")throw invalid();
+ let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
+ const input=parseAmountReview(raw);
+ const data=await deps.tx(async tx=>{
+ const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_RECORD",deps.allowPasswordOnly,true);if(!admin)return null;
+ if(input.action==="claim_return"||input.action==="verify_return"){
+ const actor=await requireAdminInTx(tx,session,input.action==="claim_return"?"REFUND_APPROVE":"REFUND_VERIFY",deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
+ }
+ return saveAmountReview(tx,admin.id,input);
  });
  return data===null?unauthorized():response(data,200);
  }catch(e){return failure(e);}

@@ -14,7 +14,7 @@ import { formatDateTime } from "../model/format";
 import { AUDIT_ACTION, SALES_STATUS, SEAT_STATUS, labelOf, textOf } from "../model/labels";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
-import { Callout, EmptyState, ErrorState, PageHeader } from "../ui/primitives";
+import { Callout, EmptyState, ErrorState, PageHeader , RefreshButton} from "../ui/primitives";
 import { parseOffset, useQueryState } from "../ui/query-state";
 
 const TARGET_LABEL: Record<string, string> = {
@@ -96,7 +96,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
 
   return (
     <>
-      {!embedded&&<><PageHeader title="작업 기록" actions={<button type="button" className="adm-btn" onClick={list.reload}>새로고침</button>} /><SettingsTabs /></>}
+      {!embedded&&<><PageHeader title="작업 기록" actions={<RefreshButton onClick={list.reload}/>} /><SettingsTabs /></>}
       <div className="adm-settings-audit" data-embedded={embedded}>
       <div className="adm-settings-auditTop">
         <div className="adm-settings-auditHeading">
@@ -104,7 +104,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
           <div className="adm-settings-auditActions">
             {hasFilters&&<button className="adm-settings-auditReset" type="button" onClick={reset}>초기화</button>}
             <button type="button" className="adm-settings-auditIcon" aria-label={searchOpen?"검색 닫기":"기록 검색"} aria-expanded={searchOpen} onClick={()=>{if(searchOpen){setDraft("");qs.set({q:null});}setSearchOpen(v=>!v);}}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button>
-            <button type="button" className="adm-settings-auditIcon" aria-label="작업 기록 새로고침" title="새로고침" onClick={()=>{list.reload();directory.reload();}}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
+            <RefreshButton label="작업 기록 새로고침" onClick={()=>{list.reload();directory.reload();}}/>
           </div>
         </div>
         {searchOpen&&<div className="adm-settings-auditSearch"><SearchField label="작업 기록 검색" placeholder="예매번호, 작업 내용 검색" value={draft} onChange={v=>setDraft(v.slice(0,60))} onSubmit={submit} onClear={()=>{setDraft("");qs.set({q:null});}}><button type="submit" className="adm-settings-searchSubmit" aria-label="검색 실행">검색</button></SearchField></div>}

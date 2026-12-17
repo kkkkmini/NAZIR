@@ -7,7 +7,7 @@ import {useAsync} from "../ui/hooks";
 import { formatDateTime, formatSessionTime, percent } from "../model/format";
 import { SALES_STATUS } from "../model/labels";
 import Link from "../ui/link";
-import { ConfirmDialog, useToast, Callout, EmptyState, ErrorState, freshLabel, LoadingRows, PageHeader, StaleNotice, StatusBadge } from "../ui/primitives";
+import { ConfirmDialog, useToast, Callout, EmptyState, ErrorState, freshLabel, LoadingRows, PageHeader, StaleNotice, StatusBadge , RefreshButton} from "../ui/primitives";
 import { useSessionDirectory, type SessionEntry } from "../ui/sessions";
 import { SessionMeter, sessionHot, SOLDOUT_SOON_NOTE } from "./session-stats";
 
@@ -28,9 +28,7 @@ export function ShowsView({manualTransfer=false}:{manualTransfer?:boolean}={}) {
         title="회차 관리"
         description={`회차별 좌석 현황과 판매 설정을 확인합니다.${dir.updatedAt ? ` · ${freshLabel(dir.updatedAt)}` : ""}`}
         actions={
-          <button type="button" className="adm-btn" onClick={()=>{dir.reload();control.reload();}} disabled={dir.status === "loading"}>
-            {dir.status === "loading" ? "갱신 중…" : "새로고침"}
-          </button>
+          <RefreshButton onClick={()=>{dir.reload();control.reload();}} disabled={dir.status === "loading"}/>
         }
       />
       {manualTransfer&&control.status==="error"&&<ErrorState error={control.error} onRetry={control.reload} title="판매 설정을 불러오지 못했습니다"/>}

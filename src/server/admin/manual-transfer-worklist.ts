@@ -1,6 +1,7 @@
 import type {SqlExecutor} from "../db/sql";
 /** Shared worklist definition: each count is a number of orders, not payments or tickets. */
-export const WORKLIST_JOINS=` CROSS JOIN LATERAL (SELECT count(DISTINCT l.after_data->>'receiptId')::int AS n,
+export const WORKLIST_JOINS=` LEFT JOIN LATERAL (SELECT l.id,(l.after_data->>'amountWon')::bigint AS amount,(l.after_data->>'returnedWon')::bigint AS returned,(l.after_data->>'returnPendingWon')::bigint AS pending FROM admin_audit_logs l WHERE l.target_type='ORDER' AND l.target_id=o.id AND l.action='MANUAL_RECEIPT_AMOUNT_REVIEWED' ORDER BY (l.after_data->>'revision')::int DESC LIMIT 1) amount_review ON true
+ CROSS JOIN LATERAL (SELECT count(DISTINCT l.after_data->>'receiptId')::int AS n,
  count(DISTINCT l.after_data->>'receiptId') FILTER(WHERE NOT EXISTS(SELECT 1 FROM admin_audit_logs v WHERE v.target_type='BANK_RECEIPT' AND v.action='BANK_EXCEPTION_RETURN_VERIFIED' AND v.target_id::text=l.after_data->>'receiptId' AND v.after_data->>'orderId'=o.id::text)
  AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.bank_receipt_id::text=l.after_data->>'receiptId'))::int AS unresolved
  FROM admin_audit_logs l WHERE l.target_type='ORDER' AND l.target_id=o.id AND l.action='BANK_RECEIPT_REVIEW_REQUIRED') reviews
@@ -12,12 +13,13 @@ export const WORKLIST_JOINS=` CROSS JOIN LATERAL (SELECT count(DISTINCT l.after_
  CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM admin_audit_logs l WHERE l.target_type='ORDER' AND l.target_id=o.id AND l.action='MANUAL_TRANSFER_REQUEST_RECEIVED') requests
  CROSS JOIN LATERAL (SELECT greatest(o.paid_at,CASE WHEN o.status IN ('CANCELED','EXPIRED') THEN o.closed_at END,refunds.last_completed,
  (SELECT max(v.created_at) FROM admin_audit_logs v WHERE v.target_type='BANK_RECEIPT' AND v.action='BANK_EXCEPTION_RETURN_VERIFIED' AND v.after_data->>'orderId'=o.id::text)) AS at) completed`;
+export const AMOUNT_REVIEW_UNRESOLVED="amount_review.id IS NOT NULL AND (o.status='PENDING' OR amount_review.pending>0 OR amount_review.amount-amount_review.returned>CASE WHEN o.paid_at IS NOT NULL THEN o.total_amount ELSE 0 END)";
 export const WORKLIST_FILTERS={
  pending:"o.status='PENDING'",
- reported:"o.status='PENDING' AND o.deposit_reported_at IS NOT NULL AND reviews.unresolved=0",
+ reported:"o.status='PENDING' AND o.deposit_reported_at IS NOT NULL AND reviews.unresolved=0 AND amount_review.id IS NULL",
  due:"o.status='PENDING' AND o.deposit_reported_at IS NULL AND o.hold_expires_at<=statement_timestamp()",
- exceptions:"reviews.n>0",
- unresolved:"reviews.unresolved>0",
+ exceptions:"reviews.n>0 OR amount_review.id IS NOT NULL",
+ unresolved:"reviews.unresolved>0 OR ("+AMOUNT_REVIEW_UNRESOLVED+")",
  refunds:"refunds.n>0",
  requests:"requests.n>0",
  completed:"completed.at >= ((statement_timestamp() AT TIME ZONE 'Asia/Seoul')::date::timestamp AT TIME ZONE 'Asia/Seoul')"

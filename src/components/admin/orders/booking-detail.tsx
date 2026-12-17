@@ -11,7 +11,7 @@ import { labelOf, REFUND_STATUS, TICKET_STATUS } from "../model/labels";
 import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
 import Link from "../ui/link";
-import { Callout, ErrorState, LoadingBlock, PageHeader, StatusBadge, useToast } from "../ui/primitives";
+import { Callout, ErrorState, LoadingBlock, PageHeader, StatusBadge, useToast , RefreshButton} from "../ui/primitives";
 import { useQueryState } from "../ui/query-state";
 import { useSessionDirectory } from "../ui/sessions";
 import { BookingStateBadge, FLAG_LABEL } from "./booking-search";
@@ -90,9 +90,7 @@ export function BookingDetailView() {
         }
         actions={
           <>
-            <button type="button" className="adm-btn" onClick={r.reload} disabled={r.status === "loading"}>
-              새로고침
-            </button>
+            <RefreshButton onClick={r.reload} disabled={r.status === "loading"}/>
             {canRefund && paid && issued.length > 0 && (
               <button type="button" className="adm-btn adm-btn-primary" onClick={() => setDialog({ kind: "refund" })}>
                 취소·환불
