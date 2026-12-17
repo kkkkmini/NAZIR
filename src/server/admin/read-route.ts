@@ -21,7 +21,9 @@ export async function handleAdminRead(request:Request,deps:AdminReadDeps,target:
     const data=await deps.tx(async tx=>{
       const admin=await requireAdminInTx(tx,sessionToken,'READ',deps.allowPasswordOnly);if(!admin)return null;
       const showMockContact=target.kind==='orders'&&previewMockOrderContactAllowed(process.env,admin);
-      const showManualContact=target.kind==="orders"&&previewManualOrderContactAllowed(process.env,admin);
+      // Active staff and super admins with READ permission need manual booking contact details.
+      // This does not grant PII_REVEAL or access to refund accounts or legacy PG contact data.
+      const showManualContact=target.kind==="orders";
       if(target.kind==='seats')return adminSessionSeats(tx,target.id);
       if(target.id!==undefined)return adminDetail(tx,target.kind as Exclude<ListKind,'refunds'>,target.id,deps.piiKeys,showMockContact,showManualContact);
       return listAdmin(tx,target.kind,parseList(target.kind,new URL(request.url).searchParams),deps.piiKeys,showMockContact,showManualContact);

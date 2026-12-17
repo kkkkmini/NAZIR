@@ -48,7 +48,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
    </div>}
   </div>
   <div className="adm-order-split"><div className="adm-order-main"><section className="adm-order-identity" aria-label="예매자 및 공연 정보">   <div className="adm-order-person-show">
-    <div><h2>예매자</h2><div className="adm-order-person">{(me.role==="SUPER_ADMIN"?contact?.name:null)??o.customerName??"—"}</div><div className="adm-order-contact">{(me.role==="SUPER_ADMIN"?contact?.phone:null)??o.customerPhone??"—"}</div></div>
+    <div><h2>예매자</h2><div className="adm-order-person">{o.contactUnmasked?o.customerName??"—":contact?.name??o.customerName??"—"}</div><div className="adm-order-contact">{o.contactUnmasked?o.customerPhone??"—":contact?.phone??o.customerPhone??"—"}</div></div>
     <div><h2>공연 정보</h2><b className="adm-order-show">{showTitle}</b><p>{sessionLabel}</p></div>
    </div>
 </section>  <section className="adm-order-section" aria-label="예매 좌석 및 티켓">
