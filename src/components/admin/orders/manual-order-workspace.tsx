@@ -13,10 +13,10 @@ import {ManualRefundPanel} from "./manual-refund-panel";
 import {manualStatus} from "../model/manual-order-ux";
 import {useAdminSession} from "../shell/session";
 
-export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,refreshKey}:{order:OrderDetail;sessionLabel:string;showTitle:string;from:string;focusRefund:string|null;onChanged:()=>void;refreshKey:number|null}){
+export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,refreshKey,openReceipt=false}:{order:OrderDetail;sessionLabel:string;showTitle:string;from:string;focusRefund:string|null;onChanged:()=>void;refreshKey:number|null;openReceipt?:boolean}){
  const {me}=useAdminSession();
  const [menu,setMenu]=useState(false);
- const [exceptionOpen,setExceptionOpen]=useState(false),[intakeOpen,setIntakeOpen]=useState(false),[prepareOpen,setPrepareOpen]=useState(false);
+ const [exceptionOpen,setExceptionOpen]=useState(openReceipt),[intakeOpen,setIntakeOpen]=useState(false),[prepareOpen,setPrepareOpen]=useState(false);
  const [payer,setPayer]=useState<string|null>(null);
  const status=manualStatus(o),payments=o.payments.filter(p=>p.status==="SUCCEEDED"&&p.provider==="MANUAL_TRANSFER"&&p.role==="PRIMARY");
  const paid=sumAmounts(payments.map(p=>p.approvedAmount)),refunded=sumAmounts(payments.map(p=>p.refundedAmount));
@@ -70,7 +70,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
     </dl>
    </div>
   {pending&&!o.depositReportedAt&&deadline&&o.serverNow&&<div className="adm-order-workline"><div><b>{status.label==="입금 대기"?"입금 기한까지":"입금 완료 요청 기한까지"}</b><small>{formatDateTime(deadline,true)}</small></div><HoldCountdown key={o.id+":"+deadline} expiresAt={deadline} serverNow={o.serverNow} onExpired={onChanged}/></div>}
-  <ManualTransferPanel orderId={o.id} sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} onChanged={onChanged} refreshKey={refreshKey} exceptionOpen={exceptionOpen} setExceptionOpen={setExceptionOpen} intakeOpen={intakeOpen} setIntakeOpen={setIntakeOpen} onPayer={setPayer} approvedAmount={paid} approvedAt={payments[0]?.approvedAt??null}/>
+  <ManualTransferPanel orderId={o.id} sessionId={o.sessionId} sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} onChanged={onChanged} refreshKey={refreshKey} exceptionOpen={exceptionOpen} setExceptionOpen={setExceptionOpen} intakeOpen={intakeOpen} setIntakeOpen={setIntakeOpen} onPayer={setPayer} approvedAmount={paid} approvedAt={payments[0]?.approvedAt??null}/>
 {refundPanel}</aside></div>
  </div>;
 }

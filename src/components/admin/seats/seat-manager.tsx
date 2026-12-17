@@ -188,7 +188,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
       {orderId && booking.data && (
         <div className="adm-from-booking" role="status">
           <span>
-            예매 <b className="mono">{booking.data.orderNumber}</b>{" "}
+            예매 <b className="adm-order-id">{booking.data.orderNumber}</b>{" "}
             {pick === null
               ? "— 이 회차의 예매가 아니어서 좌석을 선택하지 않았습니다."
               : pick.length === 0
@@ -417,7 +417,7 @@ function SeatOwner({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: st
   return (
     <div className="adm-owner">
       <div>
-        <b>{o.name}</b> · <span className="mono">{o.orderNumber}</span>
+        <b>{o.name}</b> · <span className="adm-order-id">{o.orderNumber}</span>
       </div>
       <div className="adm-row" style={{ gap: 6, marginTop: 8, flexWrap: "wrap" }}>
         <Link className="adm-btn adm-btn-sm" href={`/admin/orders/${o.orderId}?from=${encodeURIComponent(`/admin/seats?session=${sessionId}`)}`}>
@@ -502,7 +502,7 @@ function SeatBookingInfo({ seat, seats, sessionId, onExpired }: { seat: AdminSea
     </div>}
     <div className="adm-seat-booking-person"><span className="muted">예매자</span><strong>{o.customerName ?? "—"}</strong><span>{o.customerPhone ?? "—"}</span></div>
     <dl className="adm-dl adm-seat-booking-fields">
-      <dt>예매번호</dt><dd className="mono">{o.orderNumber}</dd>
+      <dt>예매번호</dt><dd className="adm-order-id">{o.orderNumber}</dd>
       <dt>예매 좌석</dt><dd>{summary.labels.join(", ")} · 총 {summary.labels.length}매</dd>
       <dt>예매 일시</dt><dd>{formatDateTime(o.createdAt)}</dd>
       {held ? <><dt>총 예매 금액</dt><dd>{formatWon(o.totalAmount)}</dd></> : <><dt>결제 완료</dt><dd>{formatDateTime(o.paidAt)}</dd><dt>좌석 가격</dt><dd>{formatWon(seat.price)}</dd><dt>티켓 상태</dt><dd>{summary.ticketStatus === "ISSUED" ? "발권 완료" : summary.ticketStatus === "USED" ? "사용 완료" : summary.ticketStatus ? (TICKET_STATUS[summary.ticketStatus]?.label ?? summary.ticketStatus) : "확인 필요"}</dd></>}
