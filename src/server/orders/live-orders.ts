@@ -89,7 +89,7 @@ export async function getLiveOrderDetail(orderId: string): Promise<OrderDetailRe
     const deps = bookingTxDeps();
     const o = await getOrder(deps, c, orderId, piiKeys, true);
     let confirmation: OrderDetailView["confirmation"] = null;
-    if (o.status === "PAID") {
+    if (o.status === "PAID" && !(o.paymentMode === "MANUAL_TRANSFER" && o.items.length > 0 && o.items.every(i => i.ticketStatus === "VOID"))) {
       const conf = await getConfirmation(deps, c, orderId, piiKeys);
       if (conf.confirmation) {
         confirmation = {

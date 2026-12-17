@@ -9,8 +9,6 @@ import { STATE_LABEL } from "@/components/booking/session-labels";
 import { SessionRedirect } from "@/components/seats/session-redirect";
 import { DevNote } from "@/components/site/dev-note";
 import { nazir } from "@/content/nazir";
-import { connection } from "next/server";
-import { catalogSource } from "@/server/catalog/catalog-source";
 import { getSeatMap } from "@/server/seats/get-seat-map";
 
 export const metadata: Metadata = { title: "좌석 선택 | 뮤지컬 〈나지르〉 | NAZIR" };
@@ -26,13 +24,8 @@ export default function SeatsPage(props: PageProps<"/booking/seats">) {
     <div className="theme-a flex flex-1 flex-col">
       <RuntimeBookingStepHeader current={2} showTitle={nazir.title} tone="light" />
       <main className="flex-1">
-        <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
-          <div className="flex flex-col gap-1.5">
-            <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">좌석 선택</h1>
-            <Suspense fallback={<p className="text-sm text-char-2">&nbsp;</p>}>
-              <SeatsSubtitle />
-            </Suspense>
-          </div>
+        <div className="mx-auto flex max-w-[77.5rem] flex-col gap-3 px-5 py-5 sm:px-8 md:gap-6 md:py-10">
+          <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">좌석 선택</h1>
           <Suspense fallback={<CustomerLoading label="좌석 정보를 불러오는 중"/>}>
             <SeatsLoader searchParams={props.searchParams} />
           </Suspense>
@@ -40,12 +33,6 @@ export default function SeatsPage(props: PageProps<"/booking/seats">) {
       </main>
     </div>
   );
-}
-
-/** 부제: 실제 공개 좌석(조회 전용)이면 조회 안내, 개발용 확보 시뮬레이션이면 기존 문구. 출처 규칙은 catalog-source.ts. */
-async function SeatsSubtitle() {
-  await connection();
-  return <p className="text-sm text-char-2">{manualTransferDevEnabled(process.env)?"원하는 좌석을 선택한 뒤 예매를 진행해 주세요. 주문을 생성하기 전에는 좌석이 확보되지 않습니다.":"원하는 좌석을 고른 뒤 본인인증을 마치면 좌석이 바로 확보됩니다."}</p>;
 }
 
 async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking/seats">["searchParams"] }) {

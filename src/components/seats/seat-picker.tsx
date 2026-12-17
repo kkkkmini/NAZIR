@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { holdSeatsAction } from "@/app/booking/seats/actions";
-import { formatWon, fullFmt } from "@/components/booking/format";
+import { formatWon, fullFmt, monthDayFmt, weekdayFmt, timeFmt } from "@/components/booking/format";
 import { HOLD_SIMULATIONS, type HoldSeatsResult, type HoldSimulation, type QuotaView, type SeatView } from "@/server/seats/seat-types";
 import { createOrder } from "./order-api";
 import { SeatLegend, SeatMap } from "./seat-map";
@@ -224,6 +224,9 @@ export function SeatPicker(props: SeatPickerProps) {
   const noQuota = remaining <= 0;
   const liveBlocked = Boolean(live) && (!liveSeats.sellable || liveSeats.layoutError !== null);
   const when = fullFmt.format(new Date(sessionStartsAt));
+  const date = new Date(sessionStartsAt);
+  const shortWhen = `${monthDayFmt.format(date)} (${weekdayFmt.format(date)}) · ${timeFmt.format(date)}`;
+  const prices = [...new Set(seats.map(seat => seat.price))].sort((a,b)=>a-b);
   const summaryLine =
     selected.length === 0 ? "" : selected.length === 1 ? selected[0].label : `${selected[0].label} 외 ${selected.length - 1}석`;
   // 사전 안내(서버 판단은 그대로): 진행 중 주문이 있거나, 더 고를 수 있는 좌석이 없을 때
@@ -279,7 +282,7 @@ export function SeatPicker(props: SeatPickerProps) {
         (size === "lg" ? "min-h-[3.25rem] w-full px-6 text-base" : "min-h-12 px-6 text-[0.9375rem]")
       }
     >
-      {props.manualTransfer?"선택한 좌석 예매하기":needsIdentity ? "본인인증하고 좌석 확보" : pending ? "좌석 확보 중…" : "좌석 확보"}
+      {props.manualTransfer?(size === "sm" ? "예매하기 →" : "선택한 좌석 예매하기"):needsIdentity ? "본인인증하고 좌석 확보" : pending ? "좌석 확보 중…" : "좌석 확보"}
       {dev && !pending && <span className="ml-2 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">DEV</span>}
     </button>
     );
@@ -288,15 +291,15 @@ export function SeatPicker(props: SeatPickerProps) {
     <div className="pb-[calc(8rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_21rem] lg:border-t-2 lg:border-char">
         {/* 좌석 배치 */}
-        <div className="flex min-w-0 flex-col gap-6 lg:border-r lg:border-rule lg:py-8 lg:pr-12">
-          <div className="flex flex-col gap-1.5 border-b border-rule pb-4 lg:pb-5">
+        <div className="flex min-w-0 flex-col gap-3 md:gap-5 lg:border-r lg:border-rule lg:py-8 lg:pr-12">
+          <div className="flex flex-col gap-1 border-b border-rule pb-3 lg:pb-5">
             <div className="flex items-baseline justify-between gap-4">
               <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                <span className="text-[0.9375rem] font-bold text-char md:text-base">{showTitle}</span>
-                <span className="text-[0.9375rem] font-medium tabular-nums text-char md:text-base">{when}</span>
+                <span className="hidden text-[0.9375rem] font-bold text-char md:inline md:text-base">{showTitle}</span>
+                <span className="text-base font-bold tabular-nums text-char md:text-base">{shortWhen}</span>
                 {dev && <span className="text-[0.625rem] font-semibold tracking-wider text-char-3">[DEV]</span>}
               </p>
-              <Link href="/booking" className="shrink-0 text-[0.8125rem] text-char-3 underline-offset-4 hover:text-char hover:underline">
+              <Link href="/booking" className="shrink-0 text-[0.8125rem] text-char-3 underline underline-offset-4 hover:text-char">
                 회차 변경
               </Link>
             </div>
@@ -305,7 +308,7 @@ export function SeatPicker(props: SeatPickerProps) {
                 <>1회 주문 최대 {seatLimit}석 · 지금은 좌석 조회만 가능합니다</>
               ) : (
                 <>
-                  한 주문에 최대 <strong className="font-semibold text-char">{seatLimit}석</strong>까지 선택할 수 있습니다
+                  {prices.length === 1 ? `전석 ${formatWon(prices[0])} · ` : prices.length > 1 ? `${formatWon(prices[0])} ~ ${formatWon(prices[prices.length - 1])} · ` : ""}최대 {seatLimit}석
                 </>
               )}
             </p>
@@ -313,23 +316,22 @@ export function SeatPicker(props: SeatPickerProps) {
 
           {notice && <NoticeBox notice={notice} />}
           {(!notice || (live && (liveBlocked))) && preNotice && <NoticeBox notice={preNotice} />}
-          {live && <RefreshStatus updatedAt={liveSeats.updatedAt} problem={liveSeats.problem} />}
+          {live && liveSeats.problem && <RefreshStatus updatedAt={liveSeats.updatedAt} problem={liveSeats.problem} />}
 
-          <div className="flex flex-col gap-2">
-            <SeatLegend withMissing={Boolean(live) && liveSeats.cells.some((c) => !c.seat)} />
-            <p className="text-xs text-char-3 md:hidden">좌석표가 화면보다 넓으면 좌우로 밀거나, 크기 단계와 미니맵으로 위치를 옮길 수 있습니다.</p>
-          </div>
+          {!live && <SeatLegend compact />}
           {live ? (
             <VenueSeatMap version={live.version} cells={live.cells} selectedIds={selectedIds} failedIds={failedIds} onToggle={onToggle} disabled={pending || noQuota || liveBlocked || Boolean(quota?.activeOrderId)} />
           ) : (
             <SeatMap seats={seats} selectedIds={selectedIds} failedIds={failedIds} onToggle={onToggle} disabled={pending || noQuota} dev={dev} />
           )}
 
-          <ul className="flex flex-col gap-1 border-t border-rule pt-4 text-[0.8125rem] leading-relaxed text-char-3 lg:hidden">
+          {live && !liveSeats.problem && <RefreshStatus updatedAt={liveSeats.updatedAt} problem={null} />}
+          <details className="group border-t border-rule pt-3 lg:hidden"><summary className="cursor-pointer text-sm font-semibold text-char-2">좌석 선택 및 입금 안내</summary><ul className="mt-3 flex flex-col gap-1 text-[0.8125rem] leading-relaxed text-char-3">
+            {props.manualTransfer && <li>· 주문을 생성하기 전에는 좌석이 확보되지 않습니다.</li>}
             <li>{props.manualTransfer?"· 주문 생성 후 10분 이내에 입금해 주세요.":"· 좌석 확보를 누르면 선택한 좌석 전체를 7분간 확보합니다."}</li>
             <li>· 한 좌석이라도 확보할 수 없으면 모두 확보되지 않습니다.</li>
             <li>{props.manualTransfer?"· 주문 생성 전까지 좌석을 변경할 수 있습니다.":"· 확보 후에는 좌석을 바꿀 수 없으며, 취소 후 다시 예매해야 합니다."}</li>
-          </ul>
+          </ul></details>
 
           {dev && (
             <details className="group border-y border-dashed border-char-3/40 py-3 text-sm" data-dev-panel>
@@ -400,17 +402,17 @@ export function SeatPicker(props: SeatPickerProps) {
       {/* 선택 요약 — 모바일·태블릿 하단 바. 좌석을 하나 이상 선택했을 때만 나타난다. */}
       <aside
         aria-label="선택한 좌석"
-        aria-hidden={selected.length === 0}
-        inert={selected.length === 0}
+        aria-hidden={readOnly || undefined}
+        inert={readOnly || undefined}
         className={
           "fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur transition-[transform,visibility] duration-200 motion-reduce:transition-none lg:hidden " +
-          (selected.length > 0 ? "visible translate-y-0" : "invisible translate-y-full")
+          (readOnly ? "hidden" : "visible translate-y-0")
         }
       >
         <div className="mx-auto flex max-w-[77.5rem] items-center gap-4 px-5 py-3 sm:px-8">
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs text-char-3">
-              {selected.length}석 · {summaryLine}
+              {selected.length === 0 ? "0석 선택" : `${selected.length}석 · ${summaryLine}`}
             </p>
             <p className="flex items-baseline gap-1.5 tabular-nums">
               <span className="text-lg font-bold text-char">{formatWon(displayTotal)}</span>
