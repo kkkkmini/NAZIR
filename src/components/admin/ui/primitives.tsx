@@ -58,8 +58,8 @@ export function PageHeader({ title, description, crumbs, actions }: { title: Rea
 }
 
 /** Shared compact refresh control; native button preserves keyboard and screen-reader access. */
-export function RefreshButton({onClick,disabled=false}:{onClick:()=>void;disabled?:boolean}) {
-  return <button type="button" className="adm-refresh-icon" aria-label="새로고침" title={disabled?"갱신 중":"새로고침"} onClick={onClick} disabled={disabled}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.1 8a8 8 0 0 1 13.2-3L20 7M4 17l1.7 2A8 8 0 0 0 18.9 16"/></svg></button>;
+export function RefreshButton({onClick,disabled=false,label="새로고침"}:{onClick:()=>void;disabled?:boolean;label?:string}) {
+  return <button type="button" className="adm-btn adm-seat-refresh" aria-label={label} title={disabled?"갱신 중":label} aria-busy={disabled} onClick={onClick} disabled={disabled}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6.3M20 4v7h-7"/></svg></button>;
 }
 
 /* ───────── 상태 UI ───────── */
