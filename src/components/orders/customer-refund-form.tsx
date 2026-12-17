@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatWon, fullFmt } from "../booking/format";
 import { apiPost, IdentityApiError } from "../identity/identity-api";
@@ -15,10 +16,11 @@ const input = "mt-1.5 block min-h-12 w-full rounded-[0.25rem] border border-rule
 const statuses: Record<string, string> = { REQUESTED: "환불 접수", VERIFYING: "환불 처리 중", COMPLETED: "환불 송금 완료" };
 const banks = ["국민은행", "신한은행", "우리은행", "하나은행", "농협은행", "카카오뱅크", "토스뱅크", "케이뱅크", "기업은행", "SC제일은행", "수협은행", "우체국", "새마을금고", "신협", "부산은행", "경남은행", "광주은행", "전북은행", "제주은행", "iM뱅크", "산림조합", "기타"];
 function Row({label, children}:{label:string;children:React.ReactNode}) {
-  return <div className="flex items-start justify-between gap-4 border-b border-rule py-3 last:border-0"><dt className="shrink-0 text-sm text-char-3">{label}</dt><dd className="min-w-0 break-words text-right text-sm font-semibold tabular-nums">{children}</dd></div>;
+  return <div className="flex items-start justify-between gap-4 border-b border-rule py-3 last:border-0"><dt className="min-w-0 break-words text-sm text-char-3">{label}</dt><dd className="min-w-0 break-words text-right text-sm font-semibold tabular-nums">{children}</dd></div>;
 }
 
 export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{orderId:string;showTitle:string;startsAt:string;detailHref:string}) {
+  const router = useRouter();
   const path = "/orders/" + encodeURIComponent(orderId);
   const lock = useRef(false);
   const requestKey = useRef<string | null>(null);
@@ -76,7 +78,7 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
       try {
         const result=await apiPost<Refund>(path+"/refund-request",{orderItemIds:selected,quoteToken:quote.quoteToken,...account},{"Idempotency-Key":key});
         if(!result?.id)throw new Error("접수 결과를 확인하지 못했습니다. 같은 요청을 다시 확인해 주세요.");
-        setReceipt(result);setAccount(initialAccount);setBankChoice("");setQuote(null);setConfirmed(false);requestKey.current=null;window.scrollTo({top:0,behavior:"instant"});
+        setReceipt(result);setAccount(initialAccount);setBankChoice("");setQuote(null);setConfirmed(false);requestKey.current=null;window.scrollTo({top:0,behavior:"instant"});router.refresh();
       } catch(cause) {
         // An ambiguous response must be retried with the identical request/key.
         // A definitive validation/state rejection can be corrected or re-quoted.
@@ -103,7 +105,7 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
         <div className="grid gap-2"><span className="grid size-11 place-items-center rounded-full bg-wash text-xl" aria-hidden>✓</span><h2 className="text-2xl font-bold tracking-tight">환불 신청이 접수되었습니다.</h2><p className="text-sm leading-relaxed text-char-2">선택한 티켓은 취소되었습니다. 실제 환불 송금은 관리자가 처리합니다.</p></div>
         <dl className="rounded-sm border border-rule px-4"><Row label="취소 좌석">{receipt.seatLabels.join(" · ")} · {receipt.seatLabels.length}매</Row><Row label="환불 예정 금액">{formatWon(receipt.amount)}</Row><Row label="진행 상태">{statuses[receipt.status]??"환불 접수"}</Row></dl>
         <p className="text-sm text-char-3">내 예매에서 환불 진행 상태를 확인할 수 있습니다.</p>
-        <Link href={detailHref} className={primary}>예매 상세로 돌아가기</Link>
+        <Link href={detailHref} prefetch={false} className={primary} onClick={()=>{setReceipt(null);setOverview(null);setSelected([]);setAttempted(false);setStep(1);setReload(v=>v+1);}}>예매 상세로 돌아가기</Link>
       </section>:!overview?<>{error?<div role="alert" className="grid gap-3"><p className="text-sm text-char-2">{error}</p><button type="button" className={primary} onClick={()=>{setError("");setReload(v=>v+1);}}>다시 불러오기</button></div>:<CustomerLoading label="환불 정보를 불러오는 중"/>}</>:<>
         {overview.seats.length>0&&<div aria-label={`환불 신청 ${step}/3 단계`} className="grid gap-2"><p className="text-xs font-semibold tabular-nums text-char-3">0{step} / 03</p><div className="grid grid-cols-3 gap-1.5" aria-hidden>{[1,2,3].map(n=><span key={n} className={"h-0.5 "+(n<=step?"bg-char":"bg-rule")}/>)}</div></div>}
         {error&&<p role="alert" className="border-l-2 border-char bg-wash p-3 text-sm text-char">{error}</p>}
@@ -118,11 +120,11 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
           </>:<div className="grid gap-2"><h2 className="text-xl font-bold">취소할 수 있는 티켓이 없습니다.</h2><p className="text-sm text-char-2">이미 취소된 티켓 또는 취소 가능 기한이 지난 티켓은 다시 취소할 수 없습니다.</p></div>}
           {overview.refunds.length>0&&<section className="grid gap-2 border-t border-rule pt-5"><h3 className="font-bold">환불 내역</h3>{overview.refunds.map(refund=><div key={refund.id} className="grid gap-1 border-b border-rule py-3 text-sm"><div className="flex justify-between gap-2"><span className="font-semibold">{statuses[refund.status]??"환불 상태 확인 필요"}</span><strong className="tabular-nums">{formatWon(refund.amount)}</strong></div><p className="text-char-3">{refund.seatLabels.join(" · ")}</p></div>)}<button type="button" className="justify-self-start py-2 text-xs text-char-2 underline underline-offset-4" onClick={()=>{setOverview(null);setSelected([]);setError("");setReload(v=>v+1);}}>환불 상태 새로고침</button></section>}
         </>}
-        {step===2&&quote&&<><section className="grid gap-1"><p className="text-sm text-char-3">환불 예정 금액</p><h2 className="text-3xl font-bold tracking-tight tabular-nums">{formatWon(quote.total)}</h2><dl className="mt-2"><Row label={"취소 티켓 "+labels}>{formatWon(quote.total+quote.fee)}</Row><Row label="취소 수수료">{formatWon(quote.fee)}</Row></dl><Link href="/refund-policy" className="text-xs text-char-3 underline underline-offset-4">취소·환불 규정</Link></section>
+        {step===2&&quote&&<><section className="grid gap-1"><p className="text-sm text-char-3">환불 예정 금액</p><h2 className="text-3xl font-bold tracking-tight tabular-nums">{formatWon(quote.total)}</h2><dl className="mt-2"><Row label={`취소 티켓 ${chosen.length}매`}>{formatWon(quote.total+quote.fee)}</Row><Row label="취소 수수료">{formatWon(quote.fee)}</Row></dl><Link href="/refund-policy" className="text-xs text-char-3 underline underline-offset-4">취소·환불 규정</Link></section>
           <form id="refund-account-form" onSubmit={accountNext} autoComplete="off" className="grid gap-4"><h3 className="text-base font-bold">환불받을 계좌</h3>
             <label className="text-sm font-semibold">은행<select className={input} required value={bankChoice} onChange={e=>{setBankChoice(e.target.value);setAccount(a=>({...a,bank:e.target.value==="기타"?"":e.target.value}));}}><option value="">은행을 선택하세요</option>{banks.map(b=><option key={b}>{b}</option>)}</select></label>
             {bankChoice==="기타"&&<label className="text-sm font-semibold">은행명<input className={input} required maxLength={40} value={account.bank} onChange={e=>setAccount(a=>({...a,bank:e.target.value}))}/></label>}
-            <label className="text-sm font-semibold">계좌번호<input className={input} required inputMode="numeric" pattern="[0-9 -]+" maxLength={30} placeholder="계좌번호 입력" value={account.accountNumber} onChange={e=>setAccount(a=>({...a,accountNumber:e.target.value}))}/></label>
+            <label className="text-sm font-semibold">계좌번호<input className={input} required inputMode="numeric" maxLength={30} placeholder="계좌번호 입력" value={account.accountNumber} onChange={e=>setAccount(a=>({...a,accountNumber:e.target.value}))}/></label>
             <label className="text-sm font-semibold">예금주<input className={input} required maxLength={60} placeholder="예금주 이름" value={account.accountHolder} onChange={e=>setAccount(a=>({...a,accountHolder:e.target.value}))}/></label>
           </form>
         </>}
