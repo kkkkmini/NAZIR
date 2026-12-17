@@ -253,7 +253,8 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect((await handleAmountReview(request(root+"/amount-review",draft),deps)).ok).toBe(false);
  expect(await (await handleTransferAdminQueue(request(root+"/queue?orderId="+amountQuick.orderId),deps)).json()).toMatchObject({amountReview:{id:review.id,amountWon:"30000"}});
  expect(await (await handleManualWorkCounts(request(root+"/work-counts"),deps)).json()).toMatchObject({unresolved:baselineUnresolved+1});
- const amountNextResponse=await handleAmountReview(request(root+"/amount-review",{...draft,expectedId:review.id,amountWon:45000}),deps);expect(amountNextResponse.status).toBe(200);const amountNext=await amountNextResponse.json();
+ const correctionResponse=await handleAmountReview(request(root+"/amount-review",{...draft,action:"correct",expectedId:review.id,amountWon:29000}),deps);expect(correctionResponse.status).toBe(200);const correction=await correctionResponse.json();expect(correction.amountWon).toBe("29000");
+ const amountNextResponse=await handleAmountReview(request(root+"/amount-review",{...draft,expectedId:correction.id,amountWon:45000}),deps);expect(amountNextResponse.status).toBe(200);const amountNext=await amountNextResponse.json();
  expect((await handleManualAttest(request(root+"/attest",{...amountQuick,reviewId:amountNext.id}),deps)).ok).toBe(false);
  const amountClaimResponse=await handleAmountReview(request(root+"/amount-review",{orderId:amountQuick.orderId,expectedId:amountNext.id,action:"claim_return"}),deps);expect(amountClaimResponse.status).toBe(200);const amountClaim=await amountClaimResponse.json();expect(amountClaim.returnPendingWon).toBe("5000");
  expect((await handleAmountReview(request(root+"/amount-review",{orderId:amountQuick.orderId,expectedId:amountNext.id,action:"claim_return"}),deps)).ok).toBe(false);
