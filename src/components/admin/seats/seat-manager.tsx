@@ -188,7 +188,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
       {orderId && booking.data && (
         <div className="adm-from-booking" role="status">
           <span>
-            예매 <b className="mono">{booking.data.orderNumber}</b>{" "}
+            예매 <b className="adm-order-id">{booking.data.orderNumber}</b>{" "}
             {pick === null
               ? "— 이 회차의 예매가 아니어서 좌석을 선택하지 않았습니다."
               : pick.length === 0
@@ -417,7 +417,7 @@ function SeatOwner({ seat, sessionId, onMove }: { seat: AdminSeat; sessionId: st
   return (
     <div className="adm-owner">
       <div>
-        <b>{o.name}</b> · <span className="mono">{o.orderNumber}</span>
+        <b>{o.name}</b> · <span className="adm-order-id">{o.orderNumber}</span>
       </div>
       <div className="adm-row" style={{ gap: 6, marginTop: 8, flexWrap: "wrap" }}>
         <Link className="adm-btn adm-btn-sm" href={`/admin/orders/${o.orderId}?from=${encodeURIComponent(`/admin/seats?session=${sessionId}`)}`}>
@@ -475,6 +475,9 @@ function SeatInfo({ seat, seats, sessionId, saleOpen, serverNow, onExpired, onMo
 function SeatBookingInfo({ seat, seats, sessionId, onExpired }: { seat: AdminSeat; seats: readonly AdminSeat[]; sessionId: string; onExpired: () => void }) {
   const api = useAdminApi();
   const r = useAsync(() => api.order(seat.orderId!), [seat.orderId]);
+  const {me}=useAdminSession();
+  const contactOrderId=me.role==="SUPER_ADMIN"&&r.data?.id===seat.orderId&&r.data?.paymentMode==="MANUAL_TRANSFER"&&!r.data.contactUnmasked?seat.orderId:null;
+  const contact=useAsync(async()=>{if(!contactOrderId)return null;const result=await adminClient().request<{items:{id:string;customerName:string|null;customerPhone:string|null}[]}>("/admin/manual-transfer/queue?orderId="+encodeURIComponent(contactOrderId));return result.items.find(item=>item.id===contactOrderId)??null;},[contactOrderId]);
   useEffect(() => {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") r.reload(); }, 15000);
     return () => window.clearInterval(timer);
@@ -486,6 +489,7 @@ function SeatBookingInfo({ seat, seats, sessionId, onExpired }: { seat: AdminSea
   if (!r.data) return <div className="adm-seat-booking"><p className="muted" aria-busy="true">예매 정보를 불러오는 중…</p>{detailLink}</div>;
   if (!summary) return <div className="adm-seat-booking"><p className="muted">좌석과 예매의 현재 상태가 일치하지 않습니다.</p><button type="button" className="adm-btn adm-btn-sm" onClick={() => { r.reload(); onExpired(); }}>다시 확인</button>{detailLink}</div>;
   const o = r.data;
+  const fullContact=contactOrderId&&contact.status==="ready"&&contact.data?.id===o.id?contact.data:null;
   const held = seatView(seat) === "HELD";
   const isTransfer = o.paymentMode === "MANUAL_TRANSFER";
   const reported = isTransfer && !!(seat.depositReportedAt || o.depositReportedAt);
@@ -500,9 +504,9 @@ function SeatBookingInfo({ seat, seats, sessionId, onExpired }: { seat: AdminSea
     {held && <div className="adm-seat-booking-phase">
       {reported ? <><span className="muted">입금 확인</span><strong>입금 확인 대기</strong></> : seat.holdStatus === "ACTIVE" && deadline && now ? <><span className="muted">{timerLabel}</span><SeatPhaseCountdown key={deadline} expiresAt={deadline} serverNow={now} onExpired={() => { r.reload(); onExpired(); }} /><span className="muted">{timerState}</span></> : <strong>{orderStatus}</strong>}
     </div>}
-    <div className="adm-seat-booking-person"><span className="muted">예매자</span><strong>{o.customerName ?? "—"}</strong><span>{o.customerPhone ?? "—"}</span></div>
+    <div className="adm-seat-booking-person"><span className="muted">예매자</span><strong>{fullContact?.customerName ?? o.customerName ?? "—"}</strong><span>{fullContact?.customerPhone ?? o.customerPhone ?? "—"}</span></div>
     <dl className="adm-dl adm-seat-booking-fields">
-      <dt>예매번호</dt><dd className="mono">{o.orderNumber}</dd>
+      <dt>예매번호</dt><dd className="adm-order-id">{o.orderNumber}</dd>
       <dt>예매 좌석</dt><dd>{summary.labels.join(", ")} · 총 {summary.labels.length}매</dd>
       <dt>예매 일시</dt><dd>{formatDateTime(o.createdAt)}</dd>
       {held ? <><dt>총 예매 금액</dt><dd>{formatWon(o.totalAmount)}</dd></> : <><dt>결제 완료</dt><dd>{formatDateTime(o.paidAt)}</dd><dt>좌석 가격</dt><dd>{formatWon(seat.price)}</dd><dt>티켓 상태</dt><dd>{summary.ticketStatus === "ISSUED" ? "발권 완료" : summary.ticketStatus === "USED" ? "사용 완료" : summary.ticketStatus ? (TICKET_STATUS[summary.ticketStatus]?.label ?? summary.ticketStatus) : "확인 필요"}</dd></>}

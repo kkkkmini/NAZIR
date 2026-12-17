@@ -3207,3 +3207,27 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm .adm-refresh-group{display:flex;align-items:center;gap:8px;margin-left:auto}
 .adm .adm-work-overview .adm-panel-head{gap:8px}
 @media(max-width:560px){.adm .adm-refresh-icon{width:40px;height:40px}.adm .adm-refresh-group{gap:6px}}
+
+/* Manual receipt review — shared admin palette and type scale. */
+.adm-order-id{font-family:inherit;font-variant-numeric:tabular-nums;letter-spacing:0}
+.adm-receipt-verify{display:flex;align-items:flex-start;gap:12px;border:1px solid var(--adm-line);border-radius:var(--adm-radius);padding:14px;margin:14px 0 0;cursor:pointer}
+.adm-receipt-verify:has(input:checked){border-color:var(--adm-text);background:rgba(127,127,127,.045)}
+.adm-receipt-verify input{flex:none;width:17px;height:17px;margin:2px 0 0;accent-color:var(--adm-text)}
+.adm-receipt-verify span{display:grid;gap:5px;min-width:0}
+.adm-receipt-verify b{font-size:14px;font-weight:650;line-height:1.4}
+.adm-receipt-verify small{font-size:12px;color:var(--adm-text-3);line-height:1.6}
+.adm-receipt-success{display:grid;gap:14px}
+.adm-receipt-stats{display:grid;gap:16px;padding:15px;border:1px solid var(--adm-line);border-radius:var(--adm-radius)}
+.adm-receipt-session-rate{display:flex;gap:16px;align-items:center}
+.adm-receipt-session-rate svg{width:64px;height:64px;flex:none;color:var(--adm-text)}
+.adm-receipt-session-rate>div{display:grid;gap:3px}
+.adm-receipt-stats span,.adm-receipt-stats small{font-size:12px;color:var(--adm-text-3)}
+.adm-receipt-session-rate strong{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.adm-receipt-overall{display:grid;gap:7px;border-top:1px solid var(--adm-line);padding-top:13px}
+.adm-receipt-overall>div:first-child{display:flex;align-items:center;justify-content:space-between}
+.adm-receipt-overall b{font-variant-numeric:tabular-nums}
+.adm-receipt-progress{height:6px;background:var(--adm-line);border-radius:10px;overflow:hidden}
+.adm-receipt-progress span{display:block;height:100%;background:var(--adm-text);border-radius:10px}
+.adm-receipt-difference{padding:12px;border:1px solid var(--adm-line);border-radius:var(--adm-radius)}
+.adm-receipt-difference[data-tone=mismatch]{background:rgba(217,119,6,.06)}
+.adm-receipt-difference[data-tone=match]{background:rgba(50,120,80,.06)}

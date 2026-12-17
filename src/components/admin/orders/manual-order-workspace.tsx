@@ -6,18 +6,18 @@ import {formatWon,formatDateTime,sumAmounts} from "../model/format";
 import {HOLD_STATUS,TICKET_STATUS,ORDER_STATUS,LOG_SOURCE,labelOf,textOf} from "../model/labels";
 import {Badge,StatusBadge} from "../ui/primitives";
 import Link from "../ui/link";
-import {PiiValue} from "./pii-reveal";
 import {HoldCountdown} from "../ui/hold-countdown";
 import {ManualTransferPanel} from "./manual-transfer-panel";
 import {ManualRefundPanel} from "./manual-refund-panel";
 import {manualStatus} from "../model/manual-order-ux";
 import {useAdminSession} from "../shell/session";
 
-export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,refreshKey}:{order:OrderDetail;sessionLabel:string;showTitle:string;from:string;focusRefund:string|null;onChanged:()=>void;refreshKey:number|null}){
+export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,refreshKey,openReceipt=false}:{order:OrderDetail;sessionLabel:string;showTitle:string;from:string;focusRefund:string|null;onChanged:()=>void;refreshKey:number|null;openReceipt?:boolean}){
  const {me}=useAdminSession();
  const [menu,setMenu]=useState(false);
- const [exceptionOpen,setExceptionOpen]=useState(false),[intakeOpen,setIntakeOpen]=useState(false),[prepareOpen,setPrepareOpen]=useState(false);
+ const [exceptionOpen,setExceptionOpen]=useState(openReceipt),[intakeOpen,setIntakeOpen]=useState(false),[prepareOpen,setPrepareOpen]=useState(false);
  const [payer,setPayer]=useState<string|null>(null);
+ const [contact,setContact]=useState<{name:string|null;phone:string|null}|null>(null);
  const status=manualStatus(o),payments=o.payments.filter(p=>p.status==="SUCCEEDED"&&p.provider==="MANUAL_TRANSFER"&&p.role==="PRIMARY");
  const paid=sumAmounts(payments.map(p=>p.approvedAmount)),refunded=sumAmounts(payments.map(p=>p.refundedAmount));
  const refunds=o.refunds.filter(r=>r.provider==="MANUAL_TRANSFER"&&r.refundType==="SEAT");
@@ -48,7 +48,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
    </div>}
   </div>
   <div className="adm-order-split"><div className="adm-order-main"><section className="adm-order-identity" aria-label="예매자 및 공연 정보">   <div className="adm-order-person-show">
-    <div><h2>예매자</h2><div className="adm-order-person">{o.contactUnmasked?o.customerName??"—":<PiiValue orderId={o.id} field="customerName" masked={o.customerName}/>}</div><div className="adm-order-contact">{o.contactUnmasked?o.customerPhone??"—":<PiiValue orderId={o.id} field="customerPhone" masked={o.customerPhone}/>}</div></div>
+    <div><h2>예매자</h2><div className="adm-order-person">{(me.role==="SUPER_ADMIN"?contact?.name:null)??o.customerName??"—"}</div><div className="adm-order-contact">{(me.role==="SUPER_ADMIN"?contact?.phone:null)??o.customerPhone??"—"}</div></div>
     <div><h2>공연 정보</h2><b className="adm-order-show">{showTitle}</b><p>{sessionLabel}</p></div>
    </div>
 </section>  <section className="adm-order-section" aria-label="예매 좌석 및 티켓">
@@ -70,7 +70,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
     </dl>
    </div>
   {pending&&!o.depositReportedAt&&deadline&&o.serverNow&&<div className="adm-order-workline"><div><b>{status.label==="입금 대기"?"입금 기한까지":"입금 완료 요청 기한까지"}</b><small>{formatDateTime(deadline,true)}</small></div><HoldCountdown key={o.id+":"+deadline} expiresAt={deadline} serverNow={o.serverNow} onExpired={onChanged}/></div>}
-  <ManualTransferPanel orderId={o.id} sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} onChanged={onChanged} refreshKey={refreshKey} exceptionOpen={exceptionOpen} setExceptionOpen={setExceptionOpen} intakeOpen={intakeOpen} setIntakeOpen={setIntakeOpen} onPayer={setPayer} approvedAmount={paid} approvedAt={payments[0]?.approvedAt??null}/>
+  <ManualTransferPanel orderId={o.id} sessionId={o.sessionId} sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} onChanged={onChanged} refreshKey={refreshKey} exceptionOpen={exceptionOpen} setExceptionOpen={setExceptionOpen} intakeOpen={intakeOpen} setIntakeOpen={setIntakeOpen} onPayer={setPayer} onContact={setContact} approvedAmount={paid} approvedAt={payments[0]?.approvedAt??null}/>
 {refundPanel}</aside></div>
  </div>;
 }
