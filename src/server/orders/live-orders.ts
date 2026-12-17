@@ -16,7 +16,7 @@ import type { OrderStatus, PaymentStatus } from "./order-types";
  * 이 요청의 쿠키(바인딩 + 예매·조회 인증 세션 또는 주문 접근 세션)만으로 권한을 정한다. 화면은 권한을 추측하지 않는다.
  * - 401/403(세션 없음·목적 불일치·다른 브라우저)은 "identity-required", 404는 "not-found". 결제 실패로 해석하지 않는다.
  * - canPay·canCancel은 서버 스냅샷(예매 인증 소유자만 true). 실제 쓰기는 각 API가 잠금 아래 다시 판단한다.
- * - 이름·휴대전화는 서버가 가린 값만(PAID 상세). 복호화 불가·삭제 시 null → 화면은 지어내지 않는다.
+ * - 이름·휴대전화 전체는 본인 세션으로 자기 PAID 상세를 보는 경우만. 복호화 불가·삭제 시 null → 화면은 지어내지 않는다.
  */
 
 const AUTH_CODES = new Set(["IDENTITY_SESSION_REQUIRED", "BROWSER_BINDING_REQUIRED", "BROWSER_BINDING_MISMATCH", "SESSION_PURPOSE_MISMATCH", "ORDER_ACCESS_DENIED"]);
@@ -87,7 +87,7 @@ export async function getLiveOrderDetail(orderId: string): Promise<OrderDetailRe
   try {
     const c = readCredentials(cookie, orderId);
     const deps = bookingTxDeps();
-    const o = await getOrder(deps, c, orderId, piiKeys);
+    const o = await getOrder(deps, c, orderId, piiKeys, true);
     let confirmation: OrderDetailView["confirmation"] = null;
     if (o.status === "PAID") {
       const conf = await getConfirmation(deps, c, orderId, piiKeys);

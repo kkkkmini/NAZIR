@@ -93,7 +93,7 @@ export function OrderConfirmation({ order, dev }: { order: OrderDetailView; dev:
           {devTag}
         </Row>
         <Row label="휴대전화" last>
-          {order.customer ? <span className="tabular-nums">뒤 4자리 {order.customer.phoneLast4}</span> : unknown}
+          {order.customer ? <span className="tabular-nums">{order.customer.phone ? order.customer.phone.replace(/^(01\d)(\d{3,4})(\d{4})$/, "$1-$2-$3") : `뒤 4자리 ${order.customer.phoneLast4}`}</span> : unknown}
           {devTag}
         </Row>
       </dl>

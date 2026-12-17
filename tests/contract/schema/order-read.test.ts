@@ -203,6 +203,9 @@ describe("audience order reads on PostgreSQL", () => {
     expect(result.confirmation?.latestPayment).toEqual({ paymentId: pay.id, status: "SUCCEEDED" });
     expect(result.confirmation).toMatchObject({ canPay: false, canCancel: false });
     expect(JSON.stringify(result)).not.toContain("01012345678");
+    expect((await getOrder(deps(), creds(a.p), a.id, () => piiKeys, true)).customer?.phone).toBe("01012345678");
+    expect((await getOrder(deps(), creds(a.p), a.id, () => piiKeys)).customer?.phone).toBeUndefined();
+    expect((await getOrder(deps(), readCredentials(a.bindingCookie + "; " + a.accessCookie, a.id), a.id, () => piiKeys, true)).customer?.phone).toBeUndefined();
     // 이름 전체는 customer.name 한 곳에만(본인 세션). 그 밖의 필드에 새지 않는다.
     expect(JSON.stringify({ ...result, confirmation: { ...result.confirmation, customer: undefined } })).not.toContain("홍길동");
     expect(result.confirmation?.items.every(i => i.ticketStatus === "ISSUED" && !!i.ticketNumber)).toBe(true);
