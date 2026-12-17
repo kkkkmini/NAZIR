@@ -63,6 +63,9 @@ export function bookingListHref(context: BookingReturn = {}, dev = false): strin
 export function bookingDetailHref(orderId: string, context: BookingReturn = {}): string {
   return withQuery("/orders/" + encodeURIComponent(orderId), bookingReturnParams(context));
 }
+export function bookingRefundPolicyHref(orderId: string, context: BookingReturn = {}): string {
+  return withQuery("/orders/" + encodeURIComponent(orderId) + "/refund-policy", bookingReturnParams(context));
+}
 export function bookingRefundHref(orderId: string, context: BookingReturn = {}): string {
   return withQuery("/orders/" + encodeURIComponent(orderId) + "/refund", bookingReturnParams(context));
 }
