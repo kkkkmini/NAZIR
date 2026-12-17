@@ -37,10 +37,11 @@ async function lockRefund(tx:SqlExecutor,id:string){
 }
 /** Reserve one manual operation before an external transfer. An uncertain transfer must be investigated,
  * never repeated automatically. No bank API is called. */
-export async function claimManualTestRefund(tx:SqlExecutor,id:string,adminId:string){
+export async function claimManualTestRefund(tx:SqlExecutor,id:string,adminId:string,requireDestination=false){
  const r=await lockRefund(tx,id);
  if(r.status==="VERIFYING"||r.status==="COMPLETED")return {id,status:r.status,changed:false};
  if(r.status!=="REQUESTED")throw conflict("NOT_REQUESTED");
+ if(requireDestination){const [dest]=await tx(`SELECT id FROM refunds WHERE id=$1::uuid AND refund_destination_encrypted IS NOT NULL AND customer_seats_released_at IS NOT NULL`,[id]);if(!dest)throw conflict("DESTINATION_REQUIRED");}
  if(!r.customer_seats_released_at)await verifyRecordedSeatIntake(tx,id);
  await approveRefund(tx,id,adminId);
  const [claim]=await tx(`UPDATE refunds SET status='VERIFYING',updated_at=clock_timestamp() WHERE id=$1::uuid AND status='REQUESTED' RETURNING id`,[id]);

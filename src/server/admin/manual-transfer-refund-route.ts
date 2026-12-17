@@ -36,9 +36,9 @@ export function parseManualRefundAction(value:unknown){
   if(!bank||bank.length>40||!accountHolder||accountHolder.length>60||!/^\d{6,20}$/.test(accountNumber)||/[\x00-\x1f]/.test(bank+accountHolder))throw invalid();
   return {action:"register-destination" as const,orderId,refundId,bank,accountHolder,accountNumber};
  }
- if(o.action==="payout-details"||o.action==="attest"){
+ if(o.action==="payout-details"||o.action==="attest"||o.action==="begin-payout"){
   if(keys!=="action,orderId,refundId")throw invalid();
-  return {action:o.action,orderId,refundId} as {action:"payout-details"|"attest";orderId:string;refundId:string};
+  return {action:o.action,orderId,refundId} as {action:"payout-details"|"attest"|"begin-payout";orderId:string;refundId:string};
  }
  if(o.action==="reveal-destination"){
   if(keys!=="action,orderId,refundId")throw invalid();
@@ -111,9 +111,9 @@ export async function handleManualRefund(request:Request,deps:TransferAdminDeps)
     VALUES ($1::uuid,'PII_REVEAL','REFUND',$2::uuid,jsonb_build_object('field','refundDestination')) RETURNING id`,[admin.id,input.refundId]);
   return {bank:data.bank,accountNumber:data.accountNumber,accountHolder:data.accountHolder};
  }
- const capability=(input.action==="prepare"||input.action==="cancel")?"REFUND_REQUEST":input.action==="claim"?"REFUND_APPROVE":input.action==="withdraw"?"REFUND_WITHDRAW":"REFUND_VERIFY";
+ const capability=(input.action==="prepare"||input.action==="cancel")?"REFUND_REQUEST":(input.action==="claim"||input.action==="begin-payout")?"REFUND_APPROVE":input.action==="withdraw"?"REFUND_WITHDRAW":"REFUND_VERIFY";
  const actor=await requireAdminInTx(tx,session,capability,deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
- if(input.action==="claim"||input.action==="verify"||input.action==="attest"){
+ if(input.action==="claim"||input.action==="begin-payout"||input.action==="verify"||input.action==="attest"){
  const recorder=await requireAdminInTx(tx,session,"REFUND_RECORD",deps.allowPasswordOnly,true);if(!recorder||recorder.id!==admin.id)return null;
  }
  if(input.action==="cancel"){
@@ -140,7 +140,7 @@ export async function handleManualRefund(request:Request,deps:TransferAdminDeps)
  }
  const [bound]=await tx<{id:string}>(`SELECT r.id FROM refunds r JOIN orders o ON o.id=r.order_id WHERE r.id=$1::uuid AND r.order_id=$2::uuid AND r.provider='MANUAL_TRANSFER' AND o.payment_mode='MANUAL_TRANSFER'`,[input.refundId,input.orderId]);
  if(!bound)throw new AppError("NOT_FOUND","이 주문의 환불을 찾을 수 없습니다.");
- if(input.action==="claim")return claimManualTestRefund(tx,input.refundId,admin.id);
+ if(input.action==="claim"||input.action==="begin-payout")return claimManualTestRefund(tx,input.refundId,admin.id,input.action==="begin-payout");
  if(input.action==="withdraw")return withdrawRefund(tx,input.refundId,admin.id,"송금 처리 시작 전 요청 철회");
  if(input.action==="attest")return attestManualRefund(tx,input.refundId,admin.id);
  if(input.action==="verify")return verifyManualTestRefund(tx,input.refundId,admin.id,deps.accountAlias(),input);

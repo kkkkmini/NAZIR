@@ -67,7 +67,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
       {Number(refunded)>0&&<><dt>환불 완료액</dt><dd>{formatWon(refunded)}</dd></>}
       {activeRefunds.length>0&&<><dt>환불 예정액</dt><dd>{formatWon(pendingRefund)}</dd></>}
       <dt>결제 방식</dt><dd>계좌이체</dd>
-    </dl>{(Number(refunded)>0||Number(pendingRefund)>0)&&<div className="adm-refund-balance"><div><span>현재 결제 잔액</span><strong>{formatWon(String(BigInt(paid)-BigInt(refunded)))}</strong></div>{Number(pendingRefund)>0&&<small>환불 완료 후 {formatWon(String(BigInt(paid)-BigInt(refunded)-BigInt(pendingRefund)))}</small>}</div>}
+    </dl>{paid!==null&&refunded!==null&&pendingRefund!==null&&(Number(refunded)>0||Number(pendingRefund)>0)&&<div className="adm-refund-balance"><div><span>현재 결제 잔액</span><strong>{formatWon(String(BigInt(paid)-BigInt(refunded)))}</strong></div>{Number(pendingRefund)>0&&<small>환불 완료 후 {formatWon(String(BigInt(paid)-BigInt(refunded)-BigInt(pendingRefund)))}</small>}</div>}
    </div>
   {pending&&!o.depositReportedAt&&deadline&&o.serverNow&&<div className="adm-order-workline"><div><b>{status.label==="입금 대기"?"입금 기한까지":"입금 완료 요청 기한까지"}</b><small>{formatDateTime(deadline,true)}</small></div><HoldCountdown key={o.id+":"+deadline} expiresAt={deadline} serverNow={o.serverNow} onExpired={onChanged}/></div>}
   <ManualTransferPanel orderId={o.id} sessionId={o.sessionId} sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} onChanged={onChanged} refreshKey={refreshKey} exceptionOpen={exceptionOpen} setExceptionOpen={setExceptionOpen} intakeOpen={intakeOpen} setIntakeOpen={setIntakeOpen} onPayer={setPayer} onContact={setContact} approvedAmount={paid} approvedAt={payments[0]?.approvedAt??null}/>

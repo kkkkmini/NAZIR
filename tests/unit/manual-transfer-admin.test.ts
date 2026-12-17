@@ -35,3 +35,5 @@ it("manual batch expiry is unavailable without isolated runtime and rejects unau
  const deps={enabled:()=>false,allowPasswordOnly:true,tx:()=>{throw Error("must not access DB");}} as unknown as Parameters<typeof handleManualExpiryBatch>[1];
  expect((await handleManualExpiryBatch(request(),deps)).status).toBe(503);
 });
+
+it("parses explicit operator payout attestation without synthetic bank evidence",()=>{const orderId="10000000-0000-4000-8000-000000000001",refundId="10000000-0000-4000-8000-000000000002";const base={orderId,refundId};for(const action of ["begin-payout","attest","payout-details"])expect(parseManualRefundAction({...base,action})).toEqual({...base,action});expect(()=>parseManualRefundAction({...base,action:"attest",amountWon:40000})).toThrow();expect(parseManualRefundAction({...base,action:"register-destination",bank:"은행",accountHolder:"테스트",accountNumber:"123-456-7890"})).toMatchObject({accountNumber:"1234567890"});});
