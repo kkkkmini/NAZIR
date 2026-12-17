@@ -12,7 +12,7 @@ import { AUDIT_ACTION, OUTBOX_FAILURE, textOf } from "../model/labels";
 import { ROLE_LABEL } from "../model/permissions";
 import { useAsync } from "../ui/hooks";
 import Link from "../ui/link";
-import { Badge, Callout, EmptyState, ErrorState, LoadingRows, PageHeader, Pagination, useToast } from "../ui/primitives";
+import { Badge, Callout, EmptyState, ErrorState, LoadingRows, PageHeader, Pagination, useToast , RefreshButton} from "../ui/primitives";
 import { parseOffset, useQueryState } from "../ui/query-state";
 
 export const SETTINGS_TABS = [
@@ -224,9 +224,7 @@ export function OpsSheetsView() {
         title="Google Sheets 연동"
         description="예매자 명단이 Google Sheets에 제대로 반영되는지 봅니다. 예매·결제는 Sheets 상태와 관계없이 정상 처리됩니다."
         actions={
-          <button type="button" className="adm-btn" onClick={r.reload}>
-            새로고침
-          </button>
+          <RefreshButton onClick={r.reload}/>
         }
       />
       <SettingsTabs />
@@ -323,9 +321,7 @@ export function OpsServiceStatus() {
         title="서비스 상태"
         description="예매·결제·데이터·Sheets 연동이 정상인지 봅니다. 근거가 없는 항목은 '확인 불가'로 표시합니다."
         actions={
-          <button type="button" className="adm-btn" onClick={r.reload}>
-            새로고침
-          </button>
+          <RefreshButton onClick={r.reload}/>
         }
       />
       <SettingsTabs />
