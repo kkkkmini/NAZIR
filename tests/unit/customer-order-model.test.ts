@@ -1,5 +1,5 @@
 import { describe,expect,it } from "vitest";
-import {customerOrderGroups,displayTickets,firstTicketIndex,orderSeatSummary,parseOrderFilter,ticketHref,bookingTab,selectBookingTab,bookingListHref,bookingDetailHref,bookingTicketHref,bookingTicketBackHref} from "@/components/orders/customer-order-model";
+import {customerOrderGroups,displayTickets,firstTicketIndex,orderSeatSummary,parseOrderFilter,ticketHref,bookingTab,selectBookingTab,bookingListHref,bookingDetailHref,bookingRefundPolicyHref,bookingRefundHref,bookingTicketHref,bookingTicketBackHref} from "@/components/orders/customer-order-model";
 import type {OrderListItem} from "@/server/orders/order-list-types";
 const items=[{seatId:"1",label:"E9",price:40000,ticketNumber:"T1",ticketStatus:"USED"},{seatId:"2",label:"E10",price:40000,ticketNumber:"T2",ticketStatus:"VOID"},{seatId:"3",label:"E11",price:40000,ticketNumber:"T3",ticketStatus:"ISSUED"},{seatId:"4",label:"E12",price:40000,ticketStatus:"ISSUED"}];
 const order:OrderListItem={orderId:"demo",paymentMode:"MANUAL_TRANSFER",status:"PAID",show:{title:"나지르"},session:{id:"s",startsAt:"2027-02-12T07:00:00Z"},items,totalAmount:160000,holdExpiresAt:null,createdAt:"2026-12-11T00:00:00Z",canPay:false,canCancel:false};
@@ -36,5 +36,7 @@ describe("customer booking wallet navigation",()=>{
    expect(bookingTicketBackHref("a/b",{filter:"history"})).toBe("/orders/a%2Fb?filter=history");
    expect(bookingListHref({filter:"https://evil.example",page:"-1"})).toBe("/orders");
    expect(bookingDetailHref("a/b",{filter:"confirmed",page:"2"})).toBe("/orders/a%2Fb?filter=confirmed&page=2");
+   expect(bookingRefundPolicyHref("a/b",ctx)).toBe("/orders/a%2Fb/refund-policy?filter=active&page=2");
+   expect(bookingRefundHref("a/b",{filter:"https://evil.example",page:"-1"})).toBe("/orders/a%2Fb/refund");
  });
 });
