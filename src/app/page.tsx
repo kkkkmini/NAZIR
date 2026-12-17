@@ -1,4 +1,5 @@
 import Image from "next/image";
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BookingCta } from "@/components/landing/booking-cta";
@@ -13,6 +14,22 @@ import { SiteHeader } from "@/components/site/site-header";
 import { nazir } from "@/content/nazir";
 import { luminaArtHall } from "@/content/venue";
 import { manualTransferDevEnabled } from "@/server/booking/manual-transfer-customer";
+
+const shareTitle = "뮤지컬 〈나지르〉 공식 티켓 예매";
+const shareDescription = "2027.02.12–14 · 루미나아트홀 | 그러던 어느 날, 내 삶에 찾아온 노래";
+const shareImage = "/nazir/brand/share-v1.jpg";
+
+export const metadata: Metadata = {
+  title: shareTitle,
+  description: shareDescription,
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: shareTitle, description: shareDescription, siteName: "NAZIR",
+    url: "/", locale: "ko_KR", type: "website",
+    images: [{ url: shareImage, width: 1200, height: 630, alt: "뮤지컬 나지르 공식 공연 포스터" }],
+  },
+  twitter: { card: "summary_large_image", title: shareTitle, description: shareDescription, images: [shareImage] },
+};
 
 const tabs = [
   { id: "about", label: "작품 소개" },
