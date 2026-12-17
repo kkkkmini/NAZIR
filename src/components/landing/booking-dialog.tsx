@@ -1,12 +1,18 @@
 "use client";
 
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { SessionPicker } from "@/components/booking/session-picker";
 import type { BookingSessionView } from "@/server/booking/session-types";
 import { bookingButtonClass } from "./booking-cta";
 
 export function BookingDialog({ sessions, size, dev, testData = false, floatingPrice, floatingPeriod }: { sessions: BookingSessionView[]; size: "lg" | "sm"; dev: boolean; testData?: boolean; floatingPrice?: string; floatingPeriod?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // A native modal makes the rest of the document inert. Next can retain a hidden
+  // route during client navigation; release the top layer before leaving it.
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    return () => { if (element?.open) element.close(); };
+  }, []);
   return <>
     <button type="button" data-booking-state={dev ? "dev-preview" : "on-sale"} onClick={() => dialog.current?.showModal()} data-floating-booking={floatingPrice ? true : undefined} className={floatingPrice ? "flex min-h-[3.75rem] w-full items-center gap-3 rounded-lg bg-[#171717] px-4 py-2.5 text-white shadow-lg hover:bg-[#292929]" : bookingButtonClass(size) + " relative bg-[#171717] text-white hover:bg-[#303030]"}>
       {floatingPrice && <span className="min-w-0 flex-1 text-left"><span className="block text-xs text-white/70">{floatingPeriod}</span><span className="block text-base font-semibold">{floatingPrice}</span></span>} 예매하기 <span aria-hidden className={size === "lg" ? "absolute right-5" : "ml-2"}>→</span>{(dev || testData) && <span className="text-xs">{dev ? "DEV" : "TEST"}</span>}
@@ -16,7 +22,7 @@ export function BookingDialog({ sessions, size, dev, testData = false, floatingP
         <h2 className="text-base font-bold">회차 선택</h2>
         <button type="button" aria-label="닫기" onClick={() => dialog.current?.close()} className="grid h-9 w-9 place-items-center text-2xl">×</button>
       </div>
-      <div className="p-4 sm:p-6"><SessionPicker sessions={sessions} dev={dev} showTitle="뮤지컬 나지르" compact /></div>
+      <div className="p-4 sm:p-6"><SessionPicker sessions={sessions} dev={dev} showTitle="뮤지컬 나지르" compact onBeforeNavigate={() => dialog.current?.close()} /></div>
     </dialog>
   </>;
 }
