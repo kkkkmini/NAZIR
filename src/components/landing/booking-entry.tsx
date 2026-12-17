@@ -1,10 +1,10 @@
-import Link from "next/link";
+import { BookingDialog } from "./booking-dialog";
 import { connection } from "next/server";
-import { ChevronRightIcon } from "@/components/site/icons";
 import { devPreviewEnabled } from "@/server/dev/dev-preview";
 import type { BookingSessionView } from "@/server/booking/session-types";
-import { BookingCta, bookingButtonClass } from "./booking-cta";
-import { loadLandingSessions } from "./landing-schedule";
+import { BookingCta } from "./booking-cta";
+import { loadLandingSessions, priceText } from "./landing-schedule";
+import { nazir } from "@/content/nazir";
 
 /**
  * A1 예매 시작 진입점 — 서버가 계산한 회차 판매 상태(R-E)로만 정한다.
@@ -19,22 +19,14 @@ export async function BookingEntry({ size = "lg" }: { size?: "lg" | "sm" }) {
   if (r?.kind === "live" && r.sessions.length > 0) {
     if (r.sessions.some((s) => s.sellable)) {
       return (
-        <Link href="/booking" data-booking-state="on-sale" className={bookingButtonClass(size) + " bg-btn text-white hover:bg-btn-hover"}>
-          예매하기
-          <ChevronRightIcon className="h-4 w-4" />
-          {r.testData && <span className="ml-1 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">TEST</span>}
-        </Link>
+        <BookingDialog sessions={r.sessions} size={size} dev={false} testData={r.testData} />
       );
     }
     return <BookingCta size={size} label={closedLabel(r.sessions)} state="not-sellable" />;
   }
   if (r?.kind === "dev-fixture" && devPreviewEnabled()) {
     return (
-      <Link href="/booking" data-booking-state="dev-preview" className={bookingButtonClass(size) + " bg-btn text-white hover:bg-btn-hover"}>
-        예매하기
-        <ChevronRightIcon className="h-4 w-4" />
-        <span className="ml-1 rounded-sm bg-white/15 px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider">DEV</span>
-      </Link>
+      <BookingDialog sessions={r.sessions} size={size} dev />
     );
   }
   return <BookingCta size={size} label={size === "sm" ? "예매 준비 중" : undefined} />;
@@ -49,4 +41,17 @@ function closedLabel(sessions: BookingSessionView[]): string {
   if (states.has("PAUSED")) return "판매 일시 중지";
   if ([...states].every((s) => s === "CLOSED" || s === "CANCELED")) return "판매 종료";
   return "현재 예매할 수 있는 회차가 없습니다";
+}
+
+/** Single interactive ticket-shaped shortcut. Prices and availability come from the same catalog as the hero. */
+export async function FloatingBookingEntry() {
+  await connection();
+  const r = await loadLandingSessions();
+  if (r?.kind !== "live" && !(r?.kind === "dev-fixture" && devPreviewEnabled())) return null;
+  const sellable = r.sessions.some(s => s.sellable);
+  if (!sellable) return null;
+  const price = r.kind === "live" ? priceText(r.prices) : null;
+  return (
+    <BookingDialog sessions={r.sessions} size="sm" dev={r.kind === "dev-fixture"} testData={r.kind === "live" && r.testData} floatingPrice={price ?? nazir.title} floatingPeriod={nazir.period ?? nazir.title} />
+  );
 }
