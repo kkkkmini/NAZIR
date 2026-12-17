@@ -8,7 +8,7 @@ import { formatDateTime, formatWon, UUID_RE } from "../model/format";
 import { REFUND_STATUS, REFUND_TYPE, labelOf } from "../model/labels";
 import { useAsync } from "../ui/hooks";
 import { useAdminRouter } from "../ui/link";
-import { Callout, EmptyState, ErrorState, freshLabel, IdText, LoadingRows, PageHeader, Pagination, StaleNotice, StatusBadge } from "../ui/primitives";
+import { Callout, EmptyState, ErrorState, freshLabel, IdText, LoadingRows, PageHeader, Pagination, StaleNotice, StatusBadge , RefreshButton} from "../ui/primitives";
 import { oneOf, parseOffset, useQueryState } from "../ui/query-state";
 
 /** 환불 목록. 단건 상세 API가 없어 처리는 주문 상세의 환불 영역에서 한다(같은 주문의 결제·좌석과 함께 확인). */
@@ -33,9 +33,7 @@ export function RefundsList() {
             <span className="adm-fresh" style={{ alignSelf: "center" }}>
               {list.status === "loading" ? "조회 중…" : freshLabel(list.updatedAt)}
             </span>
-            <button type="button" className="adm-btn" onClick={list.reload} disabled={list.status === "loading"}>
-              새로고침
-            </button>
+            <RefreshButton onClick={list.reload} disabled={list.status === "loading"}/>
           </>
         }
       />

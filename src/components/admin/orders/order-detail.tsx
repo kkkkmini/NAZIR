@@ -17,7 +17,7 @@ import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
 import { HoldCountdown } from "../ui/hold-countdown";
 import Link from "../ui/link";
-import { ErrorState, freshLabel, LoadingBlock, PageHeader, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
+import { ErrorState, freshLabel, LoadingBlock, PageHeader, RefreshButton, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
 import { useSessionDirectory } from "../ui/sessions";
 import { PiiValue } from "./pii-reveal";
 import { BookingFacts, OrderCases, PaymentLedger, paymentFactRows, paymentFacts } from "./order-inline";
@@ -98,9 +98,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
         description={`예매 ${formatDateTime(o.createdAt)} · ${detail.status === "loading" ? "다시 조회 중…" : freshLabel(detail.updatedAt)}`}
         actions={
           <>
-            <button type="button" className="adm-order-refresh" onClick={detail.reload} disabled={detail.status === "loading"}>
-              {detail.status === "loading" ? "새로고침 중…" : "새로고침"}
-            </button>
+            <RefreshButton onClick={detail.reload} disabled={detail.status==="loading"}/>
             {canRequest && (
               <button type="button" className="adm-btn adm-btn-primary" onClick={() => setRequesting(true)} disabled={busy}>
                 환불 요청

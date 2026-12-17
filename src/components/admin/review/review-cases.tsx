@@ -12,7 +12,7 @@ import { formatDateTime, reasonError, UUID_RE } from "../model/format";
 import { CASE_SEVERITY, CASE_STATUS, CASE_TYPE, PAYMENT_STATUS, labelOf } from "../model/labels";
 import { useAdminSession } from "../shell/session";
 import { useAsync, useMutation } from "../ui/hooks";
-import { Callout, ConfirmDialog, EmptyState, ErrorState, IdText, LoadingBlock, LoadingRows, PageHeader, Pagination, ReasonField, StatusBadge, useToast } from "../ui/primitives";
+import { Callout, ConfirmDialog, EmptyState, ErrorState, IdText, LoadingBlock, LoadingRows, PageHeader, Pagination, ReasonField, StatusBadge, useToast , RefreshButton} from "../ui/primitives";
 import { oneOf, parseOffset, useQueryState } from "../ui/query-state";
 
 export function ReviewCasesList() {
@@ -178,9 +178,7 @@ export function ReviewCaseDetail() {
         description={`발생 ${formatDateTime(c.createdAt, true)}`}
         actions={
           <>
-            <button type="button" className="adm-btn" onClick={d.reload}>
-              새로고침
-            </button>
+            <RefreshButton onClick={d.reload}/>
             {actions.map((a) => (
               <button key={a} type="button" className="adm-btn adm-btn-primary" onClick={() => setAction(a)}>
                 {a === "ACKNOWLEDGE" ? "확인 완료" : "결제 상태 다시 확인"}
