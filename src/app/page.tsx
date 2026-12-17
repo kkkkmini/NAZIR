@@ -61,8 +61,8 @@ export default function Home() {
             <div className="absolute inset-0" style={{background:"linear-gradient(90deg,#101010 0%,rgba(16,16,16,.65) 14%,transparent 59%),linear-gradient(0deg,#101010 0%,transparent 27%)"}} />
           </div>
           <div className="mx-auto flex min-h-[280px] max-w-[64rem] flex-col items-start justify-center px-5 pt-[30px] pb-[68px] sm:min-h-[365px] sm:px-0 sm:pt-[52px] sm:pb-[107px]">
-            <h1><Image src="/nazir/brand/c2-title.webp" alt="뮤지컬 나지르" width={440} height={219} className="h-auto w-[188px] brightness-0 invert sm:w-[264px]" priority /></h1>
-            <p className="mt-4 break-keep text-[23px] leading-[1.3] font-bold tracking-[-0.058em] sm:mt-5 sm:text-[34px]">그러던 어느 날,<br/>내 삶에 찾아온 노래</p>
+            <h1><Image src="/nazir/brand/hero-title-white.png" alt="뮤지컬 나지르" width={440} height={219} className="h-auto w-[164px] sm:w-[264px]" priority /></h1>
+            <p className="nazir-hero-copy mt-4 break-keep text-[19px] leading-[1.48] font-bold tracking-[-0.025em] text-white sm:mt-5 sm:text-[28px]">그러던 어느 날,<br/>내 삶에 찾아온 노래</p>
           </div>
         </section>
         <section id="hero-booking-bar" className="relative z-10 mx-auto -mt-9 mb-3 sm:-mt-10 w-full max-w-[64rem] rounded-md border border-rule bg-paper p-4 sm:p-7">

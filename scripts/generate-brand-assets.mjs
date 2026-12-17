@@ -44,6 +44,13 @@ await writeFile(root + "src/app/favicon.ico", ico(fav));
 await writeFile(root + "src/app/icon.png", await icon(192));
 await writeFile(root + "src/app/apple-icon.png", await icon(180, false));
 
+// Use the original title alpha silhouette, with white RGB baked into the image.
+// No CSS filter dependency or changes to the stage photograph.
+const heroTitle = await whiteMark(asset("c2-title.webp"), 440, 219);
+assert.equal(heroTitle.width, 440);
+assert.equal(heroTitle.height, 219);
+await writeFile(asset("hero-title-white.png"), heroTitle.png);
+
 const poster = asset("c2-stage-poster.jpeg");
 const meta = await sharp(poster).metadata();
 assert(meta.width && meta.height);
