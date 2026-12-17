@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
       { source: "/policies/refund", destination: "/refund-policy", permanent: false },
     ];
   },
+  async headers() {
+    return [{ source: "/:path*", has: [{ type: "host", value: "admin\\.nazirticket\\.com" }], headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {
