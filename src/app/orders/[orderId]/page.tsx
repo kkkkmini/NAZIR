@@ -6,7 +6,9 @@ import { Suspense } from "react";
 import { OrderDetail } from "@/components/orders/order-detail";
 import { DevNote } from "@/components/site/dev-note";
 import { SiteFooter } from "@/components/site/site-footer";
-import { SiteHeader } from "@/components/site/site-header";
+import { OrderPageHeader } from "@/components/orders/order-page-header";
+import { bookingListHref } from "@/components/orders/customer-order-model";
+import { OrderAccordion } from "@/components/orders/manual-order-confirmation";
 import { getOrderDetail } from "@/server/orders/get-order-detail";
 import { customerRefundEnabled } from "@/server/booking/customer-refund-app-deps";
 import { CustomerRefundForm } from "@/components/orders/customer-refund-form";
@@ -22,46 +24,35 @@ export const metadata: Metadata = { title: "예매 상세 | 뮤지컬 〈나지�
 export default function OrderDetailPage(props: PageProps<"/orders/[orderId]">) {
   return (
     <div className="theme-a flex flex-1 flex-col">
-      <SiteHeader tone="light" />
-      <main className="flex-1">
-        <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-8 md:py-12">
-          <Suspense fallback={<CustomerLoading label="예매 정보를 불러오는 중"/>}>
-            <DetailLoader params={props.params} />
-          </Suspense>
-        </div>
-      </main>
+      <Suspense fallback={<><OrderPageHeader title="예매 상세" backHref="/orders"/><CustomerLoading label="예매 정보를 불러오는 중"/></>}>
+        <DetailLoader params={props.params} searchParams={props.searchParams}/>
+      </Suspense>
       <SiteFooter tone="light" />
     </div>
   );
 }
 
-async function DetailLoader({ params }: { params: PageProps<"/orders/[orderId]">["params"] }) {
-  const { orderId } = await params;
+async function DetailLoader({ params, searchParams }: { params: PageProps<"/orders/[orderId]">["params"]; searchParams: PageProps<"/orders/[orderId]">["searchParams"] }) {
+  const [{orderId}, context] = await Promise.all([params,searchParams]);
   const result = await getOrderDetail(orderId);
   const dev = result.kind === "dev-sample";
-  const listHref = dev ? "/orders?preview=list" : "/orders";
+  const listHref = bookingListHref(context,dev);
 
-  const header = (
-    <div className="flex flex-col gap-3">
-      <Link href={listHref} className="text-sm text-char-2 hover:text-char" data-action="back-list">
-        ‹ 내 예매 목록
-      </Link>
-      <h1 className="text-[1.375rem] font-bold tracking-[-0.03em] text-char md:text-[1.75rem]">예매 상세</h1>
-    </div>
-  );
+  const header = <OrderPageHeader title="예매 상세" backHref={listHref} refresh/>;
+  const mainClass="mx-auto flex w-full max-w-[35rem] flex-1 flex-col gap-5 px-5 py-6 sm:px-8 md:py-10";
 
   if (result.kind === "identity-required") {
     const manual = manualTransferDevEnabled(process.env);
     return (
       <>
         {header}
-        <section className="flex flex-col items-start gap-2.5 border-y border-rule py-12 md:py-16" data-detail-unavailable="identity-required">
+        <main className={mainClass}><section className="flex flex-col items-start gap-2.5 border-y border-rule py-12 md:py-16" data-detail-unavailable="identity-required">
           <h2 className="text-xl font-bold text-char">{manual ? "카카오 로그인 후 확인할 수 있습니다" : "본인인증 후 확인할 수 있습니다"}</h2>
           <p className="text-[0.9375rem] text-char-2">{manual ? "예매에 사용한 카카오 계정으로 로그인해 주세요." : "예매할 때 사용한 휴대전화 번호로 본인인증하면 예매 상세와 확인서를 볼 수 있습니다."}</p>
           <Link href="/orders" className="text-sm font-medium text-char underline underline-offset-4" data-action="go-lookup">
             {manual ? "카카오 로그인하고 예매 확인하기" : "본인인증하고 예매 확인하기"}
           </Link>
-        </section>
+        </section></main>
       </>
     );
   }
@@ -70,10 +61,13 @@ async function DetailLoader({ params }: { params: PageProps<"/orders/[orderId]">
     return (
       <>
         {header}
-        <OrderDetail order={result} dev={false} listHref={listHref} live />
-        {customerRefundEnabled(process.env) && result.paymentMode === "MANUAL_TRANSFER" &&
-          result.viewer.purpose !== "ORDER_ACCESS" && (result.status === "PAID" || result.status === "REFUNDED") &&
-          <CustomerRefundForm orderId={result.orderId} />}
+        <main className={mainClass}>
+          <OrderDetail order={result} dev={false} listHref={listHref} live context={context}/>
+          {result.paymentMode==="MANUAL_TRANSFER"&&(result.status==="PAID"||result.status==="REFUNDED")&&<OrderAccordion title="취소 및 환불">
+            {customerRefundEnabled(process.env)&&result.viewer.purpose!=="ORDER_ACCESS"?<CustomerRefundForm orderId={result.orderId}/>:<p className="text-sm text-char-2">취소·환불은 고객 문의 안내에서 확인해 주세요.</p>}
+            <div className="mt-3 flex flex-wrap gap-4 text-sm"><Link href="/refund-policy" className="underline underline-offset-4">취소·환불 규정</Link><Link href="/policies/support" className="underline underline-offset-4">고객 문의 안내</Link></div>
+          </OrderAccordion>}
+        </main>
       </>
     );
   }
@@ -82,7 +76,7 @@ async function DetailLoader({ params }: { params: PageProps<"/orders/[orderId]">
     return (
       <>
         {header}
-        <section className="flex flex-col items-start gap-2.5 border-y border-rule py-12 md:py-16" data-detail-unavailable={result.kind}>
+        <main className={mainClass}><section className="flex flex-col items-start gap-2.5 border-y border-rule py-12 md:py-16" data-detail-unavailable={result.kind}>
           <h2 className="text-xl font-bold text-char">{result.kind === "not-ready" ? "예매 상세를 확인할 수 없습니다" : "예매 정보를 찾을 수 없습니다"}</h2>
           <p className="text-[0.9375rem] text-char-2">
             {result.kind === "not-ready" ? "예매 확인 기능을 준비하고 있습니다. 준비가 끝나면 본인인증 후 이곳에서 예매 상세를 확인할 수 있습니다." : "예매 정보가 없거나 이 인증 정보로 볼 수 없는 예매입니다."}
@@ -90,15 +84,15 @@ async function DetailLoader({ params }: { params: PageProps<"/orders/[orderId]">
           <Link href="/orders" className="text-sm font-medium text-char underline underline-offset-4">
             예매 확인으로 돌아가기
           </Link>
-        </section>
+        </section></main>
       </>
     );
   }
   return (
     <>
       {header}
-      <DevNote>예매 상세 미리보기입니다. 고정 샘플이며 실제 주문·결제가 아닙니다. 주문 상세 API와 인증 세션은 아직 연결되지 않았습니다.</DevNote>
-      <OrderDetail order={result} dev listHref={listHref} />
+      <main className={mainClass}><DevNote>예매 상세 미리보기입니다. 고정 샘플이며 실제 주문·결제가 아닙니다. 주문 상세 API와 인증 세션은 아직 연결되지 않았습니다.</DevNote>
+      <OrderDetail order={result} dev listHref={listHref} context={context}/></main>
     </>
   );
 }

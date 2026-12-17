@@ -7,7 +7,7 @@ import { OrderList } from "@/components/orders/order-list";
 import { parseOrderFilter } from "@/components/orders/customer-order-model";
 import { DevNote } from "@/components/site/dev-note";
 import { SiteFooter } from "@/components/site/site-footer";
-import { SiteHeader } from "@/components/site/site-header";
+import { OrderPageHeader } from "@/components/orders/order-page-header";
 import { devPreviewEnabled } from "@/server/dev/dev-preview";
 import { getIdentityStartMode } from "@/server/identity/identity-start-mode";
 import { getOrderList } from "@/server/orders/get-order-list";
@@ -23,9 +23,9 @@ export const metadata: Metadata = { title: "예매 확인 | 뮤지컬 〈나지�
 export default function OrdersPage(props: PageProps<"/orders">) {
   return (
     <div className="theme-a flex flex-1 flex-col">
-      <SiteHeader tone="light" />
+      <OrderPageHeader title="내 예매" backHref="/" refresh/>
       <main className="flex-1">
-        <div className="mx-auto flex max-w-[77.5rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
+        <div className="mx-auto flex max-w-[45rem] flex-col gap-5 px-5 py-6 sm:px-8 md:gap-9 md:py-12">
           <Suspense fallback={<CustomerLoading label="내 예매를 불러오는 중"/>}>
             <OrdersEntry searchParams={props.searchParams} />
           </Suspense>
@@ -48,7 +48,6 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
   if (list.kind === "live") {
     return (
       <div className="flex flex-col gap-6 md:gap-9">
-        <h1 className="text-2xl font-bold tracking-tight text-char md:text-[1.75rem]">내 예매</h1>
         {devPreviewEnabled() && <DevNote>테스트 환경의 실제 주문 목록입니다(테스트 DB). 실제 예매가 아닙니다.</DevNote>}
         <OrderList view={list} dev={false} manual={manual} filter={filter} />
       </div>
@@ -57,7 +56,6 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
   if (list.kind === "dev-sample") {
     return (
       <div className="flex flex-col gap-6 md:gap-9">
-        <h1 className="text-2xl font-bold tracking-tight text-char md:text-[1.75rem]">내 예매</h1>
         <DevNote>내 예매 목록 미리보기입니다. 고정 샘플이며 실제 주문이 아닙니다.</DevNote>
         <OrderList view={list} dev manual={manual} filter={filter} />
       </div>
@@ -67,7 +65,6 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
     <div className="flex flex-col gap-6 md:gap-9">
       {mode === "dev-preview" && <DevNote>개발용 미리보기입니다. 실제 본인인증을 하지 않으며 조회 인증 세션도 발급되지 않습니다.</DevNote>}
       {mode === "live" && !manualTransferDevEnabled(process.env) && devPreviewEnabled() && <DevNote>개발·테스트용 Mock 본인인증으로 진행합니다. 실제 휴대전화 본인확인이 아닙니다.</DevNote>}
-      {!manual && <h1 className="text-2xl font-bold tracking-tight text-char md:text-[1.75rem]">내 예매</h1>}
       <LookupStart mode={mode} manualTransfer={manual} />
     </div>
   );

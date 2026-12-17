@@ -27,7 +27,7 @@ function note(s: BookingSessionView): string | null {
   return null;
 }
 
-export function SessionPicker({ sessions, dev, showTitle, manualTransfer = false }: { sessions: BookingSessionView[]; dev: boolean; showTitle: string; manualTransfer?: boolean }) {
+export function SessionPicker({ sessions, dev, showTitle, manualTransfer = false, compact = false }: { sessions: BookingSessionView[]; dev: boolean; showTitle: string; manualTransfer?: boolean; compact?: boolean }) {
   const { byDay, days, months } = useMemo(() => {
     const byDay = new Map<string, BookingSessionView[]>();
     for (const s of [...sessions].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
@@ -66,11 +66,26 @@ export function SessionPicker({ sessions, dev, showTitle, manualTransfer = false
   }
 
   function next() {
-    if (!selected) return;
+    if (!selected?.sellable) return;
     saveSelectedSessionId(selected.id);
     // 본인인증 순서 개선(2026-12-04): 회차 → 희망 좌석 → 본인인증 → 좌석 확보.
     router.push(`/booking/seats?session=${encodeURIComponent(selected.id)}`);
   }
+
+  if (compact) return (
+    <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
+      <SessionCalendar month={month} days={days} selectedKey={dayKey} onSelect={pickDay} prevMonth={mi > 0 ? months[mi - 1] : null} nextMonth={mi < months.length - 1 ? months[mi + 1] : null} onMonth={m => { setMonth(m); setDayKey([...byDay.keys()].find(k => k.startsWith(m)) ?? null); setSelectedId(null); }} />
+      <section className="flex min-w-0 flex-col gap-3 border-t border-rule pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+        <div className="flex items-baseline justify-between gap-2"><h3 className="font-bold">{dayDate ? monthLabelFmt.format(dayDate) + " (" + weekdayFmt.format(dayDate) + ")" : "날짜 선택"}</h3><span className="text-xs text-char-3">공연 시간</span></div>
+        <div role="group" aria-label="공연 시간" className="grid grid-cols-2 gap-2">
+          {daySessions.map(s => <button key={s.id} type="button" disabled={!s.sellable} aria-pressed={selectedId === s.id} data-state={s.state} onClick={() => setSelectedId(s.id)} className={"flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded border px-1 py-2 disabled:opacity-50 " + (selectedId === s.id ? "border-char bg-wash ring-1 ring-char" : "border-rule bg-paper")}>
+            <span className="text-xl font-bold tabular-nums">{timeFmt.format(new Date(s.startsAt))}</span><span className="text-xs text-char-3">{STATE_LABEL[s.state]}{dev ? " [DEV]" : ""}</span>
+          </button>)}
+        </div>
+        <div className="mt-auto pt-2"><button type="button" disabled={!selected?.sellable} onClick={next} className="relative min-h-12 w-full rounded bg-[#171717] px-4 font-semibold text-white disabled:bg-wash disabled:text-char-3">좌석 선택 <span className="absolute right-4" aria-hidden>→</span></button></div>
+      </section>
+    </div>
+  );
 
   const selDate = selected ? new Date(selected.startsAt) : null;
 
