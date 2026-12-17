@@ -7,11 +7,9 @@ import { OrderDetail } from "@/components/orders/order-detail";
 import { DevNote } from "@/components/site/dev-note";
 import { SiteFooter } from "@/components/site/site-footer";
 import { OrderPageHeader } from "@/components/orders/order-page-header";
-import { bookingListHref } from "@/components/orders/customer-order-model";
-import { OrderAccordion } from "@/components/orders/manual-order-confirmation";
+import { bookingListHref, bookingRefundHref } from "@/components/orders/customer-order-model";
 import { getOrderDetail } from "@/server/orders/get-order-detail";
 import { customerRefundEnabled } from "@/server/booking/customer-refund-app-deps";
-import { CustomerRefundForm } from "@/components/orders/customer-refund-form";
 
 export const metadata: Metadata = { title: "예매 상세 | 뮤지컬 〈나지르〉 | NAZIR", robots: { index: false } };
 
@@ -63,10 +61,10 @@ async function DetailLoader({ params, searchParams }: { params: PageProps<"/orde
         {header}
         <main className={mainClass}>
           <OrderDetail order={result} dev={false} listHref={listHref} live context={context}/>
-          {result.paymentMode==="MANUAL_TRANSFER"&&(result.status==="PAID"||result.status==="REFUNDED")&&<OrderAccordion title="취소 및 환불">
-            {customerRefundEnabled(process.env)&&result.viewer.purpose!=="ORDER_ACCESS"?<CustomerRefundForm orderId={result.orderId}/>:<p className="text-sm text-char-2">취소·환불은 고객 문의 안내에서 확인해 주세요.</p>}
-            <div className="mt-3 flex flex-wrap gap-4 text-sm"><Link href="/refund-policy" className="underline underline-offset-4">취소·환불 규정</Link><Link href="/policies/support" className="underline underline-offset-4">고객 문의 안내</Link></div>
-          </OrderAccordion>}
+          {result.paymentMode==="MANUAL_TRANSFER"&&(result.status==="PAID"||result.status==="REFUNDED")&&<section className="grid gap-3 border-b border-rule pb-5" aria-label="취소 및 환불">
+            {customerRefundEnabled(process.env)&&result.viewer.purpose!=="ORDER_ACCESS"?<Link prefetch={false} href={bookingRefundHref(result.orderId,context)} className="flex min-h-12 items-center justify-between rounded-sm border border-rule px-4 text-sm font-semibold hover:bg-wash"><span>{result.status==="PAID"&&result.items.some(i=>i.ticketStatus==="ISSUED")?"예매 취소 · 환불":"취소 · 환불 내역"}</span><span aria-hidden>›</span></Link>:<p className="text-sm text-char-2">취소·환불은 고객 문의 안내에서 확인해 주세요.</p>}
+            <div className="flex flex-wrap gap-4 text-xs text-char-3"><Link href="/refund-policy" className="underline underline-offset-4">취소·환불 규정</Link><Link href="/policies/support" className="underline underline-offset-4">고객 문의 안내</Link></div>
+          </section>}
         </main>
       </>
     );
