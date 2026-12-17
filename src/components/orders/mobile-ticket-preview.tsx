@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { OrderListItem } from "@/server/orders/order-list-types";
 import { displayTickets, firstTicketIndex, mobileSeat, mobileTicketNumber } from "./customer-order-model";
 import { OrderPageHeader } from "./order-page-header";
-import { drawTicket, loadTicketArtwork, ticketSchedule, type TicketArtwork } from "./mobile-ticket-artwork";
+import { drawTicket, loadTicketArtwork, ticketSchedule } from "./mobile-ticket-artwork";
 
 function Icon({kind}:{kind:"back"|"next"|"download"|"share"}){
   const path={back:"m15 5-7 7 7 7",next:"m9 5 7 7-7 7",download:"M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",share:"M12 15V3m-5 5 5-5 5 5M5 12v8h14v-8"}[kind];
@@ -27,7 +27,17 @@ export function MobileTicketPreview({startsAt,runtimeMinutes,venue,address,order
   const [assetError,setAssetError]=useState(false);
   const renderId=[ticket?.seatId,reference,used,current,tickets.length,startsAt,runtimeMinutes,venue,address,seat.code].join("|");
   useEffect(()=>{let active=true;loadTicketArtwork().then(a=>{if(active)setAssets(a);}).catch(()=>{if(active)setAssetError(true);});return()=>{active=false;};},[]);
-  useEffect(()=>{if(!canvas.current||!assets||!ticket)return;try{drawTicket(canvas.current,assets,{startsAt,runtimeMinutes,venue,address,...seat,index:current,total:tickets.length,reference,used});setReadyId(renderId);}catch{setAssetError(true);}},[assets,renderId,startsAt,runtimeMinutes,venue,address,seat.row,seat.number,seat.code,current,tickets.length,reference,used,ticket]);
+  useEffect(()=>{
+    if(!canvas.current||!assets||!ticket)return;
+    const frame=requestAnimationFrame(()=>{
+      if(!canvas.current)return;
+      try{
+        drawTicket(canvas.current,assets,{startsAt,runtimeMinutes,venue,address,row:seat.row,number:seat.number,code:seat.code,index:current,total:tickets.length,reference,used});
+        setReadyId(renderId);
+      }catch{setAssetError(true);}
+    });
+    return()=>cancelAnimationFrame(frame);
+  },[assets,renderId,startsAt,runtimeMinutes,venue,address,seat.row,seat.number,seat.code,current,tickets.length,reference,used,ticket]);
   useEffect(()=>{const t=selectedTab.current,s=t?.parentElement;if(!t||!s)return;const a=t.getBoundingClientRect(),b=s.getBoundingClientRect();if(a.left<b.left)s.scrollLeft+=a.left-b.left;else if(a.right>b.right)s.scrollLeft+=a.right-b.right;},[current]);
   const ready=Boolean(ticket&&assets&&!assetError&&readyId===renderId);
   const pick=(i:number)=>{if(tickets[i]){setSelectedId(tickets[i].seatId);setMessage("");}};
