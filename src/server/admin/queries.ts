@@ -62,7 +62,7 @@ export async function adminDetail(tx:SqlExecutor,kind:Exclude<ListKind,'refunds'
   if(kind==='payments')return {...row,logs:await tx(`SELECT id,from_status AS "fromStatus",to_status AS "toStatus",source,created_at AS "createdAt" FROM payment_status_logs WHERE payment_id=$1::uuid ORDER BY created_at,id`,[id])};
   const items=await tx(`SELECT i.id,i.session_seat_id AS "sessionSeatId",i.price::text AS price,s.seat_label AS "seatLabel",s.svg_seat_id AS "svgSeatId",h.status AS "holdStatus",h.ended_at AS "holdEndedAt",k.id AS "ticketId",k.ticket_number AS "ticketNumber",k.status AS "ticketStatus" FROM order_items i JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats s ON s.id=ss.seat_id LEFT JOIN seat_holds h ON h.order_item_id=i.id LEFT JOIN tickets k ON k.order_item_id=i.id WHERE i.order_id=$1::uuid ORDER BY i.id`,[id]);
   const payments=await tx(`SELECT ${projections.payments} FROM payments t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
-  const refunds=await tx(`SELECT ${projections.refunds} FROM refunds t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
+  const refunds=await tx(`SELECT ${projections.refunds},ARRAY(SELECT ri.order_item_id FROM refund_items ri WHERE ri.refund_id=t.id ORDER BY ri.order_item_id) AS "orderItemIds" FROM refunds t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
   const logs=await tx(`SELECT id,from_status AS "fromStatus",to_status AS "toStatus",source,admin_id AS "adminId",created_at AS "createdAt" FROM order_status_logs WHERE order_id=$1::uuid ORDER BY created_at,id`,[id]);
   return {...publicOrder(row,keys(),showMockContact,showManualContact),items,payments,refunds,logs};
 }

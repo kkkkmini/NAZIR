@@ -7,7 +7,7 @@ import {REFUND_POLICY_VERSION} from "../booking/refund-policy";
 import {createRefundRequest,parseRefundRequest} from "./refund-request";
 import {recordSeatRefundIntake,verifyRecordedSeatIntake} from "./seat-refund-intake";
 import {approveRefund} from "./refund-verification";
-import {completeManualTestRefund} from "./settlement";
+import {completeManualTestRefund,completeAttestedManualRefund} from "./settlement";
 import {appendSettlementEvent} from "../outbox/settlement-event";
 
 const conflict=(reason:string)=>new AppError("INVALID_STATE_TRANSITION","수동 환불 상태와 증빙을 확인해 주세요.",{reason});
@@ -65,4 +65,18 @@ export async function verifyManualTestRefund(tx:SqlExecutor,id:string,adminId:st
   if(inserted.length!==1)throw conflict("OUTGOING_REFERENCE_ALREADY_USED");
  }
  return completeManualTestRefund(tx,id,adminId,hash,appendSettlementEvent);
+}
+
+/** Operator confirmation, not independent bank evidence. Never fabricates a reference or transfer time. */
+export async function attestManualRefund(tx:SqlExecutor,id:string,adminId:string){
+ const r=await lockRefund(tx,id);
+ if(!r.customer_seats_released_at||!["VERIFYING","COMPLETED"].includes(r.status))throw conflict("NOT_CLAIMED");
+ const [claim]=await tx(`SELECT id FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=$1::uuid AND action='MANUAL_REFUND_CLAIMED'`,[id]);if(!claim)throw conflict("NOT_CLAIMED");
+ const [prior]=await tx(`SELECT id FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=$1::uuid AND action='MANUAL_REFUND_PAYOUT_ATTESTED'`,[id]);
+ if(!prior){
+  if(r.status!=="VERIFYING")throw conflict("REFUND_ALREADY_COMPLETED");
+  const [dest]=await tx(`SELECT id FROM refunds WHERE id=$1::uuid AND refund_destination_encrypted IS NOT NULL`,[id]);if(!dest)throw conflict("DESTINATION_REQUIRED");
+  await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_REFUND_PAYOUT_ATTESTED','REFUND',$2::uuid,jsonb_build_object('amountWon',$3::text,'paymentId',$4::text)) RETURNING id`,[adminId,id,r.total_amount,r.payment_id]);
+ }
+ return completeAttestedManualRefund(tx,id,adminId,appendSettlementEvent);
 }
