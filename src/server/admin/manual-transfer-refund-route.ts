@@ -10,19 +10,27 @@ import {parseSeatRefundIntake} from "./seat-refund-intake";
 import {RefundLimitError,withdrawRefund,refundReason} from "./refund-request";
 import {cancelAdminBooking} from "../booking/customer-refund";
 import {acquireIdempotency,completeIdempotency,idempotencyKeyHash,parseIdempotencyKey,requestHash} from "../booking/idempotency";
-import {sha256Hex} from "../lib/crypto/hmac";
+import {sha256Hex,signVersioned} from "../lib/crypto/hmac";
 import {decryptPii,encryptPii} from "../lib/crypto/pii";
 
 const invalid=()=>new AppError("VALIDATION_FAILED","환불 요청 형식을 확인해 주세요.");
 function uuid(value:unknown){if(typeof value!=="string"||!UUID.test(value))throw invalid();return value.toLowerCase();}
+function parseDestination(value:unknown){
+ if(!value||typeof value!=="object"||Array.isArray(value))throw invalid();
+ const o=value as Record<string,unknown>;
+  const bank=typeof o.bank==="string"?o.bank.trim():"",accountHolder=typeof o.accountHolder==="string"?o.accountHolder.trim():"",accountNumber=typeof o.accountNumber==="string"&&/^[0-9 -]+$/.test(o.accountNumber)?o.accountNumber.replace(/[ -]/g,""):"";
+  if(!bank||bank.length>40||!accountHolder||accountHolder.length>60||!/^\d{6,20}$/.test(accountNumber)||/[\x00-\x1f]/.test(bank+accountHolder))throw invalid();
+ return {bank,accountHolder,accountNumber};
+}
 export function parseManualRefundAction(value:unknown){
  if(!value||typeof value!=="object"||Array.isArray(value))throw invalid();
  const o=value as Record<string,unknown>,keys=Object.keys(o).sort().join(",");
  const orderId=uuid(o.orderId);
  if(o.action==="cancel"){
-  if(keys!=="action,orderId,orderItemIds,reason"||!Array.isArray(o.orderItemIds)||o.orderItemIds.length<1||o.orderItemIds.length>10)throw invalid();
+  if(!["action,orderId,orderItemIds,reason","action,destination,orderId,orderItemIds,reason"].includes(keys)||!Array.isArray(o.orderItemIds)||o.orderItemIds.length<1||o.orderItemIds.length>10)throw invalid();
   const itemIds=o.orderItemIds.map(uuid).sort();if(new Set(itemIds).size!==itemIds.length)throw invalid();
-  return {action:"cancel" as const,orderId,itemIds,reason:refundReason(o.reason)};
+  if(o.destination!==undefined&&(!o.destination||typeof o.destination!=="object"||Object.keys(o.destination).sort().join(",")!=="accountHolder,accountNumber,bank"))throw invalid();
+  return {action:"cancel" as const,orderId,itemIds,reason:refundReason(o.reason),...(o.destination!==undefined?{destination:parseDestination(o.destination)}:{})};
  }
  if(o.action==="prepare"){
   if(keys!=="action,intake,orderId,orderItemIds"||!Array.isArray(o.orderItemIds)||o.orderItemIds.length<1||o.orderItemIds.length>10)throw invalid();
@@ -32,8 +40,7 @@ export function parseManualRefundAction(value:unknown){
  const refundId=uuid(o.refundId);
  if(o.action==="register-destination"){
   if(keys!=="accountHolder,accountNumber,action,bank,orderId,refundId")throw invalid();
-  const bank=typeof o.bank==="string"?o.bank.trim():"",accountHolder=typeof o.accountHolder==="string"?o.accountHolder.trim():"",accountNumber=typeof o.accountNumber==="string"&&/^[0-9 -]+$/.test(o.accountNumber)?o.accountNumber.replace(/[ -]/g,""):"";
-  if(!bank||bank.length>40||!accountHolder||accountHolder.length>60||!/^\d{6,20}$/.test(accountNumber)||/[\x00-\x1f]/.test(bank+accountHolder))throw invalid();
+  const {bank,accountHolder,accountNumber}=parseDestination(o);
   return {action:"register-destination" as const,orderId,refundId,bank,accountHolder,accountNumber};
  }
  if(o.action==="payout-details"||o.action==="attest"||o.action==="begin-payout"){
@@ -119,9 +126,11 @@ export async function handleManualRefund(request:Request,deps:TransferAdminDeps)
  if(input.action==="cancel"){
   const approver=await requireAdminInTx(tx,session,"REFUND_APPROVE",deps.allowPasswordOnly,true);if(!approver||approver.id!==admin.id)return null;
   const key=parseIdempotencyKey(request.headers.get("idempotency-key"));
-  const idem=await acquireIdempotency(tx,{scope:"admin.manual-cancel."+input.orderId,ownerKeyHash:sha256Hex("nazir:admin-idempotency:"+admin.id),keyHash:idempotencyKeyHash(key),requestHash:requestHash(input)});
+  const {destination,...cancel}=input;
+  const fingerprint=destination?{...cancel,destinationProof:signVersioned(deps.piiKeys(),"admin-refund-destination-idempotency",JSON.stringify(destination))}:cancel;
+  const idem=await acquireIdempotency(tx,{scope:"admin.manual-cancel."+input.orderId,ownerKeyHash:sha256Hex("nazir:admin-idempotency:"+admin.id),keyHash:idempotencyKeyHash(key),requestHash:requestHash(fingerprint)});
   if(idem.kind==="replay")return idem.responseBody;
-  const result=await cancelAdminBooking(tx,input.orderId,input.itemIds,admin.id,input.reason);
+  const result=await cancelAdminBooking(tx,input.orderId,input.itemIds,admin.id,input.reason,destination?{destination,piiKeys:deps.piiKeys()}:undefined);
   await completeIdempotency(tx,idem.recordId,{resourceType:"ORDER",resourceId:input.orderId,responseStatus:200,responseBody:result});return result;
  }
  if(input.action==="prepare"){
