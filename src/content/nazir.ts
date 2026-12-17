@@ -63,7 +63,7 @@ export const nazir: ShowContent = {
   venue: luminaArtHall.name,
   period: "2027. 2. 12 – 2. 14",
   runningTime: "110분 (인터미션 10분 포함)",
-  ageRating: "미취학 아동 입장 불가",
+  ageRating: "8세 이상 관람가",
   producer: "PRAY SOUND",
   runtimeMinutes: 110,
   admissionMinutesBefore: 30,

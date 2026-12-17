@@ -49,7 +49,10 @@ export function CastGallery({ profiles }: { profiles: CastProfile[] }) {
 
   useEffect(() => {
     const panel = dialog.current;
-    if (selected && panel && !panel.open) panel.showModal();
+    if (selected && panel && !panel.open) {
+      panel.showModal();
+      panel.querySelector<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
+    }
   }, [selected]);
 
   return (
@@ -73,9 +76,9 @@ export function CastGallery({ profiles }: { profiles: CastProfile[] }) {
       <dialog ref={dialog} aria-labelledby={selected ? titleId : undefined} onClose={() => setSelected(null)}
         className="m-auto max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] max-w-[38rem] overflow-auto overscroll-contain rounded-lg bg-paper p-0 text-char shadow-xl backdrop:bg-black/65">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-rule bg-paper px-4 py-2 sm:px-6">
-          <p className="text-sm font-semibold text-char-2">배역 소개</p>
+          <p tabIndex={-1} className="text-sm font-semibold text-char-2 outline-none">배역 소개</p>
           <form method="dialog">
-            <button className="min-h-11 min-w-11 rounded-full px-2 text-sm font-semibold hover:bg-wash">닫기</button>
+            <button className="min-h-11 min-w-11 rounded-full px-2 text-sm font-semibold hover:bg-wash focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-char">닫기</button>
           </form>
         </div>
         {selected && (
