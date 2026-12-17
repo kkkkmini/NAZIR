@@ -14,7 +14,7 @@ import {useAdminSession} from "../shell/session";
 
 export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,refreshKey,openReceipt=false}:{order:OrderDetail;sessionLabel:string;showTitle:string;from:string;focusRefund:string|null;onChanged:()=>void;refreshKey:number|null;openReceipt?:boolean}){
  const {me}=useAdminSession();
- const [menu,setMenu]=useState(false);
+ const [menu,setMenu]=useState(false),[historyOpen,setHistoryOpen]=useState(false);
  const [exceptionOpen,setExceptionOpen]=useState(openReceipt),[intakeOpen,setIntakeOpen]=useState(false),[prepareOpen,setPrepareOpen]=useState(false);
  const [payer,setPayer]=useState<string|null>(null);
  const [contact,setContact]=useState<{name:string|null;phone:string|null}|null>(null);
@@ -30,13 +30,13 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
  const canMove=o.status==="PAID"&&o.items.some(i=>i.ticketStatus==="ISSUED");
  const canRegister=canOperate&&canMove;
  const seatHref=`/admin/seats?session=${o.sessionId}&order=${o.id}`;
- const refundPanel=(o.status==="PAID"||o.status==="REFUNDED"||refunds.length>0)&&<ManualRefundPanel orderId={o.id} onChanged={onChanged} refreshKey={refreshKey} prepareOpen={prepareOpen} setPrepareOpen={setPrepareOpen}/>;
+ const refundPanel=(o.status==="PAID"||o.status==="REFUNDED"||refunds.length>0)&&<ManualRefundPanel orderId={o.id} customer={o.customerName} sessionLabel={sessionLabel} onChanged={onChanged} refreshKey={refreshKey} prepareOpen={prepareOpen} setPrepareOpen={setPrepareOpen}/>;
  const events=[
  ...o.logs.map(l=>({id:"log:"+l.id,at:l.createdAt,label:l.fromStatus?labelOf(ORDER_STATUS,l.fromStatus).label+" → "+labelOf(ORDER_STATUS,l.toStatus).label:labelOf(ORDER_STATUS,l.toStatus).label,source:textOf(LOG_SOURCE,l.source)})),
  ...(o.depositReportedAt?[{id:"deposit-received",at:o.depositReportedAt,label:"입금 완료 요청 접수",source:"고객"}]:[]),
  ...refunds.flatMap(r=>[{id:"refund:"+r.id,at:r.createdAt,label:"환불 요청 접수 · "+formatWon(r.totalAmount),source:"" },...(r.completedAt?[{id:"refund-complete:"+r.id,at:r.completedAt,label:"환불 완료 · "+formatWon(r.totalAmount),source:""}]:[])])
  ].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.id.localeCompare(b.id));
- return <div className="adm-order-document">
+ return <>{refundPanel}<div className="adm-order-document">
   <div className="adm-order-document-tools">
    <span>{voidCount>0&&valid>0?`부분 취소 · 유효 티켓 ${valid}매`:"예매 정보"}</span>
    {canOperate&&(pending||canRegister)&&<div className="adm-order-more" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(false);}} onKeyDown={e=>{if(e.key==="Escape")setMenu(false);}}>
@@ -53,24 +53,24 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
    </div>
 </section>  <section className="adm-order-section" aria-label="예매 좌석 및 티켓">
    <div className="adm-order-section-head"><h2>예매 좌석 <span>{o.items.length}매</span>{voidCount>0&&<small> · 유효 {valid}매</small>}</h2><Link className="adm-order-text-action" href={seatHref}>{"좌석 배치도"} <span aria-hidden="true">›</span></Link></div>
-   <div className="adm-order-table-wrap"><table className="adm-order-table"><thead><tr><th>좌석</th><th>금액</th><th>티켓 상태</th><th>티켓 번호</th></tr></thead><tbody>{o.items.map(i=><tr key={i.id}><td><strong>{i.seatLabel??"—"}</strong></td><td>{formatWon(i.price)}</td><td>{i.ticketStatus?<StatusBadge map={TICKET_STATUS} value={i.ticketStatus}/>:<Badge>{o.status==="EXPIRED"?"확보 종료":o.status==="CANCELED"?"취소":i.holdStatus==="ACTIVE"||i.holdStatus==="CONFIRMING"?"임시 확보":textOf(HOLD_STATUS,i.holdStatus)}</Badge>}</td><td className="mono">{i.ticketNumber??"—"}</td></tr>)}</tbody></table></div>
+   <div className="adm-order-table-wrap"><table className="adm-order-table"><thead><tr><th>좌석</th><th>금액</th><th>티켓 상태</th><th>티켓 번호</th></tr></thead><tbody>{o.items.map(i=>{const refund=refunds.find(r=>["REQUESTED","VERIFYING","COMPLETED"].includes(r.status)&&r.orderItemIds?.includes(i.id));return <tr key={i.id}><td><strong>{i.seatLabel??"—"}</strong></td><td>{formatWon(i.price)}</td><td>{refund&&i.ticketStatus==="VOID"?<Badge tone={refund.status==="COMPLETED"?"gray":"amber"}>{refund.status==="COMPLETED"?"환불 완료":refund.status==="VERIFYING"?"송금 중":"환불 대기"}</Badge>:i.ticketStatus?<StatusBadge map={TICKET_STATUS} value={i.ticketStatus}/>:<Badge>{o.status==="EXPIRED"?"확보 종료":o.status==="CANCELED"?"취소":i.holdStatus==="ACTIVE"||i.holdStatus==="CONFIRMING"?"임시 확보":textOf(HOLD_STATUS,i.holdStatus)}</Badge>}</td><td className="mono">{i.ticketNumber??"—"}</td></tr>})}</tbody></table></div>
   </section>
   <section className="adm-order-section" aria-label="처리 이력">
    <div className="adm-order-section-head"><h2>처리 이력</h2><Link href="/admin/audit" className="adm-order-text-action">전체 작업 기록 <span aria-hidden="true">›</span></Link></div>
-   {events.length>0?<ol className="adm-order-events">{events.map(e=><li key={e.id}><time dateTime={e.at}>{formatDateTime(e.at,true)}</time><span>{e.label}</span><small>{e.source}</small></li>)}</ol>:<p className="muted">기록이 없습니다.</p>}
+   {events.length>0?<ol className="adm-order-events">{events.slice(0,historyOpen?events.length:5).map(e=><li key={e.id}><time dateTime={e.at}>{formatDateTime(e.at,true)}</time><span>{e.label}</span><small>{e.source}</small></li>)}</ol>:<p className="muted">기록이 없습니다.</p>}{events.length>5&&<button type="button" className="adm-history-toggle" aria-expanded={historyOpen} onClick={()=>setHistoryOpen(v=>!v)}>{historyOpen?"접기":"이전 기록 "+(events.length-5)+"건 더보기"} {historyOpen?"⌃":"⌄"}</button>}
   </section>
 </div><aside className="adm-order-finance" aria-label="결제 및 처리 업무"><h2 className="adm-order-finance-title">결제 정보</h2>   <div className="adm-order-finance-facts">
     <div><h2>{pending?"입금 예정 금액":"예매 금액"}</h2><strong className="adm-order-total">{formatWon(o.totalAmount)}</strong></div>
     <dl className="adm-order-ledger">
       <dt>입금자</dt><dd>{payer??"—"}</dd>
       <dt>입금 확인액</dt><dd>{formatWon(paid)}</dd>
-      <dt>환불 완료액</dt><dd>{formatWon(refunded)}</dd>
+      {Number(refunded)>0&&<><dt>환불 완료액</dt><dd>{formatWon(refunded)}</dd></>}
       {activeRefunds.length>0&&<><dt>환불 예정액</dt><dd>{formatWon(pendingRefund)}</dd></>}
       <dt>결제 방식</dt><dd>계좌이체</dd>
-    </dl>
+    </dl>{paid!==null&&refunded!==null&&pendingRefund!==null&&(Number(refunded)>0||Number(pendingRefund)>0)&&<div className="adm-refund-balance"><div><span>현재 결제 잔액</span><strong>{formatWon(String(BigInt(paid)-BigInt(refunded)))}</strong></div>{Number(pendingRefund)>0&&<small>환불 완료 후 {formatWon(String(BigInt(paid)-BigInt(refunded)-BigInt(pendingRefund)))}</small>}</div>}
    </div>
   {pending&&!o.depositReportedAt&&deadline&&o.serverNow&&<div className="adm-order-workline"><div><b>{status.label==="입금 대기"?"입금 기한까지":"입금 완료 요청 기한까지"}</b><small>{formatDateTime(deadline,true)}</small></div><HoldCountdown key={o.id+":"+deadline} expiresAt={deadline} serverNow={o.serverNow} onExpired={onChanged}/></div>}
   <ManualTransferPanel orderId={o.id} sessionId={o.sessionId} sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} onChanged={onChanged} refreshKey={refreshKey} exceptionOpen={exceptionOpen} setExceptionOpen={setExceptionOpen} intakeOpen={intakeOpen} setIntakeOpen={setIntakeOpen} onPayer={setPayer} onContact={setContact} approvedAmount={paid} approvedAt={payments[0]?.approvedAt??null}/>
-{refundPanel}</aside></div>
- </div>;
+</aside></div>
+ </div></>;
 }

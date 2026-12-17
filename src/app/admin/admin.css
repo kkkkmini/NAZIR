@@ -3290,3 +3290,27 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm-pay-evidence-grid .adm-input{min-width:0;width:100%;height:36px}
 .adm-pay-error{color:var(--adm-red-fg);margin:0;font-size:12px}
 @media(max-width:480px){.adm-modal-card:has(.adm-pay-review) header{padding:18px 16px 0}.adm-modal-card:has(.adm-pay-review) .adm-modal-body{padding:15px 16px}.adm-modal-card:has(.adm-pay-review) footer{padding:12px 16px 16px}.adm-pay-review{gap:14px}.adm-pay-amount{padding:14px}.adm-pay-amount strong{font-size:26px}.adm-pay-footer{grid-template-columns:75px minmax(0,1fr)}}
+
+/* Refund operations: separate active work from the finance summary. */
+.adm-refund-task-panel{border:1px solid var(--adm-line);border-radius:8px;background:var(--adm-surface,#fff);padding:16px 20px;margin-bottom:16px}
+.adm-refund-task-panel .adm-order-section-head{margin-bottom:8px}
+.adm-refund-task-panel h2 small{font-weight:400;color:var(--adm-text-3);margin-left:8px}
+.adm-refund-tasks{display:grid;gap:8px}
+.adm-refund-task{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--adm-line)}
+.adm-refund-task>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 12px;min-width:0}
+.adm-refund-task strong{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.adm-refund-task small{color:var(--adm-text-3);font-size:12px;flex-basis:100%}
+.adm-refund-task .adm-btn{flex:none}
+.adm-history-toggle{display:block;width:100%;border:0;background:transparent;color:var(--adm-text-3);font:inherit;font-size:12px;padding:10px;cursor:pointer}
+.adm-refund-balance{border-top:1px solid var(--adm-line);padding-top:12px;margin-top:12px;display:grid;gap:5px}
+.adm-refund-balance>div{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.adm-refund-balance strong{font-size:20px;font-variant-numeric:tabular-nums}
+.adm-refund-balance small{font-size:12px;color:var(--adm-text-3);text-align:right}
+.adm-refund-account{border:1px solid var(--adm-line);border-radius:8px;padding:14px;display:grid;gap:12px}
+.adm-refund-account h3{font-size:13px;font-weight:650;margin:0}
+.adm-refund-account-fields{display:grid;gap:10px}
+.adm-refund-account-fields input{width:100%;min-width:0}
+.adm-refund-account dd{overflow-wrap:anywhere}
+.adm-refund-sending{border-left:2px solid var(--adm-line-strong);padding-left:12px;font-size:13px}
+.adm-refund-sending p{font-size:12px;color:var(--adm-text-3);margin:5px 0 0;line-height:1.5}
+@media(max-width:520px){.adm-refund-task-panel{padding:12px}.adm-refund-task{align-items:flex-start}.adm-refund-task strong{font-size:17px}.adm-refund-task>div{display:grid;gap:5px}}

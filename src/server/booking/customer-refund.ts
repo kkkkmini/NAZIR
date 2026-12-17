@@ -83,10 +83,10 @@ export async function requestCustomerRefund(tx: SqlExecutor, orderId: string, su
 }
 
 /** Caller authorizes the admin and reserves idempotency within this isolated transaction. */
-export async function cancelAdminBooking(tx:SqlExecutor,orderId:string,ids:string[],adminId:string,reason:string){
- return releaseImmediateRefund(tx,orderId,ids,{kind:"admin",adminId,reason});
+export async function cancelAdminBooking(tx:SqlExecutor,orderId:string,ids:string[],adminId:string,reason:string,payout?:{destination:Omit<RefundDestination,"reason">;piiKeys:Keyring}){
+ return releaseImmediateRefund(tx,orderId,ids,{kind:"admin",adminId,reason,payout});
 }
-type ReleaseActor={kind:"customer";subjectId:string;quoteToken:string;destination:RefundDestination;quoteKeys:Keyring;piiKeys:Keyring}|{kind:"admin";adminId:string;reason:string};
+type ReleaseActor={kind:"customer";subjectId:string;quoteToken:string;destination:RefundDestination;quoteKeys:Keyring;piiKeys:Keyring}|{kind:"admin";adminId:string;reason:string;payout?:{destination:Omit<RefundDestination,"reason">;piiKeys:Keyring}};
 async function releaseImmediateRefund(tx:SqlExecutor,orderId:string,ids:string[],actor:ReleaseActor){
   if(actor.kind==="customer")await findOrder(tx,orderId,actor.subjectId);
   const order=await lockOrderForPayment(tx,orderId);
@@ -122,7 +122,8 @@ async function releaseImmediateRefund(tx:SqlExecutor,orderId:string,ids:string[]
    if(!Number.isSafeInteger(expires)||decision.now.getTime()>=expires||!verifyVersioned(actor.quoteKeys,"customer-refund-quote",quoteMessage(orderId,subjectId,paymentId,lines,expires),proof))throw new AppError("INVALID_STATE_TRANSITION","환불 금액을 다시 확인해 주세요.");
   }
   const refund=await createRefundRequest(tx,orderId,{paymentId,refundType:"SEAT",reason:actor.kind==="customer"?"고객 취소 신청":actor.reason,items:lines.map(line=>({orderItemId:line.id,amount:line.price}))},actor.kind==="admin"?actor.adminId:null,actor.kind==="admin"?"MANUAL_TRANSFER_TEST":"CUSTOMER_TRANSFER");
-  const encrypted=actor.kind==="customer"?encryptPii(actor.piiKeys,"refunds.destination",JSON.stringify({refundId:refund.id,...actor.destination})):null;
+  const payout=actor.kind==="customer"?actor:actor.payout;
+  const encrypted=payout?encryptPii(payout.piiKeys,"refunds.destination",JSON.stringify({refundId:refund.id,...payout.destination})):null;
   const status = decision.sellable ? "AVAILABLE" : "BLOCKED";
   for (const line of lines) {
     const changed = await tx(`UPDATE session_seats SET status=$2,sold_order_item_id=NULL,updated_at=$4::timestamptz

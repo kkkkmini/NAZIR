@@ -81,6 +81,7 @@ export interface PaymentRow {
 }
 
 export interface RefundRow {
+  orderItemIds?: string[];
   id: string;
   orderId: string;
   paymentId: string;
