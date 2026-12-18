@@ -102,7 +102,7 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
     </header>
     <main className="mx-auto flex w-full max-w-[35rem] flex-1 flex-col gap-6 px-5 py-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] sm:px-8 md:py-9">
       {receipt?<section className="grid gap-5">
-        <div className="grid gap-2"><span className="grid size-11 place-items-center rounded-full bg-wash text-xl" aria-hidden>✓</span><h2 className="text-2xl font-bold tracking-tight">환불 신청이 접수되었습니다.</h2><p className="text-sm leading-relaxed text-char-2">선택한 티켓은 취소되었습니다. 실제 환불 송금은 관리자가 처리합니다.</p></div>
+        <div className="grid gap-2"><span className="grid size-11 place-items-center rounded-full bg-wash text-xl" aria-hidden>✓</span><h2 className="text-2xl font-bold tracking-tight">환불 신청이 접수되었습니다.</h2><p className="text-sm leading-relaxed text-char-2">선택한 티켓은 취소되었습니다. 제작진이 신청 접수일로부터 3영업일 이내 환불 계좌로 송금합니다.</p></div>
         <dl className="rounded-sm border border-rule px-4"><Row label="취소 좌석">{receipt.seatLabels.join(" · ")} · {receipt.seatLabels.length}매</Row><Row label="환불 예정 금액">{formatWon(receipt.amount)}</Row><Row label="진행 상태">{statuses[receipt.status]??"환불 접수"}</Row></dl>
         <p className="text-sm text-char-3">내 예매에서 환불 진행 상태를 확인할 수 있습니다.</p>
         <Link href={detailHref} prefetch={false} className={primary} onClick={()=>{setReceipt(null);setOverview(null);setSelected([]);setAttempted(false);setStep(1);setReload(v=>v+1);}}>예매 상세로 돌아가기</Link>
@@ -130,7 +130,7 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
         </>}
         {step===3&&quote&&<><div className="grid gap-2"><h2 className="text-2xl font-bold tracking-tight">예매를 취소할까요?</h2><p className="text-sm text-char-3">신청하면 선택한 티켓은 즉시 취소됩니다.</p></div>
           <dl className="rounded-sm border border-rule px-4"><Row label="취소 좌석">{labels} · {chosen.length}매</Row><Row label="환불 예정 금액">{formatWon(quote.total)}</Row><Row label="환불 계좌">{account.bank} · •••• {account.accountNumber.replace(/\D/g,"").slice(-4)}<br/>{account.accountHolder}</Row></dl>
-          <div className="grid gap-1 rounded-sm bg-wash p-4 text-sm"><strong className="text-red-800">취소한 티켓은 복구할 수 없습니다.</strong><p className="text-char-2">환불 접수 후 실제 송금은 관리자가 처리합니다.</p></div>
+          <div className="grid gap-1 rounded-sm bg-wash p-4 text-sm"><strong className="text-red-800">취소한 티켓은 복구할 수 없습니다.</strong><p className="text-char-2">환불 접수일로부터 3영업일 이내 제작진이 직접 송금합니다.</p></div>
           <label className="flex items-start gap-3 text-sm leading-relaxed"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-char" checked={confirmed} disabled={busy||attempted} onChange={e=>setConfirmed(e.target.checked)}/>취소 내용과 환불 금액을 확인했습니다.</label>
           {!attempted&&<button type="button" onClick={checkAmount} disabled={busy} className="justify-self-start text-xs text-char-3 underline underline-offset-4">환불 금액 다시 확인</button>}
           {attempted&&error&&<p className="text-xs text-char-3">응답이 확인되지 않았습니다. 같은 요청으로 다시 시도하거나 예매 상세에서 최신 환불 내역을 확인해 주세요.</p>}

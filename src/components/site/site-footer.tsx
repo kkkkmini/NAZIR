@@ -6,7 +6,7 @@ const policyLinks = [
   { href: "/terms", label: "이용약관" },
   { href: "/privacy", label: "개인정보처리방침" },
   { href: "/refund-policy", label: "취소·환불 규정" },
-  { href: "/business-info", label: "사업자 정보" },
+  { href: "/business-info", label: "운영 정보" },
   { href: "/policies/support", label: "고객 문의 안내" },
 ];
 
@@ -46,7 +46,7 @@ export function SiteFooter({ tone = "dark" }: { tone?: "dark" | "light" }) {
               {b.label} {b.value}
             </p>
           ))}
-          {pending.length > 0 && <p>사업자 정보({pending.join(" · ")})는 확정 후 게시합니다.</p>}
+          {pending.length > 0 && <p>문의 정보({pending.join(" · ")})는 확정 후 게시합니다.</p>}
         </div>
       </div>
     </footer>

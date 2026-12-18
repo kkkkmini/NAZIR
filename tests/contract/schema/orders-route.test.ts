@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from
 import { PrismaClient } from "../../../src/generated/prisma/client";
 import { loadDbPoolConfig } from "../../../src/server/config/db-pool-config";
 import { buildPgPoolConfig } from "../../../src/server/db/pg-adapter";
+import { LAUNCH_POLICY_VERSION } from "../../../src/shared/launch-policy";
 import type { CreateOrderDeps } from "../../../src/server/booking/create-order";
 import { handleCreateOrder, RateLimitConfigUnavailable, type OrderRouteDeps } from "../../../src/server/booking/order-route";
 import { DEFAULT_RETRY_POLICY } from "../../../src/server/booking/tx";
@@ -60,6 +61,7 @@ afterAll(async () => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   logs = [];
 });
 const capture = () => {
@@ -283,6 +285,25 @@ describe("OR-09 application wiring (orderAppDeps)", () => {
       delete g.__nazirDbPool;
       await c?.$disconnect();
       vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("manual transfer checkout acknowledgements", () => {
+  it("rejects absent, unchecked and old policy acknowledgements before creating an order", async () => {
+    vi.stubEnv("NAZIR_MANUAL_TRANSFER_DEV_ENABLED", "true");
+    vi.stubEnv("NAZIR_RUNTIME_ENV", "test");
+    vi.stubEnv("VERCEL", undefined);
+    vi.stubEnv("VERCEL_ENV", undefined);
+    const w = await world();
+    const p = await person();
+    const body = { sessionId: w.sessionId, sessionSeatIds: [w.seats[0]], customerName: "테스트", customerPhone: "01012345678", depositSenderName: "테스트" };
+    const confirmed = { version: LAUNCH_POLICY_VERSION, terms: true, privacy: true, guardian: true };
+    for (const acceptance of [undefined, { ...confirmed, terms: false }, { ...confirmed, privacy: false }, { ...confirmed, guardian: false }, { ...confirmed, version: "OLD" }]) {
+      const before = await writes();
+      const res = await handleCreateOrder(req(p, { ...body, policyAcceptance: acceptance }), routeDeps(), true);
+      expect([res.status, (await res.json()).error.code]).toEqual([400, "VALIDATION_FAILED"]);
+      expect(await writes()).toBe(before);
     }
   });
 });

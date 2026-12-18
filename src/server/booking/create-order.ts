@@ -42,6 +42,7 @@ import { expireOrder } from "./order-lifecycle";
 import { lockBookingSession } from "./session-lock";
 import { nextOrderNumber } from "./order-number";
 import {REFUND_POLICY_VERSION} from "./refund-policy";
+import { validPolicyAcceptance, type PolicyAcceptance } from "../../shared/launch-policy";
 import { runBookingTx, type BookingTxDeps, type ConstraintRules } from "./tx";
 
 export const ORDER_SCOPE = "POST /orders";
@@ -122,6 +123,7 @@ export interface CreateOrderInput {
   idempotencyKeyHash: string;
   request: CreateOrderRequest;
   transferContact?: TransferContact;
+  policyAcceptance?: PolicyAcceptance;
 }
 
 export function accessCookieName(orderId: string): string {
@@ -229,6 +231,7 @@ async function preCleanup(deps: CreateOrderDeps, input: CreateOrderInput): Promi
 
 export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput): Promise<CreateOrderResult> {
   const transfer=input.transferContact===undefined?null:parseTransferContact(input.transferContact);
+  if(input.policyAcceptance !== undefined && (!transfer || !validPolicyAcceptance(input.policyAcceptance))) throw new AppError("VALIDATION_FAILED", "예매 동의 정보를 확인해 주세요.");
   if(transfer&&!deps.allowManualTransfer)throw new AppError("INVALID_STATE_TRANSITION","계좌이체 예매가 활성화되지 않았습니다.");
   const cutoff=transfer?"interval '30 minutes'":SALES_CUTOFF_SQL; // test candidate only; release cutoff pending policy
   await preCleanup(deps, input);
@@ -249,7 +252,7 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
         scope: transfer?"POST /manual-transfer/orders":ORDER_SCOPE,
         ownerKeyHash: idempotencyOwnerHash(s.identity_subject_id, input.bindingHash),
         keyHash: input.idempotencyKeyHash,
-        requestHash: transfer?requestHash({sessionId:req.sessionId,sessionSeatIds:req.sessionSeatIds,contactDigest:mac(deps.rateLimit.keys.keys.get(deps.rateLimit.keys.currentVersion)!,"manual-order-idempotency",JSON.stringify(transfer)).toString("hex")}):createOrderRequestHash(req),
+        requestHash: transfer?requestHash({sessionId:req.sessionId,sessionSeatIds:req.sessionSeatIds,contactDigest:mac(deps.rateLimit.keys.keys.get(deps.rateLimit.keys.currentVersion)!,"manual-order-idempotency",JSON.stringify(transfer)).toString("hex"),...(input.policyAcceptance ? { policyVersion: input.policyAcceptance.version } : {})}):createOrderRequestHash(req),
       });
       if (idem.kind === "replay") {
         const access = !transfer && idem.resourceId ? await renewAccess(tx, idem.resourceId, input.bindingHash, random) : null;
@@ -342,10 +345,10 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       const orderNumber = await nextOrderNumber(tx);
       const [order] = transfer ? await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms:unknown}>(
         `WITH decision AS MATERIALIZED (SELECT clock_timestamp() AS t)
-         INSERT INTO orders(order_number,show_session_id,identity_subject_id,identity_session_id,status,customer_name,customer_phone,total_amount,hold_expires_at,refund_policy_version,payment_mode,created_at,deposit_due_at,deposit_sender_name)
-         SELECT $1,$2::uuid,$3::uuid,$4::uuid,'PENDING',$5,$6,$7::bigint,t+interval '20 minutes',$8,'MANUAL_TRANSFER',t,t+interval '10 minutes',$9 FROM decision
+         INSERT INTO orders(order_number,show_session_id,identity_subject_id,identity_session_id,status,customer_name,customer_phone,total_amount,hold_expires_at,refund_policy_version,payment_mode,created_at,deposit_due_at,deposit_sender_name,policy_acceptance_version,policy_accepted_at)
+         SELECT $1,$2::uuid,$3::uuid,$4::uuid,'PENDING',$5,$6,$7::bigint,t+interval '20 minutes',$8,'MANUAL_TRANSFER',t,t+interval '10 minutes',$9,$10::varchar,CASE WHEN $10::varchar IS NOT NULL THEN t ELSE NULL END FROM decision
          RETURNING id,floor(extract(epoch FROM hold_expires_at)*1000)::bigint AS hold_expires_ms,floor(extract(epoch FROM deposit_due_at)*1000)::bigint AS deposit_due_ms`,
-        [orderNumber,req.sessionId,s.identity_subject_id,s.id,customerName,customerPhone,total.toString(),REFUND_POLICY_VERSION,encryptPii(deps.piiKeys,"orders.deposit_sender_name",transfer.depositSenderName)]) : await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms?:unknown}>(
+        [orderNumber,req.sessionId,s.identity_subject_id,s.id,customerName,customerPhone,total.toString(),REFUND_POLICY_VERSION,encryptPii(deps.piiKeys,"orders.deposit_sender_name",transfer.depositSenderName),input.policyAcceptance?.version ?? null]) : await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms?:unknown}>(
         `INSERT INTO "orders" ("order_number", "show_session_id", "identity_subject_id", "identity_session_id", "status",
                                "customer_name", "customer_phone", "total_amount", "hold_expires_at", "refund_policy_version")
          VALUES ($1, $2::uuid, $3::uuid, $4::uuid, 'PENDING', $5, $6, $7::bigint, now() + $8::int * interval '1 millisecond', $9)

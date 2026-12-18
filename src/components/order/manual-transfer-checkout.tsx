@@ -14,6 +14,7 @@ import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import type { OrderView } from "@/server/booking/order-read";
 import { saveTransferRecovery, transferOrderHref } from "./transfer-links";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
+import { LAUNCH_POLICY_VERSION, POLICY_ACKNOWLEDGEMENTS } from "@/shared/launch-policy";
 
 const button = "inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-btn-hover disabled:cursor-not-allowed disabled:bg-wash disabled:text-char-3";
 const outlineButton = "inline-flex min-h-11 items-center justify-center rounded-[0.25rem] border border-rule px-3 text-sm font-medium text-char hover:border-char-3";
@@ -54,6 +55,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [draft, setDraft] = useState(emptyDraft);
+  const [accepted, setAccepted] = useState({ terms: false, privacy: false, guardian: false });
   const [errors, setErrors] = useState<Partial<Record<"name" | "phone" | "payer", string>>>({});
   const [notice, setNotice] = useState("");
   const [recovery, setRecovery] = useState<"seats" | "login" | "retry" | null>(null);
@@ -131,6 +133,11 @@ function TransferContact({ sessionId }: { sessionId: string }) {
       return;
     }
 
+    if (!accepted.terms || !accepted.privacy || !accepted.guardian) {
+      setNotice("예매 전 필수 확인 및 동의 항목을 모두 확인해 주세요.");
+      document.getElementById("policy-terms")?.focus();
+      return;
+    }
     submitting.current = true;
     setBusy(true);
     setNotice("");
@@ -142,6 +149,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         customerName: name,
         customerPhone: phone,
         depositSenderName: payer,
+        policyAcceptance: { version: LAUNCH_POLICY_VERSION, ...accepted },
       }, { "Idempotency-Key": selection.key });
       if (!result?.orderId || result.paymentMode !== "MANUAL_TRANSFER") throw new Error();
       try {
@@ -207,6 +215,25 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <input id="transfer-payer" className={input} required maxLength={100} value={draft.payer} aria-invalid={Boolean(errors.payer)} aria-describedby={errors.payer ? "transfer-payer-error" : undefined} onChange={event => update({ payer: event.target.value })} />
         {errors.payer && <p id="transfer-payer-error" role="alert">{errors.payer}</p>}
       </div>}
+    </fieldset>
+    <fieldset className="grid gap-3 border-t border-rule pt-4" disabled={busy}>
+      <legend className="text-sm font-bold text-char">예매 전 필수 확인</legend>
+      <p className="text-xs leading-relaxed text-char-2">내부 검토용 동의이며 실제 판매에 적용되지 않습니다.</p>
+      {POLICY_ACKNOWLEDGEMENTS.map(({ key, label }) => <div key={key} className="grid gap-1">
+        <label className="flex items-start gap-3 text-sm leading-relaxed">
+          <input id={`policy-${key}`} type="checkbox" required checked={accepted[key]} className="mt-0.5 size-5 shrink-0 accent-char" onChange={event => setAccepted(previous => ({ ...previous, [key]: event.target.checked }))}/>
+          <span>{label}</span>
+        </label>
+        {key === "terms" && <div className="flex flex-wrap gap-3 pl-8 text-xs text-char-2">
+          <Link href="/terms" target="_blank" rel="noopener noreferrer" className="underline">이용약관</Link>
+          <Link href="/refund-policy" target="_blank" rel="noopener noreferrer" className="underline">취소·환불 규정</Link>
+        </div>}
+        {key === "privacy" && <div className="grid gap-1 pl-8 text-xs leading-relaxed text-char-2">
+          <p>목적: 예매, 입금 확인, 티켓 발급 및 고객 지원. 항목: 카카오 계정 식별정보, 이름, 휴대전화 번호, 입금자명 및 주문 정보. 공연 종료 후 30일까지 보유(법정 보존 대상 제외). 동의 거부 시 예매할 수 없습니다.</p>
+          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">개인정보처리방침</Link>
+        </div>}
+        {key === "guardian" && <p className="pl-8 text-xs text-char-2">만 14세 미만 관객은 법정대리인이 본인의 계정과 연락처로 예매해 주세요.</p>}
+      </div>)}
     </fieldset>
     <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm leading-relaxed text-char-2">주문을 생성하면 좌석이 확보되고 10분 입금 시간이 시작됩니다. 테스트용 가상 이름과 번호를 입력해 주세요.</p>
     {notice && <p role="alert">{notice}</p>}
