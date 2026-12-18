@@ -3267,16 +3267,18 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm-pay-status i{width:6px;height:6px;background:currentColor;border-radius:50%}
 .adm-pay-sales{border-top:1px solid var(--adm-line);padding-top:15px;display:grid;gap:11px}
 .adm-pay-sales-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.adm-pay-sales-head>span,.adm-pay-metric>span,.adm-pay-metric small{font-size:12px;color:var(--adm-text-3)}
-.adm-pay-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.adm-pay-metric{border:1px solid var(--adm-line);border-radius:8px;min-width:0;padding:13px;display:flex;flex-direction:column;align-items:center;gap:9px}
-.adm-pay-donut{width:80px;height:80px;position:relative;display:grid;place-items:center}
-.adm-pay-donut svg{position:absolute;inset:0;width:100%;height:100%;color:var(--adm-text)}
-.adm-pay-donut strong{font-size:18px;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
-.adm-pay-total-metric{justify-content:center;align-items:stretch}
-.adm-pay-total-metric>strong{font-size:28px;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
-.adm-pay-progress{height:6px;border-radius:999px;overflow:hidden;background:var(--adm-line)}
+.adm-pay-sales-head>span{font-size:11px;color:var(--adm-text-3);white-space:nowrap}
+.adm-pay-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.adm-pay-metric{border:1px solid var(--adm-line);border-radius:9px;min-width:0;padding:13px 14px;display:grid;align-content:start;gap:9px;background:var(--adm-surface,#fff)}
+.adm-pay-metric h4{margin:0;font-size:12px;font-weight:550;line-height:1.4;color:var(--adm-text-3);letter-spacing:-.02em}
+.adm-pay-metric .adm-pay-metric-rate{font-size:29px;font-weight:700;line-height:1.1;letter-spacing:-.045em;font-variant-numeric:tabular-nums;color:var(--adm-text);white-space:nowrap}
+.adm-pay-progress{height:5px;border-radius:999px;overflow:hidden;background:var(--adm-line)}
 .adm-pay-progress span{display:block;height:100%;border-radius:999px;background:var(--adm-text)}
+.adm-pay-metric .adm-pay-metric-count{display:flex;align-items:baseline;gap:3px;white-space:nowrap;color:var(--adm-text-3);font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.adm-pay-metric-count b,.adm-pay-metric-count span{display:inline;white-space:nowrap}
+.adm-pay-metric-count b{font-size:14px;font-weight:650;color:var(--adm-text)}
+@media(max-width:420px){.adm-pay-metrics{gap:8px}.adm-pay-metric{padding:12px 10px}.adm-pay-metric .adm-pay-metric-rate{font-size:26px}.adm-pay-metric h4{font-size:11px}}
+@media(max-width:340px){.adm-pay-metrics{grid-template-columns:minmax(0,1fr)}}
 .adm-pay-context,.adm-pay-expected{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px}
 .adm-pay-context span,.adm-pay-expected span{color:var(--adm-text-3);font-size:12px;overflow-wrap:anywhere}
 .adm-pay-exception-money{display:grid;gap:10px;background:var(--adm-canvas);border-radius:8px;padding:15px}

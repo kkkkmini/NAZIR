@@ -14,6 +14,6 @@ export default function Page() {
 }
 async function PreviewLoader() {
   await connection();
-  if (!manualTransferDevEnabled(process.env)) notFound();
+  if (process.env.VERCEL_ENV === "production" || !manualTransferDevEnabled(process.env)) notFound();
   return <div className="theme-a flex flex-1 flex-col"><SiteHeader tone="light"/><main className="mx-auto w-full max-w-[45rem] px-5 py-6 sm:px-8 md:py-12"><RefundPreview/></main></div>;
 }

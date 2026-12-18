@@ -108,7 +108,7 @@ export function LoginForm({emailOtpEnabled=false,manualTransfer=false,refundDest
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
           />
-          <span className="adm-hint">{emailMode?"등록된 수신 이메일에서 6자리 코드를 확인하세요 (5분 유효).":"인증 앱의 6자리 코드. MFA를 아직 등록하지 않은 로컬 개발 계정만 비워 둡니다."}</span>
+          <span className="adm-hint">{emailMode?"등록된 수신 이메일에서 6자리 코드를 확인하세요 (5분 유효).":"인증 앱에 표시된 6자리 코드를 입력해 주세요."}</span>
           
         </div>}
         <button className="adm-btn adm-btn-primary" type="submit" disabled={busy||!email.trim()||(emailMode?sent&&code.length!==6:!password)}>
@@ -119,7 +119,7 @@ export function LoginForm({emailOtpEnabled=false,manualTransfer=false,refundDest
           <button className="adm-btn adm-btn-ghost" type="button" disabled={busy} onClick={sendCode}>다시 받기</button>
         </div>}
         <p className="adm-auth-note">승인된 관리자만 이용할 수 있습니다.</p>
-        {emailOtpEnabled&&(!manualTransfer||refundDestinationAccess)&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"인증 앱으로 로그인":"이메일로 로그인 (테스트)"}</button>}
+        {emailOtpEnabled&&(!manualTransfer||refundDestinationAccess)&&<button className="adm-btn" type="button" disabled={busy} onClick={()=>{setEmailMode(!emailMode);setEmail("");setPassword("");setCode("");setSent(false);setError(null);}}>{emailMode?"인증 앱으로 로그인":"이메일로 로그인"}</button>}
       </form>
     </div>
   );
