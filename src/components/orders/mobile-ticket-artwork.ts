@@ -9,9 +9,22 @@ export function ticketSchedule(data: Pick<TicketArtwork,"startsAt"|"runtimeMinut
   const p=Object.fromEntries(dateFmt.formatToParts(start).map(part=>[part.type,part.value]));
   return { date:p.year+"."+p.month+"."+p.day+" ("+weekdayFmt.format(start)+")", time:timeFmt.format(start)+" – "+timeFmt.format(end) };
 }
+// Use calendar dates in Seoul, not a rolling 24-hour countdown.
+export function ticketCountdown(startsAt:string, now:Date=new Date()){
+  const day=(value:Date)=>{
+    const p=Object.fromEntries(dateFmt.formatToParts(value).map(part=>[part.type,part.value]));
+    return Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day));
+  };
+  return Math.round((day(new Date(startsAt))-day(now))/86400000);
+}
+const COUNTDOWN_FONT='"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 function image(src:string):Promise<HTMLImageElement>{return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(new Error("티켓 이미지를 불러오지 못했습니다."));i.src=src;});}
 export async function loadTicketArtwork(){
   const [logo,poster,qr]=await Promise.all([image("/nazir/brand/title-light.webp"),image("/nazir/brand/c2-stage-poster.jpeg"),image(DEMO_QR)]);
+  await Promise.all([
+    document.fonts.load('600 15px "Pretendard Variable"', "우리, 곧 만나요! 오늘 만나요! 입장용 QR은 공연 시작 2시간 전 공개 예정 현장 안내에 따라 입장해 주세요 공연이 종료되었습니다 입장 QR 준비 중 함께해 주셔서 감사합니다.").catch(()=>[]),
+    document.fonts.load('700 23px "Pretendard Variable"', "D-0123456789DAY").catch(()=>[]),
+  ]);
   await document.fonts.ready;
   const mark=document.createElement("canvas");mark.width=logo.naturalWidth;mark.height=logo.naturalHeight;
   const c=mark.getContext("2d");if(!c)throw new Error("Canvas unavailable");
@@ -45,7 +58,37 @@ export function drawTicket(canvas:HTMLCanvasElement,assets:Assets,d:TicketArtwor
   });
   c.fillStyle="#fff";round(14,334,312,169,8);
   if(d.used){text("사용 완료",170,407,22,700,"#333","center");text("이미 사용된 티켓입니다.",170,438,12,400,"#777","center");}
-  else{c.drawImage(qr,108,340,124,124);text("예시 QR · 입장 불가",170,481,10,500,"#555","center");}
+  else{
+    const now=new Date(), start=new Date(d.startsAt);
+    const days=ticketCountdown(d.startsAt,now);
+    const ended=now.getTime()>=start.getTime()+d.runtimeMinutes*60000;
+    const opening=now.getTime()>=start.getTime()-2*60*60000;
+    // Placeholder artwork only: never put an actual entry credential on a locked ticket.
+    c.save();
+    c.globalAlpha=.085;
+    c.filter="blur(1.2px)";
+    c.drawImage(qr,99,335,142,142);
+    c.restore();
+    const label=ended?"공연이 종료되었습니다":opening?"입장 QR 준비 중":days===0?"오늘 만나요!":"우리, 곧 만나요!";
+    const count=ended||opening?"":days>0?"D-"+days:"D-DAY";
+    const panelText=(value:string,x:number,y:number,size:number,weight:number,color:string,align:CanvasTextAlign="center")=>{
+      c!.font=weight+" "+size+"px "+COUNTDOWN_FONT;
+      c!.fillStyle=color;c!.textAlign=align;c!.textBaseline="middle";
+      c!.fillText(value,x,y,288);
+    };
+    if(count){
+      c.font="600 15px "+COUNTDOWN_FONT;
+      const labelWidth=c.measureText(label).width;
+      c.font="700 23px "+COUNTDOWN_FONT;
+      const countWidth=c.measureText(count).width;
+      const x=170-(labelWidth+9+countWidth)/2;
+      panelText(label,x,402,15,600,"#313131","left");
+      panelText(count,x+labelWidth+9,401,23,700,"#171717","left");
+    }else{
+      panelText(label,170,402,17,650,"#262626");
+    }
+    panelText(ended?"함께해 주셔서 감사합니다.":opening?"현장 안내에 따라 입장해 주세요.":"입장용 QR은 공연 시작 2시간 전 공개 예정",170,481,11.5,500,"#626262");
+  }
   line(20,513,300);text("TICKET NO.",20,528,8,400,"#aaa");text(d.reference,20,540,10,600,"#eee","left",214);
   text(d.used?"●  사용 완료":"●  발권 완료",320,535,10,500,"#ddd","right");c.restore();
 }
