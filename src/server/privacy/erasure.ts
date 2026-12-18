@@ -5,8 +5,8 @@
  * column NAMES, a reason code and the actor — never a value. Run inside the caller's transaction so the UPDATE and the
  * log commit together.
  *
- * Retention periods are NOT decided (E-006): this module only provides the mechanism; who calls it and when is decided
- * with the privacy policy before real sales.
+ * Retention review is planned after the final performance + 30 days (see C_LAUNCH_REVIEW_20261218).
+ * This mechanism remains inactive until legal retention holds, external copies and operator approval are verified.
  */
 import type { SqlExecutor } from "../db/sql";
 

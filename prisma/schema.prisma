@@ -255,6 +255,8 @@ model Order {
   customerPiiErasedAt   DateTime? @map("customer_pii_erased_at") @db.Timestamptz(6) // A-048
   customerEmail         String?   @map("customer_email") @db.VarChar(254)
   refundPolicyVersion   String?   @map("refund_policy_version") @db.VarChar(64) // immutable internal binding; NULL = legacy unknown
+  policyAcceptanceVersion String? @map("policy_acceptance_version") @db.VarChar(64) // immutable; QA versions are not actual customer assent
+  policyAcceptedAt DateTime? @map("policy_accepted_at") @db.Timestamptz(6)
   totalAmount           BigInt    @map("total_amount") // CHECK >= 0
   currency              String    @default("KRW") @db.Char(3)
   paymentMode           String    @default("PG") @map("payment_mode") @db.VarChar(20)
