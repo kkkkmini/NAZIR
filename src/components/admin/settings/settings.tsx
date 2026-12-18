@@ -56,7 +56,7 @@ export function SecurityView({manualTransfer=false,emailOtpEnabled=false}:{manua
     <>
       <PageHeader title="보안 설정" description={manualTransfer?"현재 관리자 로그인 방식과 접근 제한을 확인합니다.":"2단계 인증(MFA)을 등록하거나 교체합니다."} />
       <SettingsTabs />
-      {manualTransfer?<section className="adm-panel"><div className="adm-panel-head"><h2>로그인 및 접근 제한</h2></div><div className="adm-panel-body adm-stack"><dl className="adm-dl"><dt>이메일 인증</dt><dd>{emailOtpEnabled?"테스트 로그인 사용 가능":"설정되지 않음"}</dd><dt>운영 환경</dt><dd>격리 테스트</dd><dt>세션</dt><dd>미사용 30분 또는 로그인 후 12시간</dd></dl><p>이메일 인증은 테스트용 접근 경로이며 운영 보안 정책을 대체하지 않습니다. 계정 보안 설정 변경은 별도 승인된 관리 경로에서 처리합니다.</p></div></section>:<MfaSection />}
+      {manualTransfer?<section className="adm-panel"><div className="adm-panel-head"><h2>로그인 및 접근 제한</h2></div><div className="adm-panel-body adm-stack"><dl className="adm-dl"><dt>이메일 인증</dt><dd>{emailOtpEnabled?"사용 가능":"설정되지 않음"}</dd><dt>세션</dt><dd>미사용 30분 또는 로그인 후 12시간</dd></dl><p>등록된 이메일로 인증번호를 받아 로그인합니다. 계정 보안 설정은 승인된 관리 경로에서 변경할 수 있습니다.</p></div></section>:<MfaSection />}
     </>
   );
 }

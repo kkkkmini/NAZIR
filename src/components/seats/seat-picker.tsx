@@ -422,7 +422,7 @@ export function SeatPicker(props: SeatPickerProps) {
           {holdButton("sm")}
         </div>
       </aside>
-      {props.manualTransfer && needsIdentity && <dialog ref={loginDialog} aria-labelledby="seat-login-title" className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none rounded-t-xl border border-rule bg-paper p-6 text-char backdrop:bg-black/45 sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-lg" onCancel={event => { if (loginStarting.current) event.preventDefault(); }}>
+      {props.manualTransfer && needsIdentity && <dialog ref={loginDialog} aria-labelledby="seat-login-title" className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none rounded-t-xl border border-rule bg-paper p-6 text-char shadow-[0_8px_32px_rgba(0,0,0,0.12),0_2px_8px_rgba(0,0,0,0.06)] backdrop:bg-black/45 sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-lg" onCancel={event => { if (loginStarting.current) event.preventDefault(); }}>
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-semibold tracking-[0.16em] text-char-3">NAZIR · 예매</p>
           <button type="button" aria-label="로그인 안내 닫기" disabled={loginBusy} onClick={() => loginDialog.current?.close()} className="grid min-h-11 min-w-11 -mr-2 -mt-2 place-items-center text-xl text-char-2">×</button>

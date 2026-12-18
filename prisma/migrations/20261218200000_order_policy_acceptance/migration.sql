@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Legacy orders remain NULL; no historical consent is inferred.
 ALTER TABLE orders
   ADD COLUMN policy_acceptance_version varchar(64),
@@ -21,3 +23,5 @@ $$;
 CREATE TRIGGER orders_policy_acceptance_immutable
 BEFORE UPDATE OF policy_acceptance_version, policy_accepted_at ON orders
 FOR EACH ROW EXECUTE FUNCTION reject_order_policy_acceptance_change();
+
+COMMIT;

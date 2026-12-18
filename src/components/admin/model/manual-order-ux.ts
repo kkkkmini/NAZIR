@@ -36,3 +36,11 @@ export function manualGuide(o:Pick<OrderDetail,"status"|"depositReportedAt"|"hol
  if(o.status==="PAID")return {title:"예매 확정",text:"발권된 티켓을 확인할 수 있습니다. 추가 입금은 별도 예외 기록, 티켓 환불은 환불 탭에서 처리하세요."};
  return {title:"종료된 주문",text:"기존 좌석을 다시 확보하지 않습니다. 추가·지연 입금이 있다면 별도 예외 처리하세요."};
 }
+
+/** Only offer manual rejection for a reported order after its hold expires with no recorded funds.
+ * The server independently revalidates the transaction before releasing seats. */
+export function canRejectUnfundedReport(row:{status:string;phase:string;server_now:string;hold_expires_at:string}|null, receiptCount:number|undefined, amountReview:{net:number;returnPending:boolean}|null):boolean{
+ return !!row&&row.status==="PENDING"&&row.phase==="REPORTED"&&
+ Date.parse(row.server_now)>=Date.parse(row.hold_expires_at)&&receiptCount===0&&
+ (!amountReview||amountReview.net===0&&!amountReview.returnPending);
+}
