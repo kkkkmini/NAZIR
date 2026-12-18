@@ -7,6 +7,7 @@ import {lockSeatsSorted} from "./locks";
 import {finalizeLockedSale} from "../payments/finalize-locked-sale";
 import {checkReceipt,decideReceipt,type ReceiptObservation,type ReceiptDecision} from "./manual-transfer-evidence";
 import {runBookingTx,type BookingTxDeps} from "./tx";
+import {readAmountReview} from "./manual-receipt-amount-review";
 
 interface ReceiptRow{id:string;account_alias:string;reference_hash:string;amount:bigint;received_at:Date}
 async function requireActiveActor(tx:SqlExecutor,adminId:string){
@@ -39,6 +40,7 @@ export async function approveBankReceiptInTx(tx:SqlExecutor,adminId:string,order
  const [o]=await tx<{payment_mode:string;deposit_due_at:Date;created_at:Date;hold_expires_at:Date;deposit_reported_at:Date|null}>(`SELECT payment_mode,deposit_due_at,created_at,hold_expires_at,deposit_reported_at FROM orders WHERE id=$1::uuid`,[orderId]);
  if(o.payment_mode!=="MANUAL_TRANSFER")throw new AppError("INVALID_STATE_TRANSITION","계좌이체 주문이 아닙니다.");
  const payments=await lockOrderPayments(tx,orderId);
+ if(await readAmountReview(tx,orderId))throw new AppError("INVALID_STATE_TRANSITION","관리자 누적 입금 기록을 먼저 확인해 주세요.");
  const [r]=await tx<ReceiptRow>(`SELECT id,account_alias,reference_hash,amount,received_at FROM bank_receipts WHERE id=$1::uuid FOR UPDATE`,[receiptId]);
  if(!r)throw new AppError("NOT_FOUND","입금 기록을 찾을 수 없습니다.");
  const exception=(reason:Extract<ManualApproval,{kind:"exception"}>["reason"]):ManualApproval=>({kind:"exception",orderId,receiptId,reason});
@@ -103,7 +105,7 @@ export async function confirmBankReceiptInTx(tx:SqlExecutor,adminId:string,order
 export const confirmBankReceipt=(deps:BookingTxDeps,adminId:string,orderId:string,input:ReceiptObservation)=>runBookingTx(deps,{name:"transfer.receipt.confirm",fn:tx=>confirmBankReceiptInTx(tx,adminId,orderId,input)});
 
 /** Human confirmation is distinct from bank observation; no invented reference/time. Isolated test only. */
-export async function attestManualReceiptInTx(tx:SqlExecutor,adminId:string,orderId:string,accountAlias:string,expectedAmount:number){
+export async function attestManualReceiptInTx(tx:SqlExecutor,adminId:string,orderId:string,accountAlias:string,expectedAmount:number,reviewId?:string){
  const conflict=()=>new AppError("INVALID_STATE_TRANSITION","현재 주문을 간편 승인할 수 없습니다. 입금 내역과 주문 상태를 다시 확인해 주세요.");
  if(!UUID.test(orderId)||!/^[A-Za-z0-9_-]{1,40}$/.test(accountAlias)||!Number.isSafeInteger(expectedAmount)||expectedAmount<=0)throw conflict();
  await requireActiveActor(tx,adminId);
@@ -113,6 +115,8 @@ export async function attestManualReceiptInTx(tx:SqlExecutor,adminId:string,orde
  const payments=await lockOrderPayments(tx,orderId);
  const [prior]=await tx<{id:string}>(`SELECT p.id FROM payments p JOIN manual_payment_attestations a ON a.id=p.manual_attestation_id WHERE p.order_id=$1::uuid AND a.account_alias=$2`,[orderId,accountAlias]);
  if(prior)return {kind:"already_applied" as const,orderId,paymentId:prior.id};
+ const review=await readAmountReview(tx,orderId);
+ if(review?(review.id!==reviewId||BigInt(review.amountWon)-BigInt(review.returnedWon)!==BigInt(expectedAmount)||BigInt(review.returnPendingWon)!==BigInt(0)):reviewId!==undefined)throw conflict();
  if(locked.snapshot.status!=="PENDING"||payments.length||(await tx(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action IN ('BANK_RECEIPT_REVIEW_REQUIRED','BANK_RECEIPT_RETURN_CONFLICT','MANUAL_TRANSFER_REQUEST_RECEIVED') LIMIT 1`,[orderId])).length)throw conflict();
  const items=await tx<{id:string;session_seat_id:string;price:bigint}>(`SELECT id,session_seat_id,price FROM order_items WHERE order_id=$1::uuid ORDER BY session_seat_id`,[orderId]);
  const seats=items.length?await lockSeatsSorted(tx,items.map(i=>i.session_seat_id)):[];

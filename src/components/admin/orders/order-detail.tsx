@@ -17,7 +17,7 @@ import { useAdminSession } from "../shell/session";
 import { useAsync } from "../ui/hooks";
 import { HoldCountdown } from "../ui/hold-countdown";
 import Link from "../ui/link";
-import { ErrorState, freshLabel, LoadingBlock, PageHeader, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
+import { ErrorState, freshLabel, LoadingBlock, PageHeader, RefreshButton, StaleNotice, StatusBadge, useToast } from "../ui/primitives";
 import { useSessionDirectory } from "../ui/sessions";
 import { PiiValue } from "./pii-reveal";
 import { BookingFacts, OrderCases, PaymentLedger, paymentFactRows, paymentFacts } from "./order-inline";
@@ -60,7 +60,8 @@ export function OrderDetailView({manualTransfer=false}:{manualTransfer?:boolean}
 function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
   const api = useAdminApi();
   const { id } = useParams<{ id: string }>();
-  const focusRefund = useSearchParams().get("refund");
+  const params = useSearchParams();
+  const focusRefund = params.get("refund");
   const detail = useAsync(() => api.order(id), [id]);
   const back = safeBack(useQueryState().get("from"));
   const dir = useSessionDirectory();
@@ -97,9 +98,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
         description={`예매 ${formatDateTime(o.createdAt)} · ${detail.status === "loading" ? "다시 조회 중…" : freshLabel(detail.updatedAt)}`}
         actions={
           <>
-            <button type="button" className="adm-order-refresh" onClick={detail.reload} disabled={detail.status === "loading"}>
-              {detail.status === "loading" ? "새로고침 중…" : "새로고침"}
-            </button>
+            <RefreshButton onClick={detail.reload} disabled={detail.status==="loading"}/>
             {canRequest && (
               <button type="button" className="adm-btn adm-btn-primary" onClick={() => setRequesting(true)} disabled={busy}>
                 환불 요청
@@ -112,7 +111,7 @@ function LiveOrderDetail({manualTransfer}:{manualTransfer:boolean}) {
       {guide && <p className="adm-next">{guide}</p>}
       {!manualTransfer&&o.status==="PENDING"&&o.holdExpiresAt&&o.serverNow&&<p className="adm-next">남은 좌석 확보 시간: <HoldCountdown key={`${o.id}:${o.holdExpiresAt}`} expiresAt={o.holdExpiresAt} serverNow={o.serverNow} onExpired={detail.reload}/></p>}
 
-      {manualTransfer&&o.paymentMode==="MANUAL_TRANSFER"?<ManualOrderWorkspace key={o.id} order={o} sessionLabel={session?`${session.index}회 · ${session.short}`:"회차 정보 확인 중"} showTitle={session?.show.title??"공연"} from={back.href} focusRefund={focusRefund} onChanged={detail.reload} refreshKey={detail.updatedAt}/>:<>
+      {manualTransfer&&o.paymentMode==="MANUAL_TRANSFER"?<ManualOrderWorkspace key={o.id} order={o} sessionLabel={session?`${session.index}회 · ${session.short}`:"회차 정보 확인 중"} showTitle={session?.show.title??"공연"} from={back.href} focusRefund={focusRefund} openReceipt={params.get("receipt")==="exception"} onChanged={detail.reload} refreshKey={detail.updatedAt}/>:<>
       <BookingFacts
         booking={[
           { label: "예매자", value: o.customerName ?? "—", note: o.customerPhone ? (o.contactUnmasked?o.customerPhone:`연락처 끝자리 ${o.customerPhone.slice(-4)}`) : "연락처 없음" },

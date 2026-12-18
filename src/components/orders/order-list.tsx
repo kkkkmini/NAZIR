@@ -31,7 +31,7 @@ const LABEL: Record<OrderStatus, string> = {
 };
 
 export function OrderList({ view, dev, manual = false, filter = "all" }: { view: OrderListView; dev: boolean; manual?: boolean; filter?: CustomerOrderFilter }) {
-  if (manual || view.items.some(o=>o.paymentMode==="MANUAL_TRANSFER")) return <div className="grid gap-6"><ViewerBar view={view} dev={dev} manual/><CustomerOrderCards view={view} filter={filter} dev={dev}/></div>;
+  if (manual || view.items.some(o=>o.paymentMode==="MANUAL_TRANSFER")) return <CustomerOrderCards view={view} filter={filter} dev={dev}/>;
   const now = Date.parse(view.serverNow);
   const at = (o: OrderListItem) => Date.parse(o.session.startsAt);
   const attention = view.items.filter((o) => ATTENTION.includes(o.status)).sort((a, b) => at(a) - at(b));

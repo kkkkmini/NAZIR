@@ -49,7 +49,7 @@ async function audit(tx:SqlExecutor,adminId:string,action:string,targetType:stri
  * Converted hold history remains immutable in meaning: completed refund_items remove it from derived quota.
  */
 type ExpectedRefund={paymentId:string;cancelId:string;totalAmount:string;executedBy:string;refundType?:'SEAT'|'PAYMENT_EXCESS'};
-type SettlementProof={kind:"PG";observation:CancelObservation;expectedExcess?:ExpectedRefund}|{kind:"MANUAL_TEST";referenceHash:string};
+type SettlementProof={kind:"PG";observation:CancelObservation;expectedExcess?:ExpectedRefund}|{kind:"MANUAL_TEST";referenceHash:string}|{kind:"MANUAL_ATTESTED"};
 export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:string,observation:CancelObservation,policy:SeatReturnPolicy,event: SettlementEventSink,expectedExcess?:ExpectedRefund){
   return completeRefundWithProof(tx,id,adminId,{kind:"PG",observation,expectedExcess},policy,event);
 }
@@ -57,6 +57,9 @@ export async function completeVerifiedRefund(tx:SqlExecutor,id:string,adminId:st
  * No PG identifiers or provider success flags are synthesized. */
 export async function completeManualTestRefund(tx:SqlExecutor,id:string,adminId:string,referenceHash:string,event:SettlementEventSink){
   return completeRefundWithProof(tx,id,adminId,{kind:"MANUAL_TEST",referenceHash},"BLOCKED",event);
+}
+export async function completeAttestedManualRefund(tx:SqlExecutor,id:string,adminId:string,event:SettlementEventSink){
+ return completeRefundWithProof(tx,id,adminId,{kind:"MANUAL_ATTESTED"},"BLOCKED",event);
 }
 async function completeRefundWithProof(tx:SqlExecutor,id:string,adminId:string,proof:SettlementProof,policy:SeatReturnPolicy,event:SettlementEventSink){
   const expectedExcess=proof.kind==="PG"?proof.expectedExcess:undefined;
@@ -76,8 +79,8 @@ async function completeRefundWithProof(tx:SqlExecutor,id:string,adminId:string,p
     const decision=assessCancelEvidence({provider:p.provider,paymentKey:p.provider_payment_id,merchantRef:p.merchant_payment_ref,currency:p.currency,total,providerRefundId:r.provider_refund_id,alreadyLinkedIds:linked.map(x=>x.provider_refund_id)},proof.observation);
     if(decision.kind!=='MATCHED')throw conflict('REFUND_EVIDENCE_NOT_MATCHED');
   }else{
-    if(p.provider!=="MANUAL_TRANSFER"||r.refund_type!=="SEAT"||p.provider_payment_id!==null||r.provider_refund_id!==null||r.pg_executed_by_admin_id!==null||!/^[a-f0-9]{64}$/.test(proof.referenceHash))throw conflict('MANUAL_REFUND_NOT_VERIFIABLE');
-    const facts=await tx(`SELECT id FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=$1::uuid AND action='MANUAL_REFUND_OUTGOING_VERIFIED' AND after_data->>'referenceHash'=$2 AND after_data->>'amountWon'=$3 AND after_data->>'paymentId'=$4`,[id,proof.referenceHash,total.toString(),p.id]);
+    if(p.provider!=="MANUAL_TRANSFER"||r.refund_type!=="SEAT"||p.provider_payment_id!==null||r.provider_refund_id!==null||r.pg_executed_by_admin_id!==null||(proof.kind==="MANUAL_TEST"&&!/^[a-f0-9]{64}$/.test(proof.referenceHash)))throw conflict('MANUAL_REFUND_NOT_VERIFIABLE');
+    const facts=proof.kind==="MANUAL_TEST"?await tx(`SELECT id FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=$1::uuid AND action='MANUAL_REFUND_OUTGOING_VERIFIED' AND after_data->>'referenceHash'=$2 AND after_data->>'amountWon'=$3 AND after_data->>'paymentId'=$4`,[id,proof.referenceHash,total.toString(),p.id]):await tx(`SELECT id FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=$1::uuid AND action='MANUAL_REFUND_PAYOUT_ATTESTED' AND after_data->>'amountWon'=$2 AND after_data->>'paymentId'=$3`,[id,total.toString(),p.id]);
     if(facts.length!==1)throw conflict('REFUND_EVIDENCE_NOT_MATCHED');
   }
   if(r.status==='COMPLETED')return {id,status:'COMPLETED' as const,changed:false,orderStatus:o.status,releasedSeats:0};
@@ -87,7 +90,8 @@ async function completeRefundWithProof(tx:SqlExecutor,id:string,adminId:string,p
   if(completed!==BigInt(p.refunded_amount)||completed+reserved>BigInt(p.approved_amount)||total<=BigInt(0))throw conflict('REFUND_LEDGER_MISMATCH');
   const items=await tx<ItemRow & {amount:bigint}>(`SELECT i.id,i.session_seat_id,i.price,ri.amount FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id AND i.order_id=ri.order_id WHERE ri.refund_id=$1::uuid ORDER BY i.id`,[id]);
   const alreadyReleased=r.customer_seats_released_at!=null;
-  if(alreadyReleased&&(proof.kind!=="MANUAL_TEST"||r.refund_type!=="SEAT"))throw conflict("CUSTOMER_REFUND_PROOF_REQUIRED");
+  if(proof.kind==="MANUAL_ATTESTED"&&!alreadyReleased)throw conflict("CUSTOMER_REFUND_PROOF_REQUIRED");
+  if(alreadyReleased&&(proof.kind==="PG"||r.refund_type!=="SEAT"))throw conflict("CUSTOMER_REFUND_PROOF_REQUIRED");
   let releasedSeats=0;
   if(r.refund_type==='PAYMENT_EXCESS'&&items.length)throw conflict('EXCESS_HAS_ITEMS');
   if(r.refund_type==='SEAT'){

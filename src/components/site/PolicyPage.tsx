@@ -6,7 +6,7 @@ import { PageTitle, SiteShell } from "./site-shell";
  * reviewed text, each page states that it is pending and lists exactly which inputs are needed.
  * 화면은 관객 사이트 공통 셸(A안 화이트)을 쓴다.
  */
-export function PolicyPage({ title, source, needed }: { title: string; source: string; needed: readonly string[] }) {
+export function PolicyPage({ title, source, needed, footer }: { title: string; source: string; needed: readonly string[]; footer?: React.ReactNode }) {
   return (
     <SiteShell>
       <article className="flex flex-col gap-8" data-policy-pending>
@@ -25,6 +25,7 @@ export function PolicyPage({ title, source, needed }: { title: string; source: s
             ))}
           </ul>
         </section>
+        {footer && <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-rule pt-5 text-sm text-char-2">{footer}</div>}
       </article>
     </SiteShell>
   );

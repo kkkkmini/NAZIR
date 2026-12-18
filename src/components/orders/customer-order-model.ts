@@ -1,5 +1,5 @@
 import type { OrderListItem } from "@/server/orders/order-list-types";
-export const FILTERS = ["all","confirmed","active","refund","past"] as const;
+export const FILTERS = ["all","confirmed","active","refund","past","history"] as const;
 export type CustomerOrderFilter = typeof FILTERS[number];
 export function parseOrderFilter(value: unknown): CustomerOrderFilter {
   return FILTERS.find(f=>f===value) ?? "all";
@@ -27,3 +27,67 @@ export function orderSeatSummary(order: OrderListItem): Item[] {
   return order.items;
 }
 export function ticketHref(orderId:string):string {return `/orders/${encodeURIComponent(orderId)}/tickets`;}
+
+export type BookingTab = "confirmed" | "active" | "history";
+/** Keep each order in one tab; a partial cancellation does not hide the remaining valid tickets. */
+export function bookingTab(order: OrderListItem, now: number): BookingTab {
+  const groups = customerOrderGroups(order, now);
+  if (groups.includes("confirmed")) return "confirmed";
+  if (groups.includes("active")) return "active";
+  return "history";
+}
+export function selectBookingTab(filter: CustomerOrderFilter, items: OrderListItem[], now: number): BookingTab {
+  if (filter === "confirmed" || filter === "active") return filter;
+  if (filter !== "all") return "history";
+  const groups = items.map(item => bookingTab(item, now));
+  return groups.includes("confirmed") ? "confirmed" : groups.includes("active") ? "active" : "history";
+}
+/** Allow only local, known query values when returning from a detail or ticket. */
+export type BookingReturn = { filter?: unknown; page?: unknown; from?: unknown };
+export function bookingReturnParams(context: BookingReturn = {}): URLSearchParams {
+  const params = new URLSearchParams();
+  const filter = parseOrderFilter(context.filter);
+  if (filter !== "all") params.set("filter", filter);
+  if (typeof context.page === "string" && /^[1-9][0-9]{0,3}$/.test(context.page)) params.set("page", context.page);
+  return params;
+}
+function withQuery(path: string, params: URLSearchParams): string {
+  const query = params.toString();
+  return query ? path + "?" + query : path;
+}
+export function bookingListHref(context: BookingReturn = {}, dev = false): string {
+  const params = bookingReturnParams(context);
+  if (dev) params.set("preview", "list");
+  return withQuery("/orders", params);
+}
+export function bookingDetailHref(orderId: string, context: BookingReturn = {}): string {
+  return withQuery("/orders/" + encodeURIComponent(orderId), bookingReturnParams(context));
+}
+export function bookingRefundPolicyHref(orderId: string, context: BookingReturn = {}): string {
+  return withQuery("/orders/" + encodeURIComponent(orderId) + "/refund-policy", bookingReturnParams(context));
+}
+export function bookingRefundHref(orderId: string, context: BookingReturn = {}): string {
+  return withQuery("/orders/" + encodeURIComponent(orderId) + "/refund", bookingReturnParams(context));
+}
+export function bookingTicketHref(orderId: string, context: BookingReturn = {}): string {
+  const params = bookingReturnParams(context);
+  if (context.from === "list") params.set("from", "list");
+  return withQuery(ticketHref(orderId), params);
+}
+export function bookingTicketBackHref(orderId: string, context: BookingReturn = {}, dev = false): string {
+  return context.from === "list" ? bookingListHref(context, dev) : bookingDetailHref(orderId, context);
+}
+
+/** The auditorium's labels may be localized; never invent a seat when parsing fails. */
+export function mobileSeat(label: string) {
+  const match = /^([A-J])\s*(?:열\s*)?(\d{1,2})\s*(?:번)?$/i.exec(label.trim());
+  if (!match) return { row: "—", number: "—", code: label };
+  const row = match[1].toUpperCase(), number = String(Number(match[2]));
+  return { row, number, code: row + number.padStart(2, "0") };
+}
+/** Stable display reference, not an admission credential. Includes void seats in the original ordering. */
+export function mobileTicketNumber(orderNumber: string, originalItems: readonly Item[], ticket: Item): string {
+  const ids = [...new Set(originalItems.map(item => item.seatId))].sort();
+  const index = ids.indexOf(ticket.seatId);
+  return index >= 0 ? orderNumber + "-" + String(index + 1).padStart(2, "0") : (ticket.ticketNumber ?? orderNumber);
+}

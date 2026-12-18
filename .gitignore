@@ -45,3 +45,11 @@ next-env.d.ts
 
 # prisma generated client (created by `prisma generate`, runs on postinstall)
 /src/generated/
+
+# Deterministic brand assets generated from approved originals by npm run brand:generate
+/src/app/favicon.ico
+/src/app/icon.png
+/src/app/apple-icon.png
+/public/nazir/brand/share-v1.jpg
+
+/public/nazir/brand/hero-title-white.png

@@ -12,7 +12,7 @@ import type { DeadOutboxRow } from "../api/types";
 import { formatDateTime, reasonError } from "../model/format";
 import { CASE_SEVERITY, OUTBOX_FAILURE, textOf } from "../model/labels";
 import { useAsync, useMutation } from "../ui/hooks";
-import { Callout, ConfirmDialog, EmptyState, ErrorState, IdText, LoadingRows, PageHeader, ReasonField, StatusBadge, useToast } from "../ui/primitives";
+import { Callout, ConfirmDialog, EmptyState, ErrorState, IdText, LoadingRows, PageHeader, ReasonField, StatusBadge, useToast , RefreshButton} from "../ui/primitives";
 
 const JOB_LABEL: Record<string, string> = {
   "expire-orders": "점유 만료 처리",
@@ -37,9 +37,7 @@ function LiveSystemView() {
         title="서비스 상태"
         description="예약 작업의 최근 실행, 운영 알림 기록, PG 대사 보고서 실행 내역입니다. 서버가 종합 상태(정상·확인 필요·장애)를 주지 않아(BE-30) 화면이 '정상'으로 판정하지 않습니다."
         actions={
-          <button type="button" className="adm-btn" onClick={m.reload} disabled={m.status === "loading"}>
-            새로고침
-          </button>
+          <RefreshButton onClick={m.reload} disabled={m.status === "loading"}/>
         }
       />
       <SettingsTabs />
@@ -177,9 +175,7 @@ function LiveSheetsView() {
         title="Google Sheets 연동"
         description="Google Sheets는 DB의 읽기 전용 미러입니다. 전송 시도 한도를 모두 소진한(DEAD) 이벤트만 표시합니다."
         actions={
-          <button type="button" className="adm-btn" onClick={list.reload}>
-            새로고침
-          </button>
+          <RefreshButton onClick={list.reload}/>
         }
       />
       <SettingsTabs />

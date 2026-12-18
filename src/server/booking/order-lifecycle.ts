@@ -23,6 +23,7 @@
  */
 import type { SqlExecutor } from "../db/sql";
 import { AppError } from "../lib/errors";
+import {readAmountReview} from "./manual-receipt-amount-review";
 import { lockSeatsSorted } from "./locks";
 import { lockBookingSession } from "./session-lock";
 import { runBookingTx, type BookingTxDeps } from "./tx";
@@ -203,6 +204,8 @@ export async function cancelUnpaidManualTestInTx(tx:SqlExecutor,orderId:string,a
  if(o.status==="CANCELED"||o.status==="EXPIRED")return {status:o.status,releasedSeats:0,changed:false};
  if(o.status!=="PENDING"||o.deposit_reported_at!==null)throw new AppError("INVALID_STATE_TRANSITION","입금 신고 또는 결제된 주문은 미입금 취소로 처리할 수 없습니다.");
  const p=await lockPayments(tx,orderId);
+ const amountReview=await readAmountReview(tx,orderId);
+ if(amountReview&&(BigInt(amountReview.amountWon)!==BigInt(amountReview.returnedWon)||BigInt(amountReview.returnPendingWon)>BigInt(0)))throw new AppError("INVALID_STATE_TRANSITION","기록된 입금액을 확인해 주세요.");
  if("blocked" in p||p.ready.length||(await tx(`SELECT id FROM payments WHERE order_id=$1::uuid`,[orderId])).length||(await tx(`SELECT id FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action IN ('BANK_RECEIPT_REVIEW_REQUIRED','BANK_RECEIPT_APPROVED')`,[orderId])).length)
  throw new AppError("INVALID_STATE_TRANSITION","입금 또는 결제 기록이 있어 별도 확인이 필요합니다.");
  const to=o.due?"EXPIRED":"CANCELED";
@@ -224,8 +227,11 @@ export async function rejectUnfundedReportInTx(tx:SqlExecutor,orderId:string,adm
  if(o.status!=="PENDING"||!o.deposit_reported_at||!o.due)throw conflict();
  if((await tx(`SELECT id FROM payments WHERE order_id=$1::uuid ORDER BY id FOR UPDATE`,[orderId])).length)throw conflict();
  const evidence=await tx<{receipt_id:string|null;reason:string|null;action:string}>(`SELECT after_data->>'receiptId' AS receipt_id,after_data->>'reason' AS reason,action FROM admin_audit_logs WHERE target_type='ORDER' AND target_id=$1::uuid AND action IN ('BANK_RECEIPT_REVIEW_REQUIRED','BANK_RECEIPT_APPROVED')`,[orderId]);
- if(!exceptionAccountAlias&&evidence.length)throw conflict();
- if(exceptionAccountAlias){
+ const amountReview=await readAmountReview(tx,orderId);
+ const net=amountReview?BigInt(amountReview.amountWon)-BigInt(amountReview.returnedWon):BigInt(0);
+ if(amountReview&&BigInt(amountReview.returnPendingWon)>BigInt(0))throw conflict();
+ if(!exceptionAccountAlias&&(evidence.length||net>BigInt(0)))throw conflict();
+ if(exceptionAccountAlias&&(!amountReview||evidence.length)){
    // Only known, attributable mismatches; ambiguous or allocated evidence needs human investigation.
    if(!evidence.length||evidence.some(e=>e.action!=="BANK_RECEIPT_REVIEW_REQUIRED"||!e.receipt_id||!["UNDERPAID","OVERPAID","LATE","REVIEW_ONLY"].includes(e.reason??"")))throw conflict();
    const ids=[...new Set(evidence.map(e=>e.receipt_id!))].sort();

@@ -156,22 +156,22 @@ export function SeatMap({
   );
 }
 
-export function SeatLegend({ withMissing = false }: { withMissing?: boolean } = {}) {
+export function SeatLegend({ withMissing = false, compact = false }: { withMissing?: boolean; compact?: boolean } = {}) {
   const items = [
-    { label: "선택 가능", cls: SEAT_AVAILABLE },
-    { label: "선택한 좌석", cls: SEAT_SELECTED },
-    { label: "선택 불가", cls: "border-transparent bg-[#e9e9ec]" },
+    { label: compact ? "가능" : "선택 가능", cls: SEAT_AVAILABLE },
+    { label: compact ? "선택" : "선택한 좌석", cls: SEAT_SELECTED },
+    { label: compact ? "불가" : "선택 불가", cls: "border-transparent bg-[#e9e9ec]" },
     ...(withMissing ? [{ label: "좌석 정보 없음", cls: "border-dashed border-rule bg-transparent" }] : []),
   ];
   return (
     <ul
-      className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.8125rem] text-char-2"
+      className={"flex flex-wrap items-center text-char-2 " + (compact ? "gap-x-2 gap-y-1 text-xs" : "gap-x-5 gap-y-2 text-[0.8125rem]")}
       aria-label="좌석 상태 범례"
     >
       {items.map((i) => (
-        <li key={i.label} className="flex items-center gap-2">
+        <li key={i.label} className={"flex items-center " + (compact ? "gap-1" : "gap-2")}>
           <span
-            className={"h-4 w-4 rounded-[0.25rem] border " + i.cls}
+            className={(compact ? "size-3 rounded-[0.2rem] border " : "h-4 w-4 rounded-[0.25rem] border ") + i.cls}
             aria-hidden
           />
           {i.label}

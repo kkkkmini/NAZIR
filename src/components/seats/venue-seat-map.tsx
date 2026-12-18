@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatWon } from "@/components/booking/format";
 import type { SeatView } from "@/server/seats/seat-types";
-import { SEAT_STATE_LABEL } from "./seat-map";
+import { SEAT_STATE_LABEL, SeatLegend } from "./seat-map";
 import { layoutFor, type BoundCell } from "./venue/venue-layout";
 
 /**
@@ -123,7 +123,8 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
   };
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SeatLegend compact withMissing={missing > 0} />
         <div role="group" aria-label="배치도 크기" className="inline-flex overflow-hidden rounded-[0.25rem] border border-rule text-[0.8125rem]">
           {ZOOM.map((o, i) => (
             <button
@@ -132,13 +133,12 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
               aria-pressed={zoom === i}
               onClick={() => changeZoom(i)}
               data-zoom={i}
-              className={"min-h-10 px-3.5 " + (zoom === i ? "bg-char font-semibold text-white" : "bg-paper text-char-2 hover:text-char") + (i > 0 ? " border-l border-rule" : "")}
+              className={"min-h-10 px-2.5 sm:px-3.5 " + (zoom === i ? "bg-char font-semibold text-white" : "bg-paper text-char-2 hover:text-char") + (i > 0 ? " border-l border-rule" : "")}
             >
               {o.label}
             </button>
           ))}
         </div>
-        <Overview cells={cells} cols={layout.cols} rows={layout.rows} stage={layout.stage} selectedIds={selectedIds} view={view} onJump={jump} />
       </div>
       {missing > 0 && (
         <p role="status" className="border-l-2 border-char bg-wash px-3 py-2 text-xs text-char-2" data-missing-seats={missing}>
@@ -151,7 +151,7 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
       </p>
     )}
     <div ref={scroller} onScroll={measure} className="-mx-5 overflow-x-auto px-5 pb-2 sm:mx-0 sm:px-0" data-seat-scroll data-layout-version={version} data-zoom-level={zoom}>
-      <div className="mx-auto flex w-max min-w-full flex-col items-center gap-6">
+      <div className="mx-auto flex w-max min-w-full flex-col items-center gap-4">
         {/* 무대: 좌석과 같은 격자 열에 맞춰 원본 안내도의 가로 범위(C3~C21 열)로 그린다. */}
         <div
           className="grid"
@@ -223,9 +223,10 @@ export function VenueSeatMap({ version, cells, selectedIds, failedIds, onToggle,
             );
           })}
         </div>
-        <p className="text-[0.6875rem] text-char-3">배치도는 좌석 위치 안내용이며 실제 거리·비율과 다를 수 있습니다.</p>
       </div>
     </div>
+    <div className="flex items-center justify-between gap-3"><p className="text-xs text-char-3">좌우로 밀거나 미니맵을 눌러 이동하세요.</p><Overview cells={cells} cols={layout.cols} rows={layout.rows} stage={layout.stage} selectedIds={selectedIds} view={view} onJump={jump} /></div>
+    <p className="text-[0.6875rem] text-char-3">배치도는 좌석 위치 안내용이며 실제 거리·비율과 다를 수 있습니다.</p>
     </div>
   );
 }

@@ -41,7 +41,7 @@ export interface OrderView {
 }
 type LatestPayment = { paymentId: string; status: string } | null;
 type PaidSummary = { methodLabel: string; paidAt: string } | null;
-type MaskedCustomer = { nameMasked: string; phoneLast4: string; name?: string } | null;
+type MaskedCustomer = { nameMasked: string; phoneLast4: string; name?: string; phone?: string } | null;
 interface Row {
   body: OrderView;
   can_cancel: boolean;
@@ -159,7 +159,7 @@ export async function listOrders(deps: BookingTxDeps, c: ReadCredentials, page: 
     },
   });
 }
-async function readOne(tx: SqlExecutor, c: ReadCredentials, id: string, keys?: PiiKeys) {
+async function readOne(tx: SqlExecutor, c: ReadCredentials, id: string, keys?: PiiKeys, includeOwnerPhone = false) {
   const purpose = await requireOrderReadAccess(tx, c, id);
   const [row] = await tx<Row>(projection(true) + " WHERE o.id = $1::uuid", [id]);
   if (!row) throw new AppError("NOT_FOUND", "주문을 찾을 수 없습니다.");
@@ -170,10 +170,17 @@ async function readOne(tx: SqlExecutor, c: ReadCredentials, id: string, keys?: P
       customer.name = decryptPii(keys(), "orders.customer_name", row.encrypted_name);
     } catch {}
   }
+  // Full phone is opt-in for the authenticated owner detail page only; API and order-access projections remain masked.
+  if (includeOwnerPhone && customer && keys && row.encrypted_phone && (purpose === "BOOKING" || purpose === "LOOKUP")) {
+    try {
+      const phone = decryptPii(keys(), "orders.customer_phone", row.encrypted_phone);
+      if (/^\d{4,}$/.test(phone)) customer.phone = phone;
+    } catch { /* Preserve the masked fallback. */ }
+  }
   return { ...enrich(row, purpose), customer };
 }
-export function getOrder(deps: BookingTxDeps, c: ReadCredentials, id: string, keys?: PiiKeys) {
-  return runBookingTx(deps, { name: "order.read.detail", fn: tx => readOne(tx, c, id, keys) });
+export function getOrder(deps: BookingTxDeps, c: ReadCredentials, id: string, keys?: PiiKeys, includeOwnerPhone = false) {
+  return runBookingTx(deps, { name: "order.read.detail", fn: tx => readOne(tx, c, id, keys, includeOwnerPhone) });
 }
 export function confirmationView<T extends OrderView>(order: T) {
   if (order.status !== "PAID") return { orderId: order.orderId, status: order.status, confirmation: null };

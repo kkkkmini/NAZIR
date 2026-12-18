@@ -72,3 +72,16 @@ body {
   font-family: var(--font-sans);
 }
 
+
+/* Only the landing artwork uses Maru Buri; the booking UI stays Pretendard. */
+@font-face {
+  font-family: "Maru Buri";
+  src: url("/nazir/fonts/MaruBuri-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+.nazir-hero-copy {
+  font-family: "Maru Buri", "Noto Serif KR", "Batang", serif;
+  font-synthesis: none;
+}

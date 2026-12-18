@@ -290,3 +290,30 @@ it('allows only scoped business capabilities for director email session in prote
   vi.stubEnv('NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS','true');vi.stubEnv('VERCEL_ENV','production');expect(await check('READ')).toBeNull();
  }finally{vi.unstubAllEnvs();}
 });
+
+ 
+import {handleAdminRead} from '../../../src/server/admin/read-route';
+import {ADMIN_COOKIE} from '../../../src/server/admin/credentials';
+it('returns full manual booking contacts to authenticated staff and super admins, not logged-out or disabled users',async()=>{
+ const keys={name:'test',currentVersion:'v1',keys:new Map([['v1',Buffer.alloc(32,4)]])};
+ const w=await mkWorld(db),at=new Date();
+ const fields={customer_name:encryptPii(keys,'orders.customer_name','홍길동'),customer_phone:encryptPii(keys,'orders.customer_phone','01012345678')};
+ const order=await mkOrder(db,w.ref(w.u1,w.is1),{...fields,payment_mode:'MANUAL_TRANSFER',created_at:at,deposit_due_at:new Date(at.getTime()+600000),hold_expires_at:new Date(at.getTime()+1200000)});
+ const legacy=await mkOrder(db,w.ref(w.u2,w.is2),fields);
+ const readDeps={...deps(),security:()=>({appOrigin:'https://example.test',csrfKeys:keys}),piiKeys:()=>keys};
+ const request=(path:string,token?:string)=>new Request('https://example.test'+path,{headers:token?{cookie:ADMIN_COOKIE+'='+token}:{}});
+ const target={kind:'orders' as const,id:order.id as string};
+ expect((await handleAdminRead(request('/orders/'+order.id),readDeps,target)).status).toBe(401);
+ for(const role of ['STAFF','SUPER_ADMIN']){
+  const a=await account(role),session=(await loginAdmin(deps(),a.email,password,null))!;
+  const list=await handleAdminRead(request('/orders?orderNumber='+order.order_number,session.token),readDeps,{kind:'orders'});
+  expect(list.status).toBe(200);expect(list.headers.get('cache-control')).toBe('no-store');
+  expect(await list.json()).toMatchObject({items:[{id:order.id,customerName:'홍길동',customerPhone:'01012345678',contactUnmasked:true}]});
+  const detail=await handleAdminRead(request('/orders/'+order.id,session.token),readDeps,target);
+  expect(detail.status).toBe(200);const data=await detail.json();expect(data).toMatchObject({customerName:'홍길동',customerPhone:'01012345678',contactUnmasked:true});expect(data).not.toHaveProperty('customer_phone');
+  const old=await handleAdminRead(request('/orders/'+legacy.id,session.token),readDeps,{kind:'orders',id:legacy.id});
+  expect(await old.json()).toMatchObject({customerName:'홍**',customerPhone:'*******5678'});
+  await db.query('UPDATE admins SET is_active=false WHERE id=$1::uuid',[a.id]);
+  expect((await handleAdminRead(request('/orders/'+order.id,session.token),readDeps,target)).status).toBe(401);
+ }
+});

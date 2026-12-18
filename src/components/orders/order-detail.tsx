@@ -7,7 +7,8 @@ import { PaymentStatusPoll } from "@/components/order/payment-status-poll";
 import type { OrderDetailView } from "@/server/orders/order-list-types";
 import { ManualTransferCheckout } from "@/components/order/manual-transfer-checkout";
 import { OrderConfirmation } from "./order-confirmation";
-import { allOrderTicketsVoid } from "./customer-order-model";
+import { allOrderTicketsVoid, type BookingReturn } from "./customer-order-model";
+import { ManualOrderConfirmation } from "./manual-order-confirmation";
 
 /**
  * A4-3 예매 상세 — A안(화이트 미니멀). 상태 문구·허용 행동은 A3-5와 같은 ORDER_STATUS_UI를 쓴다.
@@ -18,17 +19,18 @@ import { allOrderTicketsVoid } from "./customer-order-model";
  */
 const dateFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" });
 
-export function OrderDetail({ order, dev, listHref, live = false }: { order: OrderDetailView; dev: boolean; listHref: string; live?: boolean }) {
-  if (order.paymentMode === "MANUAL_TRANSFER" && order.status !== "PAID") {
+export function OrderDetail({ order, dev, listHref, live = false, context = {} }: { order: OrderDetailView; dev: boolean; listHref: string; live?: boolean; context?: BookingReturn }) {
+  if (order.paymentMode === "MANUAL_TRANSFER" && order.status !== "PAID" && order.status !== "REFUNDED") {
     return <div className="flex flex-col gap-6"><ManualTransferCheckout sessionId="" orderId={order.orderId} /></div>;
   }
-  if (order.paymentMode === "MANUAL_TRANSFER" && allOrderTicketsVoid(order.items)) {
+  if (order.paymentMode === "MANUAL_TRANSFER" && (order.status === "REFUNDED" || allOrderTicketsVoid(order.items))) {
     return <div className="flex flex-col gap-4">
-      <h2 className="text-lg font-bold">예매 취소 · 환불 처리 중</h2>
-      <p className="text-sm text-char-2">모든 티켓이 취소되었습니다. 환불 진행 상태는 아래에서 확인할 수 있습니다.</p>
+      <h2 className="text-lg font-bold">예매 취소</h2>
+      <p className="text-sm text-char-2">모든 티켓이 취소되었습니다. 환불 진행 상태는 취소 · 환불 내역에서 확인할 수 있습니다.</p>
       <BackToList href={listHref} />
     </div>;
   }
+  if (order.paymentMode === "MANUAL_TRANSFER" && order.status === "PAID") return <ManualOrderConfirmation order={order} context={context} dev={dev}/>;
   const ui = ORDER_STATUS_UI[order.status];
   const actions: OrderAction[] = ui.actions.filter((a) => a !== "confirmation");
   const d = new Date(order.session.startsAt);

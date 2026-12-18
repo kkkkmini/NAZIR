@@ -10,7 +10,7 @@ import { PAYMENT_ROLES, PAYMENT_STATUSES } from "../api/types";
 import { formatDateTime, formatWon, UUID_RE } from "../model/format";
 import { CASE_SEVERITY, CASE_STATUS, CASE_TYPE, LOG_SOURCE, PAYMENT_METHOD, PAYMENT_ROLE, PAYMENT_STATUS, labelOf, textOf } from "../model/labels";
 import { useAsync } from "../ui/hooks";
-import { Callout, EmptyState, ErrorState, IdText, LoadingBlock, LoadingRows, PageHeader, Pagination, StatusBadge } from "../ui/primitives";
+import { Callout, EmptyState, ErrorState, IdText, LoadingBlock, LoadingRows, PageHeader, Pagination, StatusBadge , RefreshButton} from "../ui/primitives";
 import { oneOf, parseOffset, useQueryState } from "../ui/query-state";
 
 export function PaymentsList() {
@@ -141,9 +141,7 @@ export function PaymentDetailView() {
         description={<span className="mono">{p.id}</span>}
         actions={
           <>
-            <button type="button" className="adm-btn" onClick={d.reload} disabled={d.status === "loading"}>
-              새로고침
-            </button>
+            <RefreshButton onClick={d.reload} disabled={d.status === "loading"}/>
             <Link className="adm-btn" href={`/admin/orders/${p.orderId}`}>
               예매 상세에서 처리
             </Link>
