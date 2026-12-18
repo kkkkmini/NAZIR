@@ -18,6 +18,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
  const [exceptionOpen,setExceptionOpen]=useState(openReceipt),[intakeOpen,setIntakeOpen]=useState(false),[prepareOpen,setPrepareOpen]=useState(false);
  const [payer,setPayer]=useState<string|null>(null);
  const [contact,setContact]=useState<{name:string|null;phone:string|null}|null>(null);
+ const [rejectUnfundedAvailable,setRejectUnfundedAvailable]=useState(false),[rejectUnfundedOpen,setRejectUnfundedOpen]=useState(false);
  const status=manualStatus(o),payments=o.payments.filter(p=>p.status==="SUCCEEDED"&&p.provider==="MANUAL_TRANSFER"&&p.role==="PRIMARY");
  const paid=sumAmounts(payments.map(p=>p.approvedAmount)),refunded=sumAmounts(payments.map(p=>p.refundedAmount));
  const refunds=o.refunds.filter(r=>r.provider==="MANUAL_TRANSFER"&&r.refundType==="SEAT");
@@ -43,6 +44,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
     <button type="button" className="adm-order-more-trigger" aria-label="예매 업무 더보기" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>더보기 <span aria-hidden="true">⌄</span></button>
     {menu&&<div className="adm-order-menu" aria-label="추가 예매 업무">
       {pending&&<button type="button" onClick={()=>{setMenu(false);setIntakeOpen(true);}}>고객 취소 요청 접수</button>}
+      {pending&&rejectUnfundedAvailable&&<button type="button" onClick={()=>{setMenu(false);setRejectUnfundedOpen(true);}}>미입금 확인 및 취소</button>}
       {canRegister&&<button type="button" onClick={()=>{setMenu(false);setPrepareOpen(true);}}>예매 취소</button>}
     </div>}
    </div>}
@@ -70,7 +72,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
     </dl>{paid!==null&&refunded!==null&&pendingRefund!==null&&(Number(refunded)>0||Number(pendingRefund)>0)&&<div className="adm-refund-balance"><div><span>현재 결제 잔액</span><strong>{formatWon(String(BigInt(paid)-BigInt(refunded)))}</strong></div>{Number(pendingRefund)>0&&<small>환불 완료 후 {formatWon(String(BigInt(paid)-BigInt(refunded)-BigInt(pendingRefund)))}</small>}</div>}
    </div>
   {pending&&!o.depositReportedAt&&deadline&&o.serverNow&&<div className="adm-order-workline"><div><b>{status.label==="입금 대기"?"입금 기한까지":"입금 완료 요청 기한까지"}</b><small>{formatDateTime(deadline,true)}</small></div><HoldCountdown key={o.id+":"+deadline} expiresAt={deadline} serverNow={o.serverNow} onExpired={onChanged}/></div>}
-  <ManualTransferPanel orderId={o.id} sessionId={o.sessionId} sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} onChanged={onChanged} refreshKey={refreshKey} exceptionOpen={exceptionOpen} setExceptionOpen={setExceptionOpen} intakeOpen={intakeOpen} setIntakeOpen={setIntakeOpen} onPayer={setPayer} onContact={setContact} approvedAmount={paid} approvedAt={payments[0]?.approvedAt??null}/>
+  <ManualTransferPanel orderId={o.id} sessionId={o.sessionId} sessionLabel={sessionLabel} seatLabel={o.items.length+"매 · "+o.items.map(i=>i.seatLabel??"—").join(", ")} onChanged={onChanged} refreshKey={refreshKey} exceptionOpen={exceptionOpen} setExceptionOpen={setExceptionOpen} intakeOpen={intakeOpen} setIntakeOpen={setIntakeOpen} onPayer={setPayer} onContact={setContact} rejectUnfundedOpen={rejectUnfundedOpen} setRejectUnfundedOpen={setRejectUnfundedOpen} onRejectUnfundedAvailable={setRejectUnfundedAvailable} approvedAmount={paid} approvedAt={payments[0]?.approvedAt??null}/>
 </aside></div>
  </div></>;
 }

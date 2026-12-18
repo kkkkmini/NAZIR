@@ -3,6 +3,7 @@ import {useState,useEffect,useRef,type ReactNode} from "react";
 import {Modal} from "../ui/primitives";
 import {formatElapsed} from "../model/format";
 import {receiptSummary} from "../model/receipt-summary";
+import {canRejectUnfundedReport} from "../model/manual-order-ux";
 import {QuickReceiptApproval} from "./quick-receipt-approval";
 import {AmountReviewDialog,AmountReturnAction,type AmountReview} from "./amount-review-dialog";
 import {adminClient} from "../api/client";
@@ -18,14 +19,13 @@ const REASON:Record<string,string>={REVIEW_ONLY:"입금 기록 · 검토 대기"
 const won=(v:string)=>Number(v).toLocaleString("ko-KR")+"원";
 const date=(v:string)=>new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"});
 const errorText=(e:unknown)=>e instanceof Error?e.message:"요청을 처리하지 못했습니다.";
-export function ManualTransferPanel({orderId,onChanged,refreshKey,sessionLabel,seatLabel,sessionId,exceptionOpen,setExceptionOpen,intakeOpen,setIntakeOpen,onPayer,onContact,approvedAmount,approvedAt}:{orderId:string;onChanged:()=>void;refreshKey?:number|null;sessionLabel?:string;seatLabel?:string;sessionId?:string;exceptionOpen:boolean;setExceptionOpen:(open:boolean)=>void;intakeOpen:boolean;setIntakeOpen:(open:boolean)=>void;onPayer:(payer:string|null)=>void;onContact:(contact:{name:string|null;phone:string|null}|null)=>void;approvedAmount:string|null;approvedAt:string|null}){
+export function ManualTransferPanel({orderId,onChanged,refreshKey,sessionLabel,seatLabel,sessionId,exceptionOpen,setExceptionOpen,intakeOpen,setIntakeOpen,onPayer,onContact,approvedAmount,approvedAt,rejectUnfundedOpen,setRejectUnfundedOpen,onRejectUnfundedAvailable}:{orderId:string;onChanged:()=>void;refreshKey?:number|null;sessionLabel?:string;seatLabel?:string;sessionId?:string;exceptionOpen:boolean;setExceptionOpen:(open:boolean)=>void;intakeOpen:boolean;setIntakeOpen:(open:boolean)=>void;onPayer:(payer:string|null)=>void;onContact:(contact:{name:string|null;phone:string|null}|null)=>void;approvedAmount:string|null;approvedAt:string|null;rejectUnfundedOpen:boolean;setRejectUnfundedOpen:(open:boolean)=>void;onRejectUnfundedAvailable:(available:boolean)=>void}){
  const {me}=useAdminSession();
  const [clock,setClock]=useState<number|null>(null);
  useEffect(()=>{const tick=()=>setClock(Date.now());const first=window.setTimeout(tick,0);const timer=window.setInterval(tick,15000);return()=>{clearTimeout(first);clearInterval(timer);};},[]);
  const [approvalOpen,setApprovalOpen]=useState(false);
  const [row,setRow]=useState<Row|null>(null),[error,setError]=useState(""),[refresh,setRefresh]=useState(0),[notice,setNotice]=useState(""),[reviews,setReviews]=useState<Reviews|null>(null),[intakes,setIntakes]=useState<Intakes|null>(null),[amountReview,setAmountReview]=useState<AmountReview|null>(null);
  useEffect(()=>{if(me.role!=="SUPER_ADMIN"||approvalOpen)return;const c=new AbortController();const first=window.setTimeout(async()=>{try{const r=await adminClient().request<{items:Row[];receiptReviews?:Reviews;requestIntakes?:Intakes;amountReview?:AmountReview|null}>("/admin/manual-transfer/queue?orderId="+encodeURIComponent(orderId),{signal:c.signal});if(!c.signal.aborted){setRow(r.items[0]??null);onPayer(r.items[0]?.depositSenderName??null);onContact(r.items[0]?.id===orderId?{name:r.items[0].customerName,phone:r.items[0].customerPhone}:null);setReviews(r.receiptReviews??null);setAmountReview(r.amountReview??null);setIntakes(r.requestIntakes??null);setError("");}}catch(e){if(!c.signal.aborted){setRow(null);onPayer(null);onContact(null);setReviews(null);setAmountReview(null);setIntakes(null);setError(errorText(e));}}},0);return()=>{c.abort();clearTimeout(first);};},[orderId,refresh,refreshKey,me.role,approvalOpen,onPayer,onContact]);
- if(me.role!=="SUPER_ADMIN")return null;
  const active=row?.status==="PENDING";
  const summary=receiptSummary(reviews?.items??[],reviews?.hasMore??false,approvedAmount,row?.total_amount??null);
  const reviewPending=active&&!!reviews?.items.length;
@@ -35,6 +35,9 @@ export function ManualTransferPanel({orderId,onChanged,refreshKey,sessionLabel,s
  const target=active?Number(row?.total_amount??0):Number(approvedAmount??0);
  const difference=target-net;
  const returnPending=Number(amountReview?.returnPendingWon??0)>0;
+ const rejectAvailable=me.role==="SUPER_ADMIN"&&row?.id===orderId&&canRejectUnfundedReport(row,reviews?.items.length,amountReview?{net,returnPending}:null);
+ useEffect(()=>{onRejectUnfundedAvailable(rejectAvailable);return()=>onRejectUnfundedAvailable(false);},[rejectAvailable,onRejectUnfundedAvailable]);
+ if(me.role!=="SUPER_ADMIN")return null;
  const refreshReview=()=>{setRefresh(n=>n+1);onChanged();};
  return <section className="adm-order-payment-work" aria-label="입금 업무"><div className="adm-order-work-body">
  {error&&<div className="adm-order-workline"><p role="alert">{error}</p><button type="button" className="adm-work-action" onClick={()=>setRefresh(n=>n+1)}>다시 조회</button></div>}{notice&&<p role="status">{notice}</p>}
@@ -57,7 +60,7 @@ export function ManualTransferPanel({orderId,onChanged,refreshKey,sessionLabel,s
  {reviews?.hasMore&&<p className="muted">최근 50건만 표시합니다.</p>}</section>
  {!!intakes?.items.length&&!intakeOpen&&<button type="button" className="adm-work-action self-start" onClick={()=>setIntakeOpen(true)}>고객 요청 기록 보기 →</button>}{intakeOpen&&<Modal title="고객 요청 기록" onClose={()=>setIntakeOpen(false)} footer={<button type="button" className="adm-btn" onClick={()=>setIntakeOpen(false)}>닫기</button>}><RequestIntake key={"intake:"+row.id+":"+row.status} row={row} intakes={intakes} done={m=>{setNotice(m);setRefresh(n=>n+1);}}/></Modal>}
  {row.status==="PENDING"&&!row.deposit_reported_at&&(!amountReview||net===0&&!returnPending)&&reviews?.items.length===0&&intakes?.items.some(i=>i.kind==="CANCELLATION")&&<CancelUnpaid orderId={row.id} intakes={intakes.items.filter(i=>i.kind==="CANCELLATION")} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
- {row.status==="PENDING"&&row.phase==="REPORTED"&&Date.parse(row.server_now)>=Date.parse(row.hold_expires_at)&&(!amountReview||net===0&&!returnPending)&&reviews?.items.length===0&&<RejectUnfundedReport orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
+ {rejectAvailable&&rejectUnfundedOpen&&<RejectUnfundedReport key={row.id} orderId={row.id} onClose={()=>setRejectUnfundedOpen(false)} done={m=>{setRejectUnfundedOpen(false);setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
  {row.status==="PENDING"&&row.phase==="REPORTED"&&Date.parse(row.server_now)>=Date.parse(row.hold_expires_at)&&((amountReview&&!returnPending&&net>0)||reviews&&!reviews.hasMore&&reviews.items.length>0&&reviews.items.every(r=>r.allocation==="UNALLOCATED"&&["UNDERPAID","OVERPAID","LATE","REVIEW_ONLY"].includes(r.reason)))&&<CloseMismatch orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
  {row.status==="PENDING"&&row.phase==="RELEASE_DUE"&&<ExpireDue orderId={row.id} done={m=>{setNotice(m);setRefresh(n=>n+1);onChanged();}}/>}
 
@@ -142,26 +145,26 @@ function WorkActionDialog({title,busy,children}:{title:string;busy:boolean;child
 function ExceptionReturn({orderId,review:r,done}:{orderId:string;review:Review;done:(m:string)=>void}){
  const [checked,setChecked]=useState(false),[reference,setReference]=useState(""),[amount,setAmount]=useState(""),[time,setTime]=useState(""),[busy,setBusy]=useState(false),[sent,setSent]=useState(false),[error,setError]=useState("");const lock=useRef(false);
  async function act(){if(lock.current||!checked||sent)return;lock.current=true;setBusy(true);setError("");
- try{const action=r.returnStatus==="NONE"?"claim":"verify";const result=await adminClient().request<{status:string;changed:boolean}>("/admin/manual-transfer/exception-return",{method:"POST",body:{action,orderId,receiptId:r.receiptId,...(action==="verify"?{transactionReference:reference,amountWon:Number(amount),sentAt:new Date((time.length===16?time+":00":time)+"+09:00").toISOString()}:{})}});setSent(true);done(result.status==="COMPLETED"?"예외 입금 반환 증빙 기록 완료 · 기존 주문 및 티켓은 변경하지 않았습니다.":"반환 처리 시작 기록 · 실제 송금 금지");}catch(e){setError(errorText(e)+" 결과가 불확실하면 다시 송금하지 마세요.");}finally{lock.current=false;setBusy(false);}}
- if(r.returnStatus==="COMPLETED")return <p className="font-semibold">미연결 입금 반환 완료 (테스트 기록)</p>;
+ try{const action=r.returnStatus==="NONE"?"claim":"verify";const result=await adminClient().request<{status:string;changed:boolean}>("/admin/manual-transfer/exception-return",{method:"POST",body:{action,orderId,receiptId:r.receiptId,...(action==="verify"?{transactionReference:reference,amountWon:Number(amount),sentAt:new Date((time.length===16?time+":00":time)+"+09:00").toISOString()}:{})}});setSent(true);done(result.status==="COMPLETED"?"예외 입금 반환 증빙 기록 완료 · 기존 주문 및 티켓은 변경하지 않았습니다.":"반환 처리 시작 기록 완료 · 이 화면에서는 송금되지 않습니다.");}catch(e){setError(errorText(e)+" 결과가 불확실하면 다시 송금하지 마세요.");}finally{lock.current=false;setBusy(false);}}
+ if(r.returnStatus==="COMPLETED")return <p className="font-semibold">미연결 입금 반환 완료</p>;
  if(!r.returnEligible)return <p>주문·입금 연결 또는 주문 종료 상태를 검토해야 합니다. 반환 처리 불가.</p>;
- return <WorkActionDialog title={r.returnStatus==="NONE"?"미연결 입금 반환 처리":"반환 증빙 확인"} busy={busy}><form className="flex flex-col gap-2 pt-2" onSubmit={e=>{e.preventDefault();void act();}}><p>격리 테스트 전용 · 실제 송금 금지. 반환 대상 {won(r.amountWon)}</p>
+ return <WorkActionDialog title={r.returnStatus==="NONE"?"미연결 입금 반환 처리":"반환 증빙 확인"} busy={busy}><form className="flex flex-col gap-2 pt-2" onSubmit={e=>{e.preventDefault();void act();}}><p>이 화면에서는 송금되지 않습니다. 반환 대상 {won(r.amountWon)}</p>
  {r.returnStatus==="VERIFYING"&&<><label>송금 참조번호<input className="adm-input block w-full" required maxLength={100} value={reference} disabled={busy||sent} onChange={e=>{setReference(e.target.value);setChecked(false);}}/></label><label>송금 금액(원)<input type="number" min="1" step="1" required className="adm-input block w-full" value={amount} disabled={busy||sent} onChange={e=>{setAmount(e.target.value);setChecked(false);}}/></label><label>송금 시각(한국 시간)<input type="datetime-local" step="1" required className="adm-input block w-full" value={time} disabled={busy||sent} onChange={e=>{setTime(e.target.value);setChecked(false);}}/></label></>}
- <label><input type="checkbox" checked={checked} disabled={busy||sent} onChange={e=>setChecked(e.target.checked)}/> 대상 입금과 {r.returnStatus==="NONE"?"반환 처리 시작":"테스트 반환 증빙"}을 확인했습니다.</label><button className="adm-btn" type="submit" disabled={busy||sent||!checked||(r.returnStatus==="VERIFYING"&&Number(amount)!==Number(r.amountWon))}>{busy?"처리 중…":r.returnStatus==="NONE"?"반환 처리 시작":"반환 증빙 기록 완료"}</button>{error&&<p role="alert">{error}</p>}</form></WorkActionDialog>;
+ <label><input type="checkbox" checked={checked} disabled={busy||sent} onChange={e=>setChecked(e.target.checked)}/> 대상 입금과 {r.returnStatus==="NONE"?"반환 처리 시작":"반환 증빙"}을 확인했습니다.</label><button className="adm-btn" type="submit" disabled={busy||sent||!checked||(r.returnStatus==="VERIFYING"&&Number(amount)!==Number(r.amountWon))}>{busy?"처리 중…":r.returnStatus==="NONE"?"반환 처리 시작":"반환 증빙 기록 완료"}</button>{error&&<p role="alert">{error}</p>}</form></WorkActionDialog>;
 }
 
 function CancelUnpaid({orderId,intakes,done}:{orderId:string;intakes:Intake[];done:(m:string)=>void}){
  const [checked,setChecked]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");const lock=useRef(false);
  async function cancel(){if(lock.current||!checked||!intakes[0])return;lock.current=true;setBusy(true);setError("");
  try{const r=await adminClient().request<{status:string;releasedSeats:number;changed:boolean}>("/admin/manual-transfer/cancel",{method:"POST",body:{orderId,intakeId:intakes[0].id,bankChecked:true}});done(r.changed?`미입금 주문 ${r.status==="EXPIRED"?"만료":"취소"} · ${r.releasedSeats}석 반환 완료`:"이미 종료된 주문입니다.");}catch(e){setError(errorText(e));}finally{lock.current=false;setBusy(false);}}
- return <WorkActionDialog title="미입금 주문 취소 (테스트)" busy={busy}><div className="flex flex-col gap-2 pt-2"><p>고객 취소 요청 접수 · {date(intakes[0].receivedAt)}. 은행 내역에 입금이 없는 경우만 처리합니다. 이후 입금은 별도 예외 처리합니다.</p><label><input type="checkbox" checked={checked} disabled={busy} onChange={e=>setChecked(e.target.checked)}/> 고객 요청과 미입금 내역을 확인했습니다.</label><button className="adm-btn" disabled={busy||!checked} type="button" onClick={()=>void cancel()}>{busy?"처리 중…":"미입금 주문 취소 및 좌석 반환"}</button>{error&&<p role="alert">{error}</p>}</div></WorkActionDialog>;
+ return <WorkActionDialog title="미입금 주문 취소" busy={busy}><div className="flex flex-col gap-2 pt-2"><p>고객 취소 요청 접수 · {date(intakes[0].receivedAt)}. 은행 내역에 입금이 없는 경우만 처리합니다. 이후 입금은 별도 예외 처리합니다.</p><label><input type="checkbox" checked={checked} disabled={busy} onChange={e=>setChecked(e.target.checked)}/> 고객 요청과 미입금 내역을 확인했습니다.</label><button className="adm-btn" disabled={busy||!checked} type="button" onClick={()=>void cancel()}>{busy?"처리 중…":"미입금 주문 취소 및 좌석 반환"}</button>{error&&<p role="alert">{error}</p>}</div></WorkActionDialog>;
 }
 
-function RejectUnfundedReport({orderId,done}:{orderId:string;done:(m:string)=>void}){
+function RejectUnfundedReport({orderId,done,onClose}:{orderId:string;done:(m:string)=>void;onClose:()=>void}){
  const [checked,setChecked]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");const lock=useRef(false);
  async function reject(){if(lock.current||!checked)return;lock.current=true;setBusy(true);setError("");
  try{const r=await adminClient().request<{changed:boolean;releasedSeats:number}>("/admin/manual-transfer/reject-report",{method:"POST",body:{orderId,bankChecked:true}});done(r.changed?"미입금 확인 · 주문 취소 및 "+r.releasedSeats+"석 반환 완료":"이미 처리된 주문입니다.");}catch(e){setError(errorText(e));}finally{lock.current=false;setBusy(false);}}
- return <WorkActionDialog title="입금 완료 요청 후 실제 미입금 확인 (테스트)" busy={busy}><div className="flex flex-col gap-2 pt-2"><p>보호 시간이 지났지만 입금 완료 요청으로 좌석이 유지된 주문입니다. 입금이 불확실하거나 금액이 다르면 취소하지 말고 입금 예외로 기록하세요.</p><label><input type="checkbox" checked={checked} disabled={busy} onChange={e=>setChecked(e.target.checked)}/> 은행 전체 거래 내역을 대조했고 실제 입금이 없음을 확인했습니다.</label><button className="adm-btn" disabled={busy||!checked} type="button" onClick={()=>void reject()}>{busy?"처리 중…":"미입금 확정 및 주문 취소"}</button>{error&&<p role="alert">{error}</p>}</div></WorkActionDialog>;
+ return <Modal title="미입금 확인 및 주문 취소" description="입금 완료 요청이 접수되었지만 보호 시간이 지난 주문입니다." busy={busy} onClose={onClose} footer={<div className="adm-pay-footer"><button type="button" className="adm-btn" data-close disabled={busy} onClick={onClose}>닫기</button><button type="button" className="adm-btn adm-btn-danger" disabled={busy||!checked} onClick={()=>void reject()}>{busy?"처리 중…":"주문 취소 및 좌석 반환"}</button></div>}><div className="adm-pay-review"><p>실제 입금이 없을 때만 취소하세요. 입금이 불확실하거나 금액이 다르면 입금 예외로 기록해 주세요.</p><label className="adm-pay-check" data-checked={checked}><input type="checkbox" checked={checked} disabled={busy} onChange={e=>setChecked(e.target.checked)}/><span><b>은행 거래 내역을 대조했고 실제 입금이 없음을 확인했습니다.</b><small>주문이 취소되고 좌석은 다시 판매 가능해집니다.</small></span></label>{error&&<p role="alert">{error}</p>}</div></Modal>;
 }
 
 function CloseMismatch({orderId,done}:{orderId:string;done:(m:string)=>void}){

@@ -23,11 +23,25 @@ export function ReceiptConfirmView({data,busy=false,error,onClose,onConfirm,onEx
  </div></Modal>;
 }
 
+function ReceiptSalesMetric({title,rate}:{title:string;rate:ReceiptRate}){
+ const percent=rate.open>0?rate.sold/rate.open*100:null;
+ const fill=Math.max(0,Math.min(100,percent??0));
+ return <div className="adm-pay-metric">
+  <h4>{title}</h4>
+  <strong className="adm-pay-metric-rate">{percent===null?"—":(Math.round(percent*10)/10).toFixed(1)+"%"}</strong>
+  <div className="adm-pay-progress" aria-hidden="true"><span style={{width:fill+"%"}}/></div>
+  <small className="adm-pay-metric-count"><b>{rate.sold.toLocaleString("ko-KR")}</b><span> / {rate.open.toLocaleString("ko-KR")}석</span></small>
+ </div>;
+}
+
 export function ReceiptSalesRates({session,total}:{session:ReceiptRate;total:ReceiptRate}){
- const rate=(r:ReceiptRate)=>r.open>0?Math.round(r.sold/r.open*1000)/10:null;
- const label=(r:ReceiptRate)=>{const n=rate(r);return n===null?"—":n.toFixed(1)+"%"};
- const fill=(r:ReceiptRate)=>Math.max(0,Math.min(100,rate(r)??0));
- return <section className="adm-pay-sales"><div className="adm-pay-sales-head"><h3>판매 현황</h3><span>판매 개방 좌석 기준</span></div><div className="adm-pay-metrics"><div className="adm-pay-metric"><span>해당 회차 예매율</span><div className="adm-pay-donut"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--adm-line)" strokeWidth="6"/><circle cx="40" cy="40" r="34" fill="none" stroke="currentColor" strokeWidth="6" pathLength="100" strokeLinecap="round" strokeDasharray={fill(session)+" 100"} transform="rotate(-90 40 40)"/></svg><strong>{label(session)}</strong></div><small><b>{session.sold}</b> / {session.open}석</small></div><div className="adm-pay-metric adm-pay-total-metric"><span>전체 공연 예매율</span><strong>{label(total)}</strong><div className="adm-pay-progress"><span style={{width:fill(total)+"%"}}/></div><small><b>{total.sold}</b> / {total.open}석</small></div></div></section>;
+ return <section className="adm-pay-sales">
+  <div className="adm-pay-sales-head"><h3>판매 현황</h3><span>판매 개방 좌석 기준</span></div>
+  <div className="adm-pay-metrics">
+   <ReceiptSalesMetric title="해당 회차 예매율" rate={session}/>
+   <ReceiptSalesMetric title="전체 공연 예매율" rate={total}/>
+  </div>
+ </section>;
 }
 
 export function ReceiptSuccessView({data,title="예매가 확정되었습니다.",sales,onClose,onNext}:{data:ReceiptFacts;title?:string;sales:React.ReactNode;onClose:()=>void;onNext:()=>void}){

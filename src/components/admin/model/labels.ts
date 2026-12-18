@@ -164,7 +164,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   ADMIN_ACTIVATE: "계정 활성화",
   ADMIN_DELETE: "계정 삭제",
   ADMIN_REVOKE_SESSIONS: "세션 전체 폐기",
-  ADMIN_TEST_BOOTSTRAP: "초기 테스트 관리자 생성",
+  ADMIN_TEST_BOOTSTRAP: "초기 관리자 생성",
   SEAT_BLOCK: "좌석 차단",
   SEAT_UNBLOCK: "좌석 차단 해제",
   REFUND_REQUEST: "환불 요청 기록",
