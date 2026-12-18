@@ -23,7 +23,7 @@ export async function loadTicketArtwork(){
   const [logo,poster,qr]=await Promise.all([image("/nazir/brand/title-light.webp"),image("/nazir/brand/c2-stage-poster.jpeg"),image(DEMO_QR)]);
   await Promise.all([
     document.fonts.load('600 15px "Pretendard Variable"', "우리, 곧 만나요! 오늘 만나요! 입장용 QR은 공연 시작 2시간 전 공개 예정 현장 안내에 따라 입장해 주세요 공연이 종료되었습니다 입장 QR 준비 중 함께해 주셔서 감사합니다.").catch(()=>[]),
-    document.fonts.load('700 23px "Pretendard Variable"', "D-0123456789DAY").catch(()=>[]),
+    document.fonts.load('700 23px "Pretendard Variable"', "D-0123456789DAY /").catch(()=>[]),
   ]);
   await document.fonts.ready;
   const mark=document.createElement("canvas");mark.width=logo.naturalWidth;mark.height=logo.naturalHeight;
@@ -47,7 +47,12 @@ export function drawTicket(canvas:HTMLCanvasElement,assets:Assets,d:TicketArtwor
   c.save();c.beginPath();c.rect(0,0,W,184);c.clip();c.drawImage(poster,(W-iw)/2,(184-ih)*.21,iw,ih);c.restore();
   const fade=c.createLinearGradient(0,65,0,185);fade.addColorStop(0,"#14141400");fade.addColorStop(1,"#141414");c.fillStyle=fade;c.fillRect(0,65,W,120);
   c.drawImage(logo,20,24,110,110*logo.height/logo.width);
-  text(String(d.index+1).padStart(2,"0")+"/"+String(d.total).padStart(2,"0"),320,27,18,750,"#fff","right");
+  // Quiet ticket pagination, separate from the main artwork hierarchy.
+  c.save();
+  c.font="500 13px "+COUNTDOWN_FONT;
+  c.textAlign="right";c.textBaseline="middle";c.fillStyle="#e5e5e5";
+  c.fillText(String(d.index+1)+" / "+String(d.total),320,27);
+  c.restore();
   const schedule=ticketSchedule(d);
   text(schedule.date,20,190,13,400,"#c6c6c6");text(schedule.time,20,211,23,700);
   text(d.venue,20,238,12,400,"#ddd","left",300);text(d.address,20,255,10,400,"#aaa","left",300);
