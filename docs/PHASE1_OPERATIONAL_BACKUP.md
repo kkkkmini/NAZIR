@@ -1,0 +1,11 @@
+# Phase 1 — Google Sheets emergency roster
+
+This is an operational replica, not a restorable PostgreSQL backup. It records the current state in Google Sheets; no separate storage/server was added. Automated snapshots run after successful order, payment, refund, and seat mutation API responses and on a daily Vercel Cron reconciliation. A failed event is reconciled on a subsequent successful mutation or the daily cron; Vercel does not guarantee delivery of every background execution. No order response waits for Google. If Vercel or Neon is unavailable the sheet retains the last successful snapshot; check the timestamp and do not treat it as authoritative for new sales.
+
+## Provisioning
+- Dedicated production spreadsheet only, five managed tabs and one manual emergency tab. Never share publicly or reuse preview credentials. Google Drive revision history may retain PII; restrict access and apply retention rules.
+- Dedicated non-owner read-only PostgreSQL role nazir_backup_reader, direct endpoint with verify-full TLS, column-level SELECT grants only. No auth or refund bank data.
+- Env in Production: NAZIR_BACKUP_ENABLED=true, NAZIR_BACKUP_DATABASE_URL, NAZIR_BACKUP_SPREADSHEET_ID, NAZIR_BACKUP_APPROVED_SPREADSHEET_ID, NAZIR_BACKUP_GOOGLE_CLIENT_EMAIL, NAZIR_BACKUP_GOOGLE_PRIVATE_KEY and existing PII keys. Cron uses existing CRON_SECRET. Never put secrets in source or logs.
+- Session advisory lock serializes cooperating snapshots before reading consistent state. One atomic batch replaces the managed tabs; manual notes are preserved. On uncertain Sheets timeout a later snapshot should reconcile. The lock has a bounded wait; under heavy concurrency the retry/reconciliation path is essential.
+- No paid add-on is required; daily Cron is compatible with Hobby frequency limits; existing Vercel/Neon usage and quotas still apply. Event execution is best effort. Admin backup status currently indicates the separate legacy outbox, not this sheet; this sheet's own status tab is the authoritative backup timestamp.
+- Before sales verify real Google API write, compare counts to production DB, and check actual update after a new order. Do not claim successful sync before those checks.
