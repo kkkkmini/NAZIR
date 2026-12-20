@@ -1,4 +1,4 @@
-import { directorLetter, praysoundSlides } from "@/content/nazir-assets";
+import { praysoundSlides } from "@/content/nazir-assets";
 import { praysoundIntro, productionTimeline } from "@/content/nazir-programme";
 import { ProgrammeGallery } from "./programme-gallery";
 
@@ -34,6 +34,5 @@ export function Letter() {
         <p className="text-right">세상 모든 아픔 가운데<br/>하나님의 위로를 전달하는 매개 PRAY SOUND</p>
       </div>
     </details>
-    <details><summary>원본 편지 보기</summary><ProgrammeGallery title="리더의 편지" slides={directorLetter}/></details>
   </section>;
 }
