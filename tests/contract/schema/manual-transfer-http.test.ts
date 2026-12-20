@@ -11,7 +11,6 @@ import {idempotencyKeyHash} from "../../../src/server/booking/idempotency";
 import {sha256Hex} from "../../../src/server/lib/crypto/hmac";
 import {issueCsrfToken} from "../../../src/server/lib/csrf";
 import {runBookingTx} from "../../../src/server/booking/tx";
-import {encryptMfaSecret} from "../../../src/server/admin/mfa-secret";
 import {issuePreviewEmailOtp} from "../../../src/server/admin/session-store";
 import {previewEmailOtpConfig} from "../../../src/server/admin/preview-email-otp";
 import {handleAdminLogin,handleAdminLogout} from "../../../src/server/admin/auth-route";
@@ -42,7 +41,7 @@ it("isolated director email authentication through API handlers, receipt confirm
  for(const [k,v] of Object.entries(env))vi.stubEnv(k,v);
  const config=previewEmailOtpConfig(process.env)!;expect(config.manualTransferTest).toBe(true);
  const admin=await mkAdmin(db,{email:config.account,role:"SUPER_ADMIN"});
- await fx.q("UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1",[admin.id,encryptMfaSecret(key,admin.id,randomBytes(20))]);
+ await fx.q("UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1",[admin.id,'retired-credential-fixture']);
  let code="";
  expect(await issuePreviewEmailOtp(deps,config.recipient,binding,config,async(_recipient,value)=>{code=value;})).toBe(true);
  expect((await handleManualWorkCounts(request(root+"/work-counts"),deps)).status).toBe(401);

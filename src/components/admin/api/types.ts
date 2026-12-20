@@ -231,13 +231,6 @@ export type RefundVerifyResult =
   | { kind: "ALREADY_COMPLETED"; id: string }
   | { kind: "SETTLED"; [k: string]: unknown };
 
-export interface MfaBegin {
-  challenge: string;
-  secret: string;
-  expiresAt: string;
-  requiresCurrentCode: boolean;
-}
-
 /* 공개 카탈로그(공연·회차 탐색용, src/server/catalog/public-catalog.ts) */
 export interface CatalogSessionCounts {
   available: number;

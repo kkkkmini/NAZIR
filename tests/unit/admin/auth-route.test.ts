@@ -23,9 +23,8 @@ describe('admin HTTP security',()=>{
   it('admin rate policies use approved defaults and configurable overrides; existing identity policy unchanged',()=>{expect(resolvePolicy('admin.login.ip',new Map()).limit).toBe(60);expect(resolvePolicy('admin.login.email',new Map()).limit).toBe(5);const p=parsePolicyOverrides({NAZIR_RATE_LIMIT_POLICIES:'admin.login.ip=10/600,admin.login.email=5/900'});expect(resolvePolicy('admin.login.ip',p).limit).toBe(10);expect(resolvePolicy('admin.login.email',p).windowMs).toBe(900000);expect(resolvePolicy('identity.start.ip',p).limit).toBe(60);});
 });
 
-it('validates MFA input without accessing credentials and retains the environment gate',async()=>{
- for(const mfaCode of [null,123456,'12345','1234567','abcdef']) expect((await handleAdminLogin(request({...body,mfaCode}),deps())).status).toBe(400);
- expect((await handleAdminLogin(request({...body,mfaCode:'123456'}),deps({limitLogin:async()=>{throw new AppError('RATE_LIMITED','limited',{retryAfterSeconds:30});}}))).status).toBe(429);
+it('rejects retired authenticator codes and retains the environment gate',async()=>{
+ for(const mfaCode of [null,123456,'12345','1234567','abcdef','123456']) expect((await handleAdminLogin(request({...body,mfaCode}),deps())).status).toBe(400);
  expect((await handleAdminLogin(request({...body,mfaCode:'123456'}),deps({allowPasswordOnly:false,mfaKey:Buffer.alloc(32)}))).status).toBe(503);
 });
 
@@ -41,21 +40,8 @@ it('refund verify rejects injected evidence, invalid identifiers and disabled en
  expect((await handleRefundVerify(verifyRequest({}),{...d,allowPasswordOnly:false},id)).status).toBe(503);
 });
 
-import {handleMfaEnrollment} from "../../../src/server/admin/mfa-route";
-it("MFA enrollment HTTP rejects cross-origin, injected secret, missing session and disabled runtime",async()=>{
- const d=deps({mfaKey:Buffer.alloc(32)});
- const cookie=`__Host-nz_bind=${binding}; __Host-nz_admin=${newAdminToken()}`;
- expect((await handleMfaEnrollment(request({password:"x"},{cookie,origin:"https://evil.example"}),d,"begin")).status).toBe(403);
- expect((await handleMfaEnrollment(request({password:"x",secret:"injected"},{cookie}),d,"begin")).status).toBe(400);
- expect((await handleMfaEnrollment(request({password:"x"}),d,"begin")).status).toBe(401);
- expect((await handleMfaEnrollment(request({password:"x"},{cookie}),{...d,allowPasswordOnly:false},"begin")).status).toBe(503);
- expect((await handleMfaEnrollment(request({password:"x",challenge:"test",newCode:"12345"},{cookie}),d,"finish")).status).toBe(400);
-});
-
-
-it("MFA limiter rejects before credential lookup and preserves Retry-After",async()=>{
- const result=await handleAdminLogin(request({...body,mfaCode:"123456"}),deps({limitLogin:async()=>{},limitMfa:async()=>{throw new AppError("RATE_LIMITED","limited",{retryAfterSeconds:30});}}));
- expect(result.status).toBe(429);expect(result.headers.get("Retry-After")).toBe("30");
+it("strict login rejects passwords without accessing credentials",async()=>{
+ expect((await handleAdminLogin(request(body),deps({allowPasswordOnly:"MFA_REQUIRED",mfaKey:Buffer.alloc(32)}))).status).toBe(401);
  expect(resolvePolicy("admin.mfa.email",new Map())).toMatchObject({limit:5,windowMs:600000});
 });
 import {handlePiiReveal} from "../../../src/server/admin/pii-reveal-route";

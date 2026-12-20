@@ -2,23 +2,19 @@
 
 import { Select } from "../ui/select";
 import { useAdminApi } from "../api/context";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
-import { adminClient } from "../api/client";
+import { useState } from "react";
 import { ACCOUNT_CONTROL_REASONS, type AccountControlReason } from "../api/endpoints";
-import type { MfaBegin } from "../api/types";
-import { describeError } from "../model/errors";
-import { formatDateTime, UUID_RE } from "../model/format";
+import { UUID_RE } from "../model/format";
 import { ACCOUNT_REASON, textOf } from "../model/labels";
-import { MFA_SESSION_FEATURES, ROLE_LABEL } from "../model/permissions";
-import { loginHref, useAdminSession } from "../shell/session";
+import { ROLE_LABEL } from "../model/permissions";
+import { useAdminSession } from "../shell/session";
 import { useMutation } from "../ui/hooks";
 import { Badge, Callout, ConfirmDialog, PageHeader } from "../ui/primitives";
 import { AdminAccounts, SettingsTabs } from "./ops-settings";
 import { SettingsPane } from "./settings-modal";
 
 /**
- * 관리자 설정: 내 계정, MFA 등록·교체, (최고 관리자) 계정 제어.
+ * 관리자 설정: 내 계정, 이메일 인증, (최고 관리자) 계정 제어.
  * 관리자 계정 목록·생성·역할 변경 API는 없다(BE-06·07) — 화면에 버튼을 두지 않는다.
  */
 export function SettingsView({manualTransfer=false}:{manualTransfer?:boolean}={}) {
@@ -50,166 +46,18 @@ export function SettingsView({manualTransfer=false}:{manualTransfer?:boolean}={}
   );
 }
 
-/** 보안 설정: MFA 등록·교체(기존 서버 흐름 그대로). */
-export function SecurityView({manualTransfer=false,emailOtpEnabled=false}:{manualTransfer?:boolean;emailOtpEnabled?:boolean}={}) {
+/** 보안 설정: 이메일 인증과 세션 정책. */
+export function SecurityView({emailOtpEnabled=false}:{manualTransfer?:boolean;emailOtpEnabled?:boolean}={}) {
   return (
     <>
-      <PageHeader title="보안 설정" description={manualTransfer?"현재 관리자 로그인 방식과 접근 제한을 확인합니다.":"2단계 인증(MFA)을 등록하거나 교체합니다."} />
+      <PageHeader title="보안 설정" description="관리자 로그인 방식과 접근 제한을 확인합니다." />
       <SettingsTabs />
-      {manualTransfer?<section className="adm-panel"><div className="adm-panel-head"><h2>로그인 및 접근 제한</h2></div><div className="adm-panel-body adm-stack"><dl className="adm-dl"><dt>이메일 인증</dt><dd>{emailOtpEnabled?"사용 가능":"설정되지 않음"}</dd><dt>세션</dt><dd>미사용 30분 또는 로그인 후 12시간</dd></dl><p>등록된 이메일로 인증번호를 받아 로그인합니다. 계정 보안 설정은 승인된 관리 경로에서 변경할 수 있습니다.</p></div></section>:<MfaSection />}
+      <section className="adm-panel"><div className="adm-panel-head"><h2>로그인 및 접근 제한</h2></div><div className="adm-panel-body adm-stack"><dl className="adm-dl"><dt>이메일 인증</dt><dd>{emailOtpEnabled?"사용 가능":"설정되지 않음"}</dd><dt>세션</dt><dd>미사용 30분 또는 로그인 후 12시간</dd></dl><p>등록된 이메일로 인증번호를 받아 로그인합니다. 계정 보안 설정은 승인된 관리 경로에서 변경할 수 있습니다.</p></div></section>
     </>
   );
 }
 
-/* ───────── MFA 등록·교체 ───────── */
-
-type MfaStep = { step: "idle" } | { step: "enrolling"; begin: MfaBegin };
-
-function otpauthUri(name: string, secret: string): string {
-  const label = encodeURIComponent(`NAZIR 운영:${name}`);
-  return `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent("NAZIR 운영")}&algorithm=SHA1&digits=6&period=30`;
-}
-
-function MfaSection() {
-  const api = useAdminApi();
-  const { me } = useAdminSession();
-  const router = useRouter();
-  const [state, setState] = useState<MfaStep>({ step: "idle" });
-  const [password, setPassword] = useState("");
-  const [newCode, setNewCode] = useState("");
-  const [currentCode, setCurrentCode] = useState("");
-  const [now, setNow] = useState(() => Date.now());
-
-  const begin = useMutation((pw: string) => api.mfaBegin(pw));
-  const finish = useMutation((input: { password: string; challenge: string; newCode: string; currentCode?: string }) => api.mfaFinish(input));
-
-  // 비밀값은 컴포넌트 상태(메모리)에만 둔다. 화면을 떠나거나 만료되면 지운다.
-  useEffect(() => {
-    if (state.step !== "enrolling") return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [state.step]);
-  const expired = state.step === "enrolling" && now >= new Date(state.begin.expiresAt).getTime();
-
-  function reset() {
-    setState({ step: "idle" });
-    setPassword("");
-    setNewCode("");
-    setCurrentCode("");
-    begin.reset();
-    finish.reset();
-  }
-
-  async function onBegin(e: FormEvent) {
-    e.preventDefault();
-    if (!password) return;
-    const r = await begin.run(password);
-    setPassword("");
-    if (r.ok) {
-      setNow(Date.now());
-      setState({ step: "enrolling", begin: r.value });
-    }
-  }
-
-  async function onFinish(e: FormEvent) {
-    e.preventDefault();
-    if (state.step !== "enrolling" || expired) return;
-    if (!/^\d{6}$/.test(newCode) || (state.begin.requiresCurrentCode && !/^\d{6}$/.test(currentCode)) || !password) return;
-    const r = await finish.run({
-      password,
-      challenge: state.begin.challenge,
-      newCode,
-      ...(state.begin.requiresCurrentCode ? { currentCode } : {}),
-    });
-    setPassword("");
-    setNewCode("");
-    setCurrentCode("");
-    if (r.ok) {
-      // 서버가 모든 세션을 폐기하고 쿠키를 지웠다 → 새 코드로 다시 로그인.
-      setState({ step: "idle" });
-      adminClient().resetCsrf();
-      router.replace(loginHref("", "mfa-enrolled"));
-    }
-  }
-
-  return (
-    <section className="adm-panel">
-      <div className="adm-panel-head">
-        <h2>MFA(일회용 인증 코드)</h2>
-      </div>
-      <div className="adm-panel-body adm-stack">
-        <p className="muted" style={{ margin: 0 }}>
-          인증 앱(Google Authenticator 등)에 등록한 6자리 코드로 로그인합니다. MFA로 로그인한 세션에서만 {MFA_SESSION_FEATURES.join(", ")}을(를) 사용할 수 있습니다. 등록·교체를 마치면 모든 세션이 종료되어 다시 로그인해야 합니다.
-        </p>
-        {state.step === "idle" ? (
-          <form className="adm-stack" onSubmit={onBegin} style={{ maxWidth: 360 }}>
-            <div className="adm-field">
-              <label htmlFor="mfa-pw">현재 비밀번호</label>
-              <input id="mfa-pw" className="adm-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            </div>
-            {begin.error != null && <Callout tone="red">{describeError(begin.error)}</Callout>}
-            <div>
-              <button type="submit" className="adm-btn adm-btn-primary" disabled={begin.busy || !password}>
-                {begin.busy ? "확인 중…" : "MFA 등록·교체 시작"}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <form className="adm-stack" onSubmit={onFinish} style={{ maxWidth: 520 }} autoComplete="off">
-            <Callout tone="amber" title="아래 비밀값은 지금 한 번만 표시됩니다.">
-              화면 캡처·메신저 전송·메모 저장을 하지 마세요. 인증 앱에 직접 입력한 뒤 앱에 표시되는 6자리 코드를 입력하세요. 유효 시간: {formatDateTime(state.begin.expiresAt, true)}까지
-            </Callout>
-            {expired ? (
-              <Callout tone="red">등록 시간이 지났습니다. 처음부터 다시 시작하세요.</Callout>
-            ) : (
-              <>
-                <div className="adm-field">
-                  <label>설정 키 (인증 앱의 “키 직접 입력”, 시간 기반)</label>
-                  <div className="adm-secret mono" aria-label="MFA 설정 키">
-                    {state.begin.secret.replace(/(.{4})/g, "$1 ").trim()}
-                  </div>
-                </div>
-                <details>
-                  <summary className="muted" style={{ cursor: "pointer", fontSize: 12.5 }}>
-                    otpauth URI 보기(인증 앱이 URI 입력을 지원하는 경우)
-                  </summary>
-                  <div className="adm-secret mono" style={{ marginTop: 6, wordBreak: "break-all" }}>
-                    {otpauthUri(me.name, state.begin.secret)}
-                  </div>
-                </details>
-              </>
-            )}
-            {state.begin.requiresCurrentCode && (
-              <div className="adm-field">
-                <label htmlFor="mfa-cur">현재 인증 앱의 코드 (기존 MFA)</label>
-                <input id="mfa-cur" className="adm-input mono" inputMode="numeric" maxLength={6} pattern="\d{6}" value={currentCode} onChange={(e) => setCurrentCode(e.target.value.replace(/\D/g, ""))} required />
-              </div>
-            )}
-            <div className="adm-field">
-              <label htmlFor="mfa-new">새로 등록한 앱의 6자리 코드</label>
-              <input id="mfa-new" className="adm-input mono" inputMode="numeric" maxLength={6} pattern="\d{6}" value={newCode} onChange={(e) => setNewCode(e.target.value.replace(/\D/g, ""))} required />
-            </div>
-            <div className="adm-field">
-              <label htmlFor="mfa-pw2">현재 비밀번호 (다시 입력)</label>
-              <input id="mfa-pw2" className="adm-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            </div>
-            {finish.error != null && <Callout tone="red">{describeError(finish.error)} 코드가 맞지 않으면 앱의 다음 코드로 다시 시도하세요.</Callout>}
-            <div className="adm-row">
-              <button type="submit" className="adm-btn adm-btn-primary" disabled={finish.busy || expired}>
-                {finish.busy ? "확인 중…" : "등록 완료"}
-              </button>
-              <button type="button" className="adm-btn" onClick={reset} disabled={finish.busy}>
-                취소
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-    </section>
-  );
-}
-
-/* ───────── 계정 제어 (SUPER_ADMIN + MFA 세션) ───────── */
+/* ───────── 계정 제어 (SUPER_ADMIN + 제한된 세션) ───────── */
 
 function AccountControlSection({ selfId }: { selfId: string }) {
   const api = useAdminApi();
@@ -230,7 +78,7 @@ function AccountControlSection({ selfId }: { selfId: string }) {
       </div>
       <div className="adm-panel-body adm-stack" style={{ maxWidth: 560 }}>
         <p className="muted" style={{ margin: 0 }}>
-          퇴사·보안 사고 시 다른 관리자의 세션을 모두 종료하거나 계정을 비활성화합니다. MFA로 로그인한 세션에서만 실행됩니다. 관리자 ID는 감사 로그에서 확인할 수 있습니다.
+          퇴사·보안 사고 시 다른 관리자의 세션을 모두 종료하거나 계정을 비활성화합니다. 승인된 권한이 있는 세션에서만 실행됩니다. 관리자 ID는 감사 로그에서 확인할 수 있습니다.
         </p>
         <div className="adm-field">
           <label htmlFor="ac-id">대상 관리자 ID</label>

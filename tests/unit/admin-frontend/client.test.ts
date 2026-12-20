@@ -85,7 +85,7 @@ describe("admin API client", () => {
     const events: string[] = [];
     const f = fakeFetch((url) => (url.endsWith("/bootstrap") ? json(200, { csrfToken: "t" }) : json(401, err("ADMIN_AUTH_REQUIRED"))));
     const c = createAdminClient({ fetch: f.fetch, base: "/api/v1", onSessionEvent: (e) => events.push(e) });
-    await expect(adminApi(c).login({ email: "x@example.test", password: "p" })).rejects.toMatchObject({ status: 401 });
+    await expect(adminApi(c).login({ email: "x@example.test", emailCode: "123456" })).rejects.toMatchObject({ status: 401 });
     expect(events).toEqual([]);
     expect(f.calls.some((x) => x.url.endsWith("/admin/me"))).toBe(false);
   });

@@ -3,7 +3,6 @@ import type { SqlExecutor, TxRunner } from '../db/sql';
 import { adminTokenHash, newAdminToken, verifyAdminPassword } from './credentials';
 import { ADMIN_IDLE_MS, ADMIN_ABSOLUTE_MS, adminCan, nextIdleExpiry, type AdminRole } from './session-policy';
 import { auditAdminAuth } from './audit';
-import { consumeAdminTotp } from './mfa-counter';
 import type {AdminAccess} from './auth-access';
 import { previewEmailOtpForAccount, eligibleEmailAccount, matchesPreviewEmail, previewEmailActionAllowed, emailOtpDigest, type PreviewEmailOtpConfig } from './preview-email-otp';
 import { timingSafeEqual, randomInt } from 'node:crypto';
@@ -18,11 +17,12 @@ const columns = 'id, email, name, role, is_active, password_hash, mfa_secret_enc
 async function clock(tx: SqlExecutor): Promise<number> { const rows = await tx<{ms: unknown}>(`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS ms`, []); const now=Number(rows[0]?.ms); if (!Number.isSafeInteger(now)) throw new Error('Invalid DB clock'); return now; }
 function tokenHash(token: string | null): string | null { return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? adminTokenHash(token) : null; }
 export async function loginAdmin(deps: AdminAuthDeps, email: string, password: string | null, previousToken: string | null, mfaCode?: string, emailProof?: {code:string;binding:string;config:PreviewEmailOtpConfig}): Promise<{token:string; admin:AdminPrincipal} | null> {
-  if (deps.allowPasswordOnly!==true&&deps.allowPasswordOnly!=='MFA_REQUIRED') throw new Error('Admin MFA policy not enabled');
+  if (deps.allowPasswordOnly!==true&&deps.allowPasswordOnly!=='MFA_REQUIRED') throw new Error('Admin authentication policy not enabled');
   const loginEmail=emailProof&&matchesPreviewEmail(email,emailProof.config)?emailProof.config.account:email.toLowerCase();
   await deps.limitLogin(loginEmail);
+  if(mfaCode!==undefined||(!emailProof&&deps.allowPasswordOnly!==true))return null;
   if(emailProof && (password!==null || mfaCode!==undefined || deps.allowPasswordOnly!=='MFA_REQUIRED' || !deps.mfaKey || !deps.limitMfa))return null;
-  if(mfaCode!==undefined || emailProof)await deps.limitMfa?.(loginEmail);
+  if(emailProof)await deps.limitMfa?.(loginEmail);
   if(emailProof&&!matchesPreviewEmail(email,emailProof.config))return null;
   const accountEmail=emailProof?emailProof.config.account:email;
   const candidate = await deps.tx(async tx => (await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE email = $1`, [accountEmail]))[0]);
@@ -43,9 +43,7 @@ export async function loginAdmin(deps: AdminAuthDeps, email: string, password: s
       if(!challenge?.valid || !challenge.preview_email_otp_hash || !/^[a-f0-9]{64}$/.test(challenge.preview_email_otp_hash) ||
         !timingSafeEqual(Buffer.from(challenge.preview_email_otp_hash,'hex'),Buffer.from(digest,'hex')))return null;
       await tx(`UPDATE admins SET preview_email_otp_hash=NULL WHERE id=$1::uuid RETURNING id`,[a.id]);
-    } else if (enrolled) {
-      if (!deps.mfaKey || !await consumeAdminTotp(tx,a.id,deps.mfaKey,mfaCode,now)) return null;
-    } else if (mfaCode !== undefined) return null;
+    } else if (enrolled) return null; // Historical enrolled accounts cannot use password fixtures.
     const previous = tokenHash(previousToken);
     if (previous) {
       const revoked = await tx<{id:string}>(`UPDATE admin_sessions SET status='REVOKED', revoked_at=to_timestamp($3::double precision / 1000) WHERE admin_id=$1::uuid AND token_hash=$2 AND status='ACTIVE' RETURNING id`, [a.id,previous,now]);
@@ -53,7 +51,7 @@ export async function loginAdmin(deps: AdminAuthDeps, email: string, password: s
     }
     const [s] = emailProof
       ? await tx<{id:string}>(`INSERT INTO admin_sessions (admin_id,token_hash,status,idle_expires_at,absolute_expires_at,preview_email_verified_at) VALUES ($1::uuid,$2,'ACTIVE',to_timestamp($3::double precision / 1000),to_timestamp($4::double precision / 1000),to_timestamp($5::double precision / 1000)) RETURNING id`, [a.id,hash,now+ADMIN_IDLE_MS,now+ADMIN_ABSOLUTE_MS,now])
-      : await tx<{id:string}>(`INSERT INTO admin_sessions (admin_id,token_hash,status,idle_expires_at,absolute_expires_at,mfa_verified_at) VALUES ($1::uuid,$2,'ACTIVE',to_timestamp($3::double precision / 1000),to_timestamp($4::double precision / 1000),to_timestamp($5::double precision / 1000)) RETURNING id`, [a.id,hash,now+ADMIN_IDLE_MS,now+ADMIN_ABSOLUTE_MS,enrolled?now:null]);
+      : await tx<{id:string}>(`INSERT INTO admin_sessions (admin_id,token_hash,status,idle_expires_at,absolute_expires_at,mfa_verified_at) VALUES ($1::uuid,$2,'ACTIVE',to_timestamp($3::double precision / 1000),to_timestamp($4::double precision / 1000),to_timestamp($5::double precision / 1000)) RETURNING id`, [a.id,hash,now+ADMIN_IDLE_MS,now+ADMIN_ABSOLUTE_MS,null]);
     await tx(`UPDATE admins SET last_login_at=to_timestamp($2::double precision / 1000), updated_at=to_timestamp($2::double precision / 1000) WHERE id=$1::uuid RETURNING id`, [a.id,now]);
     await auditAdminAuth(tx,a.id,s.id,'ADMIN_LOGIN');
     return {token,admin:principal(a,s.id)};
@@ -67,6 +65,8 @@ export async function requireAdminInTx(tx: SqlExecutor, token: string | null, ac
   if (!enabled(a)) return null;
   const [s]=await tx<SessionRow>(`SELECT id,admin_id,status,floor(extract(epoch FROM idle_expires_at)*1000)::bigint AS idle_ms,floor(extract(epoch FROM absolute_expires_at)*1000)::bigint AS absolute_ms,mfa_verified_at FROM admin_sessions WHERE admin_id=$1::uuid AND token_hash=$2 FOR UPDATE`,[a.id,hash]);
   if(!s)return null;
+  // Deployed strict access accepts email proof only; historical authenticator sessions expire closed.
+  if(allowPasswordOnly==='MFA_REQUIRED'&&s.mfa_verified_at!=null)return null;
   if((a.mfa_secret_encrypted !== null) !== (s.mfa_verified_at != null) || (requireMfa||allowPasswordOnly==='MFA_REQUIRED') && s.mfa_verified_at == null){
     const config=previewEmailOtpForAccount(process.env,a.email);
     // Email proof is intentionally NOT a TOTP proof. An explicit rehearsal-only policy permits selected test actions.

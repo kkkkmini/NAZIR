@@ -4,7 +4,6 @@ import {ManualHealthView} from "./manual-health-view";
 import {BackupPane} from "../settings/settings-modal";
 import { useAdminApi, useOps } from "../api/context";
 import { OpsServiceStatus, OpsSheetsView, SettingsTabs, TechDiagnostics } from "../settings/ops-settings";
-import Link from "../ui/link";
 import { useState } from "react";
 import { AdminApiError } from "../api/client";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
@@ -44,8 +43,8 @@ function LiveSystemView() {
       <TechDiagnostics />
       {m.status === "error" ? (
         mfaNeeded ? (
-          <Callout tone="amber" title="MFA 인증 세션이 필요합니다.">
-            모니터링은 MFA로 로그인한 세션에서만 볼 수 있습니다. <Link className="adm-link" href="/admin/settings">관리자 설정</Link>에서 MFA를 등록한 뒤 다시 로그인하세요.
+          <Callout tone="amber" title="추가 접근 권한이 필요합니다.">
+            현재 계정과 세션으로는 모니터링을 열람할 수 없습니다.
           </Callout>
         ) : (
           <ErrorState error={m.error} onRetry={m.reload} />

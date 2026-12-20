@@ -69,135 +69,42 @@ describe('administrator authentication — real PostgreSQL contract',()=>{
   });
 });
 
-import {consumeAdminTotp} from '../../../src/server/admin/mfa-counter';
-import {encryptMfaSecret} from '../../../src/server/admin/mfa-secret';
-import {totpAtCounter} from '../../../src/server/admin/totp';
 import {randomBytes} from 'node:crypto';
-it('consumes an MFA counter exactly once across concurrent transactions and rolls back on failure',async()=>{
- const a=await account(),key=randomBytes(32),secret=randomBytes(20),now=Date.now(),counter=Math.floor(now/30000);
- await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(key,a.id,secret)]);
- const code=totpAtCounter(secret,counter);
- await expect(runner()(async tx=>{expect(await consumeAdminTotp(tx,a.id,key,code,now)).toBe(true);throw new Error('rollback');})).rejects.toThrow('rollback');
- const results=await Promise.all([1,2].map(()=>runner()(tx=>consumeAdminTotp(tx,a.id,key,code,now))));
- expect(results.sort()).toEqual([false,true]);
- expect(await runner()(tx=>consumeAdminTotp(tx,a.id,key,code,now))).toBe(false);
-});
-
+// Legacy schema columns remain readable for migration and audit compatibility.
+const historicalCredential='retired-credential-fixture';
 it('enforces MFA counter database constraints',async()=>{const a=await account();await expect(db.query('UPDATE admins SET mfa_last_counter=1 WHERE id=$1',[a.id])).rejects.toMatchObject({code:'23514'});await expect(db.query("UPDATE admins SET mfa_secret_encrypted='test',mfa_last_counter=-1 WHERE id=$1",[a.id])).rejects.toMatchObject({code:'23514'});});
 
 
-describe('MFA login integration (local/test gate only)',()=>{
- async function enrolled(){
-  const a=await account(),key=randomBytes(32),secret=randomBytes(20);
-  await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(key,a.id,secret)]);
-  const now=(await db.query<{ms:string}>(`SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms`)).rows[0].ms;
-  return {a,key,code:totpAtCounter(secret,Math.floor(Number(now)/30000))};
- }
- it('requires the encrypted secret and consumes the code with session and audit atomically',async()=>{
-  const {a,key,code}=await enrolled();
-  expect(await loginAdmin(deps(),a.email,password,null,code)).toBeNull();
-  expect(await loginAdmin({...deps(),mfaKey:key},a.email,password,null)).toBeNull();
-  expect(await loginAdmin({...deps(),mfaKey:key},a.email,'wrong',null,code)).toBeNull();
-  await expect(loginAdmin({...deps(runner(true)),mfaKey:key},a.email,password,null,code)).rejects.toThrow();
-  expect(await sessionCount(a.id)).toBe(0);
-  expect((await db.query<{mfa_last_counter:unknown}>('SELECT mfa_last_counter FROM admins WHERE id=$1',[a.id])).rows[0].mfa_last_counter).toBeNull();
-  const results=await Promise.all([1,2].map(()=>loginAdmin({...deps(),mfaKey:key},a.email,password,null,code)));
-  expect(results.filter(Boolean)).toHaveLength(1);
-  const result=results.find(Boolean)!;
-  expect(await sessionCount(a.id)).toBe(1);
-  expect((await db.query<{mfa_verified_at:unknown}>('SELECT mfa_verified_at FROM admin_sessions WHERE id=$1',[result.admin.sessionId])).rows[0].mfa_verified_at).not.toBeNull();
-  expect(await runner()(tx=>requireAdminInTx(tx,result.token,'READ',true))).not.toBeNull();
-  expect(await runner()(tx=>requireAdminInTx(tx,result.token,'READ',false))).toBeNull();
-  expect(await loginAdmin({...deps(),mfaKey:key},a.email,password,null,code)).toBeNull();
- });
- it('invalidates a password-only session when the account becomes enrolled',async()=>{
-  const a=await account(),session=(await loginAdmin(deps(),a.email,password,null))!;
-  await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(randomBytes(32),a.id,randomBytes(20))]);
-  expect(await runner()(tx=>requireAdminInTx(tx,session.token,'READ',true))).toBeNull();
- });
+it('rejects retired credentials and invalidates weak sessions once the account state changes',async()=>{
+ const a=await account(),weak=(await loginAdmin(deps(),a.email,password,null))!;
+ await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,historicalCredential]);
+ expect(await runner()(tx=>requireAdminInTx(tx,weak.token,'READ',true))).toBeNull();
+ expect(await loginAdmin(deps(),a.email,password,null)).toBeNull();
+ expect(await loginAdmin(deps(),a.email,password,null,'123456')).toBeNull();
 });
-
-import {enrollOrRotateAdminMfa} from '../../../src/server/admin/mfa-lifecycle';
-describe('internal MFA enrollment and rotation',()=>{
- async function dbCounter(){return Math.floor(Number((await db.query<{ms:string}>('SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms')).rows[0].ms)/30000);}
- it('requires password and fresh new-secret proof, revokes all sessions, and consumes enrollment code',async()=>{
-  const a=await account(),key=randomBytes(32),secret=randomBytes(20),counter=await dbCounter();
-  const one=(await loginAdmin(deps(),a.email,password,null))!,two=(await loginAdmin(deps(),a.email,password,null))!;
-  const input={password,newSecret:secret,newCode:totpAtCounter(secret,counter)};
-  const d={...deps(),mfaKey:key};
-  expect(await enrollOrRotateAdminMfa(d,one.token,{...input,password:'wrong'})).toBe(false);
-  expect(await enrollOrRotateAdminMfa(d,one.token,{...input,newCode:'bad'})).toBe(false);
-  expect(await enrollOrRotateAdminMfa(d,one.token,input)).toBe(true);
-  expect(await runner()(q=>requireAdminInTx(q,one.token,'READ',true))).toBeNull();
-  expect(await runner()(q=>requireAdminInTx(q,two.token,'READ',true))).toBeNull();
-  expect(await loginAdmin(d,a.email,password,null,input.newCode)).toBeNull();
-  expect((await db.query("SELECT id FROM admin_audit_logs WHERE admin_id=$1 AND action='ADMIN_MFA_ENROLL'",[a.id])).rowCount).toBe(1);
- });
- it('rotates only with old and new proof and invalidates existing MFA sessions',async()=>{
-  const a=await account(),key=randomBytes(32),old=randomBytes(20),next=randomBytes(20),counter=await dbCounter();
-  await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(key,a.id,old)]);
-  const d={...deps(),mfaKey:key};
-  const session=(await loginAdmin(d,a.email,password,null,totpAtCounter(old,counter-1)))!;
-  const input={password,newSecret:next,newCode:totpAtCounter(next,counter),currentCode:totpAtCounter(old,counter)};
-  expect(await enrollOrRotateAdminMfa(d,session.token,{...input,currentCode:'bad'})).toBe(false);
-  expect(await enrollOrRotateAdminMfa(d,session.token,input)).toBe(true);
-  expect(await runner()(q=>requireAdminInTx(q,session.token,'READ',true))).toBeNull();
-  expect(await loginAdmin(d,a.email,password,null,input.newCode)).toBeNull();
-  expect((await db.query("SELECT id FROM admin_audit_logs WHERE admin_id=$1 AND action='ADMIN_MFA_ROTATE'",[a.id])).rowCount).toBe(1);
- });
- it('rolls back new credentials and revocation on audit failure',async()=>{
-  const a=await account(),key=randomBytes(32),secret=randomBytes(20),session=(await loginAdmin(deps(),a.email,password,null))!;
-  await expect(enrollOrRotateAdminMfa({...deps(runner(true)),mfaKey:key},session.token,{password,newSecret:secret,newCode:totpAtCounter(secret,await dbCounter())})).rejects.toThrow();
-  expect((await db.query<{mfa_secret_encrypted:unknown}>('SELECT mfa_secret_encrypted FROM admins WHERE id=$1',[a.id])).rows[0].mfa_secret_encrypted).toBeNull();
-  expect(await runner()(q=>requireAdminInTx(q,session.token,'READ',true))).not.toBeNull();
- });
-});
-
-import {beginMfaEnrollment,finishMfaEnrollment,base32Secret} from "../../../src/server/admin/mfa-enrollment";
-function decodeSecret(base32:string){
- const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,value=0;const bytes:number[]=[];
- for(const c of base32){value=(value<<5)|alphabet.indexOf(c);bits+=5;if(bits>=8){bytes.push((value>>>(bits-8))&255);bits-=8;}}
- return Buffer.from(bytes);
+/** Only DB fixtures may synthesize historical high-assurance sessions, to verify legacy authorization invariants. */
+async function historicalSession(a:Awaited<ReturnType<typeof account>>){
+ const session=(await loginAdmin(deps(),a.email,password,null))!;
+ await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,historicalCredential]);
+ await db.query('UPDATE admin_sessions SET mfa_verified_at=clock_timestamp() WHERE id=$1',[session.admin.sessionId]);
+ return session;
 }
-it("server-generated MFA enrollment challenge is bound to session, rejects tampering and revokes sessions",async()=>{
- const a=await account(),key=randomBytes(32),d={...deps(),mfaKey:key};
- const first=(await loginAdmin(d,a.email,password,null))!,second=(await loginAdmin(d,a.email,password,null))!;
- expect(await beginMfaEnrollment(d,first.token,"wrong")).toBeNull();
- const challenge=(await beginMfaEnrollment(d,first.token,password))!;
- expect(challenge.secret).toMatch(/^[A-Z2-7]{32}$/);
- const secret=decodeSecret(challenge.secret);expect(base32Secret(secret)).toBe(challenge.secret);
- const [{ms}]=(await db.query<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms")).rows;
- const input={password,challenge:challenge.challenge,newCode:totpAtCounter(secret,Math.floor(Number(ms)/30000))};
- expect(await finishMfaEnrollment(d,second.token,input)).toBe(false);
- const tampered=challenge.challenge.slice(0,20)+(challenge.challenge[20]==="A"?"B":"A")+challenge.challenge.slice(21);
- expect(await finishMfaEnrollment(d,first.token,{...input,challenge:tampered})).toBe(false);
- expect(await finishMfaEnrollment(d,first.token,input)).toBe(true);
- expect(await finishMfaEnrollment(d,first.token,input)).toBe(false);
- expect(await runner()(q=>requireAdminInTx(q,second.token,"READ",true))).toBeNull();
- const stored=(await db.query<{mfa_secret_encrypted:string}>("SELECT mfa_secret_encrypted FROM admins WHERE id=$1",[a.id])).rows[0].mfa_secret_encrypted;
- expect(stored).not.toContain(challenge.secret);
- expect(await loginAdmin(d,a.email,password,null,input.newCode)).toBeNull();
-});
 
 import {revealOrderPii} from "../../../src/server/admin/pii-reveal";
 import {encryptPii} from "../../../src/server/lib/crypto/pii";
 import {mkWorld,mkOrder} from "../schema/helpers/fixtures";
 it("PII reveal requires MFA and SUPER_ADMIN and audits only field/reason before response",async()=>{
- const key=randomBytes(32),secret=randomBytes(20),ring={name:"NAZIR_PII_ENC",currentVersion:"v1",keys:new Map([["v1",randomBytes(32)]])};
+ const ring={name:"NAZIR_PII_ENC",currentVersion:"v1",keys:new Map([["v1",randomBytes(32)]])};
  const w=await mkWorld(db),phone="01012345678",name="Synthetic Test";
  const order=await mkOrder(db,w.ref(w.u1,w.is1),{customer_name:encryptPii(ring,"orders.customer_name",name),customer_phone:encryptPii(ring,"orders.customer_phone",phone)});
  const superAdmin=await account("SUPER_ADMIN"),staff=await account("STAFF");
  const weak=(await loginAdmin(deps(),superAdmin.email,password,null))!;
  const input={field:"customerPhone",reason:"CUSTOMER_CONTACT"};
  expect(await revealOrderPii(deps(),weak.token,order.id,input,()=>ring)).toBeNull();
- async function enrolled(a:Awaited<ReturnType<typeof account>>){
-  await db.query("UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1",[a.id,encryptMfaSecret(key,a.id,secret)]);
-  const [{ms}]=(await db.query<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms")).rows;
-  return (await loginAdmin({...deps(),mfaKey:key},a.email,password,null,totpAtCounter(secret,Math.floor(Number(ms)/30000))))!;
- }
- const staffSession=await enrolled(staff);
+
+ const staffSession=await historicalSession(staff);
  await expect(revealOrderPii(deps(),staffSession.token,order.id,input,()=>ring)).rejects.toBeInstanceOf(AdminPermissionDenied);
- const strong=await enrolled(superAdmin);
+ const strong=await historicalSession(superAdmin);
  await expect(revealOrderPii(deps(runner(true)),strong.token,order.id,input,()=>ring)).rejects.toThrow();
  expect(await revealOrderPii(deps(),strong.token,order.id,input,()=>ring)).toEqual({field:"customerPhone",value:phone});
  const records=(await db.query("SELECT evidence_note,after_data FROM admin_audit_logs WHERE target_id=$1 AND action='PII_REVEAL'",[order.id])).rows;
@@ -207,14 +114,12 @@ it("PII reveal requires MFA and SUPER_ADMIN and audits only field/reason before 
 
 import {controlAdminAccount} from "../../../src/server/admin/account-control";
 it("MFA super administrator can revoke departing staff atomically, without resetting credentials",async()=>{
- const a=await account("SUPER_ADMIN"),staff=await account("STAFF"),key=randomBytes(32),secret=randomBytes(20);
+ const a=await account("SUPER_ADMIN"),staff=await account("STAFF");
  const weak=(await loginAdmin(deps(),a.email,password,null))!;
  const staffSession=(await loginAdmin(deps(),staff.email,password,null))!;
  const input={action:"DEACTIVATE",reason:"STAFF_DEPARTURE"};
  expect(await controlAdminAccount(deps(),weak.token,staff.id,input)).toBeNull();
- await db.query("UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1",[a.id,encryptMfaSecret(key,a.id,secret)]);
- const [{ms}]=(await db.query<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms")).rows;
- const strong=(await loginAdmin({...deps(),mfaKey:key},a.email,password,null,totpAtCounter(secret,Math.floor(Number(ms)/30000))))!;
+ const strong=await historicalSession(a);
  await expect(controlAdminAccount(deps(),strong.token,a.id,input)).rejects.toMatchObject({code:"INVALID_STATE_TRANSITION"});
  await expect(controlAdminAccount(deps(runner(true)),strong.token,staff.id,input)).rejects.toThrow();
  expect(await runner()(q=>requireAdminInTx(q,staffSession.token,"READ",true))).not.toBeNull();
@@ -225,24 +130,20 @@ it("MFA super administrator can revoke departing staff atomically, without reset
  expect((await db.query("SELECT action,evidence_note FROM admin_audit_logs WHERE target_id=$1 AND action='ADMIN_DEACTIVATE'",[staff.id])).rows).toEqual([{action:"ADMIN_DEACTIVATE",evidence_note:"STAFF_DEPARTURE"}]);
 });
 
-it("strict MFA mode rejects bootstrap logins and previously issued password-only sessions",async()=>{
- const a=await account(),key=randomBytes(32),secret=randomBytes(20);
- const weak=(await loginAdmin(deps(),a.email,password,null))!;
+it("strict email mode rejects retired passwords, codes and legacy authenticator sessions",async()=>{
+ const a=await account(),key=randomBytes(32),weak=(await loginAdmin(deps(),a.email,password,null))!;
  const strict={...deps(),allowPasswordOnly:"MFA_REQUIRED" as const,mfaKey:key};
  expect(await loginAdmin(strict,a.email,password,null)).toBeNull();
  expect(await runner()(q=>requireAdminInTx(q,weak.token,"READ",strict.allowPasswordOnly))).toBeNull();
- await db.query("UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1",[a.id,encryptMfaSecret(key,a.id,secret)]);
- const [{ms}]=(await db.query<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms")).rows;
- const code=totpAtCounter(secret,Math.floor(Number(ms)/30000));
- const strong=(await loginAdmin(strict,a.email,password,null,code))!;
- expect(await runner()(q=>requireAdminInTx(q,strong.token,"READ",strict.allowPasswordOnly))).not.toBeNull();
- expect(await loginAdmin(strict,a.email,password,null,code)).toBeNull();
+ const old=await historicalSession(a);
+ expect(await loginAdmin(strict,a.email,password,null,"123456")).toBeNull();
+ expect(await runner()(q=>requireAdminInTx(q,old.token,"READ",strict.allowPasswordOnly))).toBeNull();
 });
 
 // No external provider call: captures only the synthetic test code. Real provider E2E is separate.
 it('preview email proof is browser-bound, expiring, single-use and not a TOTP session',async()=>{
- const a=await account(),key=randomBytes(32),secret=randomBytes(20);
- await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,encryptMfaSecret(key,a.id,secret)]);
+ const a=await account(),key=randomBytes(32);
+ await db.query('UPDATE admins SET mfa_secret_encrypted=$2 WHERE id=$1',[a.id,historicalCredential]);
  const config={account:a.email,recipient:'director@example.com',apiKey:'test'};
  const d={...deps(),allowPasswordOnly:'MFA_REQUIRED' as const,mfaKey:key,limitMfa:async()=>{}};
  let code=''; const send=async (_recipient:string,value:string)=>{code=value;};
@@ -271,8 +172,8 @@ it('preview email proof is browser-bound, expiring, single-use and not a TOTP se
 });
 
 it('allows only scoped business capabilities for director email session in protected rehearsal',async()=>{
- const a=await account('SUPER_ADMIN'),key=randomBytes(32),secret=randomBytes(20),email='director-preview@example.test';
- await db.query('UPDATE admins SET email=$2,mfa_secret_encrypted=$3 WHERE id=$1',[a.id,email,encryptMfaSecret(key,a.id,secret)]);
+ const a=await account('SUPER_ADMIN'),key=randomBytes(32),email='director-preview@example.test';
+ await db.query('UPDATE admins SET email=$2,mfa_secret_encrypted=$3 WHERE id=$1',[a.id,email,historicalCredential]);
  const config={account:email,recipient:'director@example.com',apiKey:'test',allowTestOperations:true};
  const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'track-f/protected-rehearsal-candidate',NAZIR_RUNTIME_ENV:'test',NAZIR_PROTECTED_REHEARSAL_ENABLED:'true',NAZIR_ADMIN_STRICT_MFA:'true',NAZIR_ADMIN_EMAIL_OTP_ENABLED:'true',NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS:'true',NAZIR_ADMIN_EMAIL_OTP_RECIPIENT:config.recipient,RESEND_API_KEY:config.apiKey,DATABASE_URL:'postgresql://nazir_ops_runtime:dummy@ep-ancient-queen-bizybgt6.c-5.ap-southeast-1.aws.neon.tech:5432/nazir_ops_preview_test'};
  const d={...deps(),allowPasswordOnly:'MFA_REQUIRED' as const,mfaKey:key,limitMfa:async()=>{}};

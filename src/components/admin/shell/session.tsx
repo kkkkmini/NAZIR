@@ -43,7 +43,7 @@ export function useAdminSession(): SessionValue {
   return v;
 }
 
-export function loginHref(pathname: string, reason?: "expired" | "signed-out" | "mfa-enrolled"): string {
+export function loginHref(pathname: string, reason?: "expired" | "signed-out"): string {
   const q = new URLSearchParams();
   if (pathname && pathname !== "/admin" && !pathname.startsWith("/admin/login")) q.set("next", pathname);
   if (reason) q.set("reason", reason);
