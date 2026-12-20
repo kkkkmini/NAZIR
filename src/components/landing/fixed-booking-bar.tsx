@@ -39,12 +39,23 @@ export function FixedBookingBar({ targetId, children }: { targetId: string; chil
     letter.addEventListener("toggle", sync, true);
     return () => { observer.disconnect(); letter.removeEventListener("toggle", sync, true); };
   }, []);
-  const show = visible && !reading;
+  const [music,setMusic] = useState(false);
+  useEffect(()=>{
+    const slot=document.getElementById("nz-audio-slot");
+    if(!slot) return;
+    const observer=new MutationObserver(()=>setMusic(slot.childElementCount>0));
+    observer.observe(slot,{childList:true});
+    return ()=>observer.disconnect();
+  },[]);
+  const show = (visible && !reading) || music;
   return (
     <div aria-hidden={!show} inert={!show}
       className={"pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] transition-[opacity,transform] duration-200 motion-reduce:transition-none sm:px-6 " +
         (show ? "translate-y-0 opacity-100" : "translate-y-full opacity-0")}>
-      <div className={`w-full max-w-[24rem] ${show ? "pointer-events-auto" : ""}`}>{children}</div>
+      <div className={`w-full max-w-[24rem] ${show ? "pointer-events-auto" : ""}`}>
+        <div id="nz-audio-slot" />
+        <div hidden={reading || !visible}>{children}</div>
+      </div>
     </div>
   );
 }

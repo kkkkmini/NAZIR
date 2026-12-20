@@ -174,3 +174,84 @@ body {
 .nz-map-link{display:inline-flex;align-items:center;gap:7px}
 .nz-map-link img{width:20px;height:20px;border-radius:4px}
 @media(prefers-reduced-motion:reduce){.nz-landing .nz-tabs{transition:none}}
+
+body:has(.nz-sheet[open]){overflow:hidden}
+.nz-sheet{position:fixed;inset:auto 0 0;margin:0 auto;padding:0;border:0;width:min(100%,30rem);max-width:100%;max-height:94dvh;border-radius:21px 21px 0 0;background:#f4f4f5;color:#18181b;overscroll-behavior:contain;overflow:hidden;transition:transform .2s ease-out;font-variant-numeric:tabular-nums}
+.nz-sheet[open]{display:flex;flex-direction:column;animation:nz-rise .3s cubic-bezier(.16,.81,.26,1)}
+.nz-sheet::backdrop{background:#08090c80;backdrop-filter:blur(5px)}
+.nz-grip{flex:none;height:28px;touch-action:none;display:grid;place-items:center}
+.nz-grip:before{content:"";width:40px;height:4px;background:#c5c5c9;border-radius:4px}
+.nz-sheet header{padding:0 14px 0 24px;display:flex;align-items:center;justify-content:space-between}
+.nz-sheet h2{font-size:22px;font-weight:750;letter-spacing:-.04em}
+.nz-sheet header button{font-size:26px;width:44px;height:44px}
+.nz-days{overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 20px 4px}
+.nz-days h3{color:#616168;font-size:14px;margin:2px 0 14px 4px}
+.nz-ticket{position:relative;display:grid;grid-template-columns:28% 1fr;margin-bottom:11px;border-radius:12px;background:white;box-shadow:0 1px 4px #16161c0c;transition:transform .16s}
+.nz-ticket:active{transform:scale(.987)}
+.nz-ticket:before,.nz-ticket:after{content:"";position:absolute;left:28%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#f4f4f5;top:-7px;z-index:1}
+.nz-ticket:after{top:auto;bottom:-7px}
+.nz-stub{display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:11px;letter-spacing:.16em;font-weight:600;text-transform:uppercase;border-radius:12px 0 0 12px;border-right:1px dashed #c9c9cf;transition:color .23s,background .23s}
+.nz-stub b{font:700 36px/1.2 Georgia,serif;letter-spacing:-.04em;margin-bottom:4px}
+.nz-ticket[data-picked=true] .nz-stub{background:#19191b;color:white}
+.nz-ticket button{width:100%;display:flex;align-items:center;justify-content:space-between;min-height:clamp(53px,7.6dvh,68px);text-align:left;padding:6px 9%;line-height:1.25;outline-offset:-4px}
+.nz-ticket button+button{border-top:1px solid #eee}
+.nz-ticket b:not(.nz-stub b){font-size:18px}
+.nz-ticket small{display:block;font-size:12px;color:#686870;margin-top:2px}
+.nz-ticket button:disabled{color:#999;cursor:default}
+.nz-ticket i{width:21px;height:21px;border-radius:50%;border:1px solid #c9c9ce;color:white}
+.nz-ticket [aria-pressed=true] i{background:#171717;border-color:#171717}
+.nz-ticket path{stroke-dasharray:16;stroke-dashoffset:16;transition:stroke-dashoffset .24s}
+.nz-ticket [aria-pressed=true] path{stroke-dashoffset:0}
+.nz-sheet footer{padding:8px 20px calc(18px + env(safe-area-inset-bottom,0px))}
+.nz-sheet footer button{display:flex;width:100%;min-height:54px;justify-content:space-between;align-items:center;padding:0 18px;border-radius:8px;color:white;background:#171719;transition:background .2s;font-size:15px}
+.nz-sheet footer button:disabled{justify-content:center;background:#dedee2;color:#666}
+.nz-sheet footer b span{margin-left:7px}
+.nz-seat-stub{display:flex;align-items:center;gap:12px;border:1px solid #e5e5e8;border-radius:8px;padding-right:12px;animation:nz-rise .25s ease-out}
+.nz-seat-stub strong{background:#181818;color:white;font:700 24px Georgia;padding:12px 16px;border-radius:8px 0 0 8px}
+.nz-seat-stub a{margin-left:auto}
+@keyframes nz-rise{from{opacity:0;transform:translateY(36px)}to{opacity:1;transform:translateY(0)}}
+@media(min-width:640px){.nz-sheet{inset:0;margin:auto;border-radius:18px;padding:14px 6px 5px}.nz-grip{display:none}}
+@media(prefers-reduced-motion:reduce){.nz-sheet[open],.nz-seat-stub{animation:none}.nz-sheet,.nz-ticket,.nz-stub,.nz-ticket path{transition:none}}
+
+.nz-music{display:grid;gap:26px;align-items:center;max-width:58rem;margin:auto;scroll-margin:2rem}
+.nz-cover{position:relative;overflow:hidden;isolation:isolate;background:#111;color:white;aspect-ratio:1.18;display:grid;align-items:center}
+.nz-cover:before,.nz-cover:after{content:"";position:absolute;inset:0;z-index:-1}
+.nz-cover:before{background:url(/nazir/cast-lighting-preview.webp) 50% 30% /cover;filter:grayscale(1);transform:scale(1.04);transition:filter 1s,transform 30s linear}
+.nz-cover[data-song="1"]:before{background-image:url(/nazir/brand/c2-stage-poster.jpeg);background-position:50% 22%;background-size:150% auto}
+.nz-cover[data-song="2"]:before{scale:-1 1;background-position:50% 87%}
+.nz-cover[data-play=true]:before{filter:grayscale(.55);transform:scale(1.16)}
+.nz-cover:after{background:linear-gradient(#08080c66,#08080cad 55%,#09090ce6)}
+.nz-cover>span{position:absolute;left:20px;top:19px;font-size:10px;letter-spacing:.14em;color:#ffffffbf}
+.nz-lines{overflow:hidden;height:9.3rem;margin-top:1.25rem;mask-image:linear-gradient(transparent,#000 24%,#000 76%,transparent)}
+.nz-lines>div{padding-top:3.1rem;transition:transform .48s cubic-bezier(.2,.75,.25,1)}
+.nz-lines button{display:block;width:100%;height:3.1rem;color:#ffffffa6;font-size:clamp(16px,4.9vw,22px);font-weight:700;transform:scale(.78);transition:transform .45s,color .45s}
+.nz-lines button[aria-current=true]{color:#fff;transform:none}
+.nz-music button,.nz-mini button,.nz-sheet button:not(:disabled){cursor:pointer}
+.nz-deck h3{font-weight:700;font-size:24px;letter-spacing:-.04em}
+.nz-deck p{font-size:13px;color:#68686d;margin-top:4px}
+.nz-wave{height:52px;position:relative;display:flex;gap:2px;align-items:center;margin-top:18px}
+.nz-wave i{flex:1;min-width:0;border-radius:3px}
+.nz-wave input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.nz-wave:focus-within{outline:1px solid #777;outline-offset:4px}
+.nz-timing{display:flex;justify-content:space-between;font-size:12px;color:#606064;font-variant-numeric:tabular-nums}
+.nz-transport{display:flex;align-items:center;justify-content:center;gap:20px;margin:8px 0 24px}
+.nz-transport button,.nz-mini button{display:grid;place-items:center;min-width:44px;min-height:44px}
+.nz-transport button:nth-child(2){border-radius:50%;width:54px;height:54px;background:#171719;color:white}
+.nz-track{display:flex;gap:18px;align-items:center;width:100%;border-top:1px solid #e6e6e9;padding:13px 2px;font-size:15px;color:#666}
+.nz-track[aria-pressed=true]{font-weight:700;color:#171719}
+.nz-track small{font-weight:400;font-size:12px;color:#74747a;font-variant-numeric:tabular-nums}
+.nz-track svg{margin-left:auto;width:16px}
+.nz-mini{display:flex;align-items:center;color:white;background:#171717;padding:1px 6px 1px 14px;position:relative;border-radius:9px 9px 0 0;border-bottom:1px solid #ffffff40;animation:nz-rise .2s ease-out}
+.nz-mini button:first-child{display:flex;flex:1;gap:11px;font-size:14px}
+.nz-mini button:last-of-type{font-size:21px}
+.nz-mini>i{position:absolute;bottom:-1px;left:0;height:2px;background:white}
+#nz-audio-slot:not(:empty)+div button[data-floating-booking]{border-radius:0 0 9px 9px}
+.nz-eq{display:flex;align-items:center;gap:2px;height:18px}
+.nz-eq i{height:13px;width:2px;background:white;animation:nz-eq .5s ease-in-out infinite alternate}
+.nz-eq i:nth-child(2){animation-delay:-.25s}
+.nz-eq i:last-child{animation-delay:-.4s}
+.nz-eq[data-playing=false] i{animation-play-state:paused}
+@keyframes nz-eq{to{transform:scaleY(.25)}}
+@media(min-width:800px){.nz-music{grid-template-columns:1.2fr 1fr;gap:6%}.nz-cover{aspect-ratio:1.08}}
+@media(max-width:360px){.nz-wave{gap:1px}}
+@media(prefers-reduced-motion:reduce){.nz-cover:before,.nz-lines button,.nz-lines>div{transition:none}.nz-mini,.nz-eq i{animation:none}}

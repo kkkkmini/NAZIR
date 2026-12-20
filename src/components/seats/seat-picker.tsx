@@ -293,7 +293,8 @@ export function SeatPicker(props: SeatPickerProps) {
         {/* 좌석 배치 */}
         <div className="flex min-w-0 flex-col gap-3 md:gap-5 lg:border-r lg:border-rule lg:py-8 lg:pr-12">
           <div className="flex flex-col gap-1 border-b border-rule pb-3 lg:pb-5">
-            <div className="flex items-baseline justify-between gap-4">
+            <div className="nz-seat-stub">
+              <strong aria-hidden>{new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",day:"2-digit"}).format(date).replace(/[^0-9]/g,"")}</strong>
               <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                 <span className="hidden text-[0.9375rem] font-bold text-char md:inline md:text-base">{showTitle}</span>
                 <span className="text-base font-bold tabular-nums text-char md:text-base">{shortWhen}</span>

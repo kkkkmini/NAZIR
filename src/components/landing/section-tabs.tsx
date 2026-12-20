@@ -52,7 +52,7 @@ export function SectionTabs({ tabs }: { tabs: { id: string; label: string }[] })
         {tabs.map((t) => {
           const on = t.id === active;
           return (
-            <li key={t.id} className="min-w-0 flex-1 sm:flex-none">
+            <li key={t.id} className="min-w-max flex-1 sm:flex-none">
               <a
                 href={`#${t.id}`}
                 aria-current={on ? "true" : undefined}
@@ -68,7 +68,7 @@ export function SectionTabs({ tabs }: { tabs: { id: string; label: string }[] })
                   window.scrollBy({top:top-inset,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
                 }}
                 className={
-                  "relative block whitespace-nowrap px-1 py-3.5 text-center text-[0.8125rem] tracking-[-0.02em] transition-colors min-[390px]:text-sm sm:px-3.5 sm:text-[0.9375rem] md:px-6 md:py-4 " +
+                  "relative block whitespace-nowrap px-1.5 py-3.5 text-center text-[0.8125rem] tracking-[-0.02em] transition-colors min-[390px]:text-sm sm:px-3.5 sm:text-[0.9375rem] md:px-6 md:py-4 " +
                   (on ? "font-bold text-char" : "text-char-3 hover:text-char")
                 }
               >

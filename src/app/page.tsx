@@ -1,3 +1,4 @@
+import { DemoNumbers } from "@/components/landing/demo-numbers";
 import Image from "next/image";
 import type { Metadata } from "next";
 import { connection } from "next/server";
@@ -32,9 +33,11 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: shareTitle, description: shareDescription, images: [shareImage] },
 };
 
+const demo = process.env.VERCEL_ENV === "preview";
 const tabs = [
   { id: "about", label: "작품 소개" },
   { id: "credits", label: "출연진" },
+  ...(demo ? [{id:"numbers",label:"넘버"}] : []),
   { id: "production", label: "제작기" },
   { id: "creative", label: "제작진" },
   { id: "visit", label: "관람 안내" },
@@ -90,6 +93,7 @@ export default function Home() {
           <ShowCast />
         </Section>
 
+        {demo && <Section id="numbers" title="Musical Numbers."><DemoNumbers /></Section>}
         <Section id="production" title="Behind the Scenes.">
           <ProductionStories />
         </Section>
