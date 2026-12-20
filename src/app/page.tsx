@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: shareTitle, description: shareDescription, images: [shareImage] },
 };
 
-const demo = process.env.VERCEL_ENV === "preview";
+const demo = true;
 const tabs = [
   { id: "about", label: "작품 소개" },
   { id: "credits", label: "출연진" },
