@@ -53,7 +53,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 export default function Home() {
   return (
-    <div className="theme-a flex flex-1 flex-col">
+    <div className="theme-a nz-landing flex flex-1 flex-col">
       <SiteHeader tone="light" />
       <main className="mx-auto w-full max-w-[74rem] flex-1 px-5 pb-12 sm:px-8 lg:pb-20">
         <section aria-label={showName} className="relative isolate -mx-5 overflow-hidden bg-[#101010] text-white sm:-mx-8">

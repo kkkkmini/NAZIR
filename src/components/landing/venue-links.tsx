@@ -15,9 +15,24 @@ export function VenueLinks({ address, name }: { address: string; name: string })
   return <>
     <div className="mt-3 flex flex-wrap gap-x-5 text-sm font-semibold [&>*]:py-3">
       <button onClick={copy}>주소 복사</button>
-      <a href={"https://map.naver.com/p/search/"+query} target="_blank" rel="noopener noreferrer">네이버 지도 ↗</a>
-      <a href={"https://map.kakao.com/link/search/"+query} target="_blank" rel="noopener noreferrer">카카오맵 ↗</a>
+      <a className="nz-map-link" href={"https://map.naver.com/p/search/"+query} target="_blank" rel="noopener noreferrer">
+        <MapIcon domain="map.naver.com" />네이버 지도 ↗</a>
+      <a className="nz-map-link" href={"https://map.kakao.com/link/search/"+query} target="_blank" rel="noopener noreferrer">
+        <MapIcon domain="map.kakao.com" />카카오맵 ↗</a>
     </div>
     <p role="status" className="text-sm">{message}</p>
   </>;
+}
+function MapIcon({domain}:{domain:string}) {
+  const [failed,setFailed]=useState(false);
+  const naver=domain==="map.naver.com";
+  if (!failed) return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img alt="" width={20} height={20} referrerPolicy="no-referrer" loading="lazy"
+      src={"https://"+domain+"/favicon.ico"} onError={()=>setFailed(true)}/>
+  );
+  return <svg aria-hidden width="20" height="20" viewBox="0 0 24 24">
+    <rect width="24" height="24" rx="5" fill={naver?"#03c75a":"#fee500"}/>
+    <path fill={naver?"white":"#2275ec"} fillRule="evenodd" d="M12 21S5 14 5 10a7 7 0 1 1 14 0c0 4-7 11-7 11ZM9 10a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/>
+  </svg>;
 }
