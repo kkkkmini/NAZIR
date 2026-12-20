@@ -1,7 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import styles from "./programme.module.css";
 
 interface CastProfile {
   id: string;
@@ -12,91 +14,120 @@ interface CastProfile {
   description?: string;
 }
 
-const principalSizes = "(min-width: 80rem) 17rem, (min-width: 64rem) 23vw, (min-width: 40rem) 30vw, 45vw";
-const ensembleSizes = "(min-width: 80rem) 10rem, (min-width: 64rem) 13vw, (min-width: 40rem) 18vw, 29vw";
-
-function CastTile({ profile, ensemble = false, onOpen }: {
-  profile: CastProfile;
-  ensemble?: boolean;
-  onOpen: (profile: CastProfile) => void;
-}) {
-  const { role, name, portrait } = profile;
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      aria-label={`${role} · ${name}, 배역 소개`}
-      onClick={() => onOpen(profile)}
-      className="group block w-full rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-char"
-    >
-      <div className="relative aspect-square overflow-hidden rounded-sm bg-[#1d1816]">
-        <Image src={portrait} alt="" fill sizes={ensemble ? ensembleSizes : principalSizes}
-          className="object-cover object-[center_38%] transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
-        <span aria-hidden="true" className="absolute right-2 bottom-2 grid size-7 place-items-center rounded-full bg-black/70 text-base leading-none font-medium text-white sm:size-8">+</span>
-      </div>
-      <span className="mt-2.5 block text-xs font-semibold text-char-2 sm:text-sm">{role}</span>
-      <span className={ensemble ? "block font-semibold text-char" : "block text-xl font-bold tracking-tight text-char sm:text-[1.625rem]"}>{name}</span>
-    </button>
-  );
+function Artwork({ profile, index }: { profile: CastProfile; index: number }) {
+  return <span className={styles.art} data-art={index}>
+    <Image fill sizes="(max-width: 640px) 60vw, 270px" alt="" src={profile.portrait}
+      style={profile.temporary ? {filter:"grayscale(1) brightness(.68)", transform:"scale(1.3) translateX("+((index%5)-2)*4+"%) scaleX("+(index%2?-1:1)+")"} : undefined} />
+    {profile.temporary && <><small>{String(index+1).padStart(2,"0")}</small><b className="nazir-hero-copy">{profile.role}</b></>}
+  </span>;
 }
 
 export function CastGallery({ profiles }: { profiles: CastProfile[] }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const [selected, setSelected] = useState<CastProfile | null>(null);
-  const principal = profiles.filter(({ role }) => !role.startsWith("앙상블"));
-  const ensemble = profiles.filter(({ role }) => role.startsWith("앙상블"));
+  const roles = profiles.filter(p => !p.id.startsWith("ensemble-"));
+  const ensemble = profiles.filter(p => p.id.startsWith("ensemble-"));
+  const [current, select] = useState(0);
+  const [grid, expand] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const drag = useRef<{x:number; id:number} | null>(null);
+  const [offset, move] = useState(0);
+  const count = roles.length;
+  const wrap = (n:number) => (n+count)%count;
+  const active = roles[current];
+  if (!active) return null;
 
-  useEffect(() => {
-    const panel = dialog.current;
-    if (selected && panel && !panel.open) {
-      panel.showModal();
-      panel.querySelector<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
+  function switchView(index:number) {
+    const host = root.current;
+    if (!host) return;
+    const selector = '[data-art="'+index+'"]';
+    const before = host.querySelector(selector)?.getBoundingClientRect();
+    const top = host.getBoundingClientRect().top;
+    flushSync(() => { select(index); expand(!grid); move(0); });
+    const target = host.querySelector<HTMLElement>(selector);
+    if (!target) return;
+    const focus = target.closest("button") ?? host.querySelector<HTMLElement>("[data-stage]");
+    focus?.focus({preventScroll:true});
+    const rect = target.getBoundingClientRect();
+    const desired = Math.max(122, Math.min(top, window.innerHeight-rect.height-180));
+    if (grid || rect.bottom > window.innerHeight-90 || rect.top < 112) {
+      const y = grid ? host.getBoundingClientRect().top-desired : rect.top-(window.innerHeight-rect.height)/2;
+      window.scrollBy({top:y, behavior:"instant"});
     }
-  }, [selected]);
+    const after = target.getBoundingClientRect();
+    if (before && after.width && target.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      target.animate([
+        {transform:"translate("+(before.left-after.left)+"px,"+(before.top-after.top)+"px) scale("+before.width/after.width+")",zIndex:3},
+        {transform:"none",zIndex:3}
+      ],{duration:420,easing:"cubic-bezier(.2,.75,.25,1)"});
+    }
+  }
 
-  return (
-    <>
-      <p className="mb-5 text-sm leading-relaxed text-char-2">
-        사진을 누르면 배역 소개를 볼 수 있습니다.
-        {profiles.some(({ temporary }) => temporary) && (
-          <span className="ml-2 inline-block text-char-3">무대 조명 이미지는 촬영본을 기다리는 자리입니다.</span>
-        )}
-      </p>
-      <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4 lg:gap-y-9">
-        {principal.map((profile) => <li key={profile.id}><CastTile profile={profile} onOpen={setSelected} /></li>)}
-      </ul>
-      <div className="mt-9 border-t border-rule pt-6 sm:mt-12">
-        <h3 className="text-lg font-bold text-char">앙상블</h3>
-        <ul className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-7 lg:gap-4">
-          {ensemble.map((profile) => <li key={profile.id}><CastTile profile={profile} ensemble onOpen={setSelected} /></li>)}
-        </ul>
-      </div>
-
-      <dialog ref={dialog} aria-labelledby={selected ? titleId : undefined} onClose={() => setSelected(null)}
-        className="m-auto max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] max-w-[38rem] overflow-auto overscroll-contain rounded-lg bg-paper p-0 text-char shadow-xl backdrop:bg-black/65">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-rule bg-paper px-4 py-2 sm:px-6">
-          <p tabIndex={-1} className="text-sm font-semibold text-char-2 outline-none">배역 소개</p>
-          <form method="dialog">
-            <button className="min-h-11 min-w-11 rounded-full px-2 text-sm font-semibold hover:bg-wash focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-char">닫기</button>
-          </form>
+  return <>
+    <div ref={root} className={styles.cast} role="group" aria-label="등장인물"
+      onKeyDown={e=>{
+        if(grid && e.key==="Escape") switchView(current);
+        if(!grid && ["ArrowLeft","ArrowRight"].includes(e.key)){
+          e.preventDefault(); select(wrap(current+(e.key==="ArrowRight"?1:-1)));
+        }
+      }}>
+      {grid ? <>
+        <button className={styles.toggle} onClick={()=>switchView(current)}>화보로 돌아가기 ↑</button>
+        <div className={styles.grid}>
+          {roles.map((p,i)=><button key={p.id} onClick={()=>switchView(i)} aria-pressed={i===current}>
+            <Artwork profile={p} index={i}/>
+            <strong>{p.role}</strong><span>{p.name}</span>
+          </button>)}
         </div>
-        {selected && (
-          <div className="grid items-start gap-5 px-4 pt-4 pb-6 sm:grid-cols-[minmax(0,.75fr)_minmax(0,1fr)] sm:items-center sm:gap-7 sm:p-6">
-            <div className="relative aspect-[4/3] overflow-hidden rounded-sm bg-[#1d1816] sm:aspect-[4/5]">
-              <Image src={selected.portrait} alt="" fill sizes="(min-width: 40rem) 15rem, 90vw" className="object-cover object-[center_38%]" />
-              {selected.temporary && <span className="absolute right-2 bottom-2 rounded-sm bg-black/75 px-2 py-1 text-xs text-white">임시 이미지</span>}
-            </div>
-            <div className="min-w-0">
-              <h3 id={titleId} className="text-3xl font-bold tracking-tight">{selected.role}</h3>
-              <p className="mt-1 text-base font-semibold text-char-2">{selected.name}</p>
-              <p className="mt-4 break-keep text-base leading-relaxed text-char-2">
-                {selected.description ?? "배역 소개를 준비 중입니다."}
-              </p>
-            </div>
+      </> : <>
+        <div data-stage="" tabIndex={0} role="group" aria-label="좌우로 넘기거나 방향키로 배역 선택" className={styles.stage}
+          onPointerDown={e=>{
+            if(!e.isPrimary || e.button!==0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current={x:e.clientX,id:e.pointerId};
+          }}
+          onPointerMove={e=>{if(drag.current?.id===e.pointerId) move(Math.max(-220, Math.min(220,e.clientX-drag.current.x)));}}
+          onLostPointerCapture={()=>{drag.current=null;move(0);}}
+          onPointerUp={e=>{
+            if(drag.current?.id!==e.pointerId) return;
+            const dx=e.clientX-drag.current.x;
+            const box=e.currentTarget.getBoundingClientRect();
+            const side=e.clientX-box.left-box.width/2;
+            if(Math.abs(dx)>35) select(wrap(current-Math.sign(dx)));
+            else if(Math.abs(dx)<6 && Math.abs(side)>box.height*.4) select(wrap(current+Math.sign(side)));
+            drag.current=null;move(0);
+          }}>
+          {roles.map((p,i)=>{
+            const step=wrap(i-current+Math.floor(count/2))-Math.floor(count/2);
+            if(Math.abs(step)>2) return null;
+            const distance=Math.min(1,Math.abs(step+offset/240));
+            return <div key={p.id} className={styles.slide} aria-hidden style={{
+              transform:"translateX(calc("+step*108+"% + "+offset+"px)) scale("+(1-distance*.12)+")",
+              opacity:1-distance*.57, transition:offset?"none":undefined
+            }}><Artwork profile={p} index={i}/></div>;
+          })}
+        </div>
+        <div aria-live="polite" className={styles.bio}>
+          <div key={active.id}>
+            <h3 className="nazir-hero-copy">{active.role}</h3>
+            <p>{active.name}</p>
+            {active.description && <p>{active.description}</p>}
           </div>
-        )}
-      </dialog>
-    </>
-  );
+        </div>
+        <div className={styles.controls}>
+          <button aria-label="이전 배역" onClick={()=>select(wrap(current-1))}>←</button>
+          <span>{String(current+1).padStart(2,"0")}</span>
+          <i><b style={{width:100/count+"%",transform:"translateX("+current*100+"%)"}}/></i>
+          <span>{count}</span>
+          <button aria-label="다음 배역" onClick={()=>select(wrap(current+1))}>→</button>
+        </div>
+        <button className={styles.toggle} onClick={()=>switchView(current)}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>
+          전체 배역 보기
+        </button>
+      </>}
+    </div>
+    <section className={styles.ensemble}>
+      <h3 className="nazir-hero-copy">Ensemble</h3>
+      <ul>{ensemble.map(p=><li key={p.id}>{!p.temporary && <Image src={p.portrait} alt="" width={72} height={96}/>}{p.name}</li>)}</ul>
+    </section>
+  </>;
 }

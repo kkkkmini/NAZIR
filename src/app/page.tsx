@@ -6,7 +6,9 @@ import { BookingCta } from "@/components/landing/booking-cta";
 import { BookingEntry, FloatingBookingEntry } from "@/components/landing/booking-entry";
 import { FixedBookingBar } from "@/components/landing/fixed-booking-bar";
 import { LandingPrice } from "@/components/landing/landing-schedule";
-import { ProductionStories } from "@/components/landing/production-stories";
+import { VenueLinks } from "@/components/landing/venue-links";
+import styles from "@/components/landing/programme.module.css";
+import { ProductionStories, Letter } from "@/components/landing/production-stories";
 import { SectionTabs } from "@/components/landing/section-tabs";
 import { ShowCast, ShowCreativeTeam } from "@/components/landing/show-people";
 import { SiteFooter } from "@/components/site/site-footer";
@@ -43,8 +45,8 @@ const showName = `${nazir.genre} ${nazir.title}`;
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 border-b border-rule py-10 sm:py-14 lg:py-16">
-      <h2 id={`${id}-title`} className="text-[1.65rem] font-bold tracking-tight text-char sm:text-4xl">{title}</h2>
+    <section id={id} aria-labelledby={`${id}-title`} className={styles.section}>
+      <h2 id={`${id}-title`} className="nazir-hero-copy">{title}</h2>
       <div className="mt-5 sm:mt-7">{children}</div>
     </section>
   );
@@ -77,46 +79,52 @@ export default function Home() {
 
         <SectionTabs tabs={tabs} />
 
-        <Section id="about" title="작품 이야기">
-          <div className="max-w-[48rem]">
-            <h3 className="text-base font-bold text-char">시놉시스</h3>
-            {nazir.synopsis?.map((paragraph) => <p key={paragraph} className="mt-2 break-keep text-base leading-[1.85] text-char-2 sm:text-lg">{paragraph}</p>)}
+        <Section id="about" title="Synopsis.">
+          <div className={styles.synopsis}>
+            <p>신앙도, 재능도 부족할 것 없었던 청년 아론.<br/>평생을 준비해 온 오디션에서 떨어진 그날, 그가 믿어온 모든 것이 흔들리기 시작한다.</p>
+            <div><Image src="/nazir/brand/c2-stage-poster.jpeg" fill sizes="(min-width: 1184px) 1184px, 100vw" alt="" /></div>
+            <p>점점 자신의 모습을 잃어가던 아론은 어느 날, 오래전 자신이 버렸던 노래가 누군가의 삶을 살렸다는 이야기를 듣게 되는데…</p>
           </div>
         </Section>
 
-        <Section id="credits" title="출연진과 작품 속 인물">
+        <Section id="credits" title="Characters.">
           <ShowCast />
         </Section>
 
-        <Section id="production" title="나지르가 만들어지기까지">
+        <Section id="production" title="Behind the Scenes.">
           <ProductionStories />
         </Section>
 
-        <Section id="creative" title="만든 사람들">
+        <Section id="creative" title="Credits.">
           <ShowCreativeTeam />
         </Section>
 
         <Section id="visit" title="관람 안내">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,.7fr)] lg:gap-12">
-            <ul className="list-disc space-y-2 pl-5 text-[0.9375rem] leading-relaxed text-char-2">
-              {nazir.visitorNotes.map((note) => <li key={note}>{note}</li>)}
-            </ul>
-            <div className="rounded-sm bg-wash p-5 sm:p-6">
-              <p className="font-bold text-char">{luminaArtHall.name}</p>
-              {luminaArtHall.address && <p className="mt-2 break-keep text-sm leading-relaxed text-char-2">{luminaArtHall.address}</p>}
-              <a href="/refund-policy" className="mt-4 inline-block text-sm font-semibold text-char underline underline-offset-4">취소·환불 규정</a>
-            </div>
+          <div className={styles.guide}>
+            <h3 className="text-xl font-bold">{luminaArtHall.name}</h3>
+            {luminaArtHall.address && <>
+              <p className="mt-2 text-char-2">{luminaArtHall.address}</p>
+              <VenueLinks name={luminaArtHall.name} address={luminaArtHall.address}/>
+            </>}
+            <details>
+              <summary>관람 유의사항</summary>
+              <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-char-2">
+                {nazir.visitorNotes.map(note => <li key={note}>{note}</li>)}
+              </ul>
+            </details>
+            <a href="/refund-policy" className="flex justify-between py-5 font-semibold border-y border-rule">취소·환불 규정 <span aria-hidden>↗</span></a>
           </div>
-          <div id="guide" className="mt-8 scroll-mt-28">
-            <section aria-label="예매 안내" className="border-t border-rule pt-6">
-              <h3 className="text-lg font-bold text-char">예매 전에 알아두세요</h3>
-              <div className="mt-5"><Suspense fallback={null}><RuntimeBookingGuide /></Suspense></div>
-            </section>
+          <div id="guide" className={styles.guide}>
+            <details>
+              <summary>예매 전에 알아두세요</summary>
+              <Suspense fallback={null}><RuntimeBookingGuide /></Suspense>
+            </details>
             <div className="mt-7">
               <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
             </div>
           </div>
         </Section>
+        <Letter />
       </main>
       <SiteFooter tone="light" />
       <div className="h-[calc(6rem+env(safe-area-inset-bottom,0px))] bg-wash" aria-hidden />

@@ -25,11 +25,26 @@ export function FixedBookingBar({ targetId, children }: { targetId: string; chil
     return () => { observer.disconnect(); window.removeEventListener("resize", update); };
   }, [targetId]);
 
+  const [reading, setReading] = useState(false);
+  useEffect(() => {
+    const letter = document.getElementById("leader-letter")?.parentElement;
+    if (!letter || !window.IntersectionObserver) return;
+    let inView = false;
+    const sync = () => setReading(inView && !!letter.querySelector("details[open]"));
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      sync();
+    }, {rootMargin:"-115px 0px -15%"});
+    observer.observe(letter);
+    letter.addEventListener("toggle", sync, true);
+    return () => { observer.disconnect(); letter.removeEventListener("toggle", sync, true); };
+  }, []);
+  const show = visible && !reading;
   return (
-    <div aria-hidden={!visible} inert={!visible}
+    <div aria-hidden={!show} inert={!show}
       className={"pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] transition-[opacity,transform] duration-200 motion-reduce:transition-none sm:px-6 " +
-        (visible ? "translate-y-0 opacity-100" : "translate-y-full opacity-0")}>
-      <div className={`w-full max-w-[24rem] ${visible ? "pointer-events-auto" : ""}`}>{children}</div>
+        (show ? "translate-y-0 opacity-100" : "translate-y-full opacity-0")}>
+      <div className={`w-full max-w-[24rem] ${show ? "pointer-events-auto" : ""}`}>{children}</div>
     </div>
   );
 }
