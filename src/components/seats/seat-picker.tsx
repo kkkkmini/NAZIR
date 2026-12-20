@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { holdSeatsAction } from "@/app/booking/seats/actions";
-import { formatWon, fullFmt, monthDayFmt, weekdayFmt, timeFmt } from "@/components/booking/format";
+import { formatWon, fullFmt, weekdayFmt, timeFmt } from "@/components/booking/format";
 import { HOLD_SIMULATIONS, type HoldSeatsResult, type HoldSimulation, type QuotaView, type SeatView } from "@/server/seats/seat-types";
 import { createOrder } from "./order-api";
 import { SeatLegend, SeatMap } from "./seat-map";
@@ -225,7 +225,7 @@ export function SeatPicker(props: SeatPickerProps) {
   const liveBlocked = Boolean(live) && (!liveSeats.sellable || liveSeats.layoutError !== null);
   const when = fullFmt.format(new Date(sessionStartsAt));
   const date = new Date(sessionStartsAt);
-  const shortWhen = `${monthDayFmt.format(date)} (${weekdayFmt.format(date)}) · ${timeFmt.format(date)}`;
+  const shortWhen = `${new Intl.DateTimeFormat("ko-KR", {timeZone:"Asia/Seoul",month:"long",day:"numeric"}).format(date)} (${weekdayFmt.format(date)})　${timeFmt.format(date)}`;
   const prices = [...new Set(seats.map(seat => seat.price))].sort((a,b)=>a-b);
   const summaryLine =
     selected.length === 0 ? "" : selected.length === 1 ? selected[0].label : `${selected[0].label} 외 ${selected.length - 1}석`;
@@ -293,8 +293,7 @@ export function SeatPicker(props: SeatPickerProps) {
         {/* 좌석 배치 */}
         <div className="flex min-w-0 flex-col gap-3 md:gap-5 lg:border-r lg:border-rule lg:py-8 lg:pr-12">
           <div className="flex flex-col gap-1 border-b border-rule pb-3 lg:pb-5">
-            <div className="nz-seat-stub">
-              <strong aria-hidden>{new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",day:"2-digit"}).format(date).replace(/[^0-9]/g,"")}</strong>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                 <span className="hidden text-[0.9375rem] font-bold text-char md:inline md:text-base">{showTitle}</span>
                 <span className="text-base font-bold tabular-nums text-char md:text-base">{shortWhen}</span>

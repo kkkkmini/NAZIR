@@ -8,7 +8,6 @@ import { saveSelectedSessionId } from "@/components/booking/selected-session";
 import { nazir } from "@/content/nazir";
 
 const month = new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",year:"numeric",month:"long"});
-const week = new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Seoul",weekday:"short"});
 const choiceKey = "nz:ticket-choice";
 import type { BookingSessionView } from "@/server/booking/session-types";
 import { bookingButtonClass } from "./booking-cta";
@@ -76,14 +75,15 @@ export function BookingDialog({ sessions, size, dev, testData = false, floatingP
           drag.current=null;
         }}
         onPointerCancel={()=>{drag.current=null;setPull(0);}}/>
-      <header><h2>회차 선택</h2><button type="button" aria-label="닫기" onClick={close}>×</button></header>
+      <header><span className="nz-wordmark" role="img" aria-label="나지르"/><button type="button" aria-label="닫기" onClick={close}>×</button></header>
+      <h2 className="nazir-hero-copy">회차 선택</h2>
       <div className="nz-days">
         {[...days].map(([key,list],index)=>{
           const at=new Date(list[0].startsAt);
           return <div key={key}>
             {(!index || [...days.keys()][index-1].slice(0,7)!==key.slice(0,7)) && <h3>{month.format(at)}</h3>}
-            <div className="nz-ticket" data-picked={list.some(s=>s.id===selected?.id)}>
-              <div className="nz-stub" aria-hidden><b>{key.slice(-2)}</b>{week.format(at)}</div>
+            <div className="nz-showday">
+              <div className="nz-day" aria-hidden><b>{Number(key.slice(-2))}일</b>{weekdayFmt.format(at)}요일</div>
               <div>{list.map(s=>{
                 const start=new Date(s.startsAt);
                 const end=new Date(+start+(nazir.runtimeMinutes??110)*60000);
@@ -92,7 +92,7 @@ export function BookingDialog({ sessions, size, dev, testData = false, floatingP
                     aria-label={monthDayFmt.format(start)+" "+weekdayFmt.format(start)+"요일 "+timeFmt.format(start)+" · "+label}
                     onClick={()=>{setId(s.id);try{sessionStorage.setItem(choiceKey,s.id);}catch{}}}>
                   <span><b>{timeFmt.format(start)}</b><small>{label}</small></span>
-                  {s.sellable && <i aria-hidden><svg viewBox="0 0 20 20" fill="none"><path d="m5 10 3.5 3.5L15 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg></i>}
+
                 </button>;
               })}</div>
             </div>
