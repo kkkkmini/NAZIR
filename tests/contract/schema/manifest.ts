@@ -58,7 +58,7 @@ export const TABLES = [
   "rate_limit_counters",
   "pii_erasure_logs",
   "outbox_attempt_logs",
-  "operational_alerts", "internal_job_runs", "operational_alert_deliveries", "pg_reconciliation_runs",
+  "operational_alerts", "internal_job_runs", "operational_alert_deliveries", "pg_reconciliation_runs", "sms_deliveries",
 ] as const;
 
 // ───────────────────────── MIG-02: partial unique indexes ─────────────────────────
@@ -142,6 +142,7 @@ export interface UniqueSpec {
 
 /** Non-partial unique indexes that carry an integrity rule (DATABASE.md §13.3, §14). */
 export const UNIQUES: UniqueSpec[] = [
+  {name:"sms_deliveries_event_key_uq",table:"sms_deliveries",columns:["event_key"]},
   { name: "operational_alerts_code_dedupe_uq", table: "operational_alerts", columns: ["code","dedupe_key"] },
   { name: "identity_verifications_state_nonce_uq", table: "identity_verifications", columns: ["state_nonce_hash"] }, // A-049
   { name: "seats_venue_section_row_number_nnd_uq", table: "seats", columns: ["venue_id", "section_name", "row_label", "seat_number"], nullsNotDistinct: true },
@@ -209,6 +210,8 @@ const vocab = (table: string, column: string, values: readonly string[], suffix 
 });
 
 export const CHECKS: CheckSpec[] = [
+  vocab("sms_deliveries", "kind", ["CONFIRMED","REFUNDED","REMINDER"]),
+  vocab("sms_deliveries", "status", ["SENDING","ACCEPTED","FAILED","UNKNOWN","MOCKED","SKIPPED"]),
   { table: "session_seats", name: "session_seats_reserve_release_requires_blocked", columns: ["reserve_release_eligible", "status"] },
  {name:"operational_alert_deliveries_status_ck",table:"operational_alert_deliveries",columns:["status"]},
  {name:"operational_alert_deliveries_attempt_ck",table:"operational_alert_deliveries",columns:["attempt_count"]},
@@ -379,6 +382,8 @@ export const NON_UUID_ID_COLUMNS = new Set([
   "payment_webhook_events.provider_event_id",
   "refunds.provider_refund_id",
   "seats.svg_seat_id",
+  "sms_deliveries.provider_message_id",
+  "sms_deliveries.provider_group_id",
 ]);
 
 // ───────────────────────── trigger ─────────────────────────

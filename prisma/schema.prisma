@@ -283,6 +283,7 @@ model Order {
 
   payments       Payment[]            @relation("PaymentOrder")
   manualAttestation ManualPaymentAttestation?
+  smsDeliveries SmsDelivery[]
   items          OrderItem[]
   statusLogs     OrderStatusLog[]
   accessSessions OrderAccessSession[]
@@ -856,4 +857,22 @@ model ManualPaymentAttestation {
  approvedBy Admin @relation(fields:[approvedByAdminId],references:[id],onDelete:Restrict,onUpdate:Restrict)
  payment Payment?
  @@map("manual_payment_attestations")
+}
+
+/// Transactional SMS deduplication and provider receipt ledger. No recipient or body is stored.
+model SmsDelivery {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventKey          String   @unique(map: "sms_deliveries_event_key_uq") @map("event_key") @db.VarChar(100)
+  orderId           String   @map("order_id") @db.Uuid
+  kind              String   @db.VarChar(24)
+  status            String   @db.VarChar(20)
+  providerMessageId String?  @map("provider_message_id") @db.VarChar(80)
+  providerGroupId   String?  @map("provider_group_id") @db.VarChar(80)
+  failureCode       String?  @map("failure_code") @db.VarChar(40)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "sms_deliveries_order_fk")
+  @@index([createdAt], map: "sms_deliveries_created_at_idx")
+  @@index([orderId], map: "sms_deliveries_order_id_idx")
+  @@map("sms_deliveries")
 }
