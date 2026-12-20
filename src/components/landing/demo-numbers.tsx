@@ -10,6 +10,12 @@ const tracks=[
 ];
 const stamp=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
 
+const wrap=(n:number)=>((n%tracks.length)+tracks.length)%tracks.length;
+
+function Disc({playing}:{playing:boolean}){
+  return <span className="nz-disc" data-spin={playing} aria-hidden="true"><span/></span>;
+}
+
 function Transport({play,pause,prev}:{play?:boolean;pause?:boolean;prev?:boolean}){
   return <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
     {pause?<path d="M6 4h4v16H6zm8 0h4v16h-4z"/>:play?<path d="M6 3v18l15-9Z"/>:
@@ -26,12 +32,35 @@ export function DemoNumbers(){
   const [away,setAway]=useState(false);
   const [started,setStarted]=useState(false);
   const [slot,setSlot]=useState<HTMLElement|null>(null);
-  const [index,setIndex]=useState(0);
+  const [position,setPosition]=useState(0);
+  const index=wrap(position);
+  const drag=useRef<{x:number;y:number;id:number;dx:number;start:number}|null>(null);
+  const moved=useRef(false);
+  const [offset,setOffset]=useState(0);
+  const request=useRef(0);
   const song=tracks[index];
   const [duration,setDuration]=useState(70);
 
   useEffect(()=>{
     const node=audio.current!;
+    const photo=document.querySelector<HTMLElement>(".nz-program-synopsis > div");
+    const reduce=matchMedia("(prefers-reduced-motion: reduce)");
+    let frame=0;
+    function updatePhoto(){
+      frame=0;
+      if(!photo)return;
+      if(reduce.matches){photo.style.removeProperty("clip-path");return;}
+      const {top,height}=photo.getBoundingClientRect();
+      const progress=Math.max(0,Math.min(1,(innerHeight-top)/((innerHeight+height)*.48)));
+      photo.style.clipPath="inset(0 "+(12*(1-progress))+"%)";
+    }
+    function schedule(){if(!frame)frame=requestAnimationFrame(updatePhoto);}
+    if(!CSS.supports("animation-timeline:view()")||!CSS.supports("animation-range:entry 0% cover 48%")){
+      schedule();
+      window.addEventListener("scroll",schedule,{passive:true});
+      window.addEventListener("resize",schedule);
+      reduce.addEventListener("change",schedule);
+    }
     const observer=new IntersectionObserver(([entry])=>setAway(!entry.isIntersecting),{rootMargin:"0px 0px -100px"});
     observer.observe(panel.current!);
     let timer:number|undefined;
@@ -53,19 +82,40 @@ export function DemoNumbers(){
     return ()=>{
       clearInterval(timer);
       observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll",schedule);
+      window.removeEventListener("resize",schedule);
+      reduce.removeEventListener("change",schedule);
       node.pause();
       window.removeEventListener("nz:booking",fade);
     };
   },[]);
 
-  function toggle(i=index){
+  function play(){
     const node=audio.current!;
-    if(i===index&&!node.paused){node.pause();return;}
-    if(i!==index){node.pause();node.src=tracks[i].src;setIndex(i);setDuration(tracks[i].duration);setTime(0);}
-    if(node.ended)node.currentTime=0;
+    const id=++request.current;
     setError(false);
     setSlot(document.getElementById("nz-audio-slot"));
-    node.play().catch(e=>{if(e.name!=="AbortError")setError(true);});
+    node.play().catch(e=>{if(id===request.current&&e.name!=="AbortError")setError(true);});
+  }
+  function toggle(){
+    const node=audio.current!;
+    if(!node.paused){node.pause();return;}
+    if(node.ended)node.currentTime=0;
+    play();
+  }
+  function change(step:number){
+    const node=audio.current!;
+    const resume=!node.paused;
+    const next=tracks[wrap(position+step)];
+    request.current++;
+    node.pause();
+    node.src=next.src;
+    setPosition(position+step);
+    setTime(0);
+    setDuration(next.duration);
+    setError(false);
+    if(resume)play();
   }
   function seek(second:number){
     audio.current!.currentTime=second;
@@ -78,13 +128,60 @@ export function DemoNumbers(){
       onPlaying={()=>{setPlaying(true);setStarted(true);}}
       onPause={()=>setPlaying(false)} onEnded={()=>{setStarted(false);setPlaying(false);}}
       onLoadedMetadata={e=>{if(Number.isFinite(e.currentTarget.duration))setDuration(e.currentTarget.duration);}}
-      onTimeUpdate={e=>setTime(e.currentTarget.currentTime)}/>
+      onError={()=>{setPlaying(false);setError(true);}} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)}/>
     <div ref={panel} className="nz-music">
-      <div className="nz-record-stage" data-playing={playing}>
-        <div className="nz-record-sleeve"><div className="nz-record-art"/><div className="nz-record-type"><span>THE NAZIR</span><strong>나지르</strong><small>ORIGINAL MUSICAL</small></div></div>
-        <div className="nz-vinyl"><div className="nz-vinyl-label"><span>NAZIR</span><small>OST</small></div></div>
+      <div className="nz-collection" role="group" aria-label="넘버 선택" data-drag={!!offset}
+        onKeyDown={e=>{
+          if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+            e.preventDefault();
+            change(e.key==="ArrowRight"?1:-1);
+            e.currentTarget.focus();
+          }
+        }} tabIndex={0}
+        onPointerDown={e=>{
+          if(!e.isPrimary||e.button!==0)return;
+          moved.current=false;
+          drag.current={x:e.clientX,y:e.clientY,id:e.pointerId,dx:0,start:e.timeStamp};
+          (e.target as HTMLElement).closest("button")?.setPointerCapture(e.pointerId);
+          if(!(e.target as HTMLElement).closest("button"))e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={e=>{
+          const d=drag.current;
+          if(!d||d.id!==e.pointerId)return;
+          const x=e.clientX-d.x,y=e.clientY-d.y;
+          if(!moved.current){
+            if(Math.max(Math.abs(x),Math.abs(y))<7)return;
+            if(Math.abs(y)>Math.abs(x)){drag.current=null;moved.current=true;return;}
+            moved.current=true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+          d.dx=x;
+          const limit=e.currentTarget.clientWidth*.38;
+          setOffset(Math.max(-limit,Math.min(limit,x)));
+        }}
+        onPointerCancel={()=>{drag.current=null;setOffset(0);}}
+        onPointerUp={e=>{
+          const d=drag.current;
+          if(!d||d.id!==e.pointerId)return;
+          drag.current=null;
+          setOffset(0);
+          if(Math.abs(d.dx)>Math.min(72,e.currentTarget.clientWidth*.14)||
+            (Math.abs(d.dx)>22&&e.timeStamp-d.start<240))change(d.dx<0?1:-1);
+        }}>
+        <div className="nz-crate" style={{transform:"translateX("+offset+"px)"}}>
+          {[-2,-1,0,1,2].map(step=>{
+            const i=wrap(position+step);
+            return <button key={position+step} type="button" className="nz-jacket" data-step={step} data-art={i}
+              aria-hidden={Math.abs(step)>1} tabIndex={Math.abs(step)>1?-1:0}
+              aria-label={tracks[i].title+(step?" 선택":" "+label)}
+              onClick={e=>{if(e.detail&&moved.current)return; if(step)change(step);else toggle();}}>
+              <span className="nz-pocket"><Disc playing={!step&&playing}/></span>
+              <span className="nz-print"><span>{tracks[i].title}</span></span>
+            </button>;
+          })}
+        </div>
       </div>
-      <div className="nz-album-meta"><div><span>ORIGINAL SOUNDTRACK · PREVIEW</span><h3>{song.title}</h3><p>뮤지컬 나지르</p></div><span className="nz-track-count">{String(index+1).padStart(2,"0")} / 03</span></div>
+      <h3 className="nz-song-name" aria-live="polite"><span key={position}>{song.title}</span></h3>
       <div className="nz-deck">
         <div className="nz-progress">
           <span>{stamp(time)}</span>
@@ -95,18 +192,17 @@ export function DemoNumbers(){
           <span>{stamp(duration)}</span>
         </div>
         <div className="nz-transport nz-record-controls">
-          <button aria-label="이전 곡" onClick={()=>toggle((index+2)%3)}><Transport prev/></button>
+          <button aria-label="이전 곡" onClick={()=>change(-1)}><Transport prev/></button>
           <button aria-label={label} onClick={()=>toggle()}><Transport play pause={playing}/></button>
-          <button aria-label="다음 곡" onClick={()=>toggle((index+1)%3)}><Transport/></button>
+          <button aria-label="다음 곡" onClick={()=>change(1)}><Transport/></button>
         </div>
         {error&&<p role="alert">음원을 불러오지 못했어요. 다시 재생해 주세요.</p>}
         
       </div>
-      <div className="nz-record-tracks" aria-label="넘버 선택">{tracks.map((t,i)=><button key={t.src} aria-pressed={i===index} onClick={()=>toggle(i)}><span>{i===index&&playing?"Ⅱ":"▷"}</span><strong>{t.title}</strong><small>{stamp(t.duration)}</small></button>)}</div>
     </div>
     {mini && createPortal(<div className="nz-mini">
       <button onClick={()=>panel.current?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth",block:"center"})}>
-        <span className="nz-eq" data-playing={playing} aria-hidden><i/><i/><i/></span>{song.title}
+        <Disc playing={playing}/>{song.title}
       </button>
       <button aria-label={label} onClick={()=>toggle()}><Transport play pause={playing}/></button>
       <button aria-label="음악 닫기" onClick={()=>{audio.current?.pause();seek(0);setStarted(false);}}>×</button>
