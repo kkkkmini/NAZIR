@@ -93,7 +93,7 @@ export default function Home() {
           <ShowCast />
         </Section>
 
-        {demo && <Section id="numbers" title="Musical Numbers."><DemoNumbers /></Section>}
+        {demo && <Section id="numbers" title="넘버 미리듣기"><DemoNumbers /></Section>}
         <Section id="production" title="Behind the Scenes.">
           <ProductionStories />
         </Section>

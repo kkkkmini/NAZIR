@@ -264,3 +264,21 @@ body:has(.nz-sheet[open]){overflow:hidden}
 @keyframes nz-eq{to{transform:scaleY(.25)}}
 
 .nz-trackbar button{padding:5px 3px;font-size:clamp(11px,3.1vw,14px);word-break:keep-all;line-height:1.3}
+
+.nz-record-stage{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:center;aspect-ratio:1.85;background:radial-gradient(ellipse at 60% 45%,#3c3b38,#151515 72%);margin:0 auto;max-width:38rem}
+.nz-record-sleeve{position:absolute;z-index:2;left:15%;width:42%;aspect-ratio:1;background:#111;box-shadow:0 12px 32px #0008;overflow:hidden}
+.nz-record-art{position:absolute;inset:0;background:url(/nazir/brand/c2-stage-poster.jpeg) center 22%/cover;filter:grayscale(1);opacity:.75}
+.nz-record-type{position:absolute;inset:auto 8% 8%;color:white;display:grid;gap:2px;text-shadow:0 2px 10px #000}
+.nz-record-type span,.nz-record-type small{font-size:clamp(7px,1.7vw,10px);letter-spacing:.14em}.nz-record-type strong{font-size:clamp(20px,6vw,42px);font-weight:800;line-height:1.2}
+.nz-vinyl{position:absolute;left:39%;width:42%;aspect-ratio:1;border-radius:50%;background:conic-gradient(from 15deg,#111,#383838 12%,#111 23%,#242424 48%,#111 61%,#393939 74%,#111 90%);box-shadow:0 8px 24px #0009;display:grid;place-items:center;transition:translate .55s ease;animation:nz-spin 12s linear infinite;animation-play-state:paused}
+.nz-vinyl:before{content:"";position:absolute;inset:4%;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 2px,#ffffff12 3px,transparent 4px)}
+.nz-record-stage[data-playing=true] .nz-vinyl{translate:10% 0;animation-play-state:running}
+.nz-vinyl-label{position:relative;width:34%;aspect-ratio:1;border-radius:50%;background:#b9b1a0;color:#151515;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:clamp(8px,2vw,13px);font-weight:800;letter-spacing:.06em}
+.nz-vinyl-label:after{content:"";position:absolute;width:5%;aspect-ratio:1;border-radius:50%;background:#111;top:48%;left:48%}.nz-vinyl-label small{font-size:7px;margin-top:8px}
+@keyframes nz-spin{to{rotate:360deg}}
+.nz-album-meta{display:flex;align-items:center;justify-content:space-between;margin:22px auto 0;max-width:38rem}.nz-album-meta span{font-size:10px;letter-spacing:.12em;color:#777}.nz-album-meta h3{font-size:clamp(23px,5vw,32px);font-weight:750;letter-spacing:-.045em;margin:6px 0 3px}.nz-album-meta p{font-size:13px;color:#777}
+.nz-record-controls{gap:25px;margin:4px 0 14px}.nz-record-controls button:nth-child(2){width:56px;height:56px}
+.nz-record-tracks{display:flex;gap:8px;overflow-x:auto;max-width:38rem;margin:0 auto;padding:3px 0 8px;scroll-snap-type:x mandatory}
+.nz-record-tracks button{flex:1 0 30%;min-width:100px;display:grid;grid-template-columns:auto 1fr;gap:5px 6px;text-align:left;align-items:center;padding:10px 8px;border:1px solid #ddd;border-radius:5px;scroll-snap-align:start;font-size:12px}
+.nz-record-tracks button[aria-pressed=true]{border-color:#181818;background:#181818;color:white}.nz-record-tracks strong{font-size:12px;word-break:keep-all}.nz-record-tracks small{grid-column:2;color:inherit;opacity:.65;font-size:10px}
+@media(prefers-reduced-motion:reduce){.nz-vinyl{animation:none;transition:none}}

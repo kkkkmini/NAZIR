@@ -3,7 +3,11 @@
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 
-const song={title:"기회가 있다면",src:"/nazir/numbers/opportunity.mp3"};
+const tracks=[
+{title:"기회가 있다면",src:"/nazir/numbers/opportunity.mp3",duration:70},
+{title:"꿈쟁이",src:"/nazir/numbers/number-03.mp3",duration:50},
+{title:"그를 위한 기도",src:"/nazir/numbers/number-06.mp3",duration:50}
+];
 const stamp=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
 
 function Transport({play,pause,prev}:{play?:boolean;pause?:boolean;prev?:boolean}){
@@ -22,7 +26,9 @@ export function DemoNumbers(){
   const [away,setAway]=useState(false);
   const [started,setStarted]=useState(false);
   const [slot,setSlot]=useState<HTMLElement|null>(null);
-  const [duration,setDuration]=useState(240);
+  const [index,setIndex]=useState(0);
+  const song=tracks[index];
+  const [duration,setDuration]=useState(70);
 
   useEffect(()=>{
     const node=audio.current!;
@@ -52,9 +58,11 @@ export function DemoNumbers(){
     };
   },[]);
 
-  function toggle(){
+  function toggle(i=index){
     const node=audio.current!;
-    if(!node.paused){node.pause();return;}
+    if(i===index&&!node.paused){node.pause();return;}
+    if(i!==index){node.pause();node.src=tracks[i].src;setIndex(i);setDuration(tracks[i].duration);setTime(0);}
+    if(node.ended)node.currentTime=0;
     setError(false);
     setSlot(document.getElementById("nz-audio-slot"));
     node.play().catch(e=>{if(e.name!=="AbortError")setError(true);});
@@ -66,19 +74,17 @@ export function DemoNumbers(){
   const label=playing?"일시정지":"재생";
   const mini=slot&&away&&started;
   return <>
-    <audio ref={audio} src={song.src} preload="metadata"
+    <audio ref={audio} src={tracks[0].src} preload="metadata"
       onPlaying={()=>{setPlaying(true);setStarted(true);}}
-      onPause={()=>setPlaying(false)} onEnded={()=>setStarted(false)}
+      onPause={()=>setPlaying(false)} onEnded={()=>{setStarted(false);setPlaying(false);}}
       onLoadedMetadata={e=>{if(Number.isFinite(e.currentTarget.duration))setDuration(e.currentTarget.duration);}}
       onTimeUpdate={e=>setTime(e.currentTarget.currentTime)}/>
     <div ref={panel} className="nz-music">
-      <div className="nz-cover" data-song={0} data-play={playing}>
-        <div className="nz-film"/>
-        <div className="nz-lines" style={{height:"auto"}}>
-          <span style={{display:"block",fontSize:11,letterSpacing:".12em",opacity:.7}}>MUSICAL NUMBER</span>
-          <strong style={{display:"block",fontSize:"clamp(20px,5vw,30px)",marginTop:8}}>{song.title}</strong>
-        </div>
+      <div className="nz-record-stage" data-playing={playing}>
+        <div className="nz-record-sleeve"><div className="nz-record-art"/><div className="nz-record-type"><span>THE NAZIR</span><strong>나지르</strong><small>ORIGINAL MUSICAL</small></div></div>
+        <div className="nz-vinyl"><div className="nz-vinyl-label"><span>NAZIR</span><small>OST</small></div></div>
       </div>
+      <div className="nz-album-meta"><div><span>ORIGINAL SOUNDTRACK · PREVIEW</span><h3>{song.title}</h3><p>뮤지컬 나지르</p></div><span className="nz-track-count">{String(index+1).padStart(2,"0")} / 03</span></div>
       <div className="nz-deck">
         <div className="nz-progress">
           <span>{stamp(time)}</span>
@@ -88,12 +94,15 @@ export function DemoNumbers(){
           </label>
           <span>{stamp(duration)}</span>
         </div>
-        <div className="nz-transport" style={{display:"flex",justifyContent:"center"}}>
+        <div className="nz-transport nz-record-controls">
+          <button aria-label="이전 곡" onClick={()=>toggle((index+2)%3)}><Transport prev/></button>
           <button aria-label={label} onClick={()=>toggle()}><Transport play pause={playing}/></button>
+          <button aria-label="다음 곡" onClick={()=>toggle((index+1)%3)}><Transport/></button>
         </div>
         {error&&<p role="alert">음원을 불러오지 못했어요. 다시 재생해 주세요.</p>}
         
       </div>
+      <div className="nz-record-tracks" aria-label="넘버 선택">{tracks.map((t,i)=><button key={t.src} aria-pressed={i===index} onClick={()=>toggle(i)}><span>{i===index&&playing?"Ⅱ":"▷"}</span><strong>{t.title}</strong><small>{stamp(t.duration)}</small></button>)}</div>
     </div>
     {mini && createPortal(<div className="nz-mini">
       <button onClick={()=>panel.current?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth",block:"center"})}>
