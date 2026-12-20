@@ -4,9 +4,9 @@
   "private": true,
   "scripts": {
     "brand:generate": "node scripts/generate-brand-assets.mjs",
-    "predev": "npm run brand:generate",
+    "predev": "npm run brand:generate && node scripts/assemble-number.mjs",
     "dev": "next dev",
-    "prebuild": "npm run brand:generate",
+    "prebuild": "npm run brand:generate && node scripts/assemble-number.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

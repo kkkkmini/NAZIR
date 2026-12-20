@@ -3,13 +3,8 @@
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 
-const tracks=[
-  {title:"꿈쟁이",src:"/nazir/numbers/number-03.mp3"},
-  {title:"한 번뿐인 인생",src:"/nazir/numbers/number-04.mp3"},
-  {title:"그를 위한 기도",src:"/nazir/numbers/number-06.mp3"},
-  {title:"한 걸음 한 걸음",src:"/nazir/numbers/number-11.mp3"}
-];
-const stamp=(n:number)=>"0:"+String(Math.floor(n)).padStart(2,"0");
+const song={title:"기회가 있다면",src:"/nazir/numbers/opportunity.mp3"};
+const stamp=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
 
 function Transport({play,pause,prev}:{play?:boolean;pause?:boolean;prev?:boolean}){
   return <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -21,15 +16,13 @@ function Transport({play,pause,prev}:{play?:boolean;pause?:boolean;prev?:boolean
 export function DemoNumbers(){
   const audio=useRef<HTMLAudioElement>(null);
   const panel=useRef<HTMLDivElement>(null);
-  const [index,setIndex]=useState(0);
   const [time,setTime]=useState(0);
   const [playing,setPlaying]=useState(false);
   const [error,setError]=useState(false);
   const [away,setAway]=useState(false);
   const [started,setStarted]=useState(false);
   const [slot,setSlot]=useState<HTMLElement|null>(null);
-  const song=tracks[index];
-  const [duration,setDuration]=useState(50);
+  const [duration,setDuration]=useState(240);
 
   useEffect(()=>{
     const node=audio.current!;
@@ -59,15 +52,9 @@ export function DemoNumbers(){
     };
   },[]);
 
-  function toggle(i=index){
+  function toggle(){
     const node=audio.current!;
-    if(i===index&&!node.paused){node.pause();return;}
-    if(i!==index){
-      node.src=tracks[i].src;
-      setDuration(50);
-      setIndex(i);
-      setTime(0);
-    }
+    if(!node.paused){node.pause();return;}
     setError(false);
     setSlot(document.getElementById("nz-audio-slot"));
     node.play().catch(e=>{if(e.name!=="AbortError")setError(true);});
@@ -79,20 +66,14 @@ export function DemoNumbers(){
   const label=playing?"일시정지":"재생";
   const mini=slot&&away&&started;
   return <>
-    <audio ref={audio} src={tracks[0].src} preload="metadata"
+    <audio ref={audio} src={song.src} preload="metadata"
       onPlaying={()=>{setPlaying(true);setStarted(true);}}
       onPause={()=>setPlaying(false)} onEnded={()=>setStarted(false)}
       onLoadedMetadata={e=>{if(Number.isFinite(e.currentTarget.duration))setDuration(e.currentTarget.duration);}}
       onTimeUpdate={e=>setTime(e.currentTarget.currentTime)}/>
     <div ref={panel} className="nz-music">
-      <div className="nz-trackbar" role="group" aria-label="곡 선택">
-        {tracks.map((t,i)=><button key={t.title} onClick={()=>toggle(i)} aria-pressed={index===i}>
-          {t.title}
-        </button>)}
-        <span aria-hidden style={{transform:"translateX("+index*100+"%)"}}/>
-      </div>
-      <div className="nz-cover" data-song={index} data-play={playing}>
-        <div key={index} className="nz-film"/>
+      <div className="nz-cover" data-song={0} data-play={playing}>
+        <div className="nz-film"/>
         <div className="nz-lines" style={{height:"auto"}}>
           <span style={{display:"block",fontSize:11,letterSpacing:".12em",opacity:.7}}>MUSICAL NUMBER</span>
           <strong style={{display:"block",fontSize:"clamp(20px,5vw,30px)",marginTop:8}}>{song.title}</strong>
@@ -107,13 +88,11 @@ export function DemoNumbers(){
           </label>
           <span>{stamp(duration)}</span>
         </div>
-        <div className="nz-transport">
-          <button aria-label="이전 곡" onClick={()=>toggle((index+tracks.length-1)%tracks.length)}><Transport prev/></button>
+        <div className="nz-transport" style={{display:"flex",justifyContent:"center"}}>
           <button aria-label={label} onClick={()=>toggle()}><Transport play pause={playing}/></button>
-          <button aria-label="다음 곡" onClick={()=>toggle((index+1)%tracks.length)}><Transport/></button>
         </div>
         {error&&<p role="alert">음원을 불러오지 못했어요. 다시 재생해 주세요.</p>}
-        <p>넘버 미리듣기</p>
+        
       </div>
     </div>
     {mini && createPortal(<div className="nz-mini">
