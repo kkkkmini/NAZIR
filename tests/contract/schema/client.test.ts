@@ -104,7 +104,7 @@ describe("DB-02 timestamp sources", () => {
     expect(receiptTimes).toHaveLength(2);
     const wrong = rows.filter((r) => r.table_name!=="bank_receipts" && (r.column_default !== "CURRENT_TIMESTAMP" || r.is_nullable !== "NO"));
     expect(wrong).toEqual([]);
-    expect(rows.filter((r) => r.column_name === "updated_at")).toHaveLength(21); // includes operational_alert_deliveries
+    expect(rows.filter((r) => r.column_name === "updated_at")).toHaveLength(22); // includes operational_alert_deliveries and sms_deliveries
   });
 
   it("raw SQL: omitted created_at / updated_at come from the DB clock = transaction start; a raw UPDATE leaves updated_at alone", async () => {

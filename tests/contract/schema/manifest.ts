@@ -382,6 +382,8 @@ export const NON_UUID_ID_COLUMNS = new Set([
   "payment_webhook_events.provider_event_id",
   "refunds.provider_refund_id",
   "seats.svg_seat_id",
+  "sms_deliveries.provider_message_id",
+  "sms_deliveries.provider_group_id",
 ]);
 
 // ───────────────────────── trigger ─────────────────────────
