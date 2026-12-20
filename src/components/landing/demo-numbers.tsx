@@ -13,7 +13,23 @@ const stamp=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2
 const wrap=(n:number)=>((n%tracks.length)+tracks.length)%tracks.length;
 
 function Disc({playing}:{playing:boolean}){
-  return <span className="nz-disc" data-spin={playing} aria-hidden="true"><span/></span>;
+  const label=useRef<HTMLSpanElement>(null);
+  useEffect(()=>{
+    const motion=label.current?.getAnimations?.()[0];
+    if(!motion)return;
+    const from=motion.playbackRate;
+    const start=performance.now();
+    let frame=0;
+    function ramp(now:number){
+      if(!motion)return;
+      const t=Math.min(1,Math.max(0,now-start)/(playing?420:650));
+      motion.updatePlaybackRate(from+((playing?1:0)-from)*t*(2-t));
+      if(t<1)frame=requestAnimationFrame(ramp);
+    }
+    frame=requestAnimationFrame(ramp);
+    return ()=>cancelAnimationFrame(frame);
+  },[playing]);
+  return <span className="nz-disc" aria-hidden="true"><span ref={label}/></span>;
 }
 
 function Transport({play,pause,prev}:{play?:boolean;pause?:boolean;prev?:boolean}){
@@ -54,29 +70,6 @@ function Lyrics({track,time,seek}:{track:number;time:number;seek:(t:number)=>voi
           opacity:distance===0?1:Math.abs(distance)===1 ? .5 : 0,pointerEvents:Math.abs(distance)>1?"none":"auto"}}>{line}</button>;
     })}
   </div>;
-}
-
-function Groove({time,duration,seek}:{time:number;duration:number;seek:(t:number)=>void}){
-  const fraction=Math.max(0,Math.min(1,time/duration));
-  const angle=(fraction-.5)*Math.PI;
-  function scrub(e:React.PointerEvent<SVGSVGElement>){
-    const rect=e.currentTarget.getBoundingClientRect();
-    const a=Math.atan2(e.clientY-rect.top-rect.height/2,Math.max(0,e.clientX-rect.left-rect.width/2));
-    seek(duration*(a/Math.PI+.5));
-  }
-  return <svg className="nz-groove" viewBox="0 0 100 100" role="slider" tabIndex={0} aria-label="재생 위치"
-    aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.min(duration,time)} aria-valuetext={stamp(time)}
-    onPointerDown={e=>{if(e.button!==0||!e.isPrimary)return;e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);scrub(e);}}
-    onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))scrub(e);}}
-    onKeyDown={e=>{
-      const seconds:Record<string,number>={ArrowLeft:time-5,ArrowDown:time-5,ArrowRight:time+5,ArrowUp:time+5,Home:0,End:duration};
-      if(Object.prototype.hasOwnProperty.call(seconds,e.key)){e.preventDefault();e.stopPropagation();seek(Math.min(duration,Math.max(0,seconds[e.key])));}
-    }}>
-    <path d="M50 5A45 45 0 0 1 50 95" stroke="#fff" strokeWidth="1.6"/>
-    <path d="M50 5A45 45 0 0 1 50 95" pathLength="1" stroke="#161619" strokeWidth="1.6" strokeDasharray={fraction+" 1"}/>
-    <circle cx={50+45*Math.cos(angle)} cy={50+45*Math.sin(angle)} r="2.5" fill="#171719" stroke="white" strokeWidth=".65"/>
-    <path d="M50 5A45 45 0 0 1 50 95" stroke="transparent" strokeWidth="17" pointerEvents="stroke"/>
-  </svg>;
 }
 
 export function DemoNumbers(){
@@ -178,7 +171,7 @@ export function DemoNumbers(){
     audio.current.currentTime=second;
     setTime(second);
   }
-  const pull=Math.min(1,Math.abs(offset)/65);
+  const pull=Math.min(1,Math.abs(offset)/115);
   const label=playing?"일시정지":"재생";
   const mini=slot&&away&&started;
   return <>
@@ -226,19 +219,14 @@ export function DemoNumbers(){
           if(Math.abs(d.dx)>Math.min(72,e.currentTarget.clientWidth*.14)||
             (Math.abs(d.dx)>22&&e.timeStamp-d.start<240))change(d.dx<0?1:-1);
         }}>
-        <div className="nz-crate" style={{transform:"translateX("+offset*.14+"px)"}}>
+        <div className="nz-crate" style={{transform:"translateX("+offset*.48+"px)"}}>
           {[-2,-1,0,1,2].map(step=>{
             const i=wrap(position+step);
             const active=step===0;
             return <div key={position+step} className="nz-jacket" data-step={step} data-art={i}
               aria-hidden={Math.abs(step)>1}>
-              <div className="nz-pocket" style={active&&offset?{transform:"translateX("+((playing?92:82)*(1-pull))+"%)"}:undefined}>
+              <div className="nz-pocket" style={active&&offset?{transform:"translateX("+(68*(1-pull))+"%)"}:undefined}>
                 <Disc playing={active&&playing}/>
-                {active&&<>
-                  <button type="button" className="nz-hub" aria-label={label}
-                    onClick={e=>{if(!e.detail||!moved.current)toggle();}}><Transport play pause={playing}/></button>
-                  <Groove time={time} duration={duration} seek={seek}/>
-                </>}
               </div>
               <button type="button" className="nz-print" tabIndex={Math.abs(step)>1?-1:0}
                 aria-label={tracks[i].title+(step?" 선택":" "+label)}
@@ -251,9 +239,17 @@ export function DemoNumbers(){
       </div>
       <div className="nz-song-name">
         <h3 key={position} aria-live="polite">{song.title}</h3>
-        <span>{stamp(time)} <i>/</i> {stamp(duration)}</span>
+
       </div>
       <Lyrics key={position} time={time} track={index} seek={seek}/>
+      <div className="nz-listen">
+        <span>{stamp(time)}</span>
+        <input type="range" aria-label="재생 위치" aria-valuetext={stamp(time)} min={0} max={duration} step={.1}
+          value={Math.min(time,duration)} onChange={e=>seek(Number(e.target.value))}
+          style={{backgroundSize:Math.min(100,time/duration*100)+"% 2px,100% 1px"}}/>
+        <span>{stamp(duration)}</span>
+        <button type="button" aria-label={label} onClick={toggle}><Transport play pause={playing}/></button>
+      </div>
       {error&&<p role="alert">음원을 불러오지 못했어요. 다시 재생해 주세요.</p>}
     </div>
     {mini && createPortal(<div className="nz-mini">

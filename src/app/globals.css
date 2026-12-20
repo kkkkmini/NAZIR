@@ -219,34 +219,26 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-mini>i{position:absolute;bottom:-1px;left:0;height:2px;background:white}
 #nz-audio-slot:not(:empty)+div button[data-floating-booking]{border-radius:0 0 9px 9px}
 
-.nz-collection{position:relative;overflow:hidden;touch-action:pan-y pinch-zoom;user-select:none;cursor:grab;--size:30%;padding-block:3% 4%;margin:auto;max-width:54rem}
+.nz-collection{position:relative;overflow:hidden;touch-action:pan-y pinch-zoom;user-select:none;cursor:grab;--size:30%;padding-block:1.8% 2.7%;margin:auto;max-width:54rem}
 .nz-crate{width:var(--size);aspect-ratio:1;position:relative;margin:auto;transition:transform .38s cubic-bezier(.2,.75,.2,1)}
 .nz-collection[data-drag=true] .nz-crate{transition:none}
 .nz-collection[data-drag=true],.nz-collection[data-drag=true] button{cursor:grabbing}
-.nz-jacket{position:absolute;inset:0;transform:translateX(-41%);transition:transform .31s .24s ease-in-out,opacity .3s .23s;z-index:2}
-.nz-collection[data-playing=true] .nz-jacket[data-step="0"]{transform:translateX(-46%)}
+.nz-jacket{position:absolute;inset:0;transform:translateX(-34%);transition:transform .54s cubic-bezier(.21,.76,.24,1),opacity .38s;z-index:2}
 .nz-jacket:not([data-step="0"]){opacity:.54;z-index:1}
-.nz-jacket[data-step="-1"]{transform:translateX(-149%) scale(.73)}
-.nz-jacket[data-step="1"]{transform:translateX(149%) scale(.73)}
+.nz-jacket[data-step="-1"]{transform:translateX(-143%) scale(.74) rotate(-3deg)}
+.nz-jacket[data-step="1"]{transform:translateX(143%) scale(.74) rotate(3deg)}
 .nz-jacket[data-step="-2"]{transform:translateX(-245%) scale(.65);opacity:0;pointer-events:none}
 .nz-jacket[data-step="2"]{transform:translateX(245%) scale(.65);opacity:0;pointer-events:none}
 @media(hover:hover){.nz-jacket[data-step="-1"]:hover,.nz-jacket[data-step="1"]:hover{opacity:.94}}
 .nz-print,.nz-pocket{position:absolute;inset:0;display:block;width:100%;height:100%}
 .nz-print>span{pointer-events:none}
-.nz-pocket{transition:transform .24s ease-in}
-.nz-jacket[data-step="0"] .nz-pocket{transform:translateX(82%);transition:transform .36s .55s cubic-bezier(.18,.72,.29,1)}
-.nz-collection[data-playing=true] .nz-jacket[data-step="0"] .nz-pocket{transform:translateX(92%)}
+.nz-pocket{transition:transform .27s ease-out}
+.nz-jacket[data-step="0"] .nz-pocket{transform:translateX(68%);transition:transform .48s .14s cubic-bezier(.18,.72,.29,1)}
 .nz-collection[data-drag=true] .nz-pocket{transition:none}
-.nz-disc{display:grid;place-items:center;position:relative;width:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;background:conic-gradient(from 28deg,#b1b6bf,#f9fbff 11%,#999fa9 22%,#d9dce1 36%,#989da5 46%,#fafbff 60%,#a4a9b3 71%,#dee1e6 83%,#b1b6bf);box-shadow:inset 0 0 0 1px #858994,0 6px 16px #0002}
-.nz-disc span{position:absolute;inset:0;border-radius:50%;background:repeating-radial-gradient(circle,#141a281a 0 .6px,transparent 1px 2px),conic-gradient(from 10deg,transparent,#fff8 7%,transparent 14%,transparent 50%,#ffffff99 62%,transparent 73%);animation:nz-turn 6s linear infinite paused}
-.nz-disc[data-spin=true] span{animation-play-state:running}
+.nz-disc{display:grid;place-items:center;position:relative;width:100%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 1.5px,#ffffff12 2px,transparent 3px),conic-gradient(from 22deg,#080808,#39393b 12%,#101011 24%,#070707 48%,#363638 62%,#101010 75%,#080808);box-shadow:inset 0 0 0 3px #151515,0 7px 17px #0002}
+.nz-disc span{width:32%;aspect-ratio:1;border-radius:50%;background:#121212 url(/nazir/brand/hero-title-white.png) center/76% auto no-repeat;box-shadow:0 0 0 1px #ffffff38;animation:nz-turn 9s linear infinite}
 @keyframes nz-turn{to{transform:rotate(360deg)}}
-.nz-hub{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:35%;min-width:44px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:#151516;color:white;box-shadow:0 0 0 2px #ffffff80,0 0 0 4px #0002}
-.nz-hub svg{width:40%;height:auto;pointer-events:none}
-.nz-groove{position:absolute;inset:0;overflow:visible;fill:none;pointer-events:none;touch-action:none}
-.nz-groove path:last-child{cursor:pointer;touch-action:none;stroke-linecap:round}
-.nz-groove:focus-visible{outline:1px solid #171719;border-radius:50%}
-.nz-print{overflow:hidden;background:#111;box-shadow:0 7px 16px #0002,2px 0 4px #0003;color:white}
+.nz-print{overflow:hidden;background:#111;box-shadow:0 7px 16px #0002,5px 0 10px #0007,1px 0 0 #ffffff36;color:white}
 .nz-print:before,.nz-print:after{content:"";position:absolute;inset:0}
 .nz-print:before{background:linear-gradient(transparent 55%,#080808 88%),url(/nazir/brand/c2-stage-poster.jpeg) 50% 21%/cover;filter:grayscale(1)}
 [data-art="1"] .nz-print:before{background:url(/nazir/cast-lighting-preview.webp) center/cover;filter:grayscale(1) brightness(1.7);transform:scaleX(-1)}
@@ -258,10 +250,16 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-song-name span{font-size:12px;color:#666970;font-variant-numeric:tabular-nums}
 .nz-song-name i{font-style:normal;color:#a6a6a8;margin:0 2px}
 @keyframes nz-title{from{opacity:0;transform:translateY(5px)}}
-.nz-lyrics{position:relative;height:132px;margin:16px auto 0;overflow:hidden;animation:nz-title .4s ease-out}
+.nz-lyrics{position:relative;height:132px;margin:6px auto 0;overflow:hidden;animation:nz-title .4s ease-out}
 .nz-lyrics button{position:absolute;inset:44px 0 auto;width:100%;height:44px;font:600 clamp(15px,4.5vw,23px)/1.3 "Maru Buri",serif;letter-spacing:-.03em;transition:opacity .36s,transform .45s cubic-bezier(.2,.7,.2,1)}
-.nz-mini .nz-disc{width:31px;flex:none}
-.nz-mini .nz-disc:after{content:"";width:40%;aspect-ratio:1;border-radius:50%;background:#161617;z-index:1}
+.nz-mini .nz-disc{width:31px;flex:none;outline:1px solid #ffffff55}
+.nz-mini .nz-disc span{width:65%;background-size:90%}
+.nz-listen{display:grid;grid-template-columns:auto 1fr auto;gap:0 14px;align-items:center;margin:auto;max-width:26rem;font-size:12px;color:#626267;font-variant-numeric:tabular-nums}
+.nz-listen input{appearance:none;width:100%;min-width:0;height:44px;cursor:pointer;background:linear-gradient(#171719,#171719) left center no-repeat,linear-gradient(#c9c9ce,#c9c9ce) left center no-repeat}
+.nz-listen input::-webkit-slider-thumb{appearance:none;width:8px;height:8px;border-radius:50%;background:#171719}
+.nz-listen input::-moz-range-thumb{width:8px;height:8px;border:0;border-radius:50%;background:#171719}
+.nz-listen button{grid-column:2;justify-self:center;display:grid;place-items:center;width:48px;height:48px;color:#171719}
+.nz-listen svg{width:32px;height:32px}
 .nz-music p[role=alert]{text-align:center;font-size:13px}
 @media(max-width:639px){
  .nz-collection{--size:41%;margin-inline:-20px;padding-block:6% 8%}
