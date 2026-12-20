@@ -186,14 +186,14 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-grip{position:absolute;z-index:2;left:0;top:0;width:calc(100% - 58px);height:clamp(84px,15dvh,132px);touch-action:none}
 .nz-grip:before{content:"";position:absolute;left:calc(50% + 11px);top:9px;width:36px;height:3px;background:#ffffff8a;border-radius:4px}
 .nz-sheet header button{position:absolute;right:6px;top:6px;font-size:26px;width:44px;height:44px;color:white;line-height:1}
-.nz-sheet h2{padding:22px var(--pad) 0;font-size:22px;font-weight:700;letter-spacing:-.045em}
+.nz-sheet h2{font-family:var(--font-pretendard),sans-serif;padding:22px var(--pad) 0;font-size:22px;font-weight:700;letter-spacing:-.045em}
 .nz-days{overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 var(--pad)}
 .nz-days h3{font-size:14px;text-align:right;font-weight:500;margin:12px 0;color:#58585f}
 .nz-days>div:first-child h3{position:absolute;right:var(--pad);top:calc(clamp(84px,15dvh,132px) + 30px);margin:0}
 .nz-days>div:first-child{border-top:1px solid #252526;margin-top:16px}
 .nz-showday{display:grid;grid-template-columns:23% 1fr;align-items:center;padding:12px 0;border-bottom:1px solid #e6e6e9}
 .nz-day{display:grid;gap:3px;color:#66666b;font-size:13px}
-.nz-day b{letter-spacing:-.04em;color:#19191b;font-family:"Maru Buri",serif;font-size:clamp(17px,4.7vw,20px);line-height:1.35}
+.nz-day b{letter-spacing:-.04em;color:#19191b;font-family:var(--font-pretendard),sans-serif;font-weight:700;font-size:clamp(17px,4.7vw,20px);line-height:1.35}
 .nz-showday>div+div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .nz-showday button{background:#f6f6f7;padding:9px 0;border-radius:5px;line-height:1.36;transition:background .23s,color .23s,transform .16s}
 .nz-showday button:active{transform:scale(.97)}
