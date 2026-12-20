@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import styles from "./programme.module.css";
 
 interface CastProfile {
   id: string;
@@ -15,7 +14,7 @@ interface CastProfile {
 }
 
 function Artwork({ profile, index }: { profile: CastProfile; index: number }) {
-  return <span className={styles.art} data-art={index}>
+  return <span aria-hidden="true" className="nz-program-art relative block overflow-hidden" data-art={index}>
     <Image fill sizes="(max-width: 640px) 60vw, 270px" alt="" src={profile.portrait}
       style={profile.temporary ? {filter:"grayscale(1) brightness(.68)", transform:"scale(1.3) translateX("+((index%5)-2)*4+"%) scaleX("+(index%2?-1:1)+")"} : undefined} />
     {profile.temporary && <><small>{String(index+1).padStart(2,"0")}</small><b className="nazir-hero-copy">{profile.role}</b></>}
@@ -62,7 +61,7 @@ export function CastGallery({ profiles }: { profiles: CastProfile[] }) {
   }
 
   return <>
-    <div ref={root} className={styles.cast} role="group" aria-label="등장인물"
+    <div ref={root} className="nz-program-cast" role="group" aria-label="등장인물"
       onKeyDown={e=>{
         if(grid && e.key==="Escape") switchView(current);
         if(!grid && ["ArrowLeft","ArrowRight"].includes(e.key)){
@@ -70,15 +69,15 @@ export function CastGallery({ profiles }: { profiles: CastProfile[] }) {
         }
       }}>
       {grid ? <>
-        <button className={styles.toggle} onClick={()=>switchView(current)}>화보로 돌아가기 ↑</button>
-        <div className={styles.grid}>
+        <button className="nz-program-toggle" onClick={()=>switchView(current)}>화보로 돌아가기 ↑</button>
+        <div className="nz-program-grid">
           {roles.map((p,i)=><button key={p.id} onClick={()=>switchView(i)} aria-pressed={i===current}>
             <Artwork profile={p} index={i}/>
             <strong>{p.role}</strong><span>{p.name}</span>
           </button>)}
         </div>
       </> : <>
-        <div data-stage="" tabIndex={0} role="group" aria-label="좌우로 넘기거나 방향키로 배역 선택" className={styles.stage}
+        <div data-stage="" tabIndex={0} role="group" aria-label="좌우로 넘기거나 방향키로 배역 선택" className="nz-program-stage"
           onPointerDown={e=>{
             if(!e.isPrimary || e.button!==0) return;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -99,33 +98,33 @@ export function CastGallery({ profiles }: { profiles: CastProfile[] }) {
             const step=wrap(i-current+Math.floor(count/2))-Math.floor(count/2);
             if(Math.abs(step)>2) return null;
             const distance=Math.min(1,Math.abs(step+offset/240));
-            return <div key={p.id} className={styles.slide} aria-hidden style={{
+            return <div key={p.id} className="nz-program-slide" aria-hidden style={{
               transform:"translateX(calc("+step*108+"% + "+offset+"px)) scale("+(1-distance*.12)+")",
               opacity:1-distance*.57, transition:offset?"none":undefined
             }}><Artwork profile={p} index={i}/></div>;
           })}
         </div>
-        <div aria-live="polite" className={styles.bio}>
+        <div aria-live="polite" className="nz-program-bio">
           <div key={active.id}>
             <h3 className="nazir-hero-copy">{active.role}</h3>
             <p>{active.name}</p>
             {active.description && <p>{active.description}</p>}
           </div>
         </div>
-        <div className={styles.controls}>
+        <div className="nz-program-controls">
           <button aria-label="이전 배역" onClick={()=>select(wrap(current-1))}>←</button>
           <span>{String(current+1).padStart(2,"0")}</span>
           <i><b style={{width:100/count+"%",transform:"translateX("+current*100+"%)"}}/></i>
           <span>{count}</span>
           <button aria-label="다음 배역" onClick={()=>select(wrap(current+1))}>→</button>
         </div>
-        <button className={styles.toggle} onClick={()=>switchView(current)}>
+        <button className="nz-program-toggle" onClick={()=>switchView(current)}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>
           전체 배역 보기
         </button>
       </>}
     </div>
-    <section className={styles.ensemble}>
+    <section className="nz-program-ensemble">
       <h3 className="nazir-hero-copy">Ensemble</h3>
       <ul>{ensemble.map(p=><li key={p.id}>{!p.temporary && <Image src={p.portrait} alt="" width={72} height={96}/>}{p.name}</li>)}</ul>
     </section>

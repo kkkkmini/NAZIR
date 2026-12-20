@@ -1,10 +1,9 @@
 import { directorLetter, praysoundSlides } from "@/content/nazir-assets";
 import { praysoundIntro, productionTimeline } from "@/content/nazir-programme";
 import { ProgrammeGallery } from "./programme-gallery";
-import styles from "./programme.module.css";
 
 export function ProductionStories() {
-  return <div className={styles.stories}>
+  return <div className="nz-program-stories">
     <div className="lg:col-start-2 lg:row-start-1 min-w-0">
       <ProgrammeGallery title="Praysound 이야기" slides={praysoundSlides} />
     </div>
@@ -20,7 +19,7 @@ export function ProductionStories() {
 }
 
 export function Letter() {
-  return <section className={styles.letter} aria-label="리더의 편지">
+  return <section className="nz-program-letter" aria-label="리더의 편지">
     <p>리더의 편지</p>
     <h2 className="nazir-hero-copy">사명을 지닌 모든 분들께</h2>
     <p>사랑하는 당신께 ‘PRAY SOUND’의<br/>뮤지컬 [나지르]를 소개합니다.</p>
