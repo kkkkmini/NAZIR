@@ -212,10 +212,10 @@ body:has(.nz-sheet[open]){overflow:hidden}
 
 .nz-music{max-width:60rem;margin:auto;scroll-margin:4rem}
 .nz-music button,.nz-mini button,.nz-sheet button:not(:disabled){cursor:pointer}
-.nz-trackbar{display:grid;grid-template-columns:repeat(3,1fr);position:relative;margin:0 auto 18px;max-width:30rem;border-bottom:1px solid #e5e5e8}
+.nz-trackbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:relative;margin:0 auto 18px;max-width:30rem;border-bottom:1px solid #e5e5e8}
 .nz-trackbar button{min-height:46px;font-size:clamp(13px,3.6vw,16px);color:#696970}
 .nz-trackbar button[aria-pressed=true]{font-weight:700;color:#141415}
-.nz-trackbar span{position:absolute;bottom:-1px;width:33.333%;height:2px;background:#181819;transition:transform .32s ease}
+.nz-trackbar span{position:absolute;bottom:-1px;width:25%;height:2px;background:#181819;transition:transform .32s ease}
 .nz-cover{position:relative;isolation:isolate;overflow:hidden;background:#0d0d0f;color:white;aspect-ratio:3.1}
 .nz-film{position:absolute;inset:0 0 0 25%;background:url(/nazir/brand/c2-stage-poster.jpeg) center 22%/cover;filter:grayscale(1);transition:transform 30s linear;animation:nz-dissolve .45s ease}
 .nz-cover[data-song="1"] .nz-film{background-image:url(/nazir/cast-lighting-preview.webp);background-position:50% 25%;scale:-1 1}
@@ -262,3 +262,5 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-eq i:last-child{animation-delay:-.4s}
 .nz-eq[data-playing=false] i{animation-play-state:paused}
 @keyframes nz-eq{to{transform:scaleY(.25)}}
+
+.nz-trackbar button{padding:5px 3px;font-size:clamp(11px,3.1vw,14px);word-break:keep-all;line-height:1.3}
