@@ -98,7 +98,6 @@ export function AdminAccounts() {
                 <th>이름</th>
                 <th>이메일</th>
                 <th>역할</th>
-                <th>MFA</th>
                 <th>상태</th>
                 <th>최근 로그인</th>
               </tr>
@@ -113,7 +112,6 @@ export function AdminAccounts() {
                   <td data-label="역할">
                     <Badge tone={a.role === "SUPER_ADMIN" ? "purple" : "blue"}>{ROLE_LABEL[a.role]}</Badge>
                   </td>
-                  <td data-label="MFA">{a.mfaEnrolled ? <Badge tone="green">등록</Badge> : <Badge tone="amber">미등록</Badge>}</td>
                   <td data-label="상태">{a.active ? "사용 중" : <span className="muted">비활성</span>}</td>
                   <td data-label="최근 로그인">{formatDateTime(a.lastLoginAt)}</td>
                 </tr>

@@ -9,18 +9,18 @@ import { getRateLimit } from '../rate-limit/app-deps';
 import { resolveClientIp } from '../rate-limit/client-ip';
 import { AppError } from '../lib/errors';
 import type { AdminRouteDeps } from './auth-route';
-import { parseMfaKey } from './mfa-secret';
+import { parseEmailOtpKey } from './email-otp-key';
 import type { AccountControlLimit } from './account-control';
 
 export function adminRouteDeps(request: Request): AdminRouteDeps & AccountControlLimit {
-  const raw=(operationalEnvironment(process.env)!=='production'||protectedPhase1QaAllowed(process.env))?process.env.NAZIR_ADMIN_MFA_KEY:undefined;
+  const raw=(operationalEnvironment(process.env)!=='production'||protectedPhase1QaAllowed(process.env))?(process.env.NAZIR_ADMIN_EMAIL_OTP_KEY??process.env.NAZIR_ADMIN_MFA_KEY):undefined;
   let mfaKey:Buffer|undefined;
-  if(raw){try{mfaKey=parseMfaKey(raw);}catch{/* Enrolled accounts fail closed on missing/invalid key. */}}
+  if(raw){try{mfaKey=parseEmailOtpKey(raw);}catch{/* Email OTP fails closed on missing/invalid key. */}}
   return {
     mfaKey,
     security:getAdminSecurityConfig,
     tx:prismaTx,
-    // Default-off deployed runtime. Strict MFA is opt-in for isolated integration Preview only.
+    // Default-off deployed runtime; strict email authentication is explicitly configured.
     allowPasswordOnly: resolveAdminAccess(process.env,mfaKey!==undefined),
     limitAccountControl: async adminId => {
       let rate: ReturnType<typeof getRateLimit>;

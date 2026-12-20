@@ -127,10 +127,9 @@ describe("데모 API — 외부 호출 없음·서버 규칙 재현", () => {
     await expect(api.auditLogs({ limit: 10 })).resolves.toMatchObject({ items: expect.any(Array) });
   });
 
-  it("로그인·MFA는 데모에서 지원하지 않는다(실제 인증 흐름을 흉내 내지 않음)", async () => {
+  it("로그인은 데모에서 지원하지 않는다(실제 인증 흐름을 흉내 내지 않음)", async () => {
     const { api } = setup();
-    await expect(api.login({ email: "a@b.c", password: "x" })).rejects.toMatchObject({ code: "DEMO_UNSUPPORTED" });
-    await expect(api.mfaBegin("x")).rejects.toMatchObject({ code: "DEMO_UNSUPPORTED" });
+    await expect(api.login({ email: "a@b.c", emailCode: "123456" })).rejects.toMatchObject({ code: "DEMO_UNSUPPORTED" });
   });
 
   it("운영 현황 집계: 예매율 분모는 판매 개방 좌석, 금액 구분", async () => {

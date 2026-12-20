@@ -202,16 +202,15 @@ it("ordinary authenticated refund settlement requires recorded intake under sett
  await db.query("INSERT INTO outbox_events(event_type,aggregate_type,aggregate_id,aggregate_version,payload,status) VALUES ('ORDER_CREATED','ORDER',$1,1,$2::jsonb,'PENDING')",[f.o.id,JSON.stringify({orderNumber:f.o.order_number,status:"PENDING"})]);
  const obs:CancelObservation={kind:"OBSERVED",provider:"MOCK",paymentKey:f.p.provider_payment_id,merchantRef:f.p.merchant_payment_ref,currency:"KRW",merchantVerified:true,cancels:[{id:cancelId,amount:BigInt(100000),state:"SUCCEEDED"}]};
  const expected={paymentId:f.p.id,cancelId,totalAmount:"100000",executedBy:f.a.id,refundType:"SEAT" as const};
- const password="isolated-seat-refund-test",key=randomBytes(32),secret=randomBytes(20);
- await db.query("UPDATE admins SET password_hash=$2,mfa_secret_encrypted=$3 WHERE id=$1",[f.a.id,await hashAdminPassword(password),encryptMfaSecret(key,f.a.id,secret)]);
- const [{ms}]=(await db.query<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint AS ms")).rows;
- const auth=(await loginAdmin({tx,allowPasswordOnly:true,limitLogin:async()=>{},mfaKey:key},f.a.email,password,null,totpAtCounter(secret,Math.floor(Number(ms)/30000))))!;
+ const password="isolated-seat-refund-test";
+ await db.query("UPDATE admins SET password_hash=$2 WHERE id=$1",[f.a.id,await hashAdminPassword(password)]);
+ const auth=(await loginAdmin({tx,allowPasswordOnly:true,limitLogin:async()=>{}},f.a.email,password,null))!;
+ // Historical session fixture: no authenticator implementation or secret generation.
+ await db.query("UPDATE admins SET mfa_secret_encrypted='retired-credential-fixture' WHERE id=$1",[f.a.id]);
+ await db.query("UPDATE admin_sessions SET mfa_verified_at=clock_timestamp() WHERE id=$1",[auth.admin.sessionId]);
  const provider={provider:"MOCK",lookup:async()=>obs};
  expect(await verifyAndSettleSeatRefund({tx,allowPasswordOnly:true,provider},auth.token,r.id)).toMatchObject({kind:"SETTLED",changed:true,orderStatus:"REFUNDED",releasedSeats:1});
  expect(await tx(q=>completeVerifiedRefund(q,r.id,f.a.id,obs,"BLOCKED",appendSettlementEvent,expected))).toMatchObject({changed:false});
  expect(await state(f)).toMatchObject({seatStatus:"BLOCKED",ticketStatus:"VOID",quota:0,refunded:"100000"});
  expect((await db.query("SELECT id FROM outbox_events WHERE aggregate_id=$1 AND event_type='REFUND_COMPLETED'",[f.o.id])).rowCount).toBe(1);
 });
-import {randomBytes} from "node:crypto";
-import {encryptMfaSecret} from "../../../src/server/admin/mfa-secret";
-import {totpAtCounter} from "../../../src/server/admin/totp";

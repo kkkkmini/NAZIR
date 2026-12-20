@@ -138,7 +138,7 @@ export function createAdminClient(deps: ClientDeps) {
       if (stillSignedIn) {
         // 세션은 살아 있는데 이 작업만 거부됨 = MFA 인증 세션이 필요한 작업(서버가 401로 응답).
         deps.onSessionEvent?.("mfa-required");
-        throw new AdminApiError(401, "MFA_SESSION_REQUIRED", "MFA 인증으로 로그인한 세션에서만 사용할 수 있는 기능입니다.");
+        throw new AdminApiError(401, "MFA_SESSION_REQUIRED", "현재 세션에는 해당 작업을 수행할 권한이 없습니다.");
       }
       deps.onSessionEvent?.("expired");
     }

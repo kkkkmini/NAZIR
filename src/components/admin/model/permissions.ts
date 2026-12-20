@@ -55,8 +55,3 @@ export function can(role: AdminRole | null | undefined, capability: Capability):
 
 export const ROLE_LABEL: Record<AdminRole, string> = { STAFF: "운영 담당자", SUPER_ADMIN: "최고 관리자" };
 
-/**
- * 서버가 MFA 인증 세션(mfa_verified_at)을 추가로 요구하는 작업.
- * 비밀번호만으로 로그인한 로컬 개발 세션에서는 서버가 401을 돌려준다.
- */
-export const MFA_SESSION_FEATURES = ["모니터링 조회", "환불 접수·미사용 확인", "개인정보 원문 열람", "관리자 계정 제어"] as const;

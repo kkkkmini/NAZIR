@@ -75,7 +75,7 @@ export function PiiValue({ orderId, field, masked }: { orderId: string; field: "
                 </option>
               ))}
             </Select>
-            <span className="adm-hint">원문은 1분 뒤 자동으로 다시 가려집니다. MFA로 로그인한 세션에서만 열람할 수 있습니다.</span>
+            <span className="adm-hint">원문은 1분 뒤 자동으로 다시 가려집니다. 승인된 권한이 있는 세션에서만 열람할 수 있습니다.</span>
           </div>
         </ConfirmDialog>
       )}

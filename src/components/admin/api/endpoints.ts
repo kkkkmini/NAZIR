@@ -10,7 +10,6 @@ import type {
   CatalogSession,
   CatalogShow,
   DeadOutboxRow,
-  MfaBegin,
   MonitoringData,
   OrderDetail,
   OrderRow,
@@ -74,13 +73,10 @@ const enc = encodeURIComponent;
 export function adminApi(c: AdminClient = adminClient()) {
   return {
     me: () => c.me(),
-    login: (input: { email: string; password: string; mfaCode?: string } | { email: string; emailCode: string }) =>
+    login: (input: { email: string; emailCode: string }) =>
       c.request<{ id: string; name: string; role: string }>("/admin/auth/login", { method: "POST", body: input, skipSessionCheck: true }),
     sendEmailCode: (input: { email: string }) => c.request<{sent:true}>("/admin/auth/email-code", { method: "POST", body: input, skipSessionCheck: true }),
     logout: () => c.request<null>("/admin/auth/logout", { method: "POST", body: {}, skipSessionCheck: true }),
-    mfaBegin: (password: string) => c.request<MfaBegin>("/admin/auth/mfa/begin", { method: "POST", body: { password } }),
-    mfaFinish: (input: { password: string; challenge: string; newCode: string; currentCode?: string }) =>
-      c.request<{ enrolled: true; reauthenticationRequired: true }>("/admin/auth/mfa/finish", { method: "POST", body: input }),
 
     orders: ({q,...filters}: OrderListQuery) => q ? c.request<Page<OrderRow>>("/admin/orders",{method:"POST",body:{q,status:filters.status,sessionId:filters.sessionId,limit:filters.limit,offset:filters.offset}}) : c.request<Page<OrderRow>>(`/admin/orders${buildQuery({...filters})}`),
     ticketSales: () => c.request<Pick<OpsSummary, "trend" | "todaySales" | "ticketSales">>("/admin/stats/ticket-sales"),

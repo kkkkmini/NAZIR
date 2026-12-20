@@ -3,7 +3,7 @@
  * 읽고 바꾼다. fetch를 호출하지 않으므로 실제 서버·DB·PG·이메일·Sheets에 아무 요청도 가지 않는다(단위 테스트로 확인).
  *
  * 변경 규칙은 실서버의 판단 조건(좌석 차단/해제, 환불 상태 전이, 권한)을 따라 흉내 낸다 — 화면이 거부 안내까지 검수되도록.
- * 실서버와 다른 점(데모 전용): 좌석 응답의 reserve 표시 필드, 운영 목표 기능(ops: 집계·검색·직접 환불·좌석 이동 등), MFA 등록·로그인 미지원.
+ * 실서버와 다른 점(데모 전용): 좌석 응답의 reserve 표시 필드, 운영 목표 기능(ops: 집계·검색·직접 환불·좌석 이동 등), 실제 로그인 미지원.
  */
 import { AdminApiError, type AdminMe } from "../api/client";
 import type { AccountControlReason, AdminApi, AuditQuery, ByOrderQuery, CaseListQuery, OrderListQuery, PaymentListQuery, PiiReason, RefundIntakeBody, RefundRequestBody } from "../api/endpoints";
@@ -194,8 +194,8 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
     login: () => Promise.reject(unsupported()),
     sendEmailCode: () => Promise.reject(unsupported()),
     logout: () => wait(() => null),
-    mfaBegin: () => Promise.reject(unsupported()),
-    mfaFinish: () => Promise.reject(unsupported()),
+
+
     ticketSales: () => ops.summary(),
 
     orders: (q: OrderListQuery) =>
