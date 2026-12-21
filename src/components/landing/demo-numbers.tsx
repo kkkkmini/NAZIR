@@ -60,14 +60,14 @@ const cues:Cue[][]=[
 
 function Lyrics({track,time,seek}:{track:number;time:number;seek:(t:number)=>void}){
   const lines=cues[track];
-  const current=lines.reduce((at,[start],i)=>time>=start?i:at,0);
+  const current=lines.reduce((at,[start],i)=>time>=start?i:at,-1);
   return <div className="nz-lyrics" aria-label="미리듣기 가사" role="group">
     {lines.map(([start,line],i)=>{
       const distance=i-current;
       return <button key={i} type="button" aria-hidden={Math.abs(distance)>1} tabIndex={Math.abs(distance)>1?-1:0}
         aria-current={distance===0} aria-label={line+" "+stamp(start)} onClick={()=>seek(start)}
-        style={{transform:"translateY("+distance*100+"%) scale("+(distance===0?1:.78)+")",
-          opacity:distance===0?1:Math.abs(distance)===1 ? .5 : 0,pointerEvents:Math.abs(distance)>1?"none":"auto"}}>{line}</button>;
+        style={{transform:"translateY("+distance*100+"%)",
+          opacity:distance===0?1:Math.abs(distance)===1 ? .46 : 0,pointerEvents:Math.abs(distance)>1?"none":"auto"}}>{line}</button>;
     })}
   </div>;
 }
@@ -171,7 +171,12 @@ export function DemoNumbers(){
     audio.current.currentTime=second;
     setTime(second);
   }
-  const pull=Math.min(1,Math.abs(offset)/115);
+  const progress=Math.min(1,Math.abs(offset));
+  const direction=offset<0?1:-1;
+  const pose=(step:number)=>{
+    const n=Math.max(-2,Math.min(2,step));
+    return {x:n===0?-34:n*143-(Math.abs(n)===2?Math.sign(n)*41:0),scale:n===0?1:Math.abs(n)===1?.74:.65,angle:n===0?0:Math.sign(n)*3,opacity:n===0?1:Math.abs(n)===1?.54:0};
+  };
   const label=playing?"일시정지":"재생";
   const mini=slot&&away&&started;
   return <>
@@ -193,8 +198,7 @@ export function DemoNumbers(){
           if(!e.isPrimary||e.button!==0)return;
           moved.current=false;
           drag.current={x:e.clientX,y:e.clientY,id:e.pointerId,dx:0,start:e.timeStamp};
-          (e.target as HTMLElement).closest("button")?.setPointerCapture(e.pointerId);
-          if(!(e.target as HTMLElement).closest("button"))e.currentTarget.setPointerCapture(e.pointerId);
+
         }}
         onPointerMove={e=>{
           const d=drag.current;
@@ -207,10 +211,12 @@ export function DemoNumbers(){
             e.currentTarget.setPointerCapture(e.pointerId);
           }
           d.dx=x;
-          const limit=e.currentTarget.clientWidth*.38;
-          setOffset(Math.max(-limit,Math.min(limit,x)));
+          const width=e.currentTarget.querySelector(".nz-crate")?.getBoundingClientRect().width||e.currentTarget.clientWidth*.35;
+          const travel=width*(x>0?1.77:1.09);
+          setOffset(Math.max(-1,Math.min(1,x/travel)));
         }}
         onPointerCancel={()=>{drag.current=null;setOffset(0);}}
+        onLostPointerCapture={()=>{drag.current=null;setOffset(0);}}
         onPointerUp={e=>{
           const d=drag.current;
           if(!d||d.id!==e.pointerId)return;
@@ -219,13 +225,16 @@ export function DemoNumbers(){
           if(Math.abs(d.dx)>Math.min(72,e.currentTarget.clientWidth*.14)||
             (Math.abs(d.dx)>22&&e.timeStamp-d.start<240))change(d.dx<0?1:-1);
         }}>
-        <div className="nz-crate" style={{transform:"translateX("+offset*.48+"px)"}}>
+        <div className="nz-crate">
           {[-2,-1,0,1,2].map(step=>{
             const i=wrap(position+step);
             const active=step===0;
+            const a=pose(step),b=pose(step-direction);
+            const mix=(x:number,y:number)=>x+(y-x)*progress;
+            const moving=offset?{transform:`translateX(${mix(a.x,b.x)}%) scale(${mix(a.scale,b.scale)}) rotate(${mix(a.angle,b.angle)}deg)`,opacity:mix(a.opacity,b.opacity),zIndex:active||step===direction?2:1}:undefined;
             return <div key={position+step} className="nz-jacket" data-step={step} data-art={i}
-              aria-hidden={Math.abs(step)>1}>
-              <div className="nz-pocket" style={active&&offset?{transform:"translateX("+(68*(1-pull))+"%)"}:undefined}>
+              style={moving} aria-hidden={Math.abs(step)>1}>
+              <div className="nz-pocket" style={offset?{transform:"translateX("+(active?68*(1-progress):step===direction?68*progress:0)+"%)"}:undefined}>
                 <Disc playing={active&&playing}/>
               </div>
               <button type="button" className="nz-print" tabIndex={Math.abs(step)>1?-1:0}
