@@ -58,7 +58,7 @@ export function parseManualRefundAction(value:unknown){
  if(o.action!=="verify"||keys!=="action,amountWon,orderId,refundId,sentAt,transactionReference"||typeof o.amountWon!=="number"||!Number.isSafeInteger(o.amountWon)||o.amountWon<=0||typeof o.transactionReference!=="string"||typeof o.sentAt!=="string")throw invalid();
  return {action:"verify" as const,orderId,refundId,amountWon:o.amountWon,transactionReference:o.transactionReference,sentAt:o.sentAt};
 }
-type RefundView={id:string;status:string;amountWon:string;createdAt:Date;seatLabels:string[];claimedAt:Date|null;completedAt:Date|null;customerCanceled:boolean;seatsReleased:boolean;hasDestination:boolean};
+type RefundView={id:string;status:string;amountWon:string;originalAmountWon:string;feeWon:string;createdAt:Date;seatLabels:string[];claimedAt:Date|null;completedAt:Date|null;customerCanceled:boolean;seatsReleased:boolean;hasDestination:boolean};
 export async function readManualRefundView(tx:SqlExecutor,orderId:string){
  const [order]=await tx<{status:string;paymentId:string|null}>(`SELECT status,confirmed_payment_id AS "paymentId" FROM orders WHERE id=$1::uuid AND payment_mode='MANUAL_TRANSFER'`,[orderId]);
  if(!order)throw new AppError("NOT_FOUND","계좌이체 주문을 찾을 수 없습니다.");
@@ -66,7 +66,10 @@ export async function readManualRefundView(tx:SqlExecutor,orderId:string){
  WHERE i.order_id=$1::uuid AND t.status='ISSUED' AND ss.status='SOLD' AND ss.sold_order_item_id=i.id
  AND NOT EXISTS(SELECT 1 FROM refund_items ri JOIN refunds r ON r.id=ri.refund_id WHERE ri.order_item_id=i.id AND r.status IN ('REQUESTED','VERIFYING','COMPLETED'))
  ORDER BY s.seat_label,i.id`,[orderId]);
- const refunds=await tx<RefundView>(`SELECT r.id,r.status,r.total_amount::text AS "amountWon",r.created_at AS "createdAt",r.completed_at AS "completedAt",(r.customer_seats_released_at IS NOT NULL AND r.requested_by_admin_id IS NULL) AS "customerCanceled",r.customer_seats_released_at IS NOT NULL AS "seatsReleased",r.refund_destination_encrypted IS NOT NULL AS "hasDestination",
+ const refunds=await tx<RefundView>(`SELECT r.id,r.status,r.total_amount::text AS "amountWon",
+ (SELECT sum(i.price)::text FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id AND i.order_id=ri.order_id WHERE ri.refund_id=r.id) AS "originalAmountWon",
+ (SELECT (sum(i.price)-r.total_amount)::text FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id AND i.order_id=ri.order_id WHERE ri.refund_id=r.id) AS "feeWon",
+ r.created_at AS "createdAt",r.completed_at AS "completedAt",(r.customer_seats_released_at IS NOT NULL AND r.requested_by_admin_id IS NULL) AS "customerCanceled",r.customer_seats_released_at IS NOT NULL AS "seatsReleased",r.refund_destination_encrypted IS NOT NULL AS "hasDestination",
  ARRAY(SELECT s.seat_label FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats s ON s.id=ss.seat_id WHERE ri.refund_id=r.id ORDER BY s.seat_label,i.id) AS "seatLabels",
  (SELECT min(created_at) FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=r.id AND action='MANUAL_REFUND_CLAIMED') AS "claimedAt"
  FROM refunds r WHERE r.order_id=$1::uuid AND r.provider='MANUAL_TRANSFER' AND r.refund_type='SEAT'
