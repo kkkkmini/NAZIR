@@ -7,7 +7,7 @@ import { createRefundRequest } from "../admin/refund-request";
 import { SALES_CUTOFF_SQL } from "../catalog/sales-cutoff";
 import { lockOrderForPayment, lockOrderPayments } from "../payments/tx-common";
 import { lockSeatsSorted } from "./locks";
-import { REFUND_POLICY_VERSION } from "./refund-policy";
+import { calculateActiveRefund, REFUND_POLICY_VERSION } from "./refund-policy";
 
 export const invalidRefund = () => new AppError("VALIDATION_FAILED", "환불 신청 정보를 확인해 주세요.");
 const unavailable = () => new AppError("INVALID_STATE_TRANSITION", "지금은 선택한 좌석을 취소할 수 없습니다. 예매 상태를 다시 확인해 주세요.");
@@ -61,19 +61,21 @@ async function selectedLines(tx: SqlExecutor, orderId: string, subjectId: string
   if (!order.eligible || !order.paymentId) throw unavailable();
   const lines = (await eligibleLines(tx, orderId)).filter(line => ids.includes(line.id));
   if (lines.length !== ids.length) throw unavailable();
-  return { lines, paymentId: order.paymentId, total: lines.reduce((sum, line) => sum + line.price, 0) };
+  return { lines, paymentId: order.paymentId, amounts: calculateActiveRefund(lines) };
 }
 
+// The active full-price policy and original line prices uniquely determine all amounts.
+// Before adding a graduated version, bind the explicit per-line net and fee, not just the policy ID.
 function quoteMessage(orderId: string, subjectId: string, paymentId: string, lines: RefundLine[], expiry: number) {
   return JSON.stringify([orderId, subjectId, paymentId, lines.map(i => [i.id, i.price]), REFUND_POLICY_VERSION, expiry]);
 }
 
 export async function quoteCustomerRefund(tx: SqlExecutor, orderId: string, subjectId: string, ids: string[], keys: Keyring) {
-  const { lines, paymentId, total } = await selectedLines(tx, orderId, subjectId, ids);
+  const { lines, paymentId, amounts } = await selectedLines(tx, orderId, subjectId, ids);
   const [{ now }] = await tx<{ now: Date }>("SELECT clock_timestamp() AS now", []);
   const expires = now.getTime() + QUOTE_TTL_MS;
   const proof = signVersioned(keys, "customer-refund-quote", quoteMessage(orderId, subjectId, paymentId, lines, expires));
-  return { total, fee: 0, expiresAt: new Date(expires).toISOString(), quoteToken: `${expires}:${proof}` };
+  return { total: amounts.total, fee: amounts.fee, feeRate: amounts.feeRate, expiresAt: new Date(expires).toISOString(), quoteToken: `${expires}:${proof}` };
 }
 
 /** Caller authenticates and holds the idempotency record in this transaction. */
@@ -93,7 +95,7 @@ async function releaseImmediateRefund(tx:SqlExecutor,orderId:string,ids:string[]
   if(!order||(actor.kind==="customer"&&order.identitySubjectId!==actor.subjectId))throw missing();
   const subjectId=order.identitySubjectId;
   await lockOrderPayments(tx, orderId);
-  const { lines, paymentId, total } = await selectedLines(tx, orderId, subjectId, ids);
+  const { lines, paymentId, amounts } = await selectedLines(tx, orderId, subjectId, ids);
   const seats = await lockSeatsSorted(tx, lines.map(line => line.seatId));
   if (seats.length !== lines.length || lines.some(line => !seats.some(seat =>
     seat.id === line.seatId && seat.showSessionId === order.showSessionId &&
@@ -119,9 +121,9 @@ async function releaseImmediateRefund(tx:SqlExecutor,orderId:string,ids:string[]
   if(!decision.beforeStart)throw unavailable();
   if(actor.kind==="customer"){
    const [expiry,proof]=actor.quoteToken.split(":");const expires=Number(expiry);
-   if(!Number.isSafeInteger(expires)||decision.now.getTime()>=expires||!verifyVersioned(actor.quoteKeys,"customer-refund-quote",quoteMessage(orderId,subjectId,paymentId,lines,expires),proof))throw new AppError("INVALID_STATE_TRANSITION","환불 금액을 다시 확인해 주세요.");
+   if(!Number.isSafeInteger(expires)||decision.now.getTime()>=expires||!verifyVersioned(actor.quoteKeys,"customer-refund-quote",quoteMessage(orderId,subjectId,paymentId,lines,expires),proof))throw new AppError("INVALID_STATE_TRANSITION","환불 금액을 다시 확인해 주세요.",{reason:"REFUND_QUOTE_EXPIRED_OR_CHANGED"});
   }
-  const refund=await createRefundRequest(tx,orderId,{paymentId,refundType:"SEAT",reason:actor.kind==="customer"?"고객 취소 신청":actor.reason,items:lines.map(line=>({orderItemId:line.id,amount:line.price}))},actor.kind==="admin"?actor.adminId:null,actor.kind==="admin"?"MANUAL_TRANSFER_TEST":"CUSTOMER_TRANSFER");
+  const refund=await createRefundRequest(tx,orderId,{paymentId,refundType:"SEAT",reason:actor.kind==="customer"?"고객 취소 신청":actor.reason,items:amounts.items.map(line=>({orderItemId:line.id,amount:line.amount}))},actor.kind==="admin"?actor.adminId:null,actor.kind==="admin"?"MANUAL_TRANSFER_TEST":"CUSTOMER_TRANSFER");
   const payout=actor.kind==="customer"?actor:actor.payout;
   const encrypted=payout?encryptPii(payout.piiKeys,"refunds.destination",JSON.stringify({refundId:refund.id,...payout.destination})):null;
   const status = decision.sellable ? "AVAILABLE" : "BLOCKED";
@@ -142,5 +144,5 @@ async function releaseImmediateRefund(tx:SqlExecutor,orderId:string,ids:string[]
   const saved = await tx(`UPDATE refunds SET customer_seats_released_at=$2::timestamptz,refund_destination_encrypted=$3
     WHERE id=$1::uuid RETURNING id`, [refund.id, decision.now, encrypted]);
   if (saved.length !== 1) throw unavailable();
-  return { id: refund.id, status: refund.status, amount: total, seatLabels: lines.map(line => line.label) };
+  return { id: refund.id, status: refund.status, amount: amounts.total, fee: amounts.fee, original: amounts.original, seatLabels: lines.map(line => line.label) };
 }
