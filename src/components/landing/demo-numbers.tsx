@@ -82,6 +82,7 @@ export function DemoNumbers(){
   const [started,setStarted]=useState(false);
   const [slot,setSlot]=useState<HTMLElement|null>(null);
   const [position,setPosition]=useState(0);
+  const positionRef=useRef(0);
   const index=wrap(position);
   const drag=useRef<{x:number;y:number;id:number;dx:number;start:number}|null>(null);
   const moved=useRef(false);
@@ -156,11 +157,13 @@ export function DemoNumbers(){
   function change(step:number){
     const node=audio.current!;
     const resume=!node.paused;
-    const next=tracks[wrap(position+step)];
+    const nextPosition=positionRef.current+step;
+    positionRef.current=nextPosition;
+    const next=tracks[wrap(nextPosition)];
     request.current++;
     node.pause();
     node.src=next.src;
-    setPosition(position+step);
+    setPosition(nextPosition);
     setTime(0);
     setDuration(next.duration);
     setError(false);
@@ -198,7 +201,9 @@ export function DemoNumbers(){
           if(!e.isPrimary||e.button!==0)return;
           moved.current=false;
           drag.current={x:e.clientX,y:e.clientY,id:e.pointerId,dx:0,start:e.timeStamp};
-
+          // Keep capture on the original target for the entire gesture. Transferring
+          // implicit touch capture to the collection fires lostpointercapture.
+          if(e.pointerType==="mouse") (e.target as Element).setPointerCapture(e.pointerId);
         }}
         onPointerMove={e=>{
           const d=drag.current;
@@ -208,7 +213,6 @@ export function DemoNumbers(){
             if(Math.max(Math.abs(x),Math.abs(y))<7)return;
             if(Math.abs(y)>Math.abs(x)){drag.current=null;moved.current=true;return;}
             moved.current=true;
-            e.currentTarget.setPointerCapture(e.pointerId);
           }
           d.dx=x;
           const width=e.currentTarget.querySelector(".nz-crate")?.getBoundingClientRect().width||e.currentTarget.clientWidth*.35;
@@ -216,14 +220,15 @@ export function DemoNumbers(){
           setOffset(Math.max(-1,Math.min(1,x/travel)));
         }}
         onPointerCancel={()=>{drag.current=null;setOffset(0);}}
-        onLostPointerCapture={()=>{drag.current=null;setOffset(0);}}
+        onLostPointerCapture={e=>{if(drag.current?.id===e.pointerId){drag.current=null;setOffset(0);}}}
         onPointerUp={e=>{
           const d=drag.current;
           if(!d||d.id!==e.pointerId)return;
           drag.current=null;
           setOffset(0);
-          if(Math.abs(d.dx)>Math.min(72,e.currentTarget.clientWidth*.14)||
-            (Math.abs(d.dx)>22&&e.timeStamp-d.start<240))change(d.dx<0?1:-1);
+          const dx=e.clientX-d.x,dy=e.clientY-d.y;
+          if(Math.abs(dx)>Math.abs(dy)&&(Math.abs(dx)>Math.min(72,e.currentTarget.clientWidth*.14)||
+            (Math.abs(dx)>22&&e.timeStamp-d.start<240))){moved.current=true;change(dx<0?1:-1);}
         }}>
         <div className="nz-crate">
           {[-2,-1,0,1,2].map(step=>{
