@@ -141,6 +141,21 @@ export function DemoNumbers(){
     };
   },[]);
 
+  useEffect(()=>{
+    if(!playing)return;
+    let frame=0;
+    let last=-1;
+    const sync=()=>{
+      const node=audio.current;
+      if(!node)return;
+      const now=node.currentTime;
+      if(Math.abs(now-last)>=.04){last=now;setTime(now);}
+      frame=requestAnimationFrame(sync);
+    };
+    frame=requestAnimationFrame(sync);
+    return ()=>cancelAnimationFrame(frame);
+  },[playing,position]);
+
   function play(){
     const node=audio.current!;
     const id=++request.current;
@@ -187,7 +202,8 @@ export function DemoNumbers(){
       onPlaying={()=>{setPlaying(true);setStarted(true);}}
       onPause={()=>setPlaying(false)} onEnded={()=>{setStarted(false);setPlaying(false);}}
       onLoadedMetadata={e=>{if(Number.isFinite(e.currentTarget.duration))setDuration(e.currentTarget.duration);}}
-      onError={()=>{setPlaying(false);setError(true);}} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)}/>
+      onError={()=>{setPlaying(false);setError(true);}} onTimeUpdate={e=>{if(e.currentTarget.paused)setTime(e.currentTarget.currentTime);}}
+      onSeeked={e=>setTime(e.currentTarget.currentTime)}/>
     <div ref={panel} className="nz-music">
       <div className="nz-collection" role="group" aria-label="넘버 선택" data-drag={!!offset} data-playing={playing}
         onKeyDown={e=>{
