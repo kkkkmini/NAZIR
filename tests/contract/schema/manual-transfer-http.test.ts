@@ -149,7 +149,7 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(overview.seats).toHaveLength(1);
  const selection={orderItemIds:[overview.seats[0].id]};
  const quote=await (await handleCustomerRefund(customerRequest(selection),id,"quote",customerDeps)).json();
- expect(quote).toMatchObject({total:40000,fee:0,quoteToken:expect.any(String)});
+ expect(quote).toMatchObject({total:40000,fee:0,feeRate:0,quoteToken:expect.any(String)});
  const destination={bank:"테스트 은행",accountNumber:"012-345-6789",accountHolder:"테스트 예금주",reason:"테스트 사유"};
  const submission={...selection,...destination,quoteToken:quote.quoteToken};
  const refundHeaders={"idempotency-key":randomUUID()};
@@ -160,6 +160,9 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(attempts.map(result=>result.status)).toEqual([200,200]);
  const [customerRefund,replay]=await Promise.all(attempts.map(result=>result.json()));
  expect(customerRefund).toEqual(replay);
+ expect(customerRefund).toMatchObject({amount:40000,original:40000,fee:0});
+ const payoutView=await (await handleManualRefund(request(refundPath+"?orderId="+id),deps)).json();
+ expect(payoutView.refunds.find((r:{id:string})=>r.id===customerRefund.id)).toMatchObject({amountWon:"40000",originalAmountWon:"40000",feeWon:"0"});
  expect((await handleCustomerRefund(customerRequest(submission,{"idempotency-key":randomUUID()}),id,"request",customerDeps)).ok).toBe(false);
  const [saved]=await fx.q(`SELECT r.refund_destination_encrypted AS encrypted,r.status,p.refunded_amount::int AS paid,
    s.status AS seat_status,s.sold_order_item_id,t.status AS ticket_status,q.counted_seats,s.id AS seat_id
