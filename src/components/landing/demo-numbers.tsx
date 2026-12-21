@@ -67,7 +67,7 @@ function Lyrics({track,time,seek}:{track:number;time:number;seek:(t:number)=>voi
       return <button key={i} type="button" aria-hidden={Math.abs(distance)>1} tabIndex={Math.abs(distance)>1?-1:0}
         aria-current={distance===0} aria-label={line+" "+stamp(start)} onClick={()=>seek(start)}
         style={{transform:"translateY("+distance*100+"%)",
-          opacity:distance===0?1:Math.abs(distance)===1 ? .46 : 0,pointerEvents:Math.abs(distance)>1?"none":"auto"}}>{line}</button>;
+          opacity:distance===0?1:Math.abs(distance)===1 ? .24 : 0,pointerEvents:Math.abs(distance)>1?"none":"auto"}}>{line}</button>;
     })}
   </div>;
 }

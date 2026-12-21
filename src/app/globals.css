@@ -250,7 +250,7 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-song-name span{font-size:12px;color:#666970;font-variant-numeric:tabular-nums}
 .nz-song-name i{font-style:normal;color:#a6a6a8;margin:0 2px}
 @keyframes nz-title{from{opacity:0;transform:translateY(5px)}}
-.nz-lyrics{position:relative;--lyric-row:52px;height:calc(3 * var(--lyric-row));margin:6px auto 0;overflow:hidden;animation:nz-title .45s ease-out;mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
+.nz-lyrics{position:relative;--lyric-row:38px;height:calc(3 * var(--lyric-row));margin:6px auto 0;overflow:hidden;animation:nz-title .45s ease-out;mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent)}
 .nz-lyrics button{position:absolute;inset:var(--lyric-row) 0 auto;width:100%;height:var(--lyric-row);padding:0 12px;display:grid;place-content:center;text-align:center;font:600 clamp(15px,4.1vw,21px)/1.45 "Maru Buri",serif;letter-spacing:-.025em;transition:opacity .48s ease,transform .56s cubic-bezier(.22,.75,.25,1);overflow-wrap:break-word}
 .nz-mini .nz-disc{width:31px;flex:none;outline:1px solid #ffffff55}
 .nz-mini .nz-disc span{width:65%;background-size:90%}
@@ -263,7 +263,7 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-music p[role=alert]{text-align:center;font-size:13px}
 @media(max-width:639px){
  .nz-collection{--size:41%;margin-inline:-20px;padding-block:6% 8%}
- .nz-lyrics{margin-top:10px;--lyric-row:54px}
+ .nz-lyrics{margin-top:10px;--lyric-row:40px}
 }
 @media(prefers-reduced-motion:reduce){
  .nz-music *,.nz-mini,.nz-mini *{animation:none!important;transition:none!important}
