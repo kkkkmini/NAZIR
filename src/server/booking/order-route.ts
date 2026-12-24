@@ -98,6 +98,7 @@ export async function handleCreateOrder(request: Request, deps: OrderRouteDeps, 
       const {customerName,customerPhone,depositSenderName,policyAcceptance: acceptance,discount: rawDiscount,...booking}=raw as Record<string,unknown>;
       if (!validPolicyAcceptance(acceptance)) throw new AppError("VALIDATION_FAILED", "예매에 필요한 최신 약관 및 개인정보 항목을 확인하고 동의해 주세요.");
       policyAcceptance = acceptance;
+      if (rawDiscount === undefined && process.env.VERCEL_ENV === "production") throw new AppError("VALIDATION_FAILED","최신 예매 화면을 새로고침해 주세요.");
       if (rawDiscount !== undefined) {
         if (!rawDiscount || typeof rawDiscount !== "object" || Array.isArray(rawDiscount)) throw new AppError("VALIDATION_FAILED","할인 정보를 확인해 주세요.");
         const d = rawDiscount as Record<string,unknown>;

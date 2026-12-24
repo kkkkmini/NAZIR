@@ -131,8 +131,9 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     } catch {}
   }
 
+  const quote = quoteLaunchDiscount({ nowMs: now, seatCount: selection?.seats.length ?? 1, requested: discount, evidenceAcknowledged: true });
   async function submit() {
-    if (!selection || submitting.current) return;
+    if (!selection || !now || submitting.current) return;
     const name = draft.name.trim();
     const phone = draft.phone.trim();
     const payer = draft.different ? draft.payer.trim() : name;
@@ -175,7 +176,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
       if (!result?.orderId || result.paymentMode !== "MANUAL_TRANSFER") throw new Error();
       try {
         sessionStorage.removeItem(draftKey(selection.key));
-        sessionStorage.setItem(`nazir.transfer.payer.${result.orderId}`, JSON.stringify({ payer, at: Date.now() }));
+        sessionStorage.setItem(`nazir.transfer.payer.${result.orderId}`, JSON.stringify({ payer, at: now }));
       } catch {}
       clearWishSeats();
       router.replace(transferOrderHref(result.orderId));
@@ -201,7 +202,6 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     {recovery === "retry" && <button className={button} onClick={() => { setNotice(""); setRecovery(null); setAttempt(value => value + 1); }}>좌석 다시 확인</button>}
   </section>;
 
-  const quote = quoteLaunchDiscount({ nowMs: now, seatCount: selection.seats.length, requested: discount, evidenceAcknowledged: true });
   const total = quote.totalAmount;
   return <form className="grid gap-6" noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
     <div className="grid gap-2 border-b border-rule pb-5">
@@ -289,7 +289,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     </fieldset>
     <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm leading-relaxed text-char-2">주문을 생성하면 좌석이 확보되고 10분 입금 시간이 시작됩니다.</p>
     {notice && <p role="alert">{notice}</p>}
-    {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
+    {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || !now || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
     {notice && <Link className="underline" href="/orders">내 예매에서 주문 확인</Link>}
     </div>
     </div>
