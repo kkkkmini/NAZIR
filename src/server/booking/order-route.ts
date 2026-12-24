@@ -24,6 +24,7 @@ import { idempotencyKeyHash, parseIdempotencyKey } from "./idempotency";
 import {parseTransferContact,manualTransferDevEnabled} from "./manual-transfer-customer";
 import {reportTransfer} from "./manual-transfer-report";
 import {normalizeOrderId} from "./order-read-access";
+import { SPECIAL_DISCOUNTS, type SpecialDiscount } from "../../shared/launch-discounts";
 import { validPolicyAcceptance, type PolicyAcceptance } from "../../shared/launch-policy";
 
 export const MAX_ORDER_BODY_BYTES = 4096;
@@ -90,12 +91,20 @@ export async function handleCreateOrder(request: Request, deps: OrderRouteDeps, 
     let transferContact:ReturnType<typeof parseTransferContact>|undefined;
     let body;
     let policyAcceptance: PolicyAcceptance | undefined;
+    let discount: {requested: SpecialDiscount | null; evidenceAcknowledged:boolean; expectedTotal:number} | undefined;
     if(manual){
       if(!manualTransferDevEnabled(process.env))throw new AppError("INVALID_STATE_TRANSITION","계좌이체 예매가 활성화되지 않았습니다.");
       if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new AppError("VALIDATION_FAILED","요청 형식이 올바르지 않습니다.");
-      const {customerName,customerPhone,depositSenderName,policyAcceptance: acceptance,...booking}=raw as Record<string,unknown>;
+      const {customerName,customerPhone,depositSenderName,policyAcceptance: acceptance,discount: rawDiscount,...booking}=raw as Record<string,unknown>;
       if (!validPolicyAcceptance(acceptance)) throw new AppError("VALIDATION_FAILED", "예매에 필요한 최신 약관 및 개인정보 항목을 확인하고 동의해 주세요.");
       policyAcceptance = acceptance;
+      if (rawDiscount === undefined && process.env.VERCEL_ENV === "production") throw new AppError("VALIDATION_FAILED","최신 예매 화면을 새로고침해 주세요.");
+      if (rawDiscount !== undefined) {
+        if (!rawDiscount || typeof rawDiscount !== "object" || Array.isArray(rawDiscount)) throw new AppError("VALIDATION_FAILED","할인 정보를 확인해 주세요.");
+        const d = rawDiscount as Record<string,unknown>;
+        if (Object.keys(d).sort().join(",") !== "evidenceAcknowledged,expectedTotal,requested" || (d.requested !== null && !SPECIAL_DISCOUNTS.includes(d.requested as SpecialDiscount)) || typeof d.evidenceAcknowledged !== "boolean" || typeof d.expectedTotal !== "number" || !Number.isSafeInteger(d.expectedTotal)) throw new AppError("VALIDATION_FAILED","할인 정보를 확인해 주세요.");
+        discount = {requested:d.requested as SpecialDiscount | null,evidenceAcknowledged:d.evidenceAcknowledged,expectedTotal:d.expectedTotal};
+      }
       transferContact=parseTransferContact({customerName,customerPhone,depositSenderName});body=parseCreateOrderBody(booking);
     }else body=parseCreateOrderBody(raw);
 
@@ -106,6 +115,7 @@ export async function handleCreateOrder(request: Request, deps: OrderRouteDeps, 
       request: body,
       transferContact,
       policyAcceptance,
+      discount,
     });
     const cookie = result.access ? serializeHostCookie(result.access.cookieName, result.access.token, result.access.maxAgeSeconds) : undefined;
     return respond(result.body, result.status, {}, cookie);

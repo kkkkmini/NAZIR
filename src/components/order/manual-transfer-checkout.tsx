@@ -14,6 +14,7 @@ import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import type { OrderView } from "@/server/booking/order-read";
 import { saveTransferRecovery, transferOrderHref } from "./transfer-links";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
+import { quoteLaunchDiscount, DISCOUNT_INFO, SPECIAL_DISCOUNTS, PARTNER_CHURCHES, type SpecialDiscount } from "@/shared/launch-discounts";
 import { LAUNCH_POLICY_VERSION, POLICY_ACKNOWLEDGEMENTS } from "@/shared/launch-policy";
 
 const button = "inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-btn-hover disabled:cursor-not-allowed disabled:bg-wash disabled:text-char-3";
@@ -61,6 +62,10 @@ function TransferContact({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [draft, setDraft] = useState(emptyDraft);
+  const [discount,setDiscount] = useState<SpecialDiscount | null>(null);
+  const [evidence,setEvidence] = useState(false);
+  const [now,setNow] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
   const [contactConfirmed, setContactConfirmed] = useState(false);
   const [accepted, setAccepted] = useState({ terms: false, privacy: false, guardian: false });
   const [errors, setErrors] = useState<Partial<Record<"name" | "phone" | "payer", string>>>({});
@@ -126,8 +131,9 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     } catch {}
   }
 
+  const quote = quoteLaunchDiscount({ nowMs: now, seatCount: selection?.seats.length ?? 1, requested: discount, evidenceAcknowledged: true });
   async function submit() {
-    if (!selection || submitting.current) return;
+    if (!selection || !now || submitting.current) return;
     const name = draft.name.trim();
     const phone = draft.phone.trim();
     const payer = draft.different ? draft.payer.trim() : name;
@@ -152,6 +158,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
       document.getElementById("policy-terms")?.focus();
       return;
     }
+    if (discount && !evidence && quote.kind === discount) { setNotice("할인 증빙 안내를 확인해 주세요."); return; }
     submitting.current = true;
     setBusy(true);
     setNotice("");
@@ -164,11 +171,12 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         customerPhone: phone,
         depositSenderName: payer,
         policyAcceptance: { version: LAUNCH_POLICY_VERSION, ...accepted },
+        discount: { requested: discount, evidenceAcknowledged: evidence, expectedTotal: quote.totalAmount },
       }, { "Idempotency-Key": selection.key });
       if (!result?.orderId || result.paymentMode !== "MANUAL_TRANSFER") throw new Error();
       try {
         sessionStorage.removeItem(draftKey(selection.key));
-        sessionStorage.setItem(`nazir.transfer.payer.${result.orderId}`, JSON.stringify({ payer, at: Date.now() }));
+        sessionStorage.setItem(`nazir.transfer.payer.${result.orderId}`, JSON.stringify({ payer, at: now }));
       } catch {}
       clearWishSeats();
       router.replace(transferOrderHref(result.orderId));
@@ -194,7 +202,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     {recovery === "retry" && <button className={button} onClick={() => { setNotice(""); setRecovery(null); setAttempt(value => value + 1); }}>좌석 다시 확인</button>}
   </section>;
 
-  const total = selection.seats.reduce((sum, seat) => sum + seat.price, 0);
+  const total = quote.totalAmount;
   return <form className="grid gap-6" noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
     <div className="grid gap-2 border-b border-rule pb-5">
       <Link className="justify-self-start text-sm text-char-2 underline underline-offset-4" href={seatsHref}>← 좌석 선택</Link>
@@ -238,6 +246,28 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <span>예매자 이름, 휴대전화 번호와 실제 입금자명을 다시 확인했습니다.</span>
       </label>
     </fieldset>
+    <section className="grid gap-3 border-t border-rule pt-5">
+      <h2 className="text-lg font-bold">할인 혜택</h2>
+      {quote.kind === "EARLY_BIRD" || quote.kind === "GROUP" ? <p className="text-sm">{quote.kind === "EARLY_BIRD" ? "얼리버드 할인" : "다인 할인"} 자동 적용 · {formatWon(quote.unitPrice)} / 1매</p> : <>
+        <label className="grid gap-2 text-sm">할인 선택
+          <select className={input} value={discount ?? ""} onChange={e => {setDiscount((e.target.value || null) as SpecialDiscount | null);setEvidence(false);}}>
+            <option value="">일반 예매 · 40,000원</option>
+            {SPECIAL_DISCOUNTS.map(k => <option key={k} value={k}>{DISCOUNT_INFO[k].label} · 25,000원</option>)}
+          </select>
+        </label>
+        {discount && <div className="grid gap-2 bg-wash p-3 text-sm leading-relaxed">
+          <strong>{DISCOUNT_INFO[discount].eligibility}</strong>
+          <p>본인 포함 최대 3매 · 공연 당일 {DISCOUNT_INFO[discount].evidence} 지참</p>
+          {discount === "PARTNER_CHURCH" && <p>{PARTNER_CHURCHES.join(" · ")}</p>}
+          <label className="flex items-start gap-2"><input type="checkbox" checked={evidence} onChange={e=>setEvidence(e.target.checked)}/> 할인 자격 및 현장 증빙 안내를 확인했습니다.</label>
+        </div>}
+      </>}
+      <div className="grid gap-2 border-t border-rule pt-3 text-sm">
+        <div className="flex justify-between"><span>티켓 금액</span><span>{formatWon(quote.regularTotal)}</span></div>
+        <div className="flex justify-between"><span>할인 금액</span><span>−{formatWon(quote.discountAmount)}</span></div>
+        <div className="flex justify-between font-bold"><span>최종 입금 금액</span><span>{formatWon(total)}</span></div>
+      </div>
+    </section>
     <fieldset className="grid gap-3 border-t border-rule pt-4" disabled={busy}>
       <legend className="text-sm font-bold text-char">예매 전 필수 확인</legend>
       <p className="text-xs leading-relaxed text-char-2">내부 검토용 동의이며 실제 판매에 적용되지 않습니다.</p>
@@ -259,7 +289,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     </fieldset>
     <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm leading-relaxed text-char-2">주문을 생성하면 좌석이 확보되고 10분 입금 시간이 시작됩니다.</p>
     {notice && <p role="alert">{notice}</p>}
-    {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
+    {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || !now || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
     {notice && <Link className="underline" href="/orders">내 예매에서 주문 확인</Link>}
     </div>
     </div>

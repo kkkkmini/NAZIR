@@ -257,6 +257,7 @@ model Order {
   refundPolicyVersion   String?   @map("refund_policy_version") @db.VarChar(64) // immutable internal binding; NULL = legacy unknown
   policyAcceptanceVersion String? @map("policy_acceptance_version") @db.VarChar(64) // immutable; QA versions are not actual customer assent
   policyAcceptedAt DateTime? @map("policy_accepted_at") @db.Timestamptz(6)
+  discountKind          String?   @map("discount_kind") @db.VarChar(24)
   totalAmount           BigInt    @map("total_amount") // CHECK >= 0
   currency              String    @default("KRW") @db.Char(3)
   paymentMode           String    @default("PG") @map("payment_mode") @db.VarChar(20)
