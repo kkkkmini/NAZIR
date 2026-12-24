@@ -20,7 +20,13 @@ const button = "inline-flex min-h-12 items-center justify-center rounded-[0.25re
 const outlineButton = "inline-flex min-h-11 items-center justify-center rounded-[0.25rem] border border-rule px-3 text-sm font-medium text-char hover:border-char-3";
 const input = "w-full rounded border border-rule px-3 py-3 aria-invalid:border-red-700";
 const support = "/policies/support";
-const testAccount = "000-0000-0000";
+// Public receiving-account details, configured only for the Production build.
+const bankName = process.env.NEXT_PUBLIC_NAZIR_RECEIVING_BANK;
+const accountNumber = process.env.NEXT_PUBLIC_NAZIR_RECEIVING_ACCOUNT;
+const accountHolder = process.env.NEXT_PUBLIC_NAZIR_RECEIVING_HOLDER;
+const liveAccount = Boolean(bankName?.trim() && accountNumber && /^[0-9-]{8,30}$/.test(accountNumber) && accountHolder?.trim());
+const productionBuild = process.env.NEXT_PUBLIC_VERCEL_ENV === "production";
+const receivingAccount = liveAccount ? accountNumber! : productionBuild ? "" : "000-0000-0000";
 const emptyDraft = { name: "", phone: "", payer: "", different: false };
 type Draft = typeof emptyDraft;
 type TransferOrder = OrderView & { viewer: { purpose: "BOOKING" | "LOOKUP" | "ORDER_ACCESS" } };
@@ -412,7 +418,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
     <section className="grid gap-3 border-t-2 border-char pt-6">
       <h2 className="text-2xl font-bold tracking-[-0.02em] text-char">{title}</h2>
       {stale && pending && !reported && <p role="alert" className="border-l-2 border-char bg-wash px-3 py-3 text-sm">최신 주문 상태를 확인하지 못했습니다. 송금하거나 신고하기 전에 주문 상태를 다시 확인해 주세요.</p>}
-      {deposit && <p className="text-sm leading-relaxed text-char-2">아래 입금 정보를 확인해 주세요. 테스트 환경에서는 실제 송금 없이 입금완료 신고를 진행합니다. 신고만으로 예매가 확정되지는 않습니다.</p>}
+      {deposit && <p className="text-sm leading-relaxed text-char-2">{liveAccount ? "아래 계좌로 정확한 금액을 입금한 후 입금완료를 신고해 주세요." : productionBuild ? "입금 계좌를 확인할 수 없습니다. 송금하지 말고 고객 문의를 이용해 주세요." : "테스트 환경에서는 실제 송금 없이 입금완료 신고를 진행합니다."} 신고만으로 예매가 확정되지는 않습니다.</p>}
       {reported && <div role="status" className="grid gap-2">
         <p className="font-semibold text-char">입금 신고가 접수되었습니다.</p>
         <p className="text-sm leading-relaxed text-char-2">{stale ? "마지막으로 확인한 상태입니다. 연결을 확인한 뒤 현재 상태를 다시 확인해 주세요." : "운영팀이 입금 내역을 확인한 뒤 예매가 확정됩니다. 확인이 끝날 때까지 선택하신 좌석은 보호됩니다."}</p>
@@ -462,12 +468,12 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
       </div>
       <div className="grid gap-1 border-b border-rule pb-4">
         <p className="text-sm text-char-2">입금 계좌</p>
-        <p className="font-semibold">테스트 은행</p>
-        <div className="flex items-center justify-between gap-2"><p className="select-all break-all text-xl font-bold tabular-nums">{testAccount}</p><button type="button" className={outlineButton} aria-label="계좌번호 복사" disabled={stale} onClick={() => void copy(testAccount.replace(/-/g, ""), "계좌번호")}>복사</button></div>
-        <p className="text-sm text-char-2">예금주 나지르 테스트</p>
+        <p className="font-semibold">{liveAccount ? bankName : productionBuild ? "계좌 확인 필요" : "테스트 은행"}</p>
+        <div className="flex items-center justify-between gap-2"><p className="select-all break-all text-xl font-bold tabular-nums">{receivingAccount || "고객 문의"}</p><button type="button" className={outlineButton} aria-label="계좌번호 복사" disabled={stale || !receivingAccount} onClick={() => void copy(receivingAccount.replace(/-/g, ""), "계좌번호")}>복사</button></div>
+        <p className="text-sm text-char-2">{liveAccount ? `예금주 ${accountHolder}` : productionBuild ? "" : "예금주 나지르 테스트"}</p>
       </div>
       {payer && <div className="flex items-center justify-between gap-2 text-sm"><span className="text-char-2">입금자명</span><strong>{payer}</strong></div>}
-      <p className="text-sm font-semibold text-char">가상 계좌 · 실제 송금 금지</p>
+      {!liveAccount && <p className="text-sm font-semibold text-char">{productionBuild ? "계좌 확인 전 실제 송금 금지" : "가상 계좌 · 실제 송금 금지"}</p>}
       <p role="status" className="min-h-5 text-xs text-char-2">{feedback}</p>
     </section>}
     {!deposit && canReport && <section className="grid gap-2 rounded border border-rule p-5">
@@ -477,7 +483,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
       <p className="border-l-2 border-char bg-wash px-3 py-3 text-sm font-medium">새로 송금하지 마세요. 이미 기한 내에 입금하셨다면 지금 신고해 주세요.</p>
     </section>}
     {canReport && <div className="grid gap-2">
-      <p className="text-sm text-char-2">이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다.</p>
+      <p className="text-sm text-char-2">{liveAccount ? "입금 내역을 관리자가 확인한 후 예매가 확정됩니다." : productionBuild ? "이미 입금하셨다면 신고 후 고객 문의를 이용해 주세요." : "이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다."}</p>
       <button className={button} disabled={busy || stale} onClick={report}>{busy ? "처리 중…" : order.viewer.purpose === "BOOKING" ? "입금완료 신고" : "카카오 로그인하고 신고 계속하기"}</button>
     </div>}
     {expired && <div className="grid gap-2">
