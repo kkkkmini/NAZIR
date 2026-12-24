@@ -1,13 +1,13 @@
+import { STANDARD_REFUND_TARIFF } from "@/shared/refund-tariff";
+
 /** Immutable Phase 1 internal rules identifier. Not legal disclosure evidence.
  * Null/unknown historical versions do not authorize fees. Phase 2 must bind approved
  * policy and actual contract delivery prospectively, independently of this marker.
  */
 export const REFUND_POLICY_VERSION="E005_PHASE1_FULL_REFUND_V1";
 
-/** Internal design target only (C_POLICY_CHANGE_20261201 §3.2).
- * Never use this identifier for order creation or public terms before approval.
- */
-export const DRAFT_REFUND_POLICY_VERSION = "E005_DRAFT_GRADUATED_V1";
+/** Approved rate ceiling (2026-12-24), not a live order policy version. */
+export const DRAFT_REFUND_POLICY_VERSION = "E005_STANDARD_GRADUATED_PREVIEW_V1";
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -20,18 +20,12 @@ export function daysBeforePerformanceKst(startsAt: Date, receivedAt: Date): numb
 }
 
 /** Arithmetic preview only, not a determination of a customer's legal entitlement.
- * Same-day zero refund is a review outcome and must never create a zero-value payout.
+ * Statutory and contract exceptions must be evaluated before any future charging.
  */
 export function draftRefundRate(startsAt: Date, receivedAt: Date): number | null {
   const d = daysBeforePerformanceKst(startsAt, receivedAt);
   if (receivedAt.getTime() >= startsAt.getTime()) return null;
-  if (d >= 15) return 0;
-  if (d >= 10) return 10;
-  if (d >= 7) return 20;
-  if (d >= 3) return 40;
-  if (d === 2) return 60;
-  if (d === 1) return 80;
-  return 100;
+  return STANDARD_REFUND_TARIFF.find(tier => d >= tier.minDays)?.feeRate ?? null;
 }
 
 type PricedLine = { id: string; price: number };
