@@ -4,13 +4,13 @@ import { fullFmt, formatWon } from "@/components/booking/format";
 import { nazir } from "@/content/nazir";
 import { transferStatusLabel } from "@/components/order/transfer-status-label";
 import type { OrderListItem, OrderListView } from "@/server/orders/order-list-types";
-import { allOrderTicketsVoid, bookingTab, bookingListHref, bookingDetailHref, bookingTicketHref, bookingRefundHref, canShowRefundAction, displayTickets, orderSeatSummary, selectBookingTab, type BookingTab, type CustomerOrderFilter } from "./customer-order-model";
+import { allOrderTicketsVoid, bookingTab, bookingListHref, bookingDetailHref, bookingTicketHref, displayTickets, orderSeatSummary, selectBookingTab, type BookingTab, type CustomerOrderFilter } from "./customer-order-model";
 
 const tabs: {id:BookingTab;label:string}[]=[{id:"confirmed",label:"관람 예정"},{id:"active",label:"진행 중"},{id:"history",label:"지난 예매"}];
 const primary="inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-4 text-sm font-semibold text-white hover:bg-btn-hover";
 const secondary="inline-flex min-h-11 items-center justify-center rounded-[0.25rem] border border-rule px-4 text-sm font-medium text-char hover:bg-wash";
 
-export function CustomerOrderCards({view,filter,dev,refundEnabled=false}:{view:OrderListView;filter:CustomerOrderFilter;dev:boolean;refundEnabled?:boolean}) {
+export function CustomerOrderCards({view,filter,dev}:{view:OrderListView;filter:CustomerOrderFilter;dev:boolean;refundEnabled?:boolean}) {
   const now=Date.parse(view.serverNow), page=view.page??1;
   const selected=selectBookingTab(filter,view.items,now);
   const matches=view.items.filter(o=>bookingTab(o,now)===selected);
@@ -23,7 +23,7 @@ export function CustomerOrderCards({view,filter,dev,refundEnabled=false}:{view:O
       {tabs.map(t=><Link key={t.id} href={bookingListHref({filter:t.id},dev)} aria-current={selected===t.id?"page":undefined} className={"flex min-h-12 items-center justify-center border-b-2 px-1 text-sm transition-colors "+(selected===t.id?"border-char font-bold text-char":"border-transparent text-char-3 hover:text-char")}>{t.label}</Link>)}
     </nav>
     <div className="flex items-center justify-between text-xs font-medium text-char-3"><span>{label}</span><span>{matches.length}건{view.hasMore||page>1?" (현재 페이지)":""}</span></div>
-    {ordered.length?<ul className="grid gap-3">{ordered.map(o=><li key={o.orderId}><CustomerOrderCard order={o} dev={dev} context={ctx} canRefund={!dev&&refundEnabled&&canShowRefundAction(o,now)}/></li>)}</ul>:<div className="grid justify-items-center gap-3 py-12 text-center">
+    {ordered.length?<ul className="grid gap-3">{ordered.map(o=><li key={o.orderId}><CustomerOrderCard order={o} dev={dev} context={ctx}/></li>)}</ul>:<div className="grid justify-items-center gap-3 py-12 text-center">
       <p className="font-semibold">{!view.items.length&&page===1&&!view.hasMore?"예매 내역이 없어요":"이 페이지에 해당하는 예매가 없어요"}</p>
       <p className="text-sm text-char-2">{view.hasMore||page>1?"다른 페이지에도 예매가 있을 수 있습니다.":!view.items.length?"예매할 때 사용한 카카오 계정인지 확인해 주세요.":"다른 탭에서 예매 내역을 확인해 주세요."}</p>
       {!view.items.length&&page===1&&!view.hasMore&&<Link href="/" className={secondary}>공연 보러 가기</Link>}
@@ -33,7 +33,7 @@ export function CustomerOrderCards({view,filter,dev,refundEnabled=false}:{view:O
   </div>;
 }
 
-function CustomerOrderCard({order,dev,context,canRefund}:{order:OrderListItem;dev:boolean;canRefund:boolean;context:{filter:BookingTab;page:string}}) {
+function CustomerOrderCard({order,dev,context}:{order:OrderListItem;dev:boolean;context:{filter:BookingTab;page:string}}) {
   const href=bookingDetailHref(order.orderId,context);
   const manual=order.paymentMode==="MANUAL_TRANSFER", tickets=displayTickets(order.items), seats=orderSeatSummary(order);
   const voided=order.items.filter(i=>i.ticketStatus==="VOID"), used=tickets.filter(i=>i.ticketStatus==="USED").length;
@@ -57,11 +57,7 @@ function CustomerOrderCard({order,dev,context,canRefund}:{order:OrderListItem;de
       {order.transferPhase==="REPORTED"&&order.status==="PENDING"&&<p className="rounded-sm bg-wash px-3 py-2 text-xs leading-relaxed">입금 내역을 확인하고 있습니다. 다시 송금하지 마세요.</p>}
       {order.transferPhase==="DEPOSIT_OPEN"&&order.status==="PENDING"&&<p className="rounded-sm bg-wash px-3 py-2 text-xs leading-relaxed">입금 기한 내 {formatWon(order.totalAmount)}을 송금하고 입금완료를 신고해 주세요.</p>}
     </div>
-    {canRefund?<div className="mt-3 grid grid-cols-2 gap-2">
-      {canOpen&&<Link className={primary+" col-span-2"} href={bookingTicketHref(order.orderId,{...context,from:"list"})} prefetch={false}>모바일 티켓 보기</Link>}
-      <Link className={secondary} href={href}>예매 상세</Link>
-      <Link className={"inline-flex min-h-11 items-center justify-center rounded-[0.25rem] border border-red-800/30 px-4 text-sm font-medium text-red-800 hover:bg-red-50"} href={bookingRefundHref(order.orderId,context)} prefetch={false}>예매 취소 · 환불</Link>
-    </div>:<div className={"mt-3 grid items-center gap-2 "+(canOpen?"grid-cols-[minmax(0,1fr)_auto]":"")}>
+    {<div className={"mt-3 grid items-center gap-2 "+(canOpen?"grid-cols-[minmax(0,1fr)_auto]":"")}>
       {canOpen&&<Link className={primary} href={bookingTicketHref(order.orderId,{...context,from:"list"})} prefetch={false}>모바일 티켓 보기</Link>}
       <Link className={canOpen?"inline-flex min-h-11 items-center gap-1 whitespace-nowrap px-2 text-sm font-semibold text-char-2 hover:text-char":secondary} href={href}>{action}{canOpen&&<span aria-hidden>›</span>}</Link>
     </div>}
