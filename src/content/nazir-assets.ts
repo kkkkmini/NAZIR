@@ -30,5 +30,11 @@ export const praysoundSlides: ProgrammeSlide[] = [
 }));
 
 // Add the approved portrait path using the cast entry's id.
-export const castPortraits: Partial<Record<string, string>> = {};
+export const castPortraits: Partial<Record<string, string>> = {
+  aaron: "/nazir/cast/aaron.webp",
+  paul: "/nazir/cast/paul.webp",
+  hannah: "/nazir/cast/hannah.webp",
+  nana: "/nazir/cast/nana.webp",
+};
+
 export const castPortraitPlaceholder = "/nazir/cast-lighting-preview.webp";
