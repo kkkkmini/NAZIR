@@ -75,7 +75,7 @@ export default function Home() {
             />
           </picture>
         </section>
-        <section id="hero-booking-bar" className="relative z-10 mx-auto mt-3 mb-3 sm:mt-4 w-full max-w-[64rem] rounded-md border border-rule bg-paper p-4 sm:p-7">
+        <section id="hero-booking-bar" className="relative z-10 mx-auto -mt-8 mb-3 sm:-mt-12 w-full max-w-[64rem] rounded-xl border border-rule bg-paper p-4 sm:p-7">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-xl font-bold tracking-tight text-char sm:text-2xl">티켓 예매</h2>
             <div className="text-lg font-bold tabular-nums text-char sm:text-2xl"><Suspense fallback={null}><LandingPrice /></Suspense></div>
