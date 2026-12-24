@@ -94,7 +94,7 @@ body {
 .nz-program-synopsis p{max-width:34em;line-height:2;font-size:clamp(1rem,1.8vw,1.25rem);text-wrap:pretty}
 .nz-program-synopsis>div{position:relative;margin:2rem calc(-1 * var(--edge));height:clamp(12rem,50vw,25rem)}
 .nz-program-synopsis img,.nz-program-art img{object-fit:cover}
-.nz-program-synopsis img{filter:grayscale(1);object-position:center 23%;transform:scale(1.28);transform-origin:50% 8%}
+.nz-program-synopsis img{object-position:center 23%;transform:scale(1.28);transform-origin:50% 8%}
 @supports (animation-timeline:view()){
  @media(prefers-reduced-motion:no-preference){
  .nz-program-synopsis>div{animation:nz-program-widen linear both;animation-timeline:view();animation-range:entry 0% cover 48%}
