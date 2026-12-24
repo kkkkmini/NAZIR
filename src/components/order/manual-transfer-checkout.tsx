@@ -55,6 +55,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [draft, setDraft] = useState(emptyDraft);
+  const [contactConfirmed, setContactConfirmed] = useState(false);
   const [accepted, setAccepted] = useState({ terms: false, privacy: false, guardian: false });
   const [errors, setErrors] = useState<Partial<Record<"name" | "phone" | "payer", string>>>({});
   const [notice, setNotice] = useState("");
@@ -112,6 +113,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
   function update(value: Partial<Draft>) {
     const next = { ...draft, ...value };
     setDraft(next);
+    setContactConfirmed(false);
     if (!selection) return;
     try {
       sessionStorage.setItem(draftKey(selection.key), JSON.stringify({ draft: next, at: Date.now() }));
@@ -130,6 +132,12 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     setErrors(invalid);
     if (Object.keys(invalid).length) {
       document.getElementById(`transfer-${Object.keys(invalid)[0]}`)?.focus();
+      return;
+    }
+
+    if (!contactConfirmed) {
+      setNotice("예매자 이름, 휴대전화 번호와 입금자명을 다시 확인해 주세요.");
+      document.getElementById("contact-confirmed")?.focus();
       return;
     }
 
@@ -197,6 +205,10 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     </aside>
     <div className="grid min-w-0 gap-4 md:order-1">
     <fieldset className="grid gap-4" disabled={busy}>
+      <div className="grid gap-1 rounded-sm border border-red-200 bg-red-50 px-3 py-3 text-sm leading-relaxed text-red-900">
+        <strong>예매자 정보를 정확하게 입력해 주세요.</strong>
+        <p>이름과 휴대전화 번호는 별도로 본인 확인하지 않습니다. 정보가 잘못되면 예매 확인 및 공연 관련 안내에 어려움이 생길 수 있습니다. 입금자명은 실제 송금에 사용할 이름과 일치해야 합니다.</p>
+      </div>
       <div className="grid gap-1">
         <label htmlFor="transfer-name">예매자 이름</label>
         <input id="transfer-name" className={input} required autoComplete="name" maxLength={100} value={draft.name} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "transfer-name-error" : undefined} onChange={event => update({ name: event.target.value })} />
@@ -215,6 +227,10 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <input id="transfer-payer" className={input} required maxLength={100} value={draft.payer} aria-invalid={Boolean(errors.payer)} aria-describedby={errors.payer ? "transfer-payer-error" : undefined} onChange={event => update({ payer: event.target.value })} />
         {errors.payer && <p id="transfer-payer-error" role="alert">{errors.payer}</p>}
       </div>}
+      <label className="flex items-start gap-3 rounded-sm border border-red-200 px-3 py-3 text-sm font-medium leading-relaxed text-red-900">
+        <input id="contact-confirmed" type="checkbox" required checked={contactConfirmed} className="mt-0.5 size-5 shrink-0 accent-red-800" onChange={event=>setContactConfirmed(event.target.checked)}/>
+        <span>예매자 이름, 휴대전화 번호와 실제 입금자명을 다시 확인했습니다.</span>
+      </label>
     </fieldset>
     <fieldset className="grid gap-3 border-t border-rule pt-4" disabled={busy}>
       <legend className="text-sm font-bold text-char">예매 전 필수 확인</legend>
@@ -235,7 +251,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         {key === "guardian" && <p className="pl-8 text-xs text-char-2">만 14세 미만 관객은 법정대리인이 본인의 계정과 연락처로 예매해 주세요.</p>}
       </div>)}
     </fieldset>
-    <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm leading-relaxed text-char-2">주문을 생성하면 좌석이 확보되고 10분 입금 시간이 시작됩니다. 테스트용 가상 이름과 번호를 입력해 주세요.</p>
+    <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm leading-relaxed text-char-2">주문을 생성하면 좌석이 확보되고 10분 입금 시간이 시작됩니다.</p>
     {notice && <p role="alert">{notice}</p>}
     {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
     {notice && <Link className="underline" href="/orders">내 예매에서 주문 확인</Link>}
