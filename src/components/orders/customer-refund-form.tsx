@@ -31,6 +31,7 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
   const [account, setAccount] = useState(initialAccount);
   const [bankChoice, setBankChoice] = useState("");
   const [quote, setQuote] = useState<Quote|null>(null);
+  const [accountConfirmed, setAccountConfirmed] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -60,7 +61,7 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
     if(!selected.length)return;
     void run(async()=>{
       const result=await apiPost<Quote>(path+"/refund-quote",{orderItemIds:selected});
-      setQuote(result);setConfirmed(false);setAttempted(false);requestKey.current=crypto.randomUUID();move(2);
+      setQuote(result);setAccountConfirmed(false);setConfirmed(false);setAttempted(false);requestKey.current=crypto.randomUUID();move(2);
     });
   }
   function accountNext(event:FormEvent) {
@@ -68,10 +69,10 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
     if(!quote||busy)return;
     if(!account.bank.trim()||!account.accountHolder.trim()||!/^\d{6,20}$/.test(account.accountNumber.replace(/[ -]/g,""))){setError("은행, 계좌번호, 예금주를 확인해 주세요.");return;}
     if(Date.parse(quote.expiresAt)<=Date.now()){checkAmount();return;}
-    setConfirmed(false);move(3);
+    setAccountConfirmed(false);setConfirmed(false);move(3);
   }
   function submit() {
-    if(!quote||!confirmed||!requestKey.current||lock.current)return;
+    if(!quote||!confirmed||!accountConfirmed||!requestKey.current||lock.current)return;
     const key=requestKey.current;
     setAttempted(true);
     void run(async()=>{
@@ -123,6 +124,10 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
         </>}
         {step===2&&quote&&<><section className="grid gap-1"><p className="text-sm text-char-3">환불 예정 금액</p><h2 className="text-3xl font-bold tracking-tight tabular-nums">{formatWon(quote.total)}</h2><dl className="mt-2"><Row label={`취소 티켓 ${chosen.length}매`}>{formatWon(quote.total+quote.fee)}</Row><Row label={quote.feeRate===undefined?"취소 수수료":`취소 수수료 (${quote.feeRate}%)`}>{formatWon(quote.fee)}</Row></dl><Link href="/refund-policy" className="text-xs text-char-3 underline underline-offset-4">취소·환불 규정</Link></section>
           <form id="refund-account-form" onSubmit={accountNext} autoComplete="off" className="grid gap-4"><h3 className="text-base font-bold">환불받을 계좌</h3>
+            <div className="grid gap-1 rounded-sm border border-red-200 bg-red-50 px-3 py-3 text-sm leading-relaxed text-red-900">
+              <strong>환불 계좌 정보를 정확하게 입력해 주세요.</strong>
+              <p>은행, 계좌번호, 예금주의 일치 여부를 자동으로 확인할 수 없습니다. 잘못 입력하면 환불이 지연되거나 잘못된 계좌로 송금될 수 있습니다.</p>
+            </div>
             <label className="text-sm font-semibold">은행<select className={input} required value={bankChoice} onChange={e=>{setBankChoice(e.target.value);setAccount(a=>({...a,bank:e.target.value==="기타"?"":e.target.value}));}}><option value="">은행을 선택하세요</option>{banks.map(b=><option key={b}>{b}</option>)}</select></label>
             {bankChoice==="기타"&&<label className="text-sm font-semibold">은행명<input className={input} required maxLength={40} value={account.bank} onChange={e=>setAccount(a=>({...a,bank:e.target.value}))}/></label>}
             <label className="text-sm font-semibold">계좌번호<input className={input} required inputMode="numeric" maxLength={30} placeholder="계좌번호 입력" value={account.accountNumber} onChange={e=>setAccount(a=>({...a,accountNumber:e.target.value}))}/></label>
@@ -130,8 +135,9 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
           </form>
         </>}
         {step===3&&quote&&<><div className="grid gap-2"><h2 className="text-2xl font-bold tracking-tight">예매를 취소할까요?</h2><p className="text-sm text-char-3">신청하면 선택한 티켓은 즉시 취소됩니다.</p></div>
-          <dl className="rounded-sm border border-rule px-4"><Row label="취소 좌석">{labels} · {chosen.length}매</Row><Row label="기존 결제 금액">{formatWon(quote.total+quote.fee)}</Row><Row label={quote.feeRate===undefined?"취소 수수료":`취소 수수료 (${quote.feeRate}%)`}>{formatWon(quote.fee)}</Row><Row label="환불 예정 금액">{formatWon(quote.total)}</Row><Row label="환불 계좌">{account.bank} · •••• {account.accountNumber.replace(/\D/g,"").slice(-4)}<br/>{account.accountHolder}</Row></dl>
+          <dl className="rounded-sm border border-rule px-4"><Row label="취소 좌석">{labels} · {chosen.length}매</Row><Row label="기존 결제 금액">{formatWon(quote.total+quote.fee)}</Row><Row label={quote.feeRate===undefined?"취소 수수료":`취소 수수료 (${quote.feeRate}%)`}>{formatWon(quote.fee)}</Row><Row label="환불 예정 금액">{formatWon(quote.total)}</Row><Row label="환불 계좌">{account.bank}<br/>{account.accountNumber.replace(/[^0-9]/g,"")}<br/>{account.accountHolder}</Row></dl>
           <div className="grid gap-1 rounded-sm bg-wash p-4 text-sm"><strong className="text-red-800">취소한 티켓은 복구할 수 없습니다.</strong><p className="text-char-2">환불 접수일로부터 3영업일 이내 제작진이 직접 송금합니다.</p></div>
+          <label className="flex items-start gap-3 rounded-sm border border-red-200 bg-red-50 px-3 py-3 text-sm font-medium leading-relaxed text-red-900"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-red-800" checked={accountConfirmed} disabled={busy||attempted} onChange={e=>setAccountConfirmed(e.target.checked)}/>은행, 계좌번호 전체와 예금주를 다시 확인했습니다.</label>
           <label className="flex items-start gap-3 text-sm leading-relaxed"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-char" checked={confirmed} disabled={busy||attempted} onChange={e=>setConfirmed(e.target.checked)}/>취소 내용과 환불 금액을 확인했습니다.</label>
           {!attempted&&<button type="button" onClick={checkAmount} disabled={busy} className="justify-self-start text-xs text-char-3 underline underline-offset-4">환불 금액 다시 확인</button>}
           {attempted&&error&&<p className="text-xs text-char-3">응답이 확인되지 않았습니다. 같은 요청으로 다시 시도하거나 예매 상세에서 최신 환불 내역을 확인해 주세요.</p>}
@@ -139,7 +145,7 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
       </>}
     </main>
     {!receipt&&overview&&overview.seats.length>0&&<div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-paper pb-[env(safe-area-inset-bottom,0px)]"><div className="mx-auto max-w-[35rem] px-5 py-3 sm:px-8">
-      {step===1?<button type="button" disabled={!selected.length||busy} onClick={checkAmount} className={primary}>{busy?"확인 중…":"환불 금액 확인"}</button>:step===2?<button type="submit" form="refund-account-form" disabled={busy} className={primary}>{busy?"확인 중…":"다음"}</button>:<button type="button" disabled={!confirmed||busy} onClick={submit} className="min-h-12 w-full rounded-[0.25rem] bg-red-800 px-4 text-sm font-semibold text-white hover:bg-red-900 disabled:bg-wash disabled:text-char-3">{busy?"접수 중…":attempted?"같은 요청 다시 확인":"취소 확정 및 환불 신청"}</button>}
+      {step===1?<button type="button" disabled={!selected.length||busy} onClick={checkAmount} className={primary}>{busy?"확인 중…":"환불 금액 확인"}</button>:step===2?<button type="submit" form="refund-account-form" disabled={busy} className={primary}>{busy?"확인 중…":"다음"}</button>:<button type="button" disabled={!confirmed||!accountConfirmed||busy} onClick={submit} className="min-h-12 w-full rounded-[0.25rem] bg-red-800 px-4 text-sm font-semibold text-white hover:bg-red-900 disabled:bg-wash disabled:text-char-3">{busy?"접수 중…":attempted?"같은 요청 다시 확인":"취소 확정 및 환불 신청"}</button>}
     </div></div>}
   </>;
 }
