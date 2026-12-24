@@ -13,7 +13,7 @@ type Quote = { total: number; fee: number; feeRate?: number; expiresAt: string; 
 const initialAccount = { bank: "", accountNumber: "", accountHolder: "", reason: "" };
 const primary = "flex min-h-12 w-full items-center justify-center rounded-[0.25rem] bg-btn px-4 text-sm font-semibold text-white hover:bg-btn-hover disabled:cursor-not-allowed disabled:bg-wash disabled:text-char-3";
 const input = "mt-1.5 block min-h-12 w-full rounded-[0.25rem] border border-rule bg-paper px-3 text-base focus:border-char focus:outline-none focus:ring-1 focus:ring-char";
-const statuses: Record<string, string> = { REQUESTED: "환불 접수", VERIFYING: "환불 처리 중", COMPLETED: "환불 송금 완료" };
+const statuses: Record<string, string> = { REQUESTED: "환불 대기 중", VERIFYING: "환불 대기 중", COMPLETED: "환불 송금 완료" };
 const banks = ["국민은행", "신한은행", "우리은행", "하나은행", "농협은행", "카카오뱅크", "토스뱅크", "케이뱅크", "기업은행", "SC제일은행", "수협은행", "우체국", "새마을금고", "신협", "부산은행", "경남은행", "광주은행", "전북은행", "제주은행", "iM뱅크", "산림조합", "기타"];
 function Row({label, children}:{label:string;children:React.ReactNode}) {
   return <div className="flex items-start justify-between gap-4 border-b border-rule py-3 last:border-0"><dt className="min-w-0 break-words text-sm text-char-3">{label}</dt><dd className="min-w-0 break-words text-right text-sm font-semibold tabular-nums">{children}</dd></div>;
@@ -104,7 +104,7 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
     </header>
     <main className="mx-auto flex w-full max-w-[35rem] flex-1 flex-col gap-6 px-5 py-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] sm:px-8 md:py-9">
       {receipt?<section className="grid gap-5">
-        <div className="grid gap-2"><span className="grid size-11 place-items-center rounded-full bg-wash text-xl" aria-hidden>✓</span><h2 className="text-2xl font-bold tracking-tight">환불 신청이 접수되었습니다.</h2><p className="text-sm leading-relaxed text-char-2">선택한 티켓은 취소되었습니다. 제작진이 신청 접수일로부터 3영업일 이내 환불 계좌로 송금합니다.</p></div>
+        <div className="grid gap-2"><span className="grid size-11 place-items-center rounded-full bg-wash text-xl" aria-hidden>✓</span><h2 className="text-2xl font-bold tracking-tight">환불 신청이 접수되었습니다.</h2><p className="font-semibold">{statuses[receipt.status] ?? "환불 대기 중"}</p><p className="text-sm leading-relaxed text-char-2">선택한 티켓은 취소되었습니다. 제작진이 신청 접수일로부터 3영업일 이내 환불 계좌로 송금합니다.</p></div>
         <dl className="rounded-sm border border-rule px-4"><Row label="취소 좌석">{receipt.seatLabels.join(" · ")} · {receipt.seatLabels.length}매</Row>{receipt.original!==undefined&&receipt.fee!==undefined&&<><Row label="기존 결제 금액">{formatWon(receipt.original)}</Row><Row label="취소 수수료">{formatWon(receipt.fee)}</Row></>}<Row label="환불 예정 금액">{formatWon(receipt.amount)}</Row><Row label="진행 상태">{statuses[receipt.status]??"환불 접수"}</Row></dl>
         <p className="text-sm text-char-3">내 예매에서 환불 진행 상태를 확인할 수 있습니다.</p>
         <Link href={detailHref} prefetch={false} className={primary} onClick={()=>{setReceipt(null);setOverview(null);setSelected([]);setAttempted(false);setStep(1);setReload(v=>v+1);}}>예매 상세로 돌아가기</Link>

@@ -1,3 +1,4 @@
+import { refundLabel } from "./customer-order-model";
 import Link from "next/link";
 import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { OrderItemsTable } from "@/components/order/order-items-table";
@@ -25,7 +26,7 @@ export function OrderDetail({ order, dev, listHref, live = false, context = {} }
   }
   if (order.paymentMode === "MANUAL_TRANSFER" && (order.status === "REFUNDED" || allOrderTicketsVoid(order.items))) {
     return <div className="flex flex-col gap-4">
-      <h2 className="text-lg font-bold">예매 취소</h2>
+      <h2 className="text-lg font-bold">{refundLabel(order) ?? "예매 취소"}</h2>
       <p className="text-sm text-char-2">모든 티켓이 취소되었습니다. 환불 진행 상태는 취소 · 환불 내역에서 확인할 수 있습니다.</p>
       <BackToList href={listHref} />
     </div>;

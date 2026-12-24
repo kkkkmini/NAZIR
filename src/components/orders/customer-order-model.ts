@@ -28,6 +28,7 @@ export function canShowRefundAction(order: OrderListItem, now: number): boolean 
     Date.parse(order.session.startsAt) > now && order.items.some(item => item.ticketStatus === "ISSUED");
 }
 export function orderSeatSummary(order: OrderListItem): Item[] {
+  if(order.status==="REFUNDED" || order.status==="CANCELED") return [];
   if(order.status==="PAID"&&order.paymentMode==="MANUAL_TRANSFER") return order.items.filter(i=>i.ticketStatus==="ISSUED"||i.ticketStatus==="USED");
   return order.items;
 }
@@ -95,4 +96,20 @@ export function mobileTicketNumber(orderNumber: string, originalItems: readonly 
   const ids = [...new Set(originalItems.map(item => item.seatId))].sort();
   const index = ids.indexOf(ticket.seatId);
   return index >= 0 ? orderNumber + "-" + String(index + 1).padStart(2, "0") : (ticket.ticketNumber ?? orderNumber);
+}
+
+export function refundLabel(order: OrderListItem): string | null {
+  if (order.status === "REFUNDED") return "환불 완료";
+  if (order.paymentMode !== "MANUAL_TRANSFER" || order.status !== "PAID") return null;
+  const canceled = order.items.filter(item => item.ticketStatus === "VOID");
+  if (!canceled.length) return null;
+  const pending = canceled.filter(i => i.refundStatus === "REQUESTED" || i.refundStatus === "VERIFYING").length;
+  const completed = canceled.filter(i => i.refundStatus === "COMPLETED").length;
+  const parts = [];
+  if (pending) parts.push(pending + "매 환불 대기 중");
+  if (completed) parts.push(completed + "매 환불 완료");
+  if (!allOrderTicketsVoid(order.items)) return ["예매 확정", ...parts].join(" · ");
+  if (pending === canceled.length) return "환불 대기 중";
+  if (completed === canceled.length) return "환불 완료";
+  return parts.join(" · ") || "예매 취소";
 }
