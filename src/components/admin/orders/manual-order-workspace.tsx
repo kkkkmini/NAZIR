@@ -1,4 +1,5 @@
 "use client";
+import { DISCOUNT_INFO } from "@/shared/launch-discounts";
 
 import {useState} from "react";
 import type {OrderDetail} from "../api/types";
@@ -62,7 +63,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
    {events.length>0?<ol className="adm-order-events">{events.slice(0,historyOpen?events.length:5).map(e=><li key={e.id}><time dateTime={e.at}>{formatDateTime(e.at,true)}</time><span>{e.label}</span><small>{e.source}</small></li>)}</ol>:<p className="muted">기록이 없습니다.</p>}{events.length>5&&<button type="button" className="adm-history-toggle" aria-expanded={historyOpen} onClick={()=>setHistoryOpen(v=>!v)}>{historyOpen?"접기":"이전 기록 "+(events.length-5)+"건 더보기"} {historyOpen?"⌃":"⌄"}</button>}
   </section>
 </div><aside className="adm-order-finance" aria-label="결제 및 처리 업무"><h2 className="adm-order-finance-title">결제 정보</h2>   <div className="adm-order-finance-facts">
-    <div><h2>{pending?"입금 예정 금액":"예매 금액"}</h2><strong className="adm-order-total">{formatWon(o.totalAmount)}</strong></div>
+    <div><h2>{pending?"입금 예정 금액":"예매 금액"}</h2><strong className="adm-order-total">{formatWon(o.totalAmount)}</strong>{o.discountKind && o.discountKind!=="NONE" && <div className="mt-2 text-sm"><b>{o.discountKind==="EARLY_BIRD"?"얼리버드 할인":o.discountKind==="GROUP"?"다인 할인":DISCOUNT_INFO[o.discountKind].label}</b> · −{formatWon(String(o.items.length*40000-Number(o.totalAmount)))}{o.discountKind!=="EARLY_BIRD"&&o.discountKind!=="GROUP"&&<p>현장 증빙: {DISCOUNT_INFO[o.discountKind].evidence}</p>}</div>}</div>
     <dl className="adm-order-ledger">
       <dt>입금자</dt><dd>{payer??"—"}</dd>
       <dt>입금 확인액</dt><dd>{formatWon(paid)}</dd>

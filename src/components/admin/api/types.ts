@@ -38,6 +38,7 @@ export interface OrderRow {
   serverNow?: string;
   paidAt: string | null;
   paymentMode?: "PG"|"MANUAL_TRANSFER";
+  discountKind?: import("@/shared/launch-discounts").DiscountKind | null;
   depositDueAt?: string|null;
   depositReportedAt?: string|null;
   seatLabels?: string[];
