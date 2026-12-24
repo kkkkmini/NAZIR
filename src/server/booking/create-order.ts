@@ -25,6 +25,7 @@
  * The main transaction does not trust the cleanup: an expired ACTIVE hold that is still ACTIVE (cleanup failed or lost
  * a race) keeps its seat unavailable, an expired PENDING order still counts as the active order — never bypassed.
  */
+import { quoteLaunchDiscount, type SpecialDiscount } from "../../shared/launch-discounts";
 import { randomBytes } from "node:crypto";
 import type { PolicyName, RateLimitPolicy } from "../rate-limit/policies";
 import { RateLimiter, RateLimitUnavailableError } from "../rate-limit/service";
@@ -124,6 +125,7 @@ export interface CreateOrderInput {
   request: CreateOrderRequest;
   transferContact?: TransferContact;
   policyAcceptance?: PolicyAcceptance;
+  discount?: { requested: SpecialDiscount | null; evidenceAcknowledged: boolean; expectedTotal: number };
 }
 
 export function accessCookieName(orderId: string): string {
@@ -252,7 +254,7 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
         scope: transfer?"POST /manual-transfer/orders":ORDER_SCOPE,
         ownerKeyHash: idempotencyOwnerHash(s.identity_subject_id, input.bindingHash),
         keyHash: input.idempotencyKeyHash,
-        requestHash: transfer?requestHash({sessionId:req.sessionId,sessionSeatIds:req.sessionSeatIds,contactDigest:mac(deps.rateLimit.keys.keys.get(deps.rateLimit.keys.currentVersion)!,"manual-order-idempotency",JSON.stringify(transfer)).toString("hex"),...(input.policyAcceptance ? { policyVersion: input.policyAcceptance.version } : {})}):createOrderRequestHash(req),
+        requestHash: transfer?requestHash({sessionId:req.sessionId,sessionSeatIds:req.sessionSeatIds,contactDigest:mac(deps.rateLimit.keys.keys.get(deps.rateLimit.keys.currentVersion)!,"manual-order-idempotency",JSON.stringify(transfer)).toString("hex"),...(input.policyAcceptance ? { policyVersion: input.policyAcceptance.version } : {}), ...(input.discount ? { discount: input.discount } : {})}):createOrderRequestHash(req),
       });
       if (idem.kind === "replay") {
         const access = !transfer && idem.resourceId ? await renewAccess(tx, idem.resourceId, input.bindingHash, random) : null;
@@ -318,7 +320,7 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
         const x = byId.get(id)!;
         return { sessionSeatId: id, seatLabel: seatLabel(x.section_name, x.row_label, x.seat_number), price: BigInt(x.price as string) };
       });
-      const total = items.reduce((a, b) => a + b.price, BigInt(0));
+      let total = items.reduce((a, b) => a + b.price, BigInt(0));
 
       let customerName:string,customerPhone:string;
       if(transfer){
@@ -334,21 +336,31 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
       // Serialize manual starts against an operator pause before the final clock/state recheck.
       if(transfer)await tx(`SELECT id FROM show_sessions WHERE id=$1::uuid FOR SHARE`,[req.sessionId]);
       // A request waiting on quota/seat locks must not cross the sales boundary unnoticed.
-      const [freshSale] = await tx<{open:boolean}>(
+      const [freshSale] = await tx<{open:boolean; now_ms:unknown}>(
         `SELECT (sh."status"='PUBLISHED' AND ss."sales_status"='ON_SALE'
           AND (sh."sales_opens_at" IS NULL OR sh."sales_opens_at" <= c.t)
           AND (sh."sales_closes_at" IS NULL OR c.t < sh."sales_closes_at")
-          AND c.t < ss."starts_at" - ${cutoff}) AS open
+          AND c.t < ss."starts_at" - ${cutoff}) AS open, floor(extract(epoch FROM c.t)*1000)::bigint AS now_ms
           FROM "show_sessions" ss JOIN "shows" sh ON sh."id"=ss."show_id"
           CROSS JOIN (SELECT clock_timestamp() AS t) c WHERE ss."id"=$1::uuid`, [req.sessionId]);
       if (!freshSale?.open) throw new AppError("SALES_NOT_OPEN", "지금은 이 회차를 예매할 수 없습니다.");
+      let discountKind: string | null = null;
+      if (transfer && input.discount) {
+        let quote;
+        try { quote = quoteLaunchDiscount({ nowMs: Number(freshSale.now_ms), seatCount: n, requested: input.discount.requested, evidenceAcknowledged: input.discount.evidenceAcknowledged }); }
+        catch { throw new AppError("VALIDATION_FAILED", "할인 조건과 증빙 안내를 확인해 주세요."); }
+        if (quote.totalAmount !== input.discount.expectedTotal) throw new AppError("VALIDATION_FAILED", "할인 금액이 변경되었습니다. 페이지를 새로고침하고 다시 확인해 주세요.");
+        discountKind = quote.kind;
+        for (const item of items) item.price = BigInt(quote.unitPrice);
+        total = BigInt(quote.totalAmount);
+      }
       const orderNumber = await nextOrderNumber(tx);
       const [order] = transfer ? await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms:unknown}>(
         `WITH decision AS MATERIALIZED (SELECT clock_timestamp() AS t)
-         INSERT INTO orders(order_number,show_session_id,identity_subject_id,identity_session_id,status,customer_name,customer_phone,total_amount,hold_expires_at,refund_policy_version,payment_mode,created_at,deposit_due_at,deposit_sender_name,policy_acceptance_version,policy_accepted_at)
-         SELECT $1,$2::uuid,$3::uuid,$4::uuid,'PENDING',$5,$6,$7::bigint,t+interval '20 minutes',$8,'MANUAL_TRANSFER',t,t+interval '10 minutes',$9,$10::varchar,CASE WHEN $10::varchar IS NOT NULL THEN t ELSE NULL END FROM decision
+         INSERT INTO orders(order_number,show_session_id,identity_subject_id,identity_session_id,status,customer_name,customer_phone,total_amount,hold_expires_at,refund_policy_version,payment_mode,created_at,deposit_due_at,deposit_sender_name,policy_acceptance_version,policy_accepted_at,discount_kind)
+         SELECT $1,$2::uuid,$3::uuid,$4::uuid,'PENDING',$5,$6,$7::bigint,t+interval '20 minutes',$8,'MANUAL_TRANSFER',t,t+interval '10 minutes',$9,$10::varchar,CASE WHEN $10::varchar IS NOT NULL THEN t ELSE NULL END,$11 FROM decision
          RETURNING id,floor(extract(epoch FROM hold_expires_at)*1000)::bigint AS hold_expires_ms,floor(extract(epoch FROM deposit_due_at)*1000)::bigint AS deposit_due_ms`,
-        [orderNumber,req.sessionId,s.identity_subject_id,s.id,customerName,customerPhone,total.toString(),REFUND_POLICY_VERSION,encryptPii(deps.piiKeys,"orders.deposit_sender_name",transfer.depositSenderName),input.policyAcceptance?.version ?? null]) : await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms?:unknown}>(
+        [orderNumber,req.sessionId,s.identity_subject_id,s.id,customerName,customerPhone,total.toString(),REFUND_POLICY_VERSION,encryptPii(deps.piiKeys,"orders.deposit_sender_name",transfer.depositSenderName),input.policyAcceptance?.version ?? null,discountKind]) : await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms?:unknown}>(
         `INSERT INTO "orders" ("order_number", "show_session_id", "identity_subject_id", "identity_session_id", "status",
                                "customer_name", "customer_phone", "total_amount", "hold_expires_at", "refund_policy_version")
          VALUES ($1, $2::uuid, $3::uuid, $4::uuid, 'PENDING', $5, $6, $7::bigint, now() + $8::int * interval '1 millisecond', $9)
