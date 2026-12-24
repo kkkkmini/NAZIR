@@ -36,3 +36,5 @@ export const castPortraits: Partial<Record<string, string>> = {
   hannah: "/nazir/cast/hannah.webp",
   nana: "/nazir/cast/nana.webp",
 };
+
+export const castPortraitPlaceholder = "/nazir/cast-lighting-preview.webp";

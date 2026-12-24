@@ -100,29 +100,38 @@ body {
  .nz-program-synopsis>div{animation:nz-program-widen linear both;animation-timeline:view();animation-range:entry 0% cover 48%}
  }}
 @keyframes nz-program-widen{from{clip-path:inset(0 12%)}to{clip-path:inset(0)}}
-.nz-program-cast{max-width:46rem;margin:auto}
-.nz-cast-feature{display:grid;gap:1.25rem}
-.nz-program-art{position:relative;display:grid;place-items:center;aspect-ratio:4/5;width:min(100%,20rem);margin:auto;background:#17202a;color:#f5f6f8;overflow:hidden;touch-action:pan-y pinch-zoom;user-select:none}
-.nz-program-art img{object-position:center 24%}
-.nz-program-art span{font-size:clamp(2rem,9vw,3.5rem)}
-.nz-program-bio{min-height:9.5rem;width:min(100%,24rem);margin:auto}
-.nz-program-bio>div{animation:nz-program-appear .22s ease-out}
-.nz-program-bio h3{font-size:clamp(2rem,5vw,3.1rem);font-weight:700;line-height:1.1}
-.nz-program-bio p{margin-top:.4rem;color:#525256}
-.nz-program-bio p+p{margin-top:1rem;line-height:1.75;font-size:.95rem;word-break:keep-all}
-.nz-cast-selector{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:1.25rem;border-block:1px solid #dce0e4}
-.nz-cast-selector button{min-height:48px;padding:0 .2rem;font-size:.875rem;color:#525256;cursor:pointer;border-bottom:2px solid transparent}
-.nz-cast-selector button[aria-pressed=true]{border-color:#17202a;color:#17202a;font-weight:700}
-.nz-cast-supporting{max-width:46rem;margin:3rem auto 0}
-.nz-cast-supporting h3{font-size:1.35rem;font-weight:700;margin-bottom:.75rem}
+.nz-program-cast{max-width:52rem;margin:auto;text-align:center;overflow-anchor:none}
+.nz-program-cast button,.nz-program-section summary,.nz-program-letter summary{cursor:pointer}
+.nz-program-stage{--w:min(56vw,16.5rem);position:relative;height:calc(var(--w)*1.25);touch-action:pan-y pinch-zoom;user-select:none;cursor:grab;overflow-x:clip;margin:0 calc(-1 * var(--edge))}
+.nz-program-stage:active{cursor:grabbing}
+.nz-program-slide{width:var(--w);position:absolute;left:calc(50% - var(--w)/2);transition:transform .32s cubic-bezier(.2,.72,.22,1),opacity .25s;pointer-events:none}
+.nz-program-art{position:relative;width:100%;display:grid;place-items:center;aspect-ratio:4/5;background:#171717;overflow:hidden;color:white;transform-origin:top left;container-type:inline-size}
+.nz-program-art small,.nz-program-art b{position:absolute}
+.nz-program-art small{top:8%;left:10%;font:italic 8cqw Georgia,serif}
+.nz-program-art b{font-size:17cqw;letter-spacing:-.045em}
+.nz-program-bio{min-height:10.25rem;display:grid;align-items:center;margin:1rem auto 0;max-width:24rem}
+.nz-program-bio>div{grid-area:1/1;animation:nz-program-appear .22s ease-out}
+.nz-program-bio h3{font-size:1.7rem;font-weight:700}
+.nz-program-bio p{font-size:.95rem;color:#525256}
+.nz-program-bio p+p{margin-top:.85rem;line-height:1.72;font-size:.91rem;text-wrap:pretty}
+.nz-program-controls,.nz-program-ensemble ul{display:flex;justify-content:center;align-items:center;margin:auto}
+.nz-program-controls{max-width:23rem;font-size:.78rem;gap:.7rem;font-variant-numeric:tabular-nums}
+.nz-program-controls button{width:44px;height:44px;font-size:1.3rem}
+.nz-program-controls i{flex:1;height:2px;background:#ddd}
+.nz-program-controls b{display:block;height:100%;background:#171717;transition:transform .32s}
+.nz-program-art small[data-portrait=true]{color:#171717}
+.nz-cast-more{max-width:46rem;margin:.35rem auto 0}
+.nz-cast-more>summary{width:max-content;max-width:100%;margin:auto;gap:.55rem;min-height:46px;padding:.6rem 0;font-size:.9rem}
+.nz-cast-more>summary::-webkit-details-marker{display:none}
+.nz-cast-supporting{margin-top:1.25rem}
 .nz-cast-supporting ul{display:grid;column-gap:2rem}
 .nz-cast-supporting li{padding:.8rem 0;border-top:1px solid #dce0e4}
-.nz-cast-supporting h4{font-weight:700}
-.nz-cast-supporting h4 span{color:#525256;font-size:.875rem;font-weight:400;margin-left:.35rem}
+.nz-cast-supporting h3{font-weight:700}
+.nz-cast-supporting h3 span{color:#525256;font-size:.875rem;font-weight:400;margin-left:.35rem}
 .nz-cast-supporting p{color:#525256;font-size:.9rem;line-height:1.65;margin-top:.3rem;word-break:keep-all}
 .nz-program-ensemble{margin:2.6rem auto 0;text-align:center}
 .nz-program-ensemble h3{font-size:1.35rem;font-weight:700;margin-bottom:1rem}
-.nz-program-ensemble ul{display:flex;justify-content:center;align-items:center;margin:auto;flex-wrap:wrap;gap:.7rem 0;max-width:21rem;font-size:.94rem}
+.nz-program-ensemble ul{flex-wrap:wrap;gap:.7rem 0;max-width:21rem;font-size:.94rem}
 .nz-program-ensemble li{width:25%}
 .nz-program-stories{display:grid;gap:2rem;align-items:center}
 .nz-program-stories>div:first-child{max-width:24rem;width:100%;margin:auto}
@@ -152,18 +161,20 @@ body {
 @keyframes nz-program-appear{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(min-width:640px){
 .nz-program-section{--edge:2rem}
-.nz-cast-feature{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(1.5rem,5vw,4rem)}
 .nz-cast-supporting ul{grid-template-columns:repeat(2,minmax(0,1fr))}
 .nz-program-ensemble ul{max-width:40rem}
 .nz-program-ensemble li{width:14%}
 .nz-program-synopsis p{margin-left:12%}
 }
 @media(min-width:1024px){.nz-program-stories{grid-template-columns:1fr 1fr;gap:5rem}}
-@media(prefers-reduced-motion:reduce){.nz-program-bio>div,.nz-program-letter details:first-of-type>div{transition:none;animation:none}}
+@media(prefers-reduced-motion:reduce){.nz-program-slide,.nz-program-controls b,.nz-program-bio>div,.nz-program-letter details:first-of-type>div{transition:none;animation:none}}
 
 .nz-landing>header{position:relative}
 .nz-landing .nz-tabs{transition:transform .24s ease;top:0}
 .nz-tabs[data-hidden]:not(:has(:focus-visible)){transform:translateY(-102%);pointer-events:none}
+.nz-program-bio .nz-reserve{visibility:hidden;pointer-events:none;user-select:none;animation:none}
+.nz-program-slide{will-change:transform,opacity}
+.nz-program-stage{overscroll-behavior-x:contain}
 .nz-map-link{display:inline-flex;align-items:center;gap:7px}
 .nz-map-link img{width:20px;height:20px;border-radius:4px}
 @media(prefers-reduced-motion:reduce){.nz-landing .nz-tabs{transition:none}}
