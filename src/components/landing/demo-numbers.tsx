@@ -146,13 +146,15 @@ const lyricCues: [number,string][][]=[
 function Lyrics({track,time,seek}:{track:number;time:number;seek:(second:number)=>void}){
   const lines=lyricCues[track];
   const current=lines.reduce((last,[start],i)=>time>=start?i:last,0);
+  const anchor=Math.max(1,Math.min(lines.length-2,current));
   return <div className="nz-lyrics" role="group" aria-label="넘버 가사">
     {lines.map(([start,line],i)=>{
-      const distance=i-current;
+      const distance=i-anchor;
+      const active=i===current;
       const visible=Math.abs(distance)<=1;
       return <button key={i} type="button" tabIndex={visible?0:-1} aria-hidden={!visible}
-        aria-current={distance===0?"true":undefined} onClick={()=>seek(start)}
-        style={{transform:`translateY(calc(var(--lyric-row) * ${Math.max(-2,Math.min(2,distance))}))`,opacity:distance===0?1:visible?.24:0,pointerEvents:visible?"auto":"none"}}>{line}</button>;
+        aria-current={active?"true":undefined} onClick={()=>seek(start)}
+        style={{transform:`translateY(calc(var(--lyric-row) * ${Math.max(-2,Math.min(2,distance))}))`,opacity:active?1:visible?.24:0,pointerEvents:visible?"auto":"none"}}>{line}</button>;
     })}
   </div>;
 }

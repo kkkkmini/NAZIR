@@ -290,3 +290,8 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-lyrics button:focus-visible{outline:1px solid currentColor;outline-offset:-3px}
 @media(max-width:420px){.nz-lyrics{--lyric-row:46px}}
 @media(prefers-reduced-motion:reduce){.nz-lyrics,.nz-lyrics button{animation:none;transition:none}}
+
+/* Keep the lyric window populated at the start and end, without shifting controls. */
+.nz-lyrics{--lyric-row:40px;margin:8px auto 0;mask-image:none}
+.nz-lyrics button{padding-inline:8px;font-size:clamp(14px,3.7vw,19px);line-height:1.25}
+@media(max-width:420px){.nz-lyrics{--lyric-row:42px}}
