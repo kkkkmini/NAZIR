@@ -2,6 +2,8 @@
 
 Status: user-approved scope / implementation pending. Refund design target: user explicitly approved the enhanced merchant-protection schedule in §3.2 on 2026-12-01. §3–3.1 are historical benchmark/compliance reference, not the selected schedule. No extra blanket booking-day waiver. Higher rates and same-day refusal are legally unvalidated and blocked from customer publication, charging or production activation until specific seller/legal review; full-refund fallback unchanged. This record supersedes conflicting Track C decisions prospectively for the next release, not the current integration test baseline. Integration HEAD observed 3b1cb8b4af113e6e5bd6e2743fd58ff76a00048f; preserve F's in-progress baseline and tests. No code, schema, production configuration, live data or rollout changes.
 
+**2026-12-24 supersession:** The rates in §3.2 are historical, no longer the selected target. See [REFUND_POLICY_PREPARATION.md](REFUND_POLICY_PREPARATION.md) for the approved standard schedule and full-refund fallback.
+
 ## 1. Approved changes
 
 - D-006: maximum 10 seats per order (inclusive), no cumulative per-identity/per-session purchase cap. Repeated purchases permitted when no active order exists, inventory available and all existing security and request limits satisfied. Do not promise immediate unlimited repeat requests.
