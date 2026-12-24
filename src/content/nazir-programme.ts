@@ -45,16 +45,21 @@ export const productionStaff = [
 
 export const productionCreditGroups = [
   {
-    title: "연출·안무",
+    title: "연출팀",
     entries: [
       { role: "연출", name: "권도원" },
       { role: "조연출", name: "전지우" },
+    ],
+  },
+  {
+    title: "안무팀",
+    entries: [
       { role: "안무감독", name: "이하늘" },
       { role: "안무협력", name: "박명인" },
     ],
   },
   {
-    title: "음악",
+    title: "음악팀",
     entries: [
       { role: "음악감독", name: "정은수" },
       { role: "메인건반·밴드마스터", name: "봉종빈" },
@@ -68,7 +73,7 @@ export const productionCreditGroups = [
     ],
   },
   {
-    title: "무대·조명·의소품·음향",
+    title: "무대팀",
     entries: [
       { role: "무대감독", name: "김예령" },
       { role: "무대 디자인", name: "남화정" },
@@ -82,7 +87,7 @@ export const productionCreditGroups = [
     ],
   },
   {
-    title: "기획·디자인·홍보",
+    title: "기획팀",
     entries: [
       { role: "기획대표", name: "전한희" },
       { role: "회계", name: "김은성" },
@@ -94,7 +99,7 @@ export const productionCreditGroups = [
     ],
   },
   {
-    title: "미디어",
+    title: "미디어팀",
     entries: [
       { role: "팀장", name: "김수연" },
       { role: "부팀장", name: "안새진" },
@@ -102,7 +107,7 @@ export const productionCreditGroups = [
     ],
   },
   {
-    title: "신앙",
+    title: "신앙팀",
     entries: [
       { role: "팀장", name: "이하늘" },
       { role: "팀원", name: "양다인, 신현택" },
