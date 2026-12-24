@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import { mobileSeat, mobileTicketNumber } from "@/components/orders/customer-order-model";
-import {customerOrderGroups,displayTickets,firstTicketIndex,orderSeatSummary,parseOrderFilter,ticketHref,bookingTab,selectBookingTab,bookingListHref,bookingDetailHref,bookingRefundPolicyHref,bookingRefundHref,bookingTicketHref,bookingTicketBackHref} from "@/components/orders/customer-order-model";
+import {canShowRefundAction,customerOrderGroups,displayTickets,firstTicketIndex,orderSeatSummary,parseOrderFilter,ticketHref,bookingTab,selectBookingTab,bookingListHref,bookingDetailHref,bookingRefundPolicyHref,bookingRefundHref,bookingTicketHref,bookingTicketBackHref} from "@/components/orders/customer-order-model";
 import type {OrderListItem} from "@/server/orders/order-list-types";
 const items=[{seatId:"1",label:"E9",price:40000,ticketNumber:"T1",ticketStatus:"USED"},{seatId:"2",label:"E10",price:40000,ticketNumber:"T2",ticketStatus:"VOID"},{seatId:"3",label:"E11",price:40000,ticketNumber:"T3",ticketStatus:"ISSUED"},{seatId:"4",label:"E12",price:40000,ticketStatus:"ISSUED"}];
 const order:OrderListItem={orderId:"demo",paymentMode:"MANUAL_TRANSFER",status:"PAID",show:{title:"나지르"},session:{id:"s",startsAt:"2027-02-12T07:00:00Z"},items,totalAmount:160000,holdExpiresAt:null,createdAt:"2026-12-11T00:00:00Z",canPay:false,canCancel:false};
@@ -24,6 +24,13 @@ describe("customer booking wallet navigation",()=>{
    expect(bookingTab({...order,status:"PENDING"},now)).toBe("active");
    expect(bookingTab({...order,status:"EXPIRED"},now)).toBe("history");
    expect(bookingTab(order,Date.parse("2027-03-01"))).toBe("history");
+ });
+ it("shows direct refund only for upcoming manual paid orders with unused tickets",()=>{
+   expect(canShowRefundAction(order,now)).toBe(true);
+   expect(canShowRefundAction(order,Date.parse(order.session.startsAt))).toBe(false);
+   expect(canShowRefundAction({...order,status:"PENDING"},now)).toBe(false);
+   expect(canShowRefundAction({...order,paymentMode:undefined},now)).toBe(false);
+   expect(canShowRefundAction({...order,items:order.items.filter(i=>i.ticketStatus!=="ISSUED")},now)).toBe(false);
  });
  it("defaults to an existing tab and honors explicit selections",()=>{
    expect(selectBookingTab("all",[order],now)).toBe("confirmed");
