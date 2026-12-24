@@ -41,6 +41,125 @@ function Transport({play,pause,prev}:{play?:boolean;pause?:boolean;prev?:boolean
   </svg>;
 }
 
+// Provisional line starts in seconds relative to each edited highlight.
+// Refine against the recording after listening QA.
+const lyricCues: [number,string][][]=[
+  [
+    [
+      0,
+      "무너진 이 땅을 치유하고 회복하라"
+    ],
+    [
+      8,
+      "나지르 나지르 나지르"
+    ],
+    [
+      13.6,
+      "나지르 나지르 나지르"
+    ]
+  ],
+  [
+    [
+      0,
+      "하늘이 높았었던 우리가"
+    ],
+    [
+      3.8,
+      "처음 만났던 그 날로부터"
+    ],
+    [
+      7.6,
+      "쓰여진 아름다운 이야기"
+    ],
+    [
+      12.8,
+      "긴 밤을 보내며 눈물 훔치는 이들아"
+    ],
+    [
+      19.2,
+      "조금만 더 가자 내일의 해가 뜬다"
+    ]
+  ],
+  [
+    [
+      0,
+      "오 주여 이 시간"
+    ],
+    [
+      4.5,
+      "잠시 길을 잃은 영혼을 위해 기도합니다"
+    ],
+    [
+      13.2,
+      "그에게 준비하신 놀라운 섭리 가운데"
+    ],
+    [
+      21.2,
+      "그가 돌아가게 하소서"
+    ],
+    [
+      28,
+      "오 주여"
+    ]
+  ],
+  [
+    [
+      0,
+      "그러던 어느 날"
+    ],
+    [
+      3.2,
+      "내 삶에 찾아온 기적과도 같은"
+    ],
+    [
+      8.1,
+      "노랫말이 하나 있었죠"
+    ],
+    [
+      12.3,
+      "그때 난 알았죠"
+    ],
+    [
+      15.5,
+      "내가 숨 쉬고 노래하는 이유는"
+    ],
+    [
+      20.8,
+      "오직 주님 한 분 뿐이라는 걸"
+    ]
+  ],
+  [
+    [
+      0,
+      "한 걸음 한 걸음 걸어온 이 길에"
+    ],
+    [
+      8.1,
+      "분명히 새겨진 그 선하신 뜻 나 보네"
+    ],
+    [
+      16.2,
+      "눈물로 지샌 밤 또 아팠던 그 날을 지나"
+    ]
+  ]
+];
+function Lyrics({track,time,seek,hasPlayed}:{track:number;time:number;seek:(second:number)=>void;hasPlayed:boolean}){
+  const lines=lyricCues[track];
+  const current=lines.reduce((last,[start],i)=>time>=start?i:last,0);
+  const first=current===0;
+  const last=current===lines.length-1;
+  return <div className="nz-lyrics" role="group" aria-label="넘버 가사">
+    {lines.map(([start,line],i)=>{
+      const active=i===current;
+      const distance=i-current-(first?.5:0);
+      const visible=active||(first?hasPlayed&&i===1:!last&&Math.abs(i-current)<=1);
+      return <button key={i} type="button" tabIndex={visible?0:-1} aria-hidden={!visible}
+        aria-current={active?"true":undefined} onClick={()=>seek(start)}
+        style={{transform:`translateY(calc(var(--lyric-row) * ${Math.max(-2,Math.min(2,distance))}))`,opacity:active?(hasPlayed||time>0?1:.48):visible?.24:0,pointerEvents:visible?"auto":"none"}}>{line}</button>;
+    })}
+  </div>;
+}
+
 export function DemoNumbers(){
   const audio=useRef<HTMLAudioElement>(null);
   const panel=useRef<HTMLDivElement>(null);
@@ -49,6 +168,7 @@ export function DemoNumbers(){
   const [error,setError]=useState(false);
   const [away,setAway]=useState(false);
   const [started,setStarted]=useState(false);
+  const [trackPlayed,setTrackPlayed]=useState(false);
   const [slot,setSlot]=useState<HTMLElement|null>(null);
   const [position,setPosition]=useState(0);
   const positionRef=useRef(0);
@@ -148,6 +268,7 @@ export function DemoNumbers(){
     node.pause();
     node.src=next.src;
     setPosition(nextPosition);
+    setTrackPlayed(false);
     setTime(0);
     setDuration(next.duration);
     setError(false);
@@ -168,7 +289,7 @@ export function DemoNumbers(){
   const mini=slot&&away&&started;
   return <>
     <audio ref={audio} src={tracks[0].src} preload="metadata"
-      onPlaying={()=>{setPlaying(true);setStarted(true);}}
+      onPlaying={()=>{setPlaying(true);setStarted(true);setTrackPlayed(true);}}
       onPause={()=>setPlaying(false)} onEnded={()=>{setStarted(false);setPlaying(false);}}
       onLoadedMetadata={e=>{if(Number.isFinite(e.currentTarget.duration))setDuration(e.currentTarget.duration);}}
       onError={()=>{setPlaying(false);setError(true);}} onTimeUpdate={e=>{if(e.currentTarget.paused)setTime(e.currentTarget.currentTime);}}
@@ -240,7 +361,7 @@ export function DemoNumbers(){
         <h3 key={position} aria-live="polite">{song.title}</h3>
 
       </div>
-      {/* Timed lyrics will be restored once the new cue sheets are verified. */}
+      <Lyrics key={position} track={index} time={time} seek={seek} hasPlayed={trackPlayed}/>
       <div className="nz-listen">
         <span>{stamp(time)}</span>
         <input type="range" aria-label="재생 위치" aria-valuetext={stamp(time)} min={0} max={duration} step={.1}
