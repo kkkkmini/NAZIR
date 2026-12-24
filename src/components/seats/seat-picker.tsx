@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { quoteLaunchDiscount, isEarlyBird } from "@/shared/launch-discounts";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { holdSeatsAction } from "@/app/booking/seats/actions";
@@ -70,8 +71,12 @@ export function SeatPicker(props: SeatPickerProps) {
   const orderHref = (id: string) => (live ? `/booking/order?orderId=${encodeURIComponent(id)}` : `/booking/order?hold=${encodeURIComponent(id)}`);
   /** 같은 선택의 같은 시도에는 같은 Idempotency-Key(응답 유실 후 재시도해도 주문 1건). 확정 응답을 받으면 버린다. */
   const attempt = useRef<{ sig: string; key: string } | null>(null);
-  const { selected, selectedIds, displayTotal, toggle, clear, prune, restore } = useSeatSelection(seats, remaining);
+  const { selected, selectedIds, displayTotal: regularDisplayTotal, toggle, clear, prune, restore } = useSeatSelection(seats, remaining);
 
+  const [discountClock,setDiscountClock] = useState(0);
+  useEffect(()=>{const timer=window.setInterval(()=>setDiscountClock(Date.now()),500);return ()=>window.clearInterval(timer);},[]);
+  const seatQuote = props.manualTransfer && selected.length>0 ? quoteLaunchDiscount({nowMs:discountClock,seatCount:selected.length}) : null;
+  const displayTotal = seatQuote?.totalAmount ?? regularDisplayTotal;
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sim, setSim] = useState<HoldSimulation>("auto");
@@ -308,7 +313,7 @@ export function SeatPicker(props: SeatPickerProps) {
                 <>1회 주문 최대 {seatLimit}석 · 지금은 좌석 조회만 가능합니다</>
               ) : (
                 <>
-                  {prices.length === 1 ? `전석 ${formatWon(prices[0])} · ` : prices.length > 1 ? `${formatWon(prices[0])} ~ ${formatWon(prices[prices.length - 1])} · ` : ""}최대 {seatLimit}석
+                  {props.manualTransfer ? (isEarlyBird(discountClock) ? "얼리버드 20,000원 · " : "25,000원부터 · ") : prices.length === 1 ? `전석 ${formatWon(prices[0])} · ` : prices.length > 1 ? `${formatWon(prices[0])} ~ ${formatWon(prices[prices.length - 1])} · ` : ""}최대 {seatLimit}석
                 </>
               )}
             </p>
@@ -372,7 +377,7 @@ export function SeatPicker(props: SeatPickerProps) {
                   {selected.map((s) => (
                     <li key={s.sessionSeatId} className="flex justify-between gap-4 py-2 tabular-nums">
                       <span className="text-char">{s.label}</span>
-                      <span className="text-char-2">{formatWon(s.price)}</span>
+                      <span className="text-char-2">{formatWon(seatQuote?.unitPrice ?? s.price)}</span>
                     </li>
                   ))}
                 </ul>

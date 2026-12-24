@@ -64,6 +64,11 @@ function TransferContact({ sessionId }: { sessionId: string }) {
   const [draft, setDraft] = useState(emptyDraft);
   const [discount,setDiscount] = useState<SpecialDiscount | null>(null);
   const [evidence,setEvidence] = useState(false);
+  const [discountOpen,setDiscountOpen] = useState(false);
+  const [pendingDiscount,setPendingDiscount] = useState<SpecialDiscount | null>(null);
+  const [pendingEvidence,setPendingEvidence] = useState(false);
+  const discountDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const dialog = discountDialog.current; if (discountOpen && dialog && !dialog.open) dialog.showModal(); else if (!discountOpen && dialog?.open) dialog.close(); }, [discountOpen]);
   const [now,setNow] = useState(0);
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
   const [contactConfirmed, setContactConfirmed] = useState(false);
@@ -246,26 +251,39 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <span>예매자 이름, 휴대전화 번호와 실제 입금자명을 다시 확인했습니다.</span>
       </label>
     </fieldset>
-    <section className="grid gap-3 border-t border-rule pt-5">
+    <section className="grid gap-4 border-t border-rule pt-5">
       <h2 className="text-lg font-bold">할인 혜택</h2>
-      {quote.kind === "EARLY_BIRD" || quote.kind === "GROUP" ? <p className="text-sm">{quote.kind === "EARLY_BIRD" ? "얼리버드 할인" : "다인 할인"} 자동 적용 · {formatWon(quote.unitPrice)} / 1매</p> : <>
-        <label className="grid gap-2 text-sm">할인 선택
-          <select className={input} value={discount ?? ""} onChange={e => {setDiscount((e.target.value || null) as SpecialDiscount | null);setEvidence(false);}}>
-            <option value="">일반 예매 · 40,000원</option>
-            {SPECIAL_DISCOUNTS.map(k => <option key={k} value={k}>{DISCOUNT_INFO[k].label} · 25,000원</option>)}
-          </select>
-        </label>
-        {discount && <div className="grid gap-2 bg-wash p-3 text-sm leading-relaxed">
-          <strong>{DISCOUNT_INFO[discount].eligibility}</strong>
-          <p>본인 포함 최대 3매 · 공연 당일 {DISCOUNT_INFO[discount].evidence} 지참</p>
-          {discount === "PARTNER_CHURCH" && <p>{PARTNER_CHURCHES.join(" · ")}</p>}
-          <label className="flex items-start gap-2"><input type="checkbox" checked={evidence} onChange={e=>setEvidence(e.target.checked)}/> 할인 자격 및 현장 증빙 안내를 확인했습니다.</label>
-        </div>}
+      {quote.kind === "EARLY_BIRD" || quote.kind === "GROUP" ? <div className="flex items-center justify-between gap-3"><span className="font-medium">{quote.kind === "EARLY_BIRD" ? "얼리버드 할인" : "다인 할인"}</span><strong className="tabular-nums">−{formatWon(quote.discountAmount)}</strong></div> : <>
+        <button type="button" disabled={busy} className="flex min-h-14 items-center justify-between gap-3 rounded border border-rule px-4 text-left" onClick={()=>{setPendingDiscount(discount);setPendingEvidence(evidence);setDiscountOpen(true);}}>
+          <span className="font-medium">{discount ? DISCOUNT_INFO[discount].label : "할인 혜택 선택"}</span><span className="flex items-center gap-3 text-sm">{discount && <strong>−{formatWon(quote.discountAmount)}</strong>}<span aria-hidden>›</span></span>
+        </button>
+        {discount && <button type="button" disabled={busy} className="justify-self-end text-xs text-char-2 underline underline-offset-4" onClick={()=>{setDiscount(null);setEvidence(false);}}>적용 취소</button>}
+        <dialog ref={discountDialog} onCancel={()=>setDiscountOpen(false)} onClose={()=>setDiscountOpen(false)} aria-labelledby="discount-title" className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-paper p-5 text-char backdrop:bg-black/50 sm:inset-0 sm:m-auto sm:rounded-xl">
+          <div className="grid gap-4">
+            <div className="mx-auto h-1 w-8 rounded-full bg-rule sm:hidden" aria-hidden/>
+            <div className="flex items-center justify-between"><h2 id="discount-title" className="text-xl font-bold">할인 혜택</h2><button type="button" aria-label="닫기" className="size-10 text-2xl" onClick={()=>setDiscountOpen(false)}>×</button></div>
+            <p className="text-xs text-char-2">티켓 {selection.seats.length}매 기준</p>
+            {SPECIAL_DISCOUNTS.map(k => <div key={k} className={`grid gap-3 rounded-md border p-4 ${pendingDiscount===k?"border-char ring-1 ring-char":"border-rule"}`}>
+              <button type="button" aria-pressed={pendingDiscount===k} className="grid gap-2 text-left" onClick={()=>{setPendingDiscount(k);setPendingEvidence(false);}}>
+                <span className="flex items-center justify-between text-sm font-medium">{DISCOUNT_INFO[k].label}<span aria-hidden>{pendingDiscount===k?"●":"○"}</span></span>
+                <span className="flex items-baseline gap-1"><strong className="text-2xl tracking-tight tabular-nums">{(selection.seats.length*15000).toLocaleString("ko-KR")}</strong><span className="text-sm font-medium">원 할인</span></span>
+                <span className="text-sm">{DISCOUNT_INFO[k].eligibility}</span><span className="text-xs text-char-2">본인 포함 최대 3매</span>
+              </button>
+              {k==="PARTNER_CHURCH" && <details className="text-xs text-char-2"><summary className="cursor-pointer underline underline-offset-4">협력 교회 명단 보기</summary><ul className="mt-2 grid gap-1">{PARTNER_CHURCHES.map(c=><li key={c}>{c}</li>)}</ul></details>}
+              {pendingDiscount===k && <div className="grid gap-2 border-t border-rule pt-3 text-xs leading-relaxed"><p>현장 증빙: {DISCOUNT_INFO[k].evidence}</p><label className="flex items-start gap-2"><input type="checkbox" checked={pendingEvidence} onChange={e=>setPendingEvidence(e.target.checked)}/> 할인 조건 및 증빙 안내를 확인했습니다.</label></div>}
+            </div>)}
+            <div className="sticky bottom-0 grid gap-3 border-t border-rule bg-paper pt-3 pb-[env(safe-area-inset-bottom)]">
+              <div className="flex items-center justify-between gap-2"><span className="text-sm">할인 적용 후 금액</span><div className="grid text-right">{pendingDiscount && <span className="text-xs text-char-3 line-through">{formatWon(quote.regularTotal)}</span>}<strong className="text-xl tabular-nums">{formatWon(selection.seats.length*(pendingDiscount?25000:40000))}</strong></div></div>
+              <button type="button" className={button} disabled={!pendingDiscount||!pendingEvidence} onClick={()=>{setDiscount(pendingDiscount);setEvidence(pendingEvidence);setDiscountOpen(false);}}>{pendingDiscount?`${formatWon(selection.seats.length*15000)} 할인 적용`:"할인 혜택 선택"}</button>
+            </div>
+          </div>
+        </dialog>
       </>}
-      <div className="grid gap-2 border-t border-rule pt-3 text-sm">
-        <div className="flex justify-between"><span>티켓 금액</span><span>{formatWon(quote.regularTotal)}</span></div>
-        <div className="flex justify-between"><span>할인 금액</span><span>−{formatWon(quote.discountAmount)}</span></div>
-        <div className="flex justify-between font-bold"><span>최종 입금 금액</span><span>{formatWon(total)}</span></div>
+      <div className="grid gap-3 border-t border-rule pt-4 text-sm">
+        <h2 className="text-lg font-bold">결제 금액</h2>
+        <div className="flex justify-between"><span>티켓 금액 ({selection.seats.length}매)</span><span>{formatWon(quote.regularTotal)}</span></div>
+        {quote.discountAmount>0 && <div className="flex justify-between"><span>할인 금액</span><span>−{formatWon(quote.discountAmount)}</span></div>}
+        <div className="flex items-center justify-between border-t border-rule pt-3 font-bold"><span>최종 입금 금액</span><div className="grid text-right">{quote.discountAmount>0 && <span className="text-xs font-normal text-char-3 line-through">{formatWon(quote.regularTotal)}</span>}<strong className="text-xl tabular-nums">{formatWon(total)}</strong></div></div>
       </div>
     </section>
     <fieldset className="grid gap-3 border-t border-rule pt-4" disabled={busy}>

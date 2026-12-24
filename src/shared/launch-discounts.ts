@@ -11,8 +11,8 @@ export type SpecialDiscount = typeof SPECIAL_DISCOUNTS[number];
 export type DiscountKind = "NONE" | "EARLY_BIRD" | "GROUP" | SpecialDiscount;
 export const PARTNER_CHURCHES = ["큰나무교회", "홍은교회", "포항 보배로운 예수교회", "포항 주님의 교회", "대구 동도교회", "광주 생명수교회"] as const;
 export const DISCOUNT_INFO = {
-  HANDONG: { label: "한동대 할인", eligibility: "한동대학교 재학생 및 졸업생", evidence: "재학생: 학생증 또는 재학증명서 / 졸업생: Hisnet 학적 상태 화면 또는 졸업장 사진" },
-  NAME_NA: { label: "이름 할인", eligibility: "관람객 이름에 ‘나’가 포함된 경우", evidence: "해당 관람객의 신분증 또는 학생증" },
+  HANDONG: { label: "한동대학교 할인", eligibility: "한동대학교 재학생 및 졸업생", evidence: "재학생: 학생증 또는 재학증명서 / 졸업생: Hisnet 학적 상태 화면 또는 졸업장 사진" },
+  NAME_NA: { label: "이름 할인", eligibility: "성 또는 이름에 ‘나’가 포함된 관람객", evidence: "해당 관람객의 신분증 또는 학생증" },
   PARTNER_CHURCH: { label: "협력 교회 할인", eligibility: "지정 협력 교회 교인", evidence: "해당 교회 주보" },
 } as const;
 export function isEarlyBird(nowMs: number): boolean {

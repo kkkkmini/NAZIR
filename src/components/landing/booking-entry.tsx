@@ -1,9 +1,10 @@
+import { EARLY_BIRD_END } from "@/shared/launch-discounts";
 import { BookingDialog } from "./booking-dialog";
 import { connection } from "next/server";
 import { devPreviewEnabled } from "@/server/dev/dev-preview";
 import type { BookingSessionView } from "@/server/booking/session-types";
 import { BookingCta } from "./booking-cta";
-import { loadLandingSessions, priceText } from "./landing-schedule";
+import { loadLandingSessions } from "./landing-schedule";
 import { nazir } from "@/content/nazir";
 
 /**
@@ -50,7 +51,7 @@ export async function FloatingBookingEntry() {
   if (r?.kind !== "live" && !(r?.kind === "dev-fixture" && devPreviewEnabled())) return null;
   const sellable = r.sessions.some(s => s.sellable);
   if (!sellable) return null;
-  const price = r.kind === "live" ? priceText(r.prices) : null;
+  const price = r.kind === "live" ? (Date.now() < EARLY_BIRD_END ? "얼리버드 20,000원" : "25,000원부터") : null;
   return (
     <BookingDialog sessions={r.sessions} size="sm" dev={r.kind === "dev-fixture"} testData={r.kind === "live" && r.testData} floatingPrice={price ?? nazir.title} floatingPeriod={nazir.period ?? nazir.title} />
   );

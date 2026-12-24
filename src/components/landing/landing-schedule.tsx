@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+import { EARLY_BIRD_END } from "@/shared/launch-discounts";
 import { cache } from "react";
 import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { STATE_LABEL } from "@/components/booking/session-labels";
@@ -27,8 +29,8 @@ export function priceText(prices: number[] | undefined): string | null {
 }
 
 export async function LandingPrice() {
-  const catalog = await loadLandingSessions();
-  return catalog?.kind === "live" && catalog.sessions.length > 0 ? priceText(catalog.prices) : null;
+  await connection();
+  return Date.now() < EARLY_BIRD_END ? <span className="inline-flex flex-col items-end gap-0.5"><span className="flex items-baseline gap-2"><span className="text-xs font-normal text-char-3 line-through">40,000원</span><span>20,000원</span></span><span className="text-xs font-normal text-char-2">얼리버드 · 12.25 14:00–12.27 24:00</span></span> : <span>25,000원부터</span>;
 }
 
 export async function LandingSchedule() {
