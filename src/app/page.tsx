@@ -94,6 +94,8 @@ export default function Home() {
         </Section>
 
         {demo && <Section id="numbers" title="넘버 미리듣기"><DemoNumbers /></Section>}
+        <Letter />
+
         <Section id="production" title="Behind the Scenes.">
           <ProductionStories />
         </Section>
@@ -127,7 +129,6 @@ export default function Home() {
             </div>
           </div>
         </Section>
-        <Letter />
       </main>
       <SiteFooter tone="light" />
       <div className="h-[calc(6rem+env(safe-area-inset-bottom,0px))] bg-wash" aria-hidden />

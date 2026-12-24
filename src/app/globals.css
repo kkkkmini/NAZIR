@@ -223,18 +223,18 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-crate{width:var(--size);aspect-ratio:1;position:relative;margin:auto;transition:transform .38s cubic-bezier(.2,.75,.2,1)}
 .nz-collection[data-drag=true] .nz-crate{transition:none}
 .nz-collection[data-drag=true],.nz-collection[data-drag=true] button{cursor:grabbing}
-.nz-jacket{position:absolute;inset:0;transform:translateX(-34%);transition:transform .54s cubic-bezier(.21,.76,.24,1),opacity .38s;z-index:2}
+.nz-jacket{position:absolute;inset:0;transform:translateX(-34%);transition:transform .46s cubic-bezier(.22,.8,.25,1),opacity .4s ease;z-index:2}
 .nz-jacket:not([data-step="0"]){opacity:.54;z-index:1}
 .nz-jacket[data-step="-1"]{transform:translateX(-143%) scale(.74) rotate(-3deg)}
 .nz-jacket[data-step="1"]{transform:translateX(143%) scale(.74) rotate(3deg)}
-.nz-jacket[data-step="-2"]{transform:translateX(-245%) scale(.65);opacity:0;pointer-events:none}
-.nz-jacket[data-step="2"]{transform:translateX(245%) scale(.65);opacity:0;pointer-events:none}
+.nz-jacket[data-step="-2"]{transform:translateX(-245%) scale(.65) rotate(-3deg);opacity:0;pointer-events:none}
+.nz-jacket[data-step="2"]{transform:translateX(245%) scale(.65) rotate(3deg);opacity:0;pointer-events:none}
 @media(hover:hover){.nz-jacket[data-step="-1"]:hover,.nz-jacket[data-step="1"]:hover{opacity:.94}}
 .nz-print,.nz-pocket{position:absolute;inset:0;display:block;width:100%;height:100%}
 .nz-print>span{pointer-events:none}
-.nz-pocket{transition:transform .27s ease-out}
-.nz-jacket[data-step="0"] .nz-pocket{transform:translateX(68%);transition:transform .48s .14s cubic-bezier(.18,.72,.29,1)}
-.nz-collection[data-drag=true] .nz-pocket{transition:none}
+.nz-pocket{transition:transform .46s cubic-bezier(.22,.8,.25,1)}
+.nz-jacket[data-step="0"] .nz-pocket{transform:translateX(68%);transition:transform .46s cubic-bezier(.22,.8,.25,1)}
+.nz-collection[data-drag=true] .nz-pocket,.nz-collection[data-drag=true] .nz-jacket{transition:none}
 .nz-disc{display:grid;place-items:center;position:relative;width:100%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 1.5px,#ffffff12 2px,transparent 3px),conic-gradient(from 22deg,#080808,#39393b 12%,#101011 24%,#070707 48%,#363638 62%,#101010 75%,#080808);box-shadow:inset 0 0 0 3px #151515,0 7px 17px #0002}
 .nz-disc span{width:32%;aspect-ratio:1;border-radius:50%;background:#121212 url(/nazir/brand/hero-title-white.png) center/76% auto no-repeat;box-shadow:0 0 0 1px #ffffff38;animation:nz-turn 9s linear infinite}
 @keyframes nz-turn{to{transform:rotate(360deg)}}
@@ -250,8 +250,8 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-song-name span{font-size:12px;color:#666970;font-variant-numeric:tabular-nums}
 .nz-song-name i{font-style:normal;color:#a6a6a8;margin:0 2px}
 @keyframes nz-title{from{opacity:0;transform:translateY(5px)}}
-.nz-lyrics{position:relative;height:132px;margin:6px auto 0;overflow:hidden;animation:nz-title .4s ease-out}
-.nz-lyrics button{position:absolute;inset:44px 0 auto;width:100%;height:44px;font:600 clamp(15px,4.5vw,23px)/1.3 "Maru Buri",serif;letter-spacing:-.03em;transition:opacity .36s,transform .45s cubic-bezier(.2,.7,.2,1)}
+.nz-lyrics{position:relative;--lyric-row:38px;height:calc(3 * var(--lyric-row));margin:6px auto 0;overflow:hidden;animation:nz-title .45s ease-out;mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent)}
+.nz-lyrics button{position:absolute;inset:var(--lyric-row) 0 auto;width:100%;height:var(--lyric-row);padding:0 12px;display:grid;place-content:center;text-align:center;font:600 clamp(15px,4.1vw,21px)/1.45 "Maru Buri",serif;letter-spacing:-.025em;transition:opacity .22s ease,transform .28s cubic-bezier(.22,.75,.25,1);overflow-wrap:break-word}
 .nz-mini .nz-disc{width:31px;flex:none;outline:1px solid #ffffff55}
 .nz-mini .nz-disc span{width:65%;background-size:90%}
 .nz-listen{display:grid;grid-template-columns:auto 1fr auto;gap:0 14px;align-items:center;margin:auto;max-width:26rem;font-size:12px;color:#626267;font-variant-numeric:tabular-nums}
@@ -263,9 +263,7 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-music p[role=alert]{text-align:center;font-size:13px}
 @media(max-width:639px){
  .nz-collection{--size:41%;margin-inline:-20px;padding-block:6% 8%}
- .nz-jacket[data-step="-1"]{transform:translateX(-140%) scale(.7)}
- .nz-jacket[data-step="1"]{transform:translateX(140%) scale(.7)}
- .nz-lyrics{margin-top:10px}
+ .nz-lyrics{margin-top:10px;--lyric-row:40px}
 }
 @media(prefers-reduced-motion:reduce){
  .nz-music *,.nz-mini,.nz-mini *{animation:none!important;transition:none!important}

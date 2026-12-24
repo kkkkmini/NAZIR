@@ -4,9 +4,11 @@ import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 
 const tracks=[
-{title:"기회가 있다면",src:"/nazir/numbers/opportunity.mp3",duration:70},
-{title:"꿈쟁이",src:"/nazir/numbers/number-03.mp3",duration:50},
-{title:"그를 위한 기도",src:"/nazir/numbers/number-06.mp3",duration:50}
+{title:"나지르 선서",src:"/nazir/numbers/highlight-01.mp3",duration:20},
+{title:"꿈쟁이",src:"/nazir/numbers/highlight-03.mp3",duration:27},
+{title:"그를 위한 기도",src:"/nazir/numbers/highlight-06.mp3",duration:35},
+{title:"내 삶에 찾아온 노래",src:"/nazir/numbers/highlight-09.mp3",duration:27},
+{title:"한 걸음 한 걸음",src:"/nazir/numbers/highlight-11.mp3",duration:27}
 ];
 const stamp=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
 
@@ -39,39 +41,6 @@ function Transport({play,pause,prev}:{play?:boolean;pause?:boolean;prev?:boolean
   </svg>;
 }
 
-// Listening draft. Seconds are relative to each edited preview, not the full number.
-type Cue = [number,string];
-const cues:Cue[][]=[
-  [
-    [3.7,"산다는 게 다 이런 거라고"],[6.4,"인생이란 게 원래 다 이렇게"],[9.6,"돌아가는 거라고"],
-    [13.1,"말하는 세상이 참"],[16.9,"싫었었는데"],
-    [30.9,"생각한 것관 다를 거야"],[33.6,"현실의 벽이란"],[35.3,"원래 이상적인 것관"],[37.7,"거리가 있다고"],
-    [40.1,"말하는 세상에서"],[43.3,"살아가는 우리"],[46.1,"조금 전 난 꿈에서"],[48.3,"어릴 적 내가 쓴"],
-    [50.1,"일기장을 봤어"],[52.7,"그곳에 적힌 바라던 미래와 나"],[57.9,"조금 많이 달랐지"],[62.2,"아 —"],[67.6,"지금"]
-  ],
-  [
-    ...[1.8,9.1,16.5,23.8].flatMap((t):Cue[]=>[
-      [t,"나는 이제 꿈쟁이"],[t+1.8,"질투하는 질투쟁이"],[t+3.65,"노력하는 멋쟁이"],[t+5.5,"따라 하는 따라쟁이"]
-    ]),
-    [31.8,"하늘이 높았었던 우리가"],[35.5,"처음 만났던 그날로부터"],[39.3,"쓰여진 아름다운 이야기"],[46.3,"긴 밤을 보내며"]
-  ],
-  [[0,"섭리 가운데"],[2.4,"그가 돌아가게 하소서"],[7.8,"오 주여"],[15.7,"오 주여"],[23.5,"오 주여"],[31.3,"오 주여"],[39,"오 주여"]]
-];
-
-function Lyrics({track,time,seek}:{track:number;time:number;seek:(t:number)=>void}){
-  const lines=cues[track];
-  const current=lines.reduce((at,[start],i)=>time>=start?i:at,0);
-  return <div className="nz-lyrics" aria-label="미리듣기 가사" role="group">
-    {lines.map(([start,line],i)=>{
-      const distance=i-current;
-      return <button key={i} type="button" aria-hidden={Math.abs(distance)>1} tabIndex={Math.abs(distance)>1?-1:0}
-        aria-current={distance===0} aria-label={line+" "+stamp(start)} onClick={()=>seek(start)}
-        style={{transform:"translateY("+distance*100+"%) scale("+(distance===0?1:.78)+")",
-          opacity:distance===0?1:Math.abs(distance)===1 ? .5 : 0,pointerEvents:Math.abs(distance)>1?"none":"auto"}}>{line}</button>;
-    })}
-  </div>;
-}
-
 export function DemoNumbers(){
   const audio=useRef<HTMLAudioElement>(null);
   const panel=useRef<HTMLDivElement>(null);
@@ -82,13 +51,14 @@ export function DemoNumbers(){
   const [started,setStarted]=useState(false);
   const [slot,setSlot]=useState<HTMLElement|null>(null);
   const [position,setPosition]=useState(0);
+  const positionRef=useRef(0);
   const index=wrap(position);
   const drag=useRef<{x:number;y:number;id:number;dx:number;start:number}|null>(null);
   const moved=useRef(false);
   const [offset,setOffset]=useState(0);
   const request=useRef(0);
   const song=tracks[index];
-  const [duration,setDuration]=useState(70);
+  const [duration,setDuration]=useState(tracks[0].duration);
 
   useEffect(()=>{
     const node=audio.current!;
@@ -140,6 +110,21 @@ export function DemoNumbers(){
     };
   },[]);
 
+  useEffect(()=>{
+    if(!playing)return;
+    let frame=0;
+    let last=-1;
+    const sync=()=>{
+      const node=audio.current;
+      if(!node)return;
+      const now=node.currentTime;
+      if(Math.abs(now-last)>=.04){last=now;setTime(now);}
+      frame=requestAnimationFrame(sync);
+    };
+    frame=requestAnimationFrame(sync);
+    return ()=>cancelAnimationFrame(frame);
+  },[playing,position]);
+
   function play(){
     const node=audio.current!;
     const id=++request.current;
@@ -156,11 +141,13 @@ export function DemoNumbers(){
   function change(step:number){
     const node=audio.current!;
     const resume=!node.paused;
-    const next=tracks[wrap(position+step)];
+    const nextPosition=positionRef.current+step;
+    positionRef.current=nextPosition;
+    const next=tracks[wrap(nextPosition)];
     request.current++;
     node.pause();
     node.src=next.src;
-    setPosition(position+step);
+    setPosition(nextPosition);
     setTime(0);
     setDuration(next.duration);
     setError(false);
@@ -171,7 +158,12 @@ export function DemoNumbers(){
     audio.current.currentTime=second;
     setTime(second);
   }
-  const pull=Math.min(1,Math.abs(offset)/115);
+  const progress=Math.min(1,Math.abs(offset));
+  const direction=offset<0?1:-1;
+  const pose=(step:number)=>{
+    const n=Math.max(-2,Math.min(2,step));
+    return {x:n===0?-34:n*143-(Math.abs(n)===2?Math.sign(n)*41:0),scale:n===0?1:Math.abs(n)===1?.74:.65,angle:n===0?0:Math.sign(n)*3,opacity:n===0?1:Math.abs(n)===1?.54:0};
+  };
   const label=playing?"일시정지":"재생";
   const mini=slot&&away&&started;
   return <>
@@ -179,7 +171,8 @@ export function DemoNumbers(){
       onPlaying={()=>{setPlaying(true);setStarted(true);}}
       onPause={()=>setPlaying(false)} onEnded={()=>{setStarted(false);setPlaying(false);}}
       onLoadedMetadata={e=>{if(Number.isFinite(e.currentTarget.duration))setDuration(e.currentTarget.duration);}}
-      onError={()=>{setPlaying(false);setError(true);}} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)}/>
+      onError={()=>{setPlaying(false);setError(true);}} onTimeUpdate={e=>{if(e.currentTarget.paused)setTime(e.currentTarget.currentTime);}}
+      onSeeked={e=>setTime(e.currentTarget.currentTime)}/>
     <div ref={panel} className="nz-music">
       <div className="nz-collection" role="group" aria-label="넘버 선택" data-drag={!!offset} data-playing={playing}
         onKeyDown={e=>{
@@ -193,8 +186,9 @@ export function DemoNumbers(){
           if(!e.isPrimary||e.button!==0)return;
           moved.current=false;
           drag.current={x:e.clientX,y:e.clientY,id:e.pointerId,dx:0,start:e.timeStamp};
-          (e.target as HTMLElement).closest("button")?.setPointerCapture(e.pointerId);
-          if(!(e.target as HTMLElement).closest("button"))e.currentTarget.setPointerCapture(e.pointerId);
+          // Keep capture on the original target for the entire gesture. Transferring
+          // implicit touch capture to the collection fires lostpointercapture.
+          if(e.pointerType==="mouse") (e.target as Element).setPointerCapture(e.pointerId);
         }}
         onPointerMove={e=>{
           const d=drag.current;
@@ -204,28 +198,33 @@ export function DemoNumbers(){
             if(Math.max(Math.abs(x),Math.abs(y))<7)return;
             if(Math.abs(y)>Math.abs(x)){drag.current=null;moved.current=true;return;}
             moved.current=true;
-            e.currentTarget.setPointerCapture(e.pointerId);
           }
           d.dx=x;
-          const limit=e.currentTarget.clientWidth*.38;
-          setOffset(Math.max(-limit,Math.min(limit,x)));
+          const width=e.currentTarget.querySelector(".nz-crate")?.getBoundingClientRect().width||e.currentTarget.clientWidth*.35;
+          const travel=width*(x>0?1.77:1.09);
+          setOffset(Math.max(-1,Math.min(1,x/travel)));
         }}
         onPointerCancel={()=>{drag.current=null;setOffset(0);}}
+        onLostPointerCapture={e=>{if(drag.current?.id===e.pointerId){drag.current=null;setOffset(0);}}}
         onPointerUp={e=>{
           const d=drag.current;
           if(!d||d.id!==e.pointerId)return;
           drag.current=null;
           setOffset(0);
-          if(Math.abs(d.dx)>Math.min(72,e.currentTarget.clientWidth*.14)||
-            (Math.abs(d.dx)>22&&e.timeStamp-d.start<240))change(d.dx<0?1:-1);
+          const dx=e.clientX-d.x,dy=e.clientY-d.y;
+          if(Math.abs(dx)>Math.abs(dy)&&(Math.abs(dx)>Math.min(72,e.currentTarget.clientWidth*.14)||
+            (Math.abs(dx)>22&&e.timeStamp-d.start<240))){moved.current=true;change(dx<0?1:-1);}
         }}>
-        <div className="nz-crate" style={{transform:"translateX("+offset*.48+"px)"}}>
+        <div className="nz-crate">
           {[-2,-1,0,1,2].map(step=>{
             const i=wrap(position+step);
             const active=step===0;
+            const a=pose(step),b=pose(step-direction);
+            const mix=(x:number,y:number)=>x+(y-x)*progress;
+            const moving=offset?{transform:`translateX(${mix(a.x,b.x)}%) scale(${mix(a.scale,b.scale)}) rotate(${mix(a.angle,b.angle)}deg)`,opacity:mix(a.opacity,b.opacity),zIndex:active||step===direction?2:1}:undefined;
             return <div key={position+step} className="nz-jacket" data-step={step} data-art={i}
-              aria-hidden={Math.abs(step)>1}>
-              <div className="nz-pocket" style={active&&offset?{transform:"translateX("+(68*(1-pull))+"%)"}:undefined}>
+              style={moving} aria-hidden={Math.abs(step)>1}>
+              <div className="nz-pocket" style={offset?{transform:"translateX("+(active?68*(1-progress):step===direction?68*progress:0)+"%)"}:undefined}>
                 <Disc playing={active&&playing}/>
               </div>
               <button type="button" className="nz-print" tabIndex={Math.abs(step)>1?-1:0}
@@ -241,7 +240,7 @@ export function DemoNumbers(){
         <h3 key={position} aria-live="polite">{song.title}</h3>
 
       </div>
-      <Lyrics key={position} time={time} track={index} seek={seek}/>
+      {/* Timed lyrics will be restored once the new cue sheets are verified. */}
       <div className="nz-listen">
         <span>{stamp(time)}</span>
         <input type="range" aria-label="재생 위치" aria-valuetext={stamp(time)} min={0} max={duration} step={.1}
