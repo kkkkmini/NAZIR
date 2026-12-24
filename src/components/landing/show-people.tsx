@@ -72,7 +72,7 @@ export function ShowCreativeTeam() {
           <CreditRows entries={direction.entries} />
         </div>
         <div className="mt-4 grid gap-x-10 gap-y-5 border-l border-rule pl-4 md:grid-cols-2 md:pl-5">
-          {[music, stage].map(({ title, entries }) => (
+          {[choreography, music].map(({ title, entries }) => (
             <section key={title}>
               <h4 className="mb-2 text-sm font-bold text-char">{title}</h4>
               <CreditRows entries={entries} />
@@ -81,7 +81,7 @@ export function ShowCreativeTeam() {
         </div>
       </section>
       <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
-        {[choreography, ...otherTeams].map(({ title, entries }) => (
+        {[stage, ...otherTeams].map(({ title, entries }) => (
           <section key={title} className="border-t border-rule pt-4">
             <h3 className="mb-2 font-bold text-char">{title}</h3>
             <CreditRows entries={entries} />
