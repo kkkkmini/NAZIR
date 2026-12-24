@@ -53,6 +53,6 @@ export async function FloatingBookingEntry() {
   if (!sellable) return null;
   const price = r.kind === "live" ? (Date.now() < EARLY_BIRD_END ? "얼리버드 20,000원" : "25,000원부터") : null;
   return (
-    <BookingDialog sessions={r.sessions} size="sm" dev={r.kind === "dev-fixture"} testData={r.kind === "live" && r.testData} floatingPrice={price ?? nazir.title} floatingPeriod={nazir.period ?? nazir.title} />
+    <BookingDialog sessions={r.sessions} size="sm" dev={r.kind === "dev-fixture"} testData={r.kind === "live" && r.testData} floatingPrice={price ?? nazir.title} floatingPeriod={price === "얼리버드 20,000원" ? "EARLY BIRD · 12.27까지" : nazir.period ?? nazir.title} />
   );
 }

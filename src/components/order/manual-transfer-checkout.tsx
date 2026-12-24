@@ -63,10 +63,8 @@ function TransferContact({ sessionId }: { sessionId: string }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [draft, setDraft] = useState(emptyDraft);
   const [discount,setDiscount] = useState<SpecialDiscount | null>(null);
-  const [evidence,setEvidence] = useState(false);
   const [discountOpen,setDiscountOpen] = useState(false);
   const [pendingDiscount,setPendingDiscount] = useState<SpecialDiscount | null>(null);
-  const [pendingEvidence,setPendingEvidence] = useState(false);
   const discountDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const dialog = discountDialog.current; if (discountOpen && dialog && !dialog.open) dialog.showModal(); else if (!discountOpen && dialog?.open) dialog.close(); }, [discountOpen]);
   const [now,setNow] = useState(0);
@@ -163,7 +161,6 @@ function TransferContact({ sessionId }: { sessionId: string }) {
       document.getElementById("policy-terms")?.focus();
       return;
     }
-    if (discount && !evidence && quote.kind === discount) { setNotice("할인 증빙 안내를 확인해 주세요."); return; }
     submitting.current = true;
     setBusy(true);
     setNotice("");
@@ -176,7 +173,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         customerPhone: phone,
         depositSenderName: payer,
         policyAcceptance: { version: LAUNCH_POLICY_VERSION, ...accepted },
-        discount: { requested: discount, evidenceAcknowledged: evidence, expectedTotal: quote.totalAmount },
+        discount: { requested: discount, evidenceAcknowledged: Boolean(discount), expectedTotal: quote.totalAmount },
       }, { "Idempotency-Key": selection.key });
       if (!result?.orderId || result.paymentMode !== "MANUAL_TRANSFER") throw new Error();
       try {
@@ -238,9 +235,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <input id="transfer-phone" className={input} required type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={16} value={draft.phone} aria-invalid={Boolean(errors.phone)} aria-describedby="transfer-phone-hint" onChange={event => update({ phone: event.target.value })} />
         <p id="transfer-phone-hint" className="text-sm text-char-2" role={errors.phone ? "alert" : undefined}>{errors.phone || "예: 010-1234-5678. 하이픈 없이도 입력할 수 있습니다."}</p>
       </div>
-      <label className="flex min-h-12 items-center gap-2">
-        <input type="checkbox" checked={draft.different} onChange={event => update({ different: event.target.checked })} /> 입금자명이 달라요
-      </label>
+      <button type="button" aria-expanded={draft.different} className="justify-self-end py-2 text-sm text-char-2 underline underline-offset-4" onClick={()=>update({different:!draft.different})}>{draft.different?"예매자명과 동일해요":"입금자명이 달라요"} <span aria-hidden>{draft.different?"⌃":"⌄"}</span></button>
       {draft.different && <div className="grid gap-1">
         <label htmlFor="transfer-payer">입금자명</label>
         <input id="transfer-payer" className={input} required maxLength={100} value={draft.payer} aria-invalid={Boolean(errors.payer)} aria-describedby={errors.payer ? "transfer-payer-error" : undefined} onChange={event => update({ payer: event.target.value })} />
@@ -254,27 +249,29 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     <section className="grid gap-4 border-t border-rule pt-5">
       <h2 className="text-lg font-bold">할인 혜택</h2>
       {quote.kind === "EARLY_BIRD" || quote.kind === "GROUP" ? <div className="flex items-center justify-between gap-3"><span className="font-medium">{quote.kind === "EARLY_BIRD" ? "얼리버드 할인" : "다인 할인"}</span><strong className="tabular-nums">−{formatWon(quote.discountAmount)}</strong></div> : <>
-        <button type="button" disabled={busy} className="flex min-h-14 items-center justify-between gap-3 rounded border border-rule px-4 text-left" onClick={()=>{setPendingDiscount(discount);setPendingEvidence(evidence);setDiscountOpen(true);}}>
+        <button type="button" disabled={busy} className="flex min-h-14 items-center justify-between gap-3 rounded border border-rule px-4 text-left" onClick={()=>{setPendingDiscount(discount);setDiscountOpen(true);}}>
           <span className="font-medium">{discount ? DISCOUNT_INFO[discount].label : "할인 혜택 선택"}</span><span className="flex items-center gap-3 text-sm">{discount && <strong>−{formatWon(quote.discountAmount)}</strong>}<span aria-hidden>›</span></span>
         </button>
-        {discount && <button type="button" disabled={busy} className="justify-self-end text-xs text-char-2 underline underline-offset-4" onClick={()=>{setDiscount(null);setEvidence(false);}}>적용 취소</button>}
-        <dialog ref={discountDialog} onCancel={()=>setDiscountOpen(false)} onClose={()=>setDiscountOpen(false)} aria-labelledby="discount-title" className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-paper p-5 text-char backdrop:bg-black/50 sm:inset-0 sm:m-auto sm:rounded-xl">
-          <div className="grid gap-4">
+        {discount && <button type="button" disabled={busy} className="justify-self-end text-xs text-char-2 underline underline-offset-4" onClick={()=>{setDiscount(null);}}>적용 취소</button>}
+        <dialog ref={discountDialog} onCancel={()=>setDiscountOpen(false)} onClose={()=>setDiscountOpen(false)} aria-labelledby="discount-title" className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[90dvh] w-full max-w-lg overflow-hidden rounded-t-2xl bg-paper p-0 text-char backdrop:bg-black/50 sm:inset-0 sm:m-auto sm:rounded-xl">
+          <div className="flex max-h-[90dvh] flex-col">
+            <div className="grid shrink-0 gap-3 px-5 pt-5 pb-3">
             <div className="mx-auto h-1 w-8 rounded-full bg-rule sm:hidden" aria-hidden/>
             <div className="flex items-center justify-between"><h2 id="discount-title" className="text-xl font-bold">할인 혜택</h2><button type="button" aria-label="닫기" className="size-10 text-2xl" onClick={()=>setDiscountOpen(false)}>×</button></div>
-            <p className="text-xs text-char-2">티켓 {selection.seats.length}매 기준</p>
+            <p className="text-xs text-char-2">티켓 {selection.seats.length}매 기준</p></div>
+            <div className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain px-5 py-2">
             {SPECIAL_DISCOUNTS.map(k => <div key={k} className={`grid gap-3 rounded-md border p-4 ${pendingDiscount===k?"border-char ring-1 ring-char":"border-rule"}`}>
-              <button type="button" aria-pressed={pendingDiscount===k} className="grid gap-2 text-left" onClick={()=>{setPendingDiscount(k);setPendingEvidence(false);}}>
+              <button type="button" aria-pressed={pendingDiscount===k} className="grid gap-2 text-left" onClick={()=>{setPendingDiscount(k);}}>
                 <span className="flex items-center justify-between text-sm font-medium">{DISCOUNT_INFO[k].label}<span aria-hidden>{pendingDiscount===k?"●":"○"}</span></span>
                 <span className="flex items-baseline gap-1"><strong className="text-2xl tracking-tight tabular-nums">{(selection.seats.length*15000).toLocaleString("ko-KR")}</strong><span className="text-sm font-medium">원 할인</span></span>
                 <span className="text-sm">{DISCOUNT_INFO[k].eligibility}</span><span className="text-xs text-char-2">본인 포함 최대 3매</span>
               </button>
               {k==="PARTNER_CHURCH" && <details className="text-xs text-char-2"><summary className="cursor-pointer underline underline-offset-4">협력 교회 명단 보기</summary><ul className="mt-2 grid gap-1">{PARTNER_CHURCHES.map(c=><li key={c}>{c}</li>)}</ul></details>}
-              {pendingDiscount===k && <div className="grid gap-2 border-t border-rule pt-3 text-xs leading-relaxed"><p>현장 증빙: {DISCOUNT_INFO[k].evidence}</p><label className="flex items-start gap-2"><input type="checkbox" checked={pendingEvidence} onChange={e=>setPendingEvidence(e.target.checked)}/> 할인 조건 및 증빙 안내를 확인했습니다.</label></div>}
+              {pendingDiscount===k && <div className="grid gap-2 border-t border-rule pt-3 text-xs leading-relaxed"><p>현장 증빙: {DISCOUNT_INFO[k].evidence}</p><p className="text-char-2">공연 당일 증빙 자료를 지참해 주세요.</p></div>}
             </div>)}
-            <div className="sticky bottom-0 grid gap-3 border-t border-rule bg-paper pt-3 pb-[env(safe-area-inset-bottom)]">
+            </div><div className="grid shrink-0 gap-3 border-t border-rule bg-paper px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <div className="flex items-center justify-between gap-2"><span className="text-sm">할인 적용 후 금액</span><div className="grid text-right">{pendingDiscount && <span className="text-xs text-char-3 line-through">{formatWon(quote.regularTotal)}</span>}<strong className="text-xl tabular-nums">{formatWon(selection.seats.length*(pendingDiscount?25000:40000))}</strong></div></div>
-              <button type="button" className={button} disabled={!pendingDiscount||!pendingEvidence} onClick={()=>{setDiscount(pendingDiscount);setEvidence(pendingEvidence);setDiscountOpen(false);}}>{pendingDiscount?`${formatWon(selection.seats.length*15000)} 할인 적용`:"할인 혜택 선택"}</button>
+              <button type="button" className={button} disabled={!pendingDiscount} onClick={()=>{setDiscount(pendingDiscount);setDiscountOpen(false);}}>{pendingDiscount?`${formatWon(selection.seats.length*15000)} 할인 적용`:"할인 혜택 선택"}</button>
             </div>
           </div>
         </dialog>
@@ -288,7 +285,6 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     </section>
     <fieldset className="grid gap-3 border-t border-rule pt-4" disabled={busy}>
       <legend className="text-sm font-bold text-char">예매 전 필수 확인</legend>
-      <p className="text-xs leading-relaxed text-char-2">내부 검토용 동의이며 실제 판매에 적용되지 않습니다.</p>
       {POLICY_ACKNOWLEDGEMENTS.map(({ key, label }) => <div key={key} className="grid gap-1">
         <label className="flex items-start gap-3 text-sm leading-relaxed">
           <input id={`policy-${key}`} type="checkbox" required checked={accepted[key]} className="mt-0.5 size-5 shrink-0 accent-char" onChange={event => setAccepted(previous => ({ ...previous, [key]: event.target.checked }))}/>
@@ -305,7 +301,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         {key === "guardian" && <p className="pl-8 text-xs text-char-2">만 14세 미만 관객은 법정대리인이 본인의 계정과 연락처로 예매해 주세요.</p>}
       </div>)}
     </fieldset>
-    <p className="border-l-2 border-char bg-wash px-4 py-3 text-sm leading-relaxed text-char-2">주문을 생성하면 좌석이 확보되고 10분 입금 시간이 시작됩니다.</p>
+    <p className="flex items-center gap-2 text-sm leading-relaxed text-char-2"><svg aria-hidden viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>예매 후 10분 이내에 입금해 주세요.</p>
     {notice && <p role="alert">{notice}</p>}
     {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || !now || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
     {notice && <Link className="underline" href="/orders">내 예매에서 주문 확인</Link>}
@@ -413,7 +409,7 @@ function TransferStatus({ orderId }: { orderId: string }) {
   if (order?.status === "PAID") return <CustomerLoading label="예매 상세를 불러오는 중"/>;
 
   return <div className="mx-auto grid w-full max-w-2xl gap-6 md:gap-8">
-    {notice && <p role="alert" className="border-l-2 border-char bg-wash px-4 py-3 text-sm text-char-2">{notice}{order && " 아래는 마지막으로 확인한 주문 정보입니다."}</p>}
+    {notice && <p role="alert" className="border-t border-rule pt-3 text-sm text-char-2">{notice}{order && " 아래는 마지막으로 확인한 주문 정보입니다."}</p>}
     {reportNotice && order?.transferPhase !== "REPORTED" && <p role="alert">{reportNotice}</p>}
     {notice && !denied && <button className="justify-self-start underline" onClick={() => setRefresh(value => value + 1)}>주문 상태 다시 확인</button>}
     {order && <TransferDetails order={order} busy={busy} stale={Boolean(notice)} report={() => void report()} refresh={() => setRefresh(value => value + 1)} />}
@@ -465,7 +461,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
   return <>
     <section className="grid gap-3 border-t-2 border-char pt-6">
       <h2 className="text-2xl font-bold tracking-[-0.02em] text-char">{title}</h2>
-      {stale && pending && !reported && <p role="alert" className="border-l-2 border-char bg-wash px-3 py-3 text-sm">최신 주문 상태를 확인하지 못했습니다. 송금하거나 신고하기 전에 주문 상태를 다시 확인해 주세요.</p>}
+      {stale && pending && !reported && <p role="alert" className="border-t border-rule pt-3 text-sm">최신 주문 상태를 확인하지 못했습니다. 송금하거나 신고하기 전에 주문 상태를 다시 확인해 주세요.</p>}
       {deposit && <p className="text-sm leading-relaxed text-char-2">{liveAccount ? "아래 계좌로 정확한 금액을 입금한 후 입금완료를 신고해 주세요." : productionBuild ? "입금 계좌를 확인할 수 없습니다. 송금하지 말고 고객 문의를 이용해 주세요." : "테스트 환경에서는 실제 송금 없이 입금완료 신고를 진행합니다."} 신고만으로 예매가 확정되지는 않습니다.</p>}
       {reported && <div role="status" className="grid gap-2">
         <p className="font-semibold text-char">입금 신고가 접수되었습니다.</p>
@@ -482,7 +478,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
         </li>)}
       </ol>
       {order.depositReportedAt && <p className="border-t border-rule pt-3 text-xs text-char-2">신고 접수 {fullFmt.format(new Date(order.depositReportedAt))}</p>}
-      <div className="grid gap-2 border-l-2 border-char bg-wash px-4 py-3 text-sm leading-relaxed">
+      <div className="grid gap-2 border-t border-rule pt-3 text-sm leading-relaxed">
         <p className="font-semibold text-char">다시 송금하거나 신고할 필요가 없습니다.</p>
         <p className="text-char-2">이 화면을 닫아도 괜찮습니다. 같은 카카오 계정으로 내 예매에 들어오면 현재 상태를 확인할 수 있습니다. 예매가 확정되면 티켓을 확인할 수 있습니다.</p>
       </div>
@@ -528,7 +524,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
       <p className="text-sm text-char-2">남은 신고 가능 시간</p>
       <strong role="timer" className="text-3xl font-bold tabular-nums">{formatMmSs(reporting!)}</strong>
       <p className="text-sm">신고 마감 {timeFmt.format(new Date(order.holdExpiresAt))}</p>
-      <p className="border-l-2 border-char bg-wash px-3 py-3 text-sm font-medium">새로 송금하지 마세요. 이미 기한 내에 입금하셨다면 지금 신고해 주세요.</p>
+      <p className="border-t border-rule pt-3 text-sm font-medium">새로 송금하지 마세요. 이미 기한 내에 입금하셨다면 지금 신고해 주세요.</p>
     </section>}
     {canReport && <div className="grid gap-2">
       <p className="text-sm text-char-2">{liveAccount ? "입금 내역을 관리자가 확인한 후 예매가 확정됩니다." : productionBuild ? "이미 입금하셨다면 신고 후 고객 문의를 이용해 주세요." : "이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다."}</p>

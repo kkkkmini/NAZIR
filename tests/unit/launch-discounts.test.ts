@@ -14,9 +14,9 @@ describe("launch discounts", () => {
     expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:3}).totalAmount).toBe(120000);
     expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:4,requested:"NAME_NA"})).toMatchObject({kind:"GROUP",totalAmount:100000});
   });
-  it("requires evidence acknowledgement for special discounts and covers up to three seats", () => {
+  it("applies special discounts without a separate evidence checkbox", () => {
     for (const requested of SPECIAL_DISCOUNTS) {
-      expect(() => quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:3,requested})).toThrow();
+      expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:3,requested})).toMatchObject({kind:requested,totalAmount:75000});
       for (const seatCount of [1,2,3]) {
         expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount,requested,evidenceAcknowledged:true})).toMatchObject({kind:requested,totalAmount:25000*seatCount,discountAmount:15000*seatCount});
       }

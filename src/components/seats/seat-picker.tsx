@@ -77,6 +77,8 @@ export function SeatPicker(props: SeatPickerProps) {
   useEffect(()=>{const timer=window.setInterval(()=>setDiscountClock(Date.now()),500);return ()=>window.clearInterval(timer);},[]);
   const seatQuote = props.manualTransfer && selected.length>0 ? quoteLaunchDiscount({nowMs:discountClock,seatCount:selected.length}) : null;
   const displayTotal = seatQuote?.totalAmount ?? regularDisplayTotal;
+  const benefitLabel = seatQuote?.kind === "EARLY_BIRD" ? "얼리버드 할인" : seatQuote?.kind === "GROUP" ? "다인 할인" : null;
+  const priceHint = benefitLabel ? <span className="text-xs font-medium text-[#94743b]">{benefitLabel} <span className="font-normal text-char-3 line-through">{formatWon(seatQuote!.regularTotal)}</span></span> : props.manualTransfer && selected.length>0 ? <span className="text-xs text-char-2">할인 적용 시 {formatWon(selected.length*25000)}</span> : null;
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sim, setSim] = useState<HoldSimulation>("auto");
@@ -394,6 +396,7 @@ export function SeatPicker(props: SeatPickerProps) {
               </span>
             </p>
             )}
+            {priceHint}
             {holdButton("lg")}
             <ul className="flex flex-col gap-1 text-[0.8125rem] leading-relaxed text-char-3">
               <li>{props.manualTransfer?"· 주문 생성 후 10분 이내에 입금해 주세요.":"· 좌석 확보를 누르면 선택한 좌석 전체를 7분간 확보합니다."}</li>
@@ -423,6 +426,7 @@ export function SeatPicker(props: SeatPickerProps) {
               <span className="text-lg font-bold text-char">{formatWon(displayTotal)}</span>
               {dev && <span className="text-[0.6rem] font-semibold text-char-3">[DEV]</span>}
             </p>
+            {priceHint}
           </div>
           {holdButton("sm")}
         </div>
@@ -437,7 +441,7 @@ export function SeatPicker(props: SeatPickerProps) {
         <div className="my-5 grid gap-2 border-y border-rule py-4 text-sm">
           <p className="font-semibold">{when}</p>
           <p className="break-words text-char-2">{selected.map(s => s.label).join(", ") || "선택한 좌석이 변경되었습니다."}</p>
-          <div className="flex items-baseline justify-between gap-2"><span className="text-char-3">{selected.length}석</span><strong className="text-lg tabular-nums">{formatWon(displayTotal)}</strong></div>
+          <div className="flex items-baseline justify-between gap-2"><span className="text-char-3">{selected.length}석</span><strong className="text-lg tabular-nums">{formatWon(displayTotal)}</strong></div>{priceHint}
         </div>
         {loginError && <p role="alert" className="mb-3 text-sm text-red-700">{loginError}</p>}
         <button type="button" data-action="kakao-login-modal" disabled={loginBusy || !selected.length || liveBlocked} onClick={() => void beginKakao()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[0.25rem] bg-[#FEE500] px-4 text-sm font-semibold text-[#191600] disabled:opacity-50">
@@ -538,7 +542,7 @@ function NoticeBox({ notice }: { notice: Notice }) {
     <div
       role={err ? "alert" : "status"}
       data-notice={notice.tone}
-      className={"flex flex-col gap-1.5 px-4 py-3 text-sm " + (err ? "border-l-2 border-char bg-wash" : "border-l-2 border-char-3/60 bg-wash/70")}
+      className={"flex flex-col gap-1.5 px-4 py-3 text-sm " + (err ? "border-t border-rule" : "border-t border-rule")}
     >
       <p className="font-semibold text-char">{notice.title}</p>
       {notice.failedLabels && notice.failedLabels.length > 0 && (

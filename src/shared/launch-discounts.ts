@@ -24,7 +24,7 @@ export function quoteLaunchDiscount(input: {
   requested?: SpecialDiscount | null;
   evidenceAcknowledged?: boolean;
 }) {
-  const { nowMs, seatCount, requested, evidenceAcknowledged } = input;
+  const { nowMs, seatCount, requested } = input;
   if (!Number.isFinite(nowMs) || !Number.isInteger(seatCount) || seatCount < 1 || seatCount > 10) throw new RangeError("Invalid discount quote input");
   if (requested != null && !SPECIAL_DISCOUNTS.includes(requested)) throw new RangeError("Invalid discount selection");
   let kind: DiscountKind = "NONE";
@@ -32,7 +32,6 @@ export function quoteLaunchDiscount(input: {
   if (isEarlyBird(nowMs)) { kind = "EARLY_BIRD"; unitPrice = EARLY_BIRD_PRICE; }
   else if (seatCount >= 4) { kind = "GROUP"; unitPrice = SPECIAL_PRICE; }
   else if (requested) {
-    if (!evidenceAcknowledged) throw new RangeError("Discount evidence acknowledgement required");
     kind = requested; unitPrice = SPECIAL_PRICE;
   }
   return { kind, unitPrice, seatCount, regularTotal: REGULAR_PRICE * seatCount, totalAmount: unitPrice * seatCount, discountAmount: (REGULAR_PRICE - unitPrice) * seatCount };

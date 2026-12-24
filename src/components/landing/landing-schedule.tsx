@@ -30,7 +30,7 @@ export function priceText(prices: number[] | undefined): string | null {
 
 export async function LandingPrice() {
   await connection();
-  return Date.now() < EARLY_BIRD_END ? <span className="inline-flex flex-col items-end gap-0.5"><span className="flex items-baseline gap-2"><span className="text-xs font-normal text-char-3 line-through">40,000원</span><span>20,000원</span></span><span className="text-xs font-normal text-char-2">얼리버드 · 12.25 14:00–12.27 24:00</span></span> : <span>25,000원부터</span>;
+  return Date.now() < EARLY_BIRD_END ? <span className="flex flex-col items-start gap-1"><span className="text-xs font-semibold tracking-[0.18em] text-[#94743b]">EARLY BIRD · 얼리버드</span><span className="flex items-baseline gap-3"><span className="text-3xl font-bold">20,000원</span><span className="text-sm font-normal text-char-3 line-through">40,000원</span></span><span className="text-xs font-normal text-char-2">12.25 14:00 — 12.27 자정까지</span></span> : <span>25,000원부터</span>;
 }
 
 export async function LandingSchedule() {
