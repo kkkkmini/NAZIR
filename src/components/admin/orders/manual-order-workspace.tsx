@@ -40,12 +40,12 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
  return <>{refundPanel}<div className="adm-order-document">
   <div className="adm-order-document-tools">
    <span>{voidCount>0&&valid>0?`부분 취소 · 유효 티켓 ${valid}매`:"예매 정보"}</span>
-   {canOperate&&(pending||canRegister)&&<div className="adm-order-more" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(false);}} onKeyDown={e=>{if(e.key==="Escape")setMenu(false);}}>
+   {canOperate&&canRegister&&<button type="button" className="adm-order-more-trigger" aria-haspopup="dialog" onClick={()=>setPrepareOpen(true)}>예매 취소</button>}
+   {canOperate&&pending&&<div className="adm-order-more" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(false);}} onKeyDown={e=>{if(e.key==="Escape")setMenu(false);}}>
     <button type="button" className="adm-order-more-trigger" aria-label="예매 업무 더보기" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>더보기 <span aria-hidden="true">⌄</span></button>
     {menu&&<div className="adm-order-menu" aria-label="추가 예매 업무">
       {pending&&<button type="button" onClick={()=>{setMenu(false);setIntakeOpen(true);}}>고객 취소 요청 접수</button>}
       {pending&&rejectUnfundedAvailable&&<button type="button" onClick={()=>{setMenu(false);setRejectUnfundedOpen(true);}}>미입금 확인 및 취소</button>}
-      {canRegister&&<button type="button" onClick={()=>{setMenu(false);setPrepareOpen(true);}}>예매 취소</button>}
     </div>}
    </div>}
   </div>
