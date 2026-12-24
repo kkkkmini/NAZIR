@@ -34,3 +34,70 @@ export const productionStaff = [
   "김은성", "장시은", "안새진", "한소원", "백현우", "조은빈", "최서정", "임은혜", "구정서", "오주형",
   "강민규", "김태범", "배유미", "봉승빈", "봉종빈", "주찬영", "최요한", "이시온", "김승원",
 ];
+
+export const productionCreditGroups = [
+  {
+    title: "연출·안무",
+    entries: [
+      { role: "연출", name: "권도원" },
+      { role: "조연출", name: "전지우" },
+      { role: "안무감독", name: "이하늘" },
+      { role: "안무협력", name: "박명인" },
+    ],
+  },
+  {
+    title: "음악",
+    entries: [
+      { role: "음악감독", name: "정은수" },
+      { role: "메인건반·밴드마스터", name: "봉종빈" },
+      { role: "프로듀서", name: "봉승빈" },
+      { role: "세컨건반", name: "주찬영" },
+      { role: "바이올린", name: "이시온" },
+      { role: "첼로", name: "배유미" },
+      { role: "베이스", name: "김태범" },
+      { role: "기타", name: "강민규" },
+      { role: "드럼", name: "최요한" },
+    ],
+  },
+  {
+    title: "무대·조명·의소품·음향",
+    entries: [
+      { role: "무대감독", name: "김예령" },
+      { role: "무대 디자인", name: "남화정" },
+      { role: "무대 제작", name: "이수안, 박주리" },
+      { role: "조명감독", name: "박주은" },
+      { role: "조명 오퍼레이터", name: "이선우" },
+      { role: "의소품팀장", name: "김가은" },
+      { role: "의소품", name: "오주형" },
+      { role: "음향감독", name: "김시온" },
+      { role: "음향", name: "김승원" },
+    ],
+  },
+  {
+    title: "기획·디자인·홍보",
+    entries: [
+      { role: "기획대표", name: "전한희" },
+      { role: "회계", name: "김은성" },
+      { role: "기획", name: "장시은, 안준상, 이화정" },
+      { role: "디자인팀장", name: "정은민" },
+      { role: "디자인", name: "구정서, 이지원" },
+      { role: "홍보팀장", name: "홍빛" },
+      { role: "홍보", name: "임은혜, 이주향, 김건, 박예빈" },
+    ],
+  },
+  {
+    title: "미디어",
+    entries: [
+      { role: "팀장", name: "김수연" },
+      { role: "부팀장", name: "안새진" },
+      { role: "팀원", name: "백현우, 최서정, 한소원, 조은빈" },
+    ],
+  },
+  {
+    title: "신앙",
+    entries: [
+      { role: "팀장", name: "이하늘" },
+      { role: "팀원", name: "양다인, 신현택" },
+    ],
+  },
+];
