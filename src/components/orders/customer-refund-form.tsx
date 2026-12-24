@@ -104,7 +104,7 @@ export function CustomerRefundForm({orderId, showTitle, startsAt, detailHref}:{o
     </header>
     <main className="mx-auto flex w-full max-w-[35rem] flex-1 flex-col gap-6 px-5 py-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] sm:px-8 md:py-9">
       {receipt?<section className="grid gap-5">
-        <div className="grid gap-2"><span className="grid size-11 place-items-center rounded-full bg-wash text-xl" aria-hidden>✓</span><h2 className="text-2xl font-bold tracking-tight">환불 신청이 접수되었습니다.</h2><p className="font-semibold">{statuses[receipt.status] ?? "환불 대기 중"}</p><p className="text-sm leading-relaxed text-char-2">선택한 티켓은 취소되었습니다. 제작진이 신청 접수일로부터 3영업일 이내 환불 계좌로 송금합니다.</p></div>
+        <div className="grid gap-2"><span className="grid size-11 place-items-center rounded-full bg-wash text-xl" aria-hidden>✓</span><h2 className="text-2xl font-bold tracking-tight">환불 신청이 접수되었습니다.</h2><p className="text-sm leading-relaxed text-char-2">선택한 티켓은 취소되었습니다. 제작진이 신청 접수일로부터 3영업일 이내 환불 계좌로 송금합니다.</p></div>
         <dl className="rounded-sm border border-rule px-4"><Row label="취소 좌석">{receipt.seatLabels.join(" · ")} · {receipt.seatLabels.length}매</Row>{receipt.original!==undefined&&receipt.fee!==undefined&&<><Row label="기존 결제 금액">{formatWon(receipt.original)}</Row><Row label="취소 수수료">{formatWon(receipt.fee)}</Row></>}<Row label="환불 예정 금액">{formatWon(receipt.amount)}</Row><Row label="진행 상태">{statuses[receipt.status]??"환불 접수"}</Row></dl>
         <p className="text-sm text-char-3">내 예매에서 환불 진행 상태를 확인할 수 있습니다.</p>
         <Link href={detailHref} prefetch={false} className={primary} onClick={()=>{setReceipt(null);setOverview(null);setSelected([]);setAttempted(false);setStep(1);setReload(v=>v+1);}}>예매 상세로 돌아가기</Link>
