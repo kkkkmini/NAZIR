@@ -4,11 +4,11 @@ import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 
 const tracks=[
-{title:"나지르 선서",src:"/nazir/numbers/highlight-01.mp3",duration:20},
-{title:"꿈쟁이",src:"/nazir/numbers/highlight-03.mp3",duration:27},
-{title:"그를 위한 기도",src:"/nazir/numbers/highlight-06.mp3",duration:35},
-{title:"내 삶에 찾아온 노래",src:"/nazir/numbers/highlight-09.mp3",duration:27},
-{title:"한 걸음 한 걸음",src:"/nazir/numbers/highlight-11.mp3",duration:27}
+{title:"나지르 선서",src:"/nazir/numbers/highlight-01.mp3",duration:20,cover:"/nazir/numbers/cover-01.webp"},
+{title:"꿈쟁이",src:"/nazir/numbers/highlight-03.mp3",duration:27,cover:"/nazir/numbers/cover-02.webp"},
+{title:"그를 위한 기도",src:"/nazir/numbers/highlight-06.mp3",duration:35,cover:"/nazir/numbers/cover-03.webp"},
+{title:"내 삶에 찾아온 노래",src:"/nazir/numbers/highlight-09.mp3",duration:27,cover:"/nazir/numbers/cover-04.webp"},
+{title:"한 걸음 한 걸음",src:"/nazir/numbers/highlight-11.mp3",duration:27,cover:"/nazir/numbers/cover-05.webp"}
 ];
 const stamp=(n:number)=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
 
@@ -230,7 +230,7 @@ export function DemoNumbers(){
               <button type="button" className="nz-print" tabIndex={Math.abs(step)>1?-1:0}
                 aria-label={tracks[i].title+(step?" 선택":" "+label)}
                 onClick={e=>{if(e.detail&&moved.current)return;if(step)change(step);else toggle();}}>
-                <span>{tracks[i].title}</span>
+                <span className="nz-cover-photo" aria-hidden="true" style={{backgroundImage:`url(${tracks[i].cover})`}}/>
               </button>
             </div>;
           })}
@@ -247,13 +247,17 @@ export function DemoNumbers(){
           value={Math.min(time,duration)} onChange={e=>seek(Number(e.target.value))}
           style={{backgroundSize:Math.min(100,time/duration*100)+"% 2px,100% 1px"}}/>
         <span>{stamp(duration)}</span>
-        <button type="button" aria-label={label} onClick={toggle}><Transport play pause={playing}/></button>
+        <div className="nz-transport" role="group" aria-label="재생 제어">
+          <button type="button" aria-label="이전 곡" onClick={()=>change(-1)}><Transport prev/></button>
+          <button type="button" aria-label={label} onClick={toggle}><Transport play pause={playing}/></button>
+          <button type="button" aria-label="다음 곡" onClick={()=>change(1)}><Transport/></button>
+        </div>
       </div>
       {error&&<p role="alert">음원을 불러오지 못했어요. 다시 재생해 주세요.</p>}
     </div>
     {mini && createPortal(<div className="nz-mini">
       <button onClick={()=>panel.current?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth",block:"center"})}>
-        <Disc playing={playing}/>{song.title}
+        <span className="nz-mini-cover" aria-hidden="true" style={{backgroundImage:`url(${song.cover})`}}/>{song.title}
       </button>
       <button aria-label={label} onClick={()=>toggle()}><Transport play pause={playing}/></button>
       <button aria-label="음악 닫기" onClick={()=>{audio.current?.pause();seek(0);setStarted(false);}}>×</button>

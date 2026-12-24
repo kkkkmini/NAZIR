@@ -90,7 +90,7 @@ export default function Home() {
         <Section id="about" title="Synopsis.">
           <div className="nz-program-synopsis">
             <p>신앙도, 재능도 부족할 것 없었던 청년 아론.<br/>평생을 준비해 온 오디션에서 떨어진 그날, 그가 믿어온 모든 것이 흔들리기 시작한다.</p>
-            <div className="relative overflow-hidden"><Image className="object-cover" src="/nazir/brand/c2-stage-poster.jpeg" fill sizes="(min-width: 1184px) 1184px, 100vw" alt="" /></div>
+            <div className="relative overflow-hidden"><Image className="object-cover" src="/nazir/brand/synopsis-stage-v2.jpeg" fill sizes="(min-width: 1184px) 1184px, 100vw" alt="" /></div>
             <p>점점 자신의 모습을 잃어가던 아론은 어느 날, 오래전 자신이 버렸던 노래가 누군가의 삶을 살렸다는 이야기를 듣게 되는데…</p>
           </div>
         </Section>
