@@ -283,3 +283,10 @@ body:has(.nz-sheet[open]){overflow:hidden}
 .nz-listen .nz-transport button:active{transform:scale(.9)}
 @media(hover:hover){.nz-listen .nz-transport button:hover{opacity:.62}}
 .nz-listen .nz-transport button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+/* Compact three-line lyrics with space for longer Korean phrases. */
+.nz-lyrics{--lyric-row:44px;max-width:36rem;margin:6px auto 2px}
+.nz-lyrics button{font-size:clamp(14px,3.8vw,19px);line-height:1.35;word-break:keep-all;overflow-wrap:anywhere;color:#171719}
+.nz-lyrics button:focus-visible{outline:1px solid currentColor;outline-offset:-3px}
+@media(max-width:420px){.nz-lyrics{--lyric-row:46px}}
+@media(prefers-reduced-motion:reduce){.nz-lyrics,.nz-lyrics button{animation:none;transition:none}}
