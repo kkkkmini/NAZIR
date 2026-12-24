@@ -85,10 +85,10 @@ export const nazir: ShowContent = {
   cast: [
     { id: "aaron", role: "아론", name: "김수" },
     { id: "chunsik", role: "춘식", name: "정은수" },
-    { id: "hannah", role: "한나", name: "정주은" },
-    { id: "nana", role: "나나", name: "정영인" },
     { id: "eric", role: "에릭", name: "권도원" },
     { id: "paul", role: "폴", name: "신현택" },
+    { id: "hannah", role: "한나", name: "정주은" },
+    { id: "nana", role: "나나", name: "정영인" },
     { id: "kai", role: "카이", name: "성현수" },
     { id: "lucy", role: "루시", name: "양다인" },
     { id: "dera", role: "데라", name: "박주은" },
@@ -98,12 +98,12 @@ export const nazir: ShowContent = {
     { id: "sera", role: "세라", name: "추서연" },
     { id: "john", role: "존", name: "장지훈" },
     { id: "ensemble-1", role: "앙상블1", name: "고은수" },
-    { id: "ensemble-2", role: "앙상블2", name: "박하연" },
-    { id: "ensemble-3", role: "앙상블3", name: "예재빈" },
     { id: "ensemble-4", role: "앙상블4", name: "오예현" },
+    { id: "ensemble-7", role: "앙상블7", name: "진예빈" },
+    { id: "ensemble-3", role: "앙상블3", name: "예재빈" },
     { id: "ensemble-5", role: "앙상블5", name: "정수지" },
     { id: "ensemble-6", role: "앙상블6", name: "정인준" },
-    { id: "ensemble-7", role: "앙상블7", name: "진예빈" },
+    { id: "ensemble-2", role: "앙상블2", name: "박하연" },
   ],
   // https://www.nazir.cloud/people (헤더진 · 팀장진)
   creatives: [
