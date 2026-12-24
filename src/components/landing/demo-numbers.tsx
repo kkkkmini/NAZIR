@@ -247,7 +247,11 @@ export function DemoNumbers(){
           value={Math.min(time,duration)} onChange={e=>seek(Number(e.target.value))}
           style={{backgroundSize:Math.min(100,time/duration*100)+"% 2px,100% 1px"}}/>
         <span>{stamp(duration)}</span>
-        <button type="button" aria-label={label} onClick={toggle}><Transport play pause={playing}/></button>
+        <div className="nz-transport" role="group" aria-label="재생 제어">
+          <button type="button" aria-label="이전 곡" onClick={()=>change(-1)}><Transport prev/></button>
+          <button type="button" aria-label={label} onClick={toggle}><Transport play pause={playing}/></button>
+          <button type="button" aria-label="다음 곡" onClick={()=>change(1)}><Transport/></button>
+        </div>
       </div>
       {error&&<p role="alert">음원을 불러오지 못했어요. 다시 재생해 주세요.</p>}
     </div>
