@@ -226,10 +226,9 @@ export const REASON_TEXT: Record<string, string> = {
 
 /** 오류 코드별 기본 안내(서버 message가 있으면 함께 보여준다). */
 export const ERROR_TEXT: Record<string, string> = {
-  ADMIN_AUTH_REQUIRED: "로그인이 필요합니다.",
+  ADMIN_AUTH_REQUIRED: "이메일 인증번호로 다시 로그인해 주세요.",
   ADMIN_AUTH_UNAVAILABLE: "이 환경에서는 관리자 기능이 비활성화되어 있습니다.",
   ADMIN_PERMISSION_DENIED: "이 작업을 수행할 권한이 없습니다.",
-  MFA_SESSION_REQUIRED: "MFA 인증으로 로그인한 세션에서만 사용할 수 있습니다. MFA 등록 후 다시 로그인하세요.",
   CSRF_REJECTED: "요청을 확인할 수 없습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.",
   VALIDATION_FAILED: "입력값이 올바르지 않습니다.",
   NOT_FOUND: "대상을 찾을 수 없습니다.",

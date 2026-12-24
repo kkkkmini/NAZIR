@@ -9,14 +9,14 @@
  * 보안 원칙:
  * - CSRF 토큰은 모듈 메모리에만 둔다(localStorage/sessionStorage 미사용). 비밀번호·MFA 비밀·토큰은 로그에 남기지 않는다.
  * - 모든 요청은 `cache: "no-store"`. CSRF 거부는 토큰을 새로 받아 한 번만 재시도한다(그 외 재시도 없음 — 중복 변경 방지).
- * - 401은 세션 만료/MFA 미인증 두 경우가 있어 `/admin/me`로 다시 확인해 구분한다(구분 결과만 UI에 전달).
+ * - 401 응답은 `/admin/me`로 세션을 다시 확인한다.
  */
 
 export interface ApiErrorBody {
   error?: { code?: unknown; message?: unknown; details?: unknown };
 }
 
-/** 서버 오류 코드 + 클라이언트 합성 코드(NETWORK_ERROR, MFA_SESSION_REQUIRED, INVALID_RESPONSE). */
+/** 서버 오류 코드 + 클라이언트 합성 코드(NETWORK_ERROR, INVALID_RESPONSE). */
 export class AdminApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -36,7 +36,7 @@ export class AdminApiError extends Error {
   }
 }
 
-export type SessionEvent = "expired" | "mfa-required";
+export type SessionEvent = "expired";
 
 export interface ClientDeps {
   fetch: typeof fetch;
@@ -133,12 +133,13 @@ export function createAdminClient(deps: ClientDeps) {
     if (err.status === 401 && err.code === "ADMIN_AUTH_REQUIRED" && !opts.skipSessionCheck) {
       const stillSignedIn = await me().then(
         () => true,
-        () => false,
+        (sessionError: unknown) => {
+          if (sessionError instanceof AdminApiError && sessionError.status === 401) return false;
+          throw sessionError;
+        },
       );
       if (stillSignedIn) {
-        // 세션은 살아 있는데 이 작업만 거부됨 = MFA 인증 세션이 필요한 작업(서버가 401로 응답).
-        deps.onSessionEvent?.("mfa-required");
-        throw new AdminApiError(401, "MFA_SESSION_REQUIRED", "MFA 인증으로 로그인한 세션에서만 사용할 수 있는 기능입니다.");
+        throw new AdminApiError(403, "ADMIN_PERMISSION_DENIED", "이 작업을 수행할 권한이 없습니다.");
       }
       deps.onSessionEvent?.("expired");
     }

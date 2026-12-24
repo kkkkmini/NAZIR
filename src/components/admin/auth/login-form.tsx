@@ -9,7 +9,7 @@ import { safeNextPath } from "../model/format";
 import { Callout } from "../ui/primitives";
 
 const NOTICE: Record<string, { tone: "amber" | "blue" | "green"; text: string }> = {
-  expired: { tone: "amber", text: "세션이 만료되었습니다. 다시 로그인해 주세요." },
+  expired: { tone: "amber", text: "세션이 만료되었습니다. 이메일 인증번호로 다시 로그인해 주세요." },
   "signed-out": { tone: "blue", text: "로그아웃되었습니다." },
   "mfa-enrolled": { tone: "green", text: "MFA 등록이 완료되어 모든 세션이 종료되었습니다. 새 인증 코드로 다시 로그인하세요." },
 };

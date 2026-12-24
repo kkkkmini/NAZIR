@@ -112,7 +112,7 @@ export function summarizeResults(results: readonly SeatOpResult[]): { changed: n
 }
 
 /** 일괄 작업을 멈추는 오류: 세션 만료·권한 거부·환경 비활성(이후 좌석도 같은 이유로 실패한다). */
-const STOP_CODES = new Set(["ADMIN_AUTH_REQUIRED", "ADMIN_PERMISSION_DENIED", "ADMIN_AUTH_UNAVAILABLE", "MFA_SESSION_REQUIRED"]);
+const STOP_CODES = new Set(["ADMIN_AUTH_REQUIRED", "ADMIN_PERMISSION_DENIED", "ADMIN_AUTH_UNAVAILABLE"]);
 
 /**
  * 좌석을 하나씩 순서대로 변경한다(서버는 좌석 1개 단위). 중단되면 남은 좌석을 skipped로 모두 남겨

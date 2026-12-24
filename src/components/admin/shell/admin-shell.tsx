@@ -142,7 +142,7 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
               <div className="adm-profile-menuIdentity"><strong>{me.name}</strong><small>{ROLE_LABEL[me.role]}</small></div>
               <button type="button" onClick={()=>openSettings("account")}><NavIcon name="gear"/>설정</button>
               <button type="button" onClick={()=>openSettings("admins")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m2-14a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5"/></svg>관리자 관리</button>
-              {me.role==="SUPER_ADMIN"&&<button type="button" onClick={()=>openSettings("audit")}><NavIcon name="log"/>작업 기록</button>}
+              <button type="button" onClick={()=>openSettings("audit")}><NavIcon name="log"/>작업 기록</button>
               <div className="adm-profile-menuDivider"/>
               <button type="button" disabled={loggingOut} onClick={doLogout}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 4H5v16h5m4-12 4 4-4 4m-6-4h10"/></svg>{loggingOut?"로그아웃 중…":"로그아웃"}</button>
             </div>}

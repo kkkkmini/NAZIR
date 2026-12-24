@@ -4,9 +4,7 @@ import {ManualHealthView} from "./manual-health-view";
 import {BackupPane} from "../settings/settings-modal";
 import { useAdminApi, useOps } from "../api/context";
 import { OpsServiceStatus, OpsSheetsView, SettingsTabs, TechDiagnostics } from "../settings/ops-settings";
-import Link from "../ui/link";
 import { useState } from "react";
-import { AdminApiError } from "../api/client";
 import { PAGE_SIZE_DEFAULT } from "../api/endpoints";
 import type { DeadOutboxRow } from "../api/types";
 import { formatDateTime, reasonError } from "../model/format";
@@ -30,7 +28,6 @@ export function SystemView({manualTransfer=false}:{manualTransfer?:boolean}={}) 
 function LiveSystemView() {
   const api = useAdminApi();
   const m = useAsync(() => api.monitoring(PAGE_SIZE_DEFAULT), []);
-  const mfaNeeded = m.error instanceof AdminApiError && m.error.code === "MFA_SESSION_REQUIRED";
   return (
     <>
       <PageHeader
@@ -43,13 +40,7 @@ function LiveSystemView() {
       <SettingsTabs />
       <TechDiagnostics />
       {m.status === "error" ? (
-        mfaNeeded ? (
-          <Callout tone="amber" title="MFA 인증 세션이 필요합니다.">
-            모니터링은 MFA로 로그인한 세션에서만 볼 수 있습니다. <Link className="adm-link" href="/admin/settings">관리자 설정</Link>에서 MFA를 등록한 뒤 다시 로그인하세요.
-          </Callout>
-        ) : (
-          <ErrorState error={m.error} onRetry={m.reload} />
-        )
+        <ErrorState error={m.error} onRetry={m.reload} />
       ) : !m.data ? (
         <LoadingRows />
       ) : (

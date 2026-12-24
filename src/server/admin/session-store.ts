@@ -67,16 +67,20 @@ export async function requireAdminInTx(tx: SqlExecutor, token: string | null, ac
   if (!enabled(a)) return null;
   const [s]=await tx<SessionRow>(`SELECT id,admin_id,status,floor(extract(epoch FROM idle_expires_at)*1000)::bigint AS idle_ms,floor(extract(epoch FROM absolute_expires_at)*1000)::bigint AS absolute_ms,mfa_verified_at FROM admin_sessions WHERE admin_id=$1::uuid AND token_hash=$2 FOR UPDATE`,[a.id,hash]);
   if(!s)return null;
-  if((a.mfa_secret_encrypted !== null) !== (s.mfa_verified_at != null) || (requireMfa||allowPasswordOnly==='MFA_REQUIRED') && s.mfa_verified_at == null){
-    const config=previewEmailOtpForAccount(process.env,a.email);
-    // Email proof is intentionally NOT a TOTP proof. An explicit rehearsal-only policy permits selected test actions.
-    if(allowPasswordOnly!=='MFA_REQUIRED' || s.mfa_verified_at!=null || !config || !eligibleEmailAccount(a,config) || !previewEmailActionAllowed(config,a.role,action,requireMfa))return null;
-    const [proof]=await tx<{verified:boolean}>(`SELECT preview_email_verified_at IS NOT NULL AS verified FROM admin_sessions WHERE id=$1::uuid`,[s.id]);
-    if(!proof?.verified)return null;
-  }
   const now=await clock(tx);
   const expiry=nextIdleExpiry({activeAdmin:true,role:a.role,status:s.status,idleExpiresAt:Number(s.idle_ms),absoluteExpiresAt:Number(s.absolute_ms)},now);
   if (expiry===null) return null;
+  if((a.mfa_secret_encrypted !== null) !== (s.mfa_verified_at != null) || (requireMfa||allowPasswordOnly==='MFA_REQUIRED') && s.mfa_verified_at == null){
+    const config=previewEmailOtpForAccount(process.env,a.email);
+    // Email proof is intentionally NOT a TOTP proof. An explicit rehearsal-only policy permits selected test actions.
+    if(allowPasswordOnly!=='MFA_REQUIRED' || s.mfa_verified_at!=null || !config || !eligibleEmailAccount(a,config))return null;
+    const [proof]=await tx<{verified:boolean}>(`SELECT preview_email_verified_at IS NOT NULL AS verified FROM admin_sessions WHERE id=$1::uuid`,[s.id]);
+    if(!proof?.verified)return null;
+    if(!previewEmailActionAllowed(config,a.role,action,requireMfa)){
+      if(config.protectedQa)throw new AdminPermissionDenied();
+      return null;
+    }
+  }
   if (!adminCan(a.role,action)) throw new AdminPermissionDenied();
   await tx(`UPDATE admin_sessions SET idle_expires_at=to_timestamp($2::double precision / 1000),last_used_at=to_timestamp($3::double precision / 1000) WHERE id=$1::uuid RETURNING id`,[s.id,expiry,now]);
   return principal(a,s.id);

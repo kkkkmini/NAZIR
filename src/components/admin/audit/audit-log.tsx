@@ -38,7 +38,7 @@ function targetHref(type: string, id: string | null): string | undefined {
 }
 
 /**
- * 감사 로그 (GET /admin/audit-logs — SUPER_ADMIN 전용, AUDIT_READ).
+ * 감사 로그 (GET /admin/audit-logs — AUDIT_READ).
  * 서버는 메타데이터만 돌려준다(사유·변경 전후 값은 응답에 없음).
  */
 export function AuditLogView({embedded=false}:{embedded?:boolean}={}) {
@@ -88,7 +88,7 @@ function LiveAuditLogView({embedded}:{embedded:boolean}) {
       <>
         {!embedded&&<><PageHeader title="작업 기록" /><SettingsTabs /></>}
         <Callout tone="amber" title="최고 관리자만 볼 수 있습니다.">
-          감사 로그 조회 권한(AUDIT_READ)은 최고 관리자에게만 있습니다. 필요한 경우 최고 관리자에게 요청하세요.
+          작업 기록을 조회할 권한이 없습니다.
         </Callout>
       </>
     );

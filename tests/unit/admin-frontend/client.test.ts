@@ -67,18 +67,18 @@ describe("admin API client", () => {
     expect(keys).toEqual([key, key]);
   });
 
-  it("distinguishes an expired session from an MFA-only endpoint on 401", async () => {
+  it("distinguishes an expired session from a rejected operation on 401", async () => {
     const events: string[] = [];
-    // /me 성공 → MFA 세션 필요
+    // /me 성공 → 세션이 유효한 요청의 권한 오류
     let f = fakeFetch((url) => (url.endsWith("/admin/me") ? json(200, { id: "a", name: "n", role: "SUPER_ADMIN" }) : json(401, err("ADMIN_AUTH_REQUIRED"))));
     let c = createAdminClient({ fetch: f.fetch, base: "/api/v1", onSessionEvent: (e) => events.push(e) });
-    await expect(adminApi(c).monitoring()).rejects.toMatchObject({ code: "MFA_SESSION_REQUIRED" });
-    expect(events).toEqual(["mfa-required"]);
+    await expect(adminApi(c).monitoring()).rejects.toMatchObject({ code: "ADMIN_PERMISSION_DENIED", status: 403 });
+    expect(events).toEqual([]);
     // /me 도 401 → 만료
     f = fakeFetch(() => json(401, err("ADMIN_AUTH_REQUIRED")));
     c = createAdminClient({ fetch: f.fetch, base: "/api/v1", onSessionEvent: (e) => events.push(e) });
     await expect(adminApi(c).orders({})).rejects.toMatchObject({ code: "ADMIN_AUTH_REQUIRED" });
-    expect(events).toEqual(["mfa-required", "expired"]);
+    expect(events).toEqual(["expired"]);
   });
 
   it("does not turn login failures into session events", async () => {

@@ -6,7 +6,7 @@ export function describeError(err: unknown): string {
   if (err instanceof AdminApiError) {
     const reason = err.reason ? REASON_TEXT[err.reason] : undefined;
     if (reason) return reason;
-    if (err.code === "MFA_SESSION_REQUIRED" || err.code === "ADMIN_PERMISSION_DENIED" || err.code === "ADMIN_AUTH_UNAVAILABLE") return ERROR_TEXT[err.code];
+    if (err.code === "ADMIN_PERMISSION_DENIED" || err.code === "ADMIN_AUTH_UNAVAILABLE") return ERROR_TEXT[err.code];
     const base = ERROR_TEXT[err.code];
     // 서버 메시지는 한국어 안내일 때만 덧붙인다(영문 내부 문구·스택성 메시지는 운영자에게 보이지 않는다).
     const msg = err.message && err.message !== base && /[가-힣]/.test(err.message) && err.message.length <= 200 ? err.message : "";

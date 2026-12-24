@@ -71,12 +71,12 @@ export async function sendPreviewEmailOtp(config:PreviewEmailOtpConfig,recipient
 // Explicit test-only business actions. Never treat an email proof as a TOTP proof.
 // External execution/retry, PII reveal and administrator management remain excluded.
 const TEST_ACTIONS=new Set(['SEAT_BLOCK','SEAT_UNBLOCK','REFUND_REQUEST','REFUND_WITHDRAW','REFUND_APPROVE','REFUND_RECORD','REFUND_VERIFY','REVIEW_GENERAL','AUDIT_READ']);
+const PHASE1_OPERATION_ACTIONS=new Set([...TEST_ACTIONS,'READ','SEAT_UNBLOCK','BANK_RECEIPT_READ','BANK_RECEIPT_RECORD','BANK_RECEIPT_APPROVE','SALES_CONTROL']);
 export function previewEmailActionAllowed(c:PreviewEmailOtpConfig,role:string,action:string,requireMfa:boolean):boolean {
-  if(action==='READ')return !requireMfa;
-  // Explicit protected Phase 1 business actions, still constrained by the role matrix.
   if(c.protectedQa&&c.allowTestOperations&&c.manualTransferTest) {
-    return adminCan(role,action)&&(TEST_ACTIONS.has(action)||['BANK_RECEIPT_READ','BANK_RECEIPT_RECORD','BANK_RECEIPT_APPROVE','SALES_CONTROL'].includes(action));
+    return PHASE1_OPERATION_ACTIONS.has(action)&&adminCan(role,action);
   }
+  if(action==='READ')return !requireMfa;
   const transferAction=c.manualTransferTest===true&&['BANK_RECEIPT_READ','BANK_RECEIPT_RECORD','BANK_RECEIPT_APPROVE','SALES_CONTROL'].includes(action);
   return c.allowTestOperations===true&&role==='SUPER_ADMIN'&&(TEST_ACTIONS.has(action)||transferAction);
 }

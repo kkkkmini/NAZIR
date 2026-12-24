@@ -8,8 +8,9 @@ it("rejects caller-provided account, actor or payment-success fields",()=>{
  for(const extra of [{accountAlias:"other"},{adminId:"x"},{paid:true}])expect(()=>parseTransferAdminBody({...good,...extra},"record")).toThrow();
  expect(()=>parseTransferAdminBody({...good,amountWon:"40000"},"record")).toThrow();
 });
-it("keeps new financial capabilities restricted to super admin pending operating policy",()=>{
- for(const action of ["BANK_RECEIPT_READ","BANK_RECEIPT_RECORD","BANK_RECEIPT_APPROVE"]){expect(adminCan("STAFF",action)).toBe(false);expect(adminCan("SUPER_ADMIN",action)).toBe(true);}
+it("shares receipt operations while reserving payouts and sales control",()=>{
+ for(const action of ["BANK_RECEIPT_READ","BANK_RECEIPT_RECORD","BANK_RECEIPT_APPROVE"]){expect(adminCan("STAFF",action)).toBe(true);expect(adminCan("SUPER_ADMIN",action)).toBe(true);}
+ for(const action of ["REFUND_RECORD","REFUND_APPROVE","SALES_CONTROL","ADMIN_MANAGE"]){expect(adminCan("STAFF",action)).toBe(false);expect(adminCan("SUPER_ADMIN",action)).toBe(true);}
 });
 
 it("combined confirmation requires order and actual evidence, not a client success flag",()=>{

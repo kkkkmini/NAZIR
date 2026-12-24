@@ -118,11 +118,11 @@ describe("데모 API — 외부 호출 없음·서버 규칙 재현", () => {
     expect(picked.kind).not.toBe("SELECT_CANDIDATE");
   });
 
-  it("권한: 운영 담당자는 승인·감사 로그·계정 관리 불가(403)", async () => {
+  it("권한: 운영 담당자는 감사 로그 조회 가능, 환불 승인 불가(403)", async () => {
     const { api, store, setRole } = setup("STAFF");
     const r = store.refunds.find((x) => x.status === "REQUESTED")!;
     await expect(api.refundApprove(r.id)).rejects.toMatchObject({ status: 403, code: "ADMIN_PERMISSION_DENIED" });
-    await expect(api.auditLogs({ limit: 10 })).rejects.toMatchObject({ status: 403 });
+    await expect(api.auditLogs({ limit: 10 })).resolves.toMatchObject({ items: expect.any(Array) });
     setRole("SUPER_ADMIN");
     await expect(api.auditLogs({ limit: 10 })).resolves.toMatchObject({ items: expect.any(Array) });
   });

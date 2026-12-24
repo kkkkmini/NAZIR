@@ -51,7 +51,7 @@ export function Dashboard({manualTransfer=false}:{manualTransfer?:boolean}={}) {
 }
 
 function LiveDashboard({manualTransfer}:{manualTransfer:boolean}) {
-  const { can,me } = useAdminSession();
+  const { can } = useAdminSession();
   const api = useAdminApi();
   const dir = useSessionDirectory();
   const queues: Queue[] = [
@@ -74,7 +74,7 @@ function LiveDashboard({manualTransfer}:{manualTransfer:boolean}) {
   const sessions = dir.sessions;
   const total = sessions.reduce((a, s) => ({ sold: a.sold + s.seats.sold, open: a.open + s.seats.total - s.seats.blocked }), { sold: 0, open: 0 });
   const sales = useAsync(() => api.ticketSales(), [api]);
-  const work=useAsync(()=>manualTransfer&&me.role==="SUPER_ADMIN"?adminClient().request<{reported:number;due:number;unresolved:number;refunds:number;pending:number;requests:number}>("/admin/manual-transfer/work-counts"):Promise.resolve(null),[manualTransfer,me.role]);
+  const work=useAsync(()=>manualTransfer?adminClient().request<{reported:number;due:number;unresolved:number;refunds:number;pending:number;requests:number}>("/admin/manual-transfer/work-counts"):Promise.resolve(null),[manualTransfer]);
   const reload = () => {
     work.reload();
     dir.reload();
@@ -89,7 +89,7 @@ function LiveDashboard({manualTransfer}:{manualTransfer:boolean}) {
         actions={!manualTransfer ? <RefreshButton onClick={reload} disabled={refreshing}/> : undefined}
       />
       <StaleNotice state={dir} onRetry={dir.reload} what="판매 현황" />
-      {manualTransfer&&<section className="adm-panel adm-work-overview"><div className="adm-panel-head"><h2>처리할 업무</h2><span className="adm-spacer"/><Link className="adm-link" href="/admin/deposits">업무 전체 보기</Link><RefreshButton onClick={reload} disabled={refreshing}/></div><div className="adm-panel-body"><>{me.role!=="SUPER_ADMIN"?<p>입금 업무는 최고관리자만 이용할 수 있습니다.</p>:work.status==="error"?<ErrorState error={work.error} onRetry={work.reload}/>:work.status==="loading"||!work.data?<LoadingRows rows={4} cols={2}/>:<div className="adm-work-shortcuts">{work.data.reported>0&&<Link className="adm-work-shortcut" href="/admin/deposits?view=reported"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>입금 확인</span><strong>{work.data.reported}<small>건</small></strong><span aria-hidden="true">›</span></Link>}{work.data.refunds>0&&<Link className="adm-work-shortcut" href="/admin/deposits?view=refunds"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 8h17l-4-4m5 12H4l4 4"/></svg><span>환불 처리</span><strong>{work.data.refunds}<small>건</small></strong><span aria-hidden="true">›</span></Link>}{work.data.reported===0&&work.data.refunds===0&&<p className="muted">현재 대기 중인 입금·환불 업무가 없습니다.</p>}</div>}</></div></section>}
+      {manualTransfer&&<section className="adm-panel adm-work-overview"><div className="adm-panel-head"><h2>처리할 업무</h2><span className="adm-spacer"/><Link className="adm-link" href="/admin/deposits">업무 전체 보기</Link><RefreshButton onClick={reload} disabled={refreshing}/></div><div className="adm-panel-body"><>{work.status==="error"?<ErrorState error={work.error} onRetry={work.reload}/>:work.status==="loading"||!work.data?<LoadingRows rows={4} cols={2}/>:<div className="adm-work-shortcuts">{work.data.reported>0&&<Link className="adm-work-shortcut" href="/admin/deposits?view=reported"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>입금 확인</span><strong>{work.data.reported}<small>건</small></strong><span aria-hidden="true">›</span></Link>}{work.data.refunds>0&&<Link className="adm-work-shortcut" href="/admin/deposits?view=refunds"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 8h17l-4-4m5 12H4l4 4"/></svg><span>환불 대기·진행</span><strong>{work.data.refunds}<small>건</small></strong><span aria-hidden="true">›</span></Link>}{work.data.reported===0&&work.data.refunds===0&&<p className="muted">현재 대기 중인 입금·환불 업무가 없습니다.</p>}</div>}</></div></section>}
       <StaleNotice state={sales} onRetry={sales.reload} what="티켓 집계" />
       {sales.status === "error" && !sales.data ? (
         <ErrorState error={sales.error} onRetry={sales.reload} title="티켓 집계를 불러오지 못했습니다" />

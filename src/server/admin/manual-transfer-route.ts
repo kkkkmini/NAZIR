@@ -297,7 +297,7 @@ export async function handleAmountReview(request:Request,deps:TransferAdminDeps)
  const data=await deps.tx(async tx=>{
  const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_RECORD",deps.allowPasswordOnly,true);if(!admin)return null;
  if(input.action==="claim_return"||input.action==="verify_return"){
- const actor=await requireAdminInTx(tx,session,input.action==="claim_return"?"REFUND_APPROVE":"REFUND_VERIFY",deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
+ const actor=await requireAdminInTx(tx,session,"REFUND_RECORD",deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
  }
  return saveAmountReview(tx,admin.id,input);
  });

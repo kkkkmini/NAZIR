@@ -7,6 +7,9 @@ import type { AdminRole } from "../api/types";
 
 export type Capability =
   | "READ"
+  | "BANK_RECEIPT_READ"
+  | "BANK_RECEIPT_RECORD"
+  | "BANK_RECEIPT_APPROVE"
   | "SEAT_BLOCK"
   | "SEAT_UNBLOCK"
   | "PAYMENT_REQUERY"
@@ -27,6 +30,11 @@ export type Capability =
 
 const STAFF: ReadonlySet<Capability> = new Set<Capability>([
   "READ",
+  "BANK_RECEIPT_READ",
+  "BANK_RECEIPT_RECORD",
+  "BANK_RECEIPT_APPROVE",
+  "SEAT_UNBLOCK",
+  "AUDIT_READ",
   "SEAT_BLOCK",
   "PAYMENT_REQUERY",
   "REFUND_REQUEST",
@@ -36,7 +44,6 @@ const STAFF: ReadonlySet<Capability> = new Set<Capability>([
   "OUTBOX_RETRY",
 ]);
 const SUPER: ReadonlySet<Capability> = new Set<Capability>([
-  "SEAT_UNBLOCK",
   "REVIEW_WITH_EVIDENCE",
   "ADMIN_MANAGE",
   "REFUND_RECORD",
@@ -45,7 +52,6 @@ const SUPER: ReadonlySet<Capability> = new Set<Capability>([
   "SALES_CONTROL",
   "CATALOG_EDIT",
   "PII_REVEAL",
-  "AUDIT_READ",
 ]);
 
 export function can(role: AdminRole | null | undefined, capability: Capability): boolean {

@@ -14,8 +14,8 @@ import {manualStatus} from "../model/manual-order-ux";
 import {useAdminSession} from "../shell/session";
 
 export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,refreshKey,openReceipt=false}:{order:OrderDetail;sessionLabel:string;showTitle:string;from:string;focusRefund:string|null;onChanged:()=>void;refreshKey:number|null;openReceipt?:boolean}){
- const {me}=useAdminSession();
- const [menu,setMenu]=useState(false),[historyOpen,setHistoryOpen]=useState(false);
+ const {can}=useAdminSession();
+ const [historyOpen,setHistoryOpen]=useState(false);
  const [exceptionOpen,setExceptionOpen]=useState(openReceipt),[intakeOpen,setIntakeOpen]=useState(false),[prepareOpen,setPrepareOpen]=useState(false);
  const [payer,setPayer]=useState<string|null>(null);
  const [contact,setContact]=useState<{name:string|null;phone:string|null}|null>(null);
@@ -25,12 +25,12 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
  const refunds=o.refunds.filter(r=>r.provider==="MANUAL_TRANSFER"&&r.refundType==="SEAT");
  const activeRefunds=refunds.filter(r=>r.status==="REQUESTED"||r.status==="VERIFYING");
  const pendingRefund=sumAmounts(activeRefunds.map(r=>r.totalAmount));
- const pending=o.status==="PENDING",canOperate=me.role==="SUPER_ADMIN";
+ const pending=o.status==="PENDING",canOperate=can("BANK_RECEIPT_APPROVE");
  const deadline=status.label==="입금 대기"?o.depositDueAt:status.label==="입금 완료 요청 대기"?o.holdExpiresAt:null;
  const valid=o.items.filter(i=>i.ticketStatus==="ISSUED"||i.ticketStatus==="USED").length;
  const voidCount=o.items.filter(i=>i.ticketStatus==="VOID").length;
  const canMove=o.status==="PAID"&&o.items.some(i=>i.ticketStatus==="ISSUED");
- const canRegister=canOperate&&canMove;
+ const canRegister=can("REFUND_RECORD")&&canMove;
  const seatHref=`/admin/seats?session=${o.sessionId}&order=${o.id}`;
  const refundPanel=(o.status==="PAID"||o.status==="REFUNDED"||refunds.length>0)&&<ManualRefundPanel orderId={o.id} customer={o.customerName} sessionLabel={sessionLabel} onChanged={onChanged} refreshKey={refreshKey} prepareOpen={prepareOpen} setPrepareOpen={setPrepareOpen}/>;
  const events=[
@@ -41,14 +41,8 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
  return <>{refundPanel}<div className="adm-order-document">
   <div className="adm-order-document-tools">
    <span>{voidCount>0&&valid>0?`부분 취소 · 유효 티켓 ${valid}매`:"예매 정보"}</span>
-   {canOperate&&canRegister&&<button type="button" className="adm-order-more-trigger" aria-haspopup="dialog" onClick={()=>setPrepareOpen(true)}>예매 취소</button>}
-   {canOperate&&pending&&<div className="adm-order-more" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(false);}} onKeyDown={e=>{if(e.key==="Escape")setMenu(false);}}>
-    <button type="button" className="adm-order-more-trigger" aria-label="예매 업무 더보기" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}>더보기 <span aria-hidden="true">⌄</span></button>
-    {menu&&<div className="adm-order-menu" aria-label="추가 예매 업무">
-      {pending&&<button type="button" onClick={()=>{setMenu(false);setIntakeOpen(true);}}>고객 취소 요청 접수</button>}
-      {pending&&rejectUnfundedAvailable&&<button type="button" onClick={()=>{setMenu(false);setRejectUnfundedOpen(true);}}>미입금 확인 및 취소</button>}
-    </div>}
-   </div>}
+   {canRegister&&<button type="button" className="adm-order-more-trigger" aria-haspopup="dialog" onClick={()=>setPrepareOpen(true)}>예매 취소</button>}
+   {canOperate&&pending&&<button type="button" className="adm-order-more-trigger" aria-haspopup="dialog" onClick={()=>rejectUnfundedAvailable?setRejectUnfundedOpen(true):setIntakeOpen(true)}>{rejectUnfundedAvailable?"미입금 확인 및 취소":"고객 취소 요청 접수"}</button>}
   </div>
   <div className="adm-order-split"><div className="adm-order-main"><section className="adm-order-identity" aria-label="예매자 및 공연 정보">   <div className="adm-order-person-show">
     <div><h2>예매자</h2><div className="adm-order-person">{o.contactUnmasked?o.customerName??"—":contact?.name??o.customerName??"—"}</div><div className="adm-order-contact">{o.contactUnmasked?o.customerPhone??"—":contact?.phone??o.customerPhone??"—"}</div></div>
@@ -68,7 +62,7 @@ export function ManualOrderWorkspace({order:o,sessionLabel,showTitle,onChanged,r
       <dt>입금자</dt><dd>{payer??"—"}</dd>
       <dt>입금 확인액</dt><dd>{formatWon(paid)}</dd>
       {Number(refunded)>0&&<><dt>환불 완료액</dt><dd>{formatWon(refunded)}</dd></>}
-      {activeRefunds.length>0&&<><dt>환불 예정액</dt><dd>{formatWon(pendingRefund)}</dd></>}
+      {activeRefunds.length>0&&<><dt>{activeRefunds.some(r=>r.status==="REQUESTED")?"환불 대기 금액":"송금 확인 중"}</dt><dd>{formatWon(pendingRefund)}</dd></>}
       <dt>결제 방식</dt><dd>계좌이체</dd>
     </dl>{paid!==null&&refunded!==null&&pendingRefund!==null&&(Number(refunded)>0||Number(pendingRefund)>0)&&<div className="adm-refund-balance"><div><span>현재 결제 잔액</span><strong>{formatWon(String(BigInt(paid)-BigInt(refunded)))}</strong></div>{Number(pendingRefund)>0&&<small>환불 완료 후 {formatWon(String(BigInt(paid)-BigInt(refunded)-BigInt(pendingRefund)))}</small>}</div>}
    </div>

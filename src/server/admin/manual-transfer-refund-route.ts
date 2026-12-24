@@ -91,9 +91,8 @@ export async function handleManualRefund(request:Request,deps:TransferAdminDeps)
  let raw:unknown;try{raw=JSON.parse(await limitedText(request));}catch{throw invalid();}
  const input=parseManualRefundAction(raw);
  const data=await deps.tx(async tx=>{
- const admin=await requireAdminInTx(tx,session,"BANK_RECEIPT_READ",deps.allowPasswordOnly,true);if(!admin)return null;
+ const admin=await requireAdminInTx(tx,session,"REFUND_RECORD",deps.allowPasswordOnly,true);if(!admin)return null;
  if(input.action==="register-destination"||input.action==="payout-details"){
-  const actor=await requireAdminInTx(tx,session,"REFUND_RECORD",deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
   if(input.action==="register-destination"){
    if(!await lockOrderForPayment(tx,input.orderId))throw invalid();
    const [saved]=await tx(`UPDATE refunds SET refund_destination_encrypted=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND order_id=$2::uuid AND provider='MANUAL_TRANSFER' AND refund_type='SEAT' AND status='REQUESTED' AND customer_seats_released_at IS NOT NULL AND requested_by_admin_id IS NOT NULL AND refund_destination_encrypted IS NULL RETURNING id`,[input.refundId,input.orderId,encryptPii(deps.piiKeys(),"refunds.destination",JSON.stringify({refundId:input.refundId,bank:input.bank,accountNumber:input.accountNumber,accountHolder:input.accountHolder}))]);
@@ -108,9 +107,8 @@ export async function handleManualRefund(request:Request,deps:TransferAdminDeps)
   return {bank:data.bank,accountNumber:data.accountNumber,accountHolder:data.accountHolder};
  }
  if(input.action==="reveal-destination"){
-  const payout=await requireAdminInTx(tx,session,"REFUND_RECORD",deps.allowPasswordOnly,true);
   const reveal=await requireAdminInTx(tx,session,"PII_REVEAL",false,true);
-  if(!payout||!reveal||payout.id!==admin.id||reveal.id!==admin.id)return null;
+  if(!reveal||reveal.id!==admin.id)return null;
   const [row]=await tx<{stored:string}>(`SELECT refund_destination_encrypted AS stored FROM refunds
     WHERE id=$1::uuid AND order_id=$2::uuid AND provider='MANUAL_TRANSFER' AND status='VERIFYING'
       AND customer_seats_released_at IS NOT NULL AND refund_destination_encrypted IS NOT NULL FOR SHARE`,[input.refundId,input.orderId]);
@@ -123,9 +121,6 @@ export async function handleManualRefund(request:Request,deps:TransferAdminDeps)
  }
  const capability=(input.action==="prepare"||input.action==="cancel")?"REFUND_REQUEST":(input.action==="claim"||input.action==="begin-payout")?"REFUND_APPROVE":input.action==="withdraw"?"REFUND_WITHDRAW":"REFUND_VERIFY";
  const actor=await requireAdminInTx(tx,session,capability,deps.allowPasswordOnly,true);if(!actor||actor.id!==admin.id)return null;
- if(input.action==="claim"||input.action==="begin-payout"||input.action==="verify"||input.action==="attest"){
- const recorder=await requireAdminInTx(tx,session,"REFUND_RECORD",deps.allowPasswordOnly,true);if(!recorder||recorder.id!==admin.id)return null;
- }
  if(input.action==="cancel"){
   const approver=await requireAdminInTx(tx,session,"REFUND_APPROVE",deps.allowPasswordOnly,true);if(!approver||approver.id!==admin.id)return null;
   const key=parseIdempotencyKey(request.headers.get("idempotency-key"));

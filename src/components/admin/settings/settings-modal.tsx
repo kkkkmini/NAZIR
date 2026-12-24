@@ -12,30 +12,26 @@ import {describeError,errorCode} from "../model/errors";
 import Link from "../ui/link";
 
 export type SettingsTab="account"|"admins"|"audit"|"backup"|"health";
-const TABS: {id:SettingsTab;label:string;superOnly?:boolean}[]=[
+const TABS: {id:SettingsTab;label:string}[]=[
  {id:"account",label:"내 계정"},{id:"admins",label:"관리자 관리"},
- {id:"audit",label:"작업 기록",superOnly:true},{id:"backup",label:"데이터 백업",superOnly:true},{id:"health",label:"서비스 상태",superOnly:true}
+ {id:"audit",label:"작업 기록"},{id:"backup",label:"데이터 백업"},{id:"health",label:"서비스 상태"}
 ];
-const roleLabel=(role:string)=>role==="SUPER_ADMIN"?"최고 관리자":"일반 관리자";
+const roleLabel=(role:string)=>role==="SUPER_ADMIN"?"최고 관리자":"운영 담당자";
 const minute=(iso:string|null)=>iso?formatDateTime(iso).slice(5):"로그인 기록 없음";
 export function SettingsModal({initial,onClose}:{initial:SettingsTab;onClose:()=>void}){
- const {me}=useAdminSession();
  const [tab,setTab]=useState(initial);
  const ref=useRef<HTMLDialogElement>(null);
- const tabs=TABS.filter(t=>!t.superOnly||me.role==="SUPER_ADMIN");
- const selected=tabs.find(t=>t.id===tab)??tabs[0];
+ const selected=TABS.find(t=>t.id===tab)??TABS[0];
  useEffect(()=>{const dialog=ref.current;if(dialog&&!dialog.open)dialog.showModal();return()=>{if(dialog?.open)dialog.close();};},[]);
  return <dialog ref={ref} className="adm-settings-dialog" aria-labelledby="settings-modal-title" onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
   <header className="adm-settings-header"><h2 id="settings-modal-title">설정</h2><button className="adm-settings-close" type="button" aria-label="설정 닫기" onClick={onClose}>×</button></header>
   <div className="adm-settings-layout">
-   <nav className="adm-settings-tabs" aria-label="설정 메뉴">{tabs.map(t=><button key={t.id} type="button" aria-current={selected.id===t.id?"page":undefined} onClick={()=>setTab(t.id)}>{t.label}</button>)}</nav>
+   <nav className="adm-settings-tabs" aria-label="설정 메뉴">{TABS.map(t=><button key={t.id} type="button" aria-current={selected.id===t.id?"page":undefined} onClick={()=>setTab(t.id)}>{t.label}</button>)}</nav>
    <div className="adm-settings-pane" data-settings-tab={selected.id}><SettingsPane tab={selected.id}/></div>
   </div>
  </dialog>;
 }
 export function SettingsPane({tab}:{tab:SettingsTab}){
- const {me}=useAdminSession();
- if((tab==="audit"||tab==="backup"||tab==="health")&&me.role!=="SUPER_ADMIN")return <p>최고 관리자만 조회할 수 있습니다.</p>;
  return <>{tab!=="audit"&&tab!=="admins"&&<div className="adm-settings-sectionHead"><h3>{TABS.find(t=>t.id===tab)?.label}</h3></div>}
  {tab==="account"?<AccountPane/>:tab==="admins"?<DirectoryPane/>:tab==="audit"?<Suspense fallback={<LoadingRows/>}><AuditLogView embedded/></Suspense>:tab==="backup"?<BackupPane/>:<HealthPane/>}</>;
 }
@@ -52,7 +48,7 @@ function AccountEditor({draft:initial,self,onClose,onSaved}:{draft:AccountDraft;
   <div className="adm-settings-editorFields"><label>이름<input className="adm-input" required maxLength={100} value={draft.name} onChange={e=>setDraft(x=>({...x,name:e.target.value}))}/></label>
   <label>이메일<input className="adm-input" required type="email" disabled={self} value={draft.email} onChange={e=>setDraft(x=>({...x,email:e.target.value}))}/></label>
   <label>전화번호<input className="adm-input" required type="tel" placeholder="010-0000-0000" value={draft.phone} onChange={e=>setDraft(x=>({...x,phone:e.target.value}))}/></label>
-  {!self&&<><label>권한<select className="adm-input" value={draft.role} onChange={e=>setDraft(x=>({...x,role:e.target.value==="SUPER_ADMIN"?"SUPER_ADMIN":"STAFF"}))}><option value="STAFF">일반 관리자</option><option value="SUPER_ADMIN">최고 관리자</option></select></label></>}</div>
+  {!self&&<><label>권한<select className="adm-input" value={draft.role} onChange={e=>setDraft(x=>({...x,role:e.target.value==="SUPER_ADMIN"?"SUPER_ADMIN":"STAFF"}))}><option value="STAFF">운영 담당자</option><option value="SUPER_ADMIN">최고 관리자</option></select></label></>}</div>
   {error&&<p className="adm-settings-saveError" role="alert">{error}</p>}<div className="adm-settings-sectionHead"><button type="button" className="adm-btn" disabled={busy} onClick={onClose}>취소</button><button className="adm-btn adm-btn-primary" disabled={busy} type="submit">{busy?"저장 중…":"저장"}</button></div>
  </form>;
 }
@@ -117,16 +113,14 @@ function DirectoryPane(){
 }
 type CashStatus={asOf:string;mirror:{pending:number;processing:number;sent:number;retry:number;dead:number}};
 export function BackupPane(){
- const {me}=useAdminSession();
- const r=useAsync(signal=>me.role==="SUPER_ADMIN"?adminClient().request<CashStatus>("/admin/manual-transfer/backup-status",{signal}):Promise.resolve(null),[me.role]);
- if(me.role!=="SUPER_ADMIN")return <p>최고 관리자만 조회할 수 있습니다.</p>;
+ const r=useAsync(signal=>adminClient().request<CashStatus>("/admin/manual-transfer/backup-status",{signal}),[]);
  return <><div className="adm-settings-sectionHead"><h4>Google Sheets · 비상 운영 백업</h4><button className="adm-btn adm-btn-sm" type="button" onClick={r.reload}>새로고침</button></div>
  <p className="adm-settings-note">외부 문서 연결 및 독립 백업은 검증되지 않았습니다. 아래 수치는 DB 전송 대기열 기록이며 실제 Google Sheets 저장 성공을 보장하지 않습니다.</p>
  {r.status==="error"?<ErrorState error={r.error} onRetry={r.reload}/>:r.status==="loading"||!r.data?<LoadingRows/>:<Rows rows={[["조회 기준",formatDateTime(r.data.asOf)],["외부 연결","미검증"],["마지막 외부 동기화","확인 불가"],["전송 기록",r.data.mirror.sent+"건"],["대기 / 처리 중",(r.data.mirror.pending+r.data.mirror.processing)+"건"],["재시도 / 실패",(r.data.mirror.retry+r.data.mirror.dead)+"건"],["일별 독립 백업","미검증"]]}/>}</>;
 }
 type Health={asOf:string;orderMismatch:number;holdMismatch:number;ticketMismatch:number;quotaMismatch:number;missingHistory:number;jobs:{job:string;startedAt:string;finishedAt:string|null;outcome:string|null}[]};
 function HealthPane(){
- const {me}=useAdminSession(),h=useAsync(signal=>me.role==="SUPER_ADMIN"?adminClient().request<Health>("/admin/manual-transfer/health",{signal}):Promise.resolve(null),[me.role]);
+ const h=useAsync(signal=>adminClient().request<Health>("/admin/manual-transfer/health",{signal}),[]);
  if(h.status==="error")return <ErrorState error={h.error} onRetry={h.reload}/>;
  if(h.status==="loading"||!h.data)return <LoadingRows/>;
  const data=h.data;const job=(id:string)=>{const j=data.jobs.find(x=>x.job===id);return j?.outcome==="SUCCESS"?"최근 실행 성공":j?.outcome==="FAILED"?"최근 실행 실패":j?"종료 기록 없음":"실행 기록 없음";};
