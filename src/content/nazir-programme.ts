@@ -40,7 +40,7 @@ export const productionTimeline = [
 // https://www.nazir.cloud/people?tab=스탭진
 export const productionStaff = [
   "김은성", "장시은", "안새진", "한소원", "백현우", "조은빈", "최서정", "임은혜", "구정서", "오주형",
-  "강민규", "김태범", "배유미", "봉승빈", "봉종빈", "주찬영", "최요한", "이시온", "김승원",
+  "강민규", "김태범", "배유미", "봉승빈", "봉종빈", "경건휘", "이시온", "김승원",
 ];
 
 type ProductionCreditGroup = {
@@ -70,14 +70,13 @@ export const productionCreditGroups: ProductionCreditGroup[] = [
           { role: "음악감독", name: "정은수" },
           { role: "작사·작곡", name: "정은수" },
           { role: "메인건반·밴드마스터", name: "봉종빈" },
-          { role: "프로듀서", name: "봉승빈" },
+          { role: "프로듀서", name: "경건휘" },
+          { role: "엔지니어 · 어쿠스틱 기타", name: "봉승빈" },
           { role: "믹싱 엔지니어", name: "김시온" },
-          { role: "세컨건반", name: "주찬영" },
           { role: "바이올린", name: "이시온" },
           { role: "첼로", name: "배유미" },
           { role: "베이스", name: "김태범" },
           { role: "기타", name: "강민규" },
-          { role: "드럼", name: "최요한" }
         ]
       }
     ]
