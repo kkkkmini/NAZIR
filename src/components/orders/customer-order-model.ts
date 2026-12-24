@@ -22,6 +22,11 @@ export function customerOrderGroups(order: OrderListItem, now: number): Customer
   if(order.status==="EXPIRED"||(order.status==="PAID"&&Date.parse(order.session.startsAt)<now)) groups.push("past");
   return groups;
 }
+/** Visibility only; refund API still rechecks ownership, eligibility and deadline. */
+export function canShowRefundAction(order: OrderListItem, now: number): boolean {
+  return order.paymentMode === "MANUAL_TRANSFER" && order.status === "PAID" &&
+    Date.parse(order.session.startsAt) > now && order.items.some(item => item.ticketStatus === "ISSUED");
+}
 export function orderSeatSummary(order: OrderListItem): Item[] {
   if(order.status==="PAID"&&order.paymentMode==="MANUAL_TRANSFER") return order.items.filter(i=>i.ticketStatus==="ISSUED"||i.ticketStatus==="USED");
   return order.items;
