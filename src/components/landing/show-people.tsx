@@ -44,8 +44,6 @@ export function ShowCast() {
   );
 }
 
-const [direction, choreography, music, stage, ...otherTeams] = productionCreditGroups;
-
 function CreditRows({ entries }: { entries: (typeof productionCreditGroups)[number]["entries"] }) {
   return (
     <dl className="divide-y divide-rule text-sm">
@@ -66,27 +64,28 @@ export function ShowCreativeTeam() {
         <p className="text-sm text-char-2">총괄 · 각본</p>
         <p className="nazir-hero-copy mt-1 text-2xl font-bold">정은수</p>
       </div>
-      <section aria-labelledby="credits-direction" className="border-t border-rule pt-4">
-        <h3 id="credits-direction" className="mb-2 font-bold text-char">{direction.title}</h3>
-        <div className="md:w-[calc(50%-1.25rem)]">
-          <CreditRows entries={direction.entries} />
-        </div>
-        <div className="mt-4 grid gap-x-10 gap-y-5 border-l border-rule pl-4 md:grid-cols-2 md:pl-5">
-          {[choreography, music].map(({ title, entries }) => (
-            <section key={title}>
-              <h4 className="mb-2 text-sm font-bold text-char">{title}</h4>
-              <CreditRows entries={entries} />
-            </section>
-          ))}
-        </div>
-      </section>
       <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
-        {[stage, ...otherTeams].map(({ title, entries }) => (
-          <section key={title} className="border-t border-rule pt-4">
-            <h3 className="mb-2 font-bold text-char">{title}</h3>
-            <CreditRows entries={entries} />
-          </section>
-        ))}
+        {productionCreditGroups.map(({ title, entries, teams }) => {
+          const isDirection = title === "연출팀";
+          return (
+            <section key={title} className={`border-t border-rule pt-4 ${isDirection ? "md:col-span-2" : ""}`}>
+              <h3 className="mb-2 font-bold text-char">{title}</h3>
+              <div className={isDirection ? "md:w-[calc(50%-1.25rem)]" : undefined}>
+                <CreditRows entries={entries} />
+              </div>
+              {teams && (
+                <div className={`mt-4 grid gap-x-10 gap-y-5 border-l border-rule pl-4 md:pl-5 ${isDirection ? "md:grid-cols-2" : ""}`}>
+                  {teams.map(team => (
+                    <section key={team.title}>
+                      <h4 className="mb-2 text-sm font-bold text-char">{team.title}</h4>
+                      <CreditRows entries={team.entries} />
+                    </section>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
       </div>
     </div>
   );
