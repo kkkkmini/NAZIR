@@ -119,7 +119,7 @@ export default function Home() {
           </div>
           <div id="guide" className="nz-program-guide">
             <details>
-              <summary>예매 전에 알아두세요</summary>
+              <summary>예매 전 확인사항</summary>
               <Suspense fallback={null}><RuntimeBookingGuide /></Suspense>
             </details>
             <div className="mt-7">
