@@ -7,7 +7,7 @@ import { OrderDetail } from "@/components/orders/order-detail";
 import { DevNote } from "@/components/site/dev-note";
 import { SiteFooter } from "@/components/site/site-footer";
 import { OrderPageHeader } from "@/components/orders/order-page-header";
-import { bookingListHref, bookingRefundPolicyHref } from "@/components/orders/customer-order-model";
+import { bookingListHref, bookingRefundPolicyHref, bookingRefundHref, canShowRefundAction } from "@/components/orders/customer-order-model";
 import { getOrderDetail } from "@/server/orders/get-order-detail";
 import { customerRefundEnabled } from "@/server/booking/customer-refund-app-deps";
 
@@ -62,6 +62,7 @@ async function DetailLoader({ params, searchParams }: { params: PageProps<"/orde
         <main className={mainClass}>
           <OrderDetail order={result} dev={false} listHref={listHref} live context={context}/>
           {result.paymentMode==="MANUAL_TRANSFER"&&(result.status==="PAID"||result.status==="REFUNDED")&&<section className="border-b border-rule pb-5" aria-label="취소 및 환불">
+            {customerRefundEnabled(process.env)&&result.viewer.purpose!=="ORDER_ACCESS"&&canShowRefundAction(result,Date.parse(result.serverNow))&&<Link prefetch={false} href={bookingRefundHref(result.orderId,context)} className="mb-3 flex min-h-11 w-full items-center justify-center rounded-sm border border-red-800/30 text-sm font-semibold text-red-800 hover:bg-red-50">예매 취소 · 환불</Link>}
             <div className="flex flex-wrap gap-4 text-xs text-char-3"><Link prefetch={false} href={customerRefundEnabled(process.env)&&result.viewer.purpose!=="ORDER_ACCESS"?bookingRefundPolicyHref(result.orderId,context):"/refund-policy"} className="underline underline-offset-4">취소·환불 규정</Link><Link href="/policies/support" className="underline underline-offset-4">고객 문의 안내</Link></div>
           </section>}
         </main>
