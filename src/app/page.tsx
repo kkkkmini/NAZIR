@@ -59,17 +59,23 @@ export default function Home() {
     <div className="theme-a nz-landing flex flex-1 flex-col">
       <SiteHeader tone="light" />
       <main className="mx-auto w-full max-w-[74rem] flex-1 px-5 pb-12 sm:px-8 lg:pb-20">
-        <section aria-label={showName} className="relative isolate -mx-5 overflow-hidden bg-[#101010] text-white sm:-mx-8">
-          <div aria-hidden="true" className="absolute inset-y-0 -right-[29%] left-[25%] -z-10 sm:right-0 sm:left-[32%]">
-            <Image src="/nazir/brand/c2-stage-poster.jpeg" alt="" fill preload className="object-cover object-[50%_27%] sm:object-[50%_23%]" sizes="(min-width: 640px) 68vw, 100vw" />
-            <div className="absolute inset-0" style={{background:"linear-gradient(90deg,#101010 0%,rgba(16,16,16,.65) 14%,transparent 59%),linear-gradient(0deg,#101010 0%,transparent 27%)"}} />
-          </div>
-          <div className="mx-auto flex min-h-[280px] max-w-[64rem] flex-col items-start justify-center px-5 pt-[30px] pb-[68px] sm:min-h-[365px] sm:px-0 sm:pt-[52px] sm:pb-[107px]">
-            <h1><Image src="/nazir/brand/hero-title-white.png" alt="뮤지컬 나지르" width={440} height={219} className="h-auto w-[164px] sm:w-[264px]" priority /></h1>
-            <p className="nazir-hero-copy mt-4 break-keep text-[19px] leading-[1.48] font-bold tracking-[-0.025em] text-white sm:mt-5 sm:text-[28px]">그러던 어느 날,<br/>내 삶에 찾아온 노래</p>
-          </div>
+        <section aria-label={showName} className="-mx-5 bg-[#101010] sm:-mx-8">
+          <h1 className="sr-only">{showName}</h1>
+          <picture className="block">
+            <source media="(min-width: 640px)" srcSet="/nazir/brand/home-banner-desktop.jpeg" width={1536} height={768} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- Art direction requires distinct original images; no cropping or duplicate downloads. */}
+            <img
+              src="/nazir/brand/home-banner-mobile.jpeg"
+              alt="무대 위에서 노래하는 아론. 그러던 어느 날, 내 삶에 찾아온 노래."
+              width={1229}
+              height={1536}
+              className="block h-auto w-full aspect-[1229/1536] object-contain sm:aspect-[2/1]"
+              loading="eager"
+              fetchPriority="high"
+            />
+          </picture>
         </section>
-        <section id="hero-booking-bar" className="relative z-10 mx-auto -mt-9 mb-3 sm:-mt-10 w-full max-w-[64rem] rounded-md border border-rule bg-paper p-4 sm:p-7">
+        <section id="hero-booking-bar" className="relative z-10 mx-auto mt-3 mb-3 sm:mt-4 w-full max-w-[64rem] rounded-md border border-rule bg-paper p-4 sm:p-7">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-xl font-bold tracking-tight text-char sm:text-2xl">티켓 예매</h2>
             <div className="text-lg font-bold tabular-nums text-char sm:text-2xl"><Suspense fallback={null}><LandingPrice /></Suspense></div>
