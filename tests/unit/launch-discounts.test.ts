@@ -3,6 +3,7 @@ import { EARLY_BIRD_START, EARLY_BIRD_END, quoteLaunchDiscount, SPECIAL_DISCOUNT
 
 describe("launch discounts", () => {
   it("uses inclusive start and exclusive end in KST", () => {
+    expect(quoteLaunchDiscount({nowMs:Date.parse("2026-12-24T19:00:00+09:00"),seatCount:2})).toMatchObject({kind:"EARLY_BIRD",totalAmount:40000});
     for (const [nowMs, unitPrice] of [[EARLY_BIRD_START-1,40000],[EARLY_BIRD_START,20000],[EARLY_BIRD_END-1,20000],[EARLY_BIRD_END,40000]]) {
       expect(quoteLaunchDiscount({ nowMs, seatCount: 1 }).unitPrice).toBe(unitPrice);
     }

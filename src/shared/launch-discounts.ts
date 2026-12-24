@@ -1,7 +1,8 @@
 /** Launch discount policy. Pure calculation only; callers must use a trusted server clock
  * and persist the selected benefit and charged amounts atomically with the order.
  */
-export const EARLY_BIRD_START = Date.parse("2026-12-25T14:00:00+09:00");
+// Pricing is enabled for final production QA before the separately controlled public sale opening.
+export const EARLY_BIRD_START = Date.parse("2026-12-24T00:00:00+09:00");
 export const EARLY_BIRD_END = Date.parse("2026-12-28T00:00:00+09:00");
 export const REGULAR_PRICE = 40_000;
 export const EARLY_BIRD_PRICE = 20_000;

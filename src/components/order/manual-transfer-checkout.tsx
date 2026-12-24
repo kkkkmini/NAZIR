@@ -135,6 +135,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
   }
 
   const quote = quoteLaunchDiscount({ nowMs: now, seatCount: selection?.seats.length ?? 1, requested: discount, evidenceAcknowledged: true });
+  const readyToSubmit = Boolean(selection && now && draft.name.trim() && /^[0-9 -]+$/.test(draft.phone.trim()) && /^01[0-9]{8,9}$/.test(draft.phone.trim().replace(/[ -]/g, "")) && (!draft.different || draft.payer.trim()) && contactConfirmed && accepted.terms && accepted.privacy && accepted.guardian);
   async function submit() {
     if (!selection || !now || submitting.current) return;
     const name = draft.name.trim();
@@ -303,7 +304,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     </fieldset>
     <p className="flex items-center gap-2 text-sm leading-relaxed text-char-2"><svg aria-hidden viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>예매 후 10분 이내에 입금해 주세요.</p>
     {notice && <p role="alert">{notice}</p>}
-    {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || !now || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
+    {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || !readyToSubmit || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
     {notice && <Link className="underline" href="/orders">내 예매에서 주문 확인</Link>}
     </div>
     </div>
