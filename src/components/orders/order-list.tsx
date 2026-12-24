@@ -30,8 +30,8 @@ const LABEL: Record<OrderStatus, string> = {
   REFUNDED: "환불 완료",
 };
 
-export function OrderList({ view, dev, manual = false, filter = "all" }: { view: OrderListView; dev: boolean; manual?: boolean; filter?: CustomerOrderFilter }) {
-  if (manual || view.items.some(o=>o.paymentMode==="MANUAL_TRANSFER")) return <CustomerOrderCards view={view} filter={filter} dev={dev}/>;
+export function OrderList({ view, dev, manual = false, filter = "all", refundEnabled = false }: { view: OrderListView; dev: boolean; manual?: boolean; filter?: CustomerOrderFilter; refundEnabled?: boolean }) {
+  if (manual || view.items.some(o=>o.paymentMode==="MANUAL_TRANSFER")) return <CustomerOrderCards view={view} filter={filter} dev={dev} refundEnabled={refundEnabled}/>;
   const now = Date.parse(view.serverNow);
   const at = (o: OrderListItem) => Date.parse(o.session.startsAt);
   const attention = view.items.filter((o) => ATTENTION.includes(o.status)).sort((a, b) => at(a) - at(b));

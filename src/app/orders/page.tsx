@@ -1,4 +1,5 @@
 import { CustomerLoading } from "@/components/site/customer-loading";
+import { customerRefundEnabled } from "@/server/booking/customer-refund-app-deps";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -49,7 +50,7 @@ async function OrdersEntry({ searchParams }: { searchParams: PageProps<"/orders"
     return (
       <div className="flex flex-col gap-6 md:gap-9">
         {devPreviewEnabled() && <DevNote>테스트 환경의 실제 주문 목록입니다(테스트 DB). 실제 예매가 아닙니다.</DevNote>}
-        <OrderList view={list} dev={false} manual={manual} filter={filter} />
+        <OrderList view={list} dev={false} manual={manual} filter={filter} refundEnabled={customerRefundEnabled(process.env)} />
       </div>
     );
   }
