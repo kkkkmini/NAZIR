@@ -143,18 +143,19 @@ const lyricCues: [number,string][][]=[
     ]
   ]
 ];
-function Lyrics({track,time,seek}:{track:number;time:number;seek:(second:number)=>void}){
+function Lyrics({track,time,seek,hasPlayed}:{track:number;time:number;seek:(second:number)=>void;hasPlayed:boolean}){
   const lines=lyricCues[track];
   const current=lines.reduce((last,[start],i)=>time>=start?i:last,0);
-  const anchor=Math.max(1,Math.min(lines.length-2,current));
+  const first=current===0;
+  const last=current===lines.length-1;
   return <div className="nz-lyrics" role="group" aria-label="넘버 가사">
     {lines.map(([start,line],i)=>{
-      const distance=i-anchor;
       const active=i===current;
-      const visible=Math.abs(distance)<=1;
+      const distance=i-current-(first?.5:0);
+      const visible=active||(first?hasPlayed&&i===1:!last&&Math.abs(i-current)<=1);
       return <button key={i} type="button" tabIndex={visible?0:-1} aria-hidden={!visible}
         aria-current={active?"true":undefined} onClick={()=>seek(start)}
-        style={{transform:`translateY(calc(var(--lyric-row) * ${Math.max(-2,Math.min(2,distance))}))`,opacity:active?1:visible?.24:0,pointerEvents:visible?"auto":"none"}}>{line}</button>;
+        style={{transform:`translateY(calc(var(--lyric-row) * ${Math.max(-2,Math.min(2,distance))}))`,opacity:active?(hasPlayed||time>0?1:.48):visible?.24:0,pointerEvents:visible?"auto":"none"}}>{line}</button>;
     })}
   </div>;
 }
@@ -167,6 +168,7 @@ export function DemoNumbers(){
   const [error,setError]=useState(false);
   const [away,setAway]=useState(false);
   const [started,setStarted]=useState(false);
+  const [trackPlayed,setTrackPlayed]=useState(false);
   const [slot,setSlot]=useState<HTMLElement|null>(null);
   const [position,setPosition]=useState(0);
   const positionRef=useRef(0);
@@ -266,6 +268,7 @@ export function DemoNumbers(){
     node.pause();
     node.src=next.src;
     setPosition(nextPosition);
+    setTrackPlayed(false);
     setTime(0);
     setDuration(next.duration);
     setError(false);
@@ -286,7 +289,7 @@ export function DemoNumbers(){
   const mini=slot&&away&&started;
   return <>
     <audio ref={audio} src={tracks[0].src} preload="metadata"
-      onPlaying={()=>{setPlaying(true);setStarted(true);}}
+      onPlaying={()=>{setPlaying(true);setStarted(true);setTrackPlayed(true);}}
       onPause={()=>setPlaying(false)} onEnded={()=>{setStarted(false);setPlaying(false);}}
       onLoadedMetadata={e=>{if(Number.isFinite(e.currentTarget.duration))setDuration(e.currentTarget.duration);}}
       onError={()=>{setPlaying(false);setError(true);}} onTimeUpdate={e=>{if(e.currentTarget.paused)setTime(e.currentTarget.currentTime);}}
@@ -358,7 +361,7 @@ export function DemoNumbers(){
         <h3 key={position} aria-live="polite">{song.title}</h3>
 
       </div>
-      <Lyrics key={position} track={index} time={time} seek={seek}/>
+      <Lyrics key={position} track={index} time={time} seek={seek} hasPlayed={trackPlayed}/>
       <div className="nz-listen">
         <span>{stamp(time)}</span>
         <input type="range" aria-label="재생 위치" aria-valuetext={stamp(time)} min={0} max={duration} step={.1}
