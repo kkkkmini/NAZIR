@@ -20,7 +20,7 @@ export async function BookingEntry({ size = "lg" }: { size?: "lg" | "sm" }) {
   if (r?.kind === "live" && r.sessions.length > 0) {
     if (r.sessions.some((s) => s.sellable)) {
       return (
-        <BookingDialog sessions={r.sessions} size={size} dev={false} testData={r.testData} />
+        <BookingDialog sessions={r.sessions} size={size} dev={false} testData={r.testData} earlyBird={Date.now() < EARLY_BIRD_END} />
       );
     }
     return <BookingCta size={size} label={closedLabel(r.sessions)} state="not-sellable" />;
