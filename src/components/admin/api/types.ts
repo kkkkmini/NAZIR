@@ -41,6 +41,7 @@ export interface OrderRow {
   discountKind?: import("@/shared/launch-discounts").DiscountKind | null;
   depositDueAt?: string|null;
   depositReportedAt?: string|null;
+  activeSeatRefundStatus?: "REQUESTED"|"VERIFYING"|null;
   seatLabels?: string[];
   /** 서버 마스킹 값(첫 글자 + *). 복호화 실패·삭제 시 null. */
   customerName: string | null;

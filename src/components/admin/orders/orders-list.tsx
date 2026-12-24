@@ -31,7 +31,7 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
   const router = useAdminRouter();
   const q = useQueryState();
   const dir = useSessionDirectory();
-  const status = oneOf(q.get("status"), ORDER_STATUSES);
+  const status = oneOf(q.get("status"), manualTransfer ? [...ORDER_STATUSES,"REFUND_ACTIVE"] : ORDER_STATUSES);
   const orderNumber = ORDER_NUMBER_RE.test(q.get("orderNumber")) ? q.get("orderNumber") : null;
   const sessionId = UUID_RE.test(q.get("sessionId")) ? q.get("sessionId") : null;
   const offset = parseOffset(q.get("offset"));
@@ -40,10 +40,11 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
   const [contactQuery,setContactQuery]=useState("");
   const [draftError, setDraftError] = useState<string | null>(null);
   const [panel, setPanel] = useState(false);
-  const tabs=manualTransfer?[{key:"all",label:"전체"},{key:"PENDING",label:"입금 대기"},{key:"PAID",label:"예매 확정"},{key:"REFUNDED",label:"전액 환불"},{key:"CANCELED",label:"취소"},{key:"EXPIRED",label:"만료"}]:[{key:"all",label:"전체"},{key:"PENDING",label:"입금·결제 대기"},{key:"PAID",label:"예매 완료"},{key:"REVIEW_REQUIRED",label:"검토 필요"},{key:"REFUNDED",label:"환불 완료"}];
+  const tabs=manualTransfer?[{key:"all",label:"전체"},{key:"PENDING",label:"입금 대기"},{key:"PAID",label:"예매 확정"},{key:"REFUND_ACTIVE",label:"환불 대기·진행"},{key:"REFUNDED",label:"전액 환불"},{key:"CANCELED",label:"취소"},{key:"EXPIRED",label:"만료"}]:[{key:"all",label:"전체"},{key:"PENDING",label:"입금·결제 대기"},{key:"PAID",label:"예매 완료"},{key:"REVIEW_REQUIRED",label:"검토 필요"},{key:"REFUNDED",label:"환불 완료"}];
   const visibleStatuses=manualTransfer?tabs.map(t=>t.key):LIVE_TAB_STATUS;
 
-  const list = useAsync(() => api.orders({ status, orderNumber:contactQuery?null:orderNumber, q:contactQuery||null,sessionId, offset, limit: PAGE_SIZE_DEFAULT }), [status, orderNumber,contactQuery, sessionId, offset]);
+  const listStatus=manualTransfer&&status==="PAID"?"MANUAL_CONFIRMED":status;
+  const list = useAsync(() => api.orders({ status:listStatus, orderNumber:contactQuery?null:orderNumber, q:contactQuery||null,sessionId, offset, limit: PAGE_SIZE_DEFAULT }), [listStatus, orderNumber,contactQuery, sessionId, offset]);
   useEffect(()=>{if(contactQuery)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")list.reload();},10000);return ()=>window.clearInterval(timer);},[list.reload,contactQuery]);
   const sessionLabel = (id: string) => {
     const s = dir.byId.get(id);
@@ -87,6 +88,7 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
               <span>세부 주문 상태</span>
               <Select className="adm-select" aria-label="세부 주문 상태" value={status ?? ""} onChange={(e) => q.set({ status: e.target.value || null })}>
                 <option value="">전체</option>
+                {manualTransfer&&<option value="REFUND_ACTIVE">환불 대기·진행</option>}
                 {ORDER_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {labelOf(ORDER_STATUS, s).label}

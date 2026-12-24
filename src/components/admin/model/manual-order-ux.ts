@@ -2,7 +2,7 @@ import type {OrderRow,OrderDetail} from "../api/types";
 import type {LabelDef} from "./labels";
 export type ManualDetailTab="receipt"|"refund"|"history";
 export const MANUAL_DETAIL_TABS=[{key:"receipt",label:"입금·취소"},{key:"refund",label:"티켓 환불"},{key:"history",label:"처리 이력"}] as const;
-export function manualStatus(o:Pick<OrderRow,"status"|"depositReportedAt"|"holdExpiresAt"|"serverNow"|"depositDueAt">):LabelDef{
+export function manualStatus(o:Pick<OrderRow,"status"|"depositReportedAt"|"holdExpiresAt"|"serverNow"|"depositDueAt"|"activeSeatRefundStatus">):LabelDef{
  if(o.status==="PENDING"){
  if(o.depositReportedAt)return {label:"입금 확인 대기",tone:"amber"};
  const now=Date.parse(o.serverNow??"");
@@ -10,7 +10,11 @@ export function manualStatus(o:Pick<OrderRow,"status"|"depositReportedAt"|"holdE
  if(now>=Date.parse(o.depositDueAt??""))return {label:"입금 완료 요청 대기",tone:"blue"};
  return {label:"입금 대기",tone:"blue"};
  }
- if(o.status==="PAID")return {label:"예매 확정",tone:"green"};
+ if(o.status==="PAID"){
+  if(o.activeSeatRefundStatus==="REQUESTED")return {label:"환불 대기",tone:"amber"};
+  if(o.activeSeatRefundStatus==="VERIFYING")return {label:"송금 확인 중",tone:"amber"};
+  return {label:"예매 확정",tone:"green"};
+ }
  if(o.status==="REFUNDED")return {label:"전액 환불",tone:"purple"};
  if(o.status==="CANCELED")return {label:"취소",tone:"gray"};
  if(o.status==="EXPIRED")return {label:"만료",tone:"gray"};

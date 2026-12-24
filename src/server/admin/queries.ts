@@ -9,14 +9,25 @@ const invalid = () => new AppError('VALIDATION_FAILED','조회 조건이 올바�
 const missing = () => new AppError('NOT_FOUND','대상을 찾을 수 없습니다.');
 export type ListKind = 'orders'|'payments'|'refunds'|'review-cases';
 const statuses: Record<ListKind,readonly string[]> = {
-  orders:['PENDING','PAYMENT_CONFIRMING','PAYMENT_UNKNOWN','REVIEW_REQUIRED','UNFULFILLED','PAID','CANCELED','EXPIRED','REFUNDED'],
+  orders:['PENDING','PAYMENT_CONFIRMING','PAYMENT_UNKNOWN','REVIEW_REQUIRED','UNFULFILLED','PAID','CANCELED','EXPIRED','REFUNDED','MANUAL_CONFIRMED','REFUND_ACTIVE'],
   payments:['READY','CONFIRMING','UNKNOWN','SUCCEEDED','FAILED','CANCELED'],
   refunds:['REQUESTED','VERIFYING','COMPLETED','FAILED','WITHDRAWN'],
   'review-cases':['OPEN','IN_PROGRESS','RESOLVED'],
 };
 const tables: Record<ListKind,string> = {orders:'orders',payments:'payments',refunds:'refunds','review-cases':'review_cases'};
+const activeSeatRefunds = `FROM refunds r WHERE r.order_id=t.id AND r.provider='MANUAL_TRANSFER'
+  AND r.refund_type='SEAT' AND r.status IN ('REQUESTED','VERIFYING')`;
+const manualPaidOrder = "t.payment_mode='MANUAL_TRANSFER' AND t.status='PAID'";
+const orderRefundStatus = `CASE WHEN ${manualPaidOrder} THEN
+  (SELECT r.status ${activeSeatRefunds} ORDER BY (r.status='REQUESTED') DESC LIMIT 1)
+  END AS "activeSeatRefundStatus"`;
+function orderStatusCondition(status:string):string|null {
+  if(status==='MANUAL_CONFIRMED')return `${manualPaidOrder} AND NOT EXISTS (SELECT 1 ${activeSeatRefunds})`;
+  if(status==='REFUND_ACTIVE')return `${manualPaidOrder} AND EXISTS (SELECT 1 ${activeSeatRefunds})`;
+  return null;
+}
 const projections: Record<ListKind,string> = {
-  orders:`t.id,t.order_number AS "orderNumber",t.show_session_id AS "sessionId",t.status,t.total_amount::text AS "totalAmount",t.currency,t.created_at AS "createdAt",t.hold_expires_at AS "holdExpiresAt",statement_timestamp() AS "serverNow",t.paid_at AS "paidAt",t.payment_mode AS "paymentMode",t.discount_kind AS "discountKind",t.deposit_due_at AS "depositDueAt",t.deposit_reported_at AS "depositReportedAt",ARRAY(SELECT s.seat_label FROM order_items i JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats s ON s.id=ss.seat_id WHERE i.order_id=t.id ORDER BY s.seat_label,i.id LIMIT 10) AS "seatLabels",t.customer_name,t.customer_phone`,
+  orders:`t.id,t.order_number AS "orderNumber",t.show_session_id AS "sessionId",t.status,t.total_amount::text AS "totalAmount",t.currency,t.created_at AS "createdAt",t.hold_expires_at AS "holdExpiresAt",statement_timestamp() AS "serverNow",t.paid_at AS "paidAt",t.payment_mode AS "paymentMode",t.discount_kind AS "discountKind",t.deposit_due_at AS "depositDueAt",t.deposit_reported_at AS "depositReportedAt",${orderRefundStatus},ARRAY(SELECT s.seat_label FROM order_items i JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats s ON s.id=ss.seat_id WHERE i.order_id=t.id ORDER BY s.seat_label,i.id LIMIT 10) AS "seatLabels",t.customer_name,t.customer_phone`,
   payments:`t.id,t.order_id AS "orderId",t.provider,t.status,t.role,t.method_type AS "methodType",t.requested_amount::text AS "requestedAmount",t.approved_amount::text AS "approvedAmount",t.refunded_amount::text AS "refundedAmount",t.currency,t.card_company AS "cardCompany",t.easy_pay_provider AS "easyPayProvider",t.approved_at AS "approvedAt",t.created_at AS "createdAt",t.last_verified_at AS "lastVerifiedAt"`,
   refunds:`t.id,t.order_id AS "orderId",t.payment_id AS "paymentId",t.refund_type AS "refundType",t.total_amount::text AS "totalAmount",t.status,t.provider,t.verified_at AS "verifiedAt",t.completed_at AS "completedAt",t.created_at AS "createdAt"`,
   'review-cases':`t.id,t.case_type AS "caseType",t.severity,t.status,t.order_id AS "orderId",t.payment_id AS "paymentId",t.refund_id AS "refundId",t.assigned_admin_id AS "assignedAdminId",t.resolution_action AS "resolutionAction",t.resolved_at AS "resolvedAt",t.created_at AS "createdAt"`,
@@ -49,7 +60,10 @@ function publicOrder(row:Row,keys:Keyring,showMockContact=false,showManualContac
 export async function listAdmin(tx:SqlExecutor,kind:ListKind,p:ListParams,keys:()=>Keyring,showMockContact=false,showManualContact=false) {
   const values:unknown[]=[];const where:string[]=[];
   function add(col:string,value:string|null,cast=''){if(value!==null){values.push(value);where.push(`t.${col}=$${values.length}${cast}`);}}
-  add('status',p.status);add('order_number',p.orderNumber);add('show_session_id',p.sessionId,'::uuid');add('role',p.role);add('order_id',p.orderId,'::uuid');add('severity',p.severity);
+  const orderFilter=kind==='orders'&&p.status?orderStatusCondition(p.status):null;
+  if(orderFilter)where.push(orderFilter);
+  else add('status',p.status);
+  add('order_number',p.orderNumber);add('show_session_id',p.sessionId,'::uuid');add('role',p.role);add('order_id',p.orderId,'::uuid');add('severity',p.severity);
   values.push(p.limit+1,p.offset);
   const rows=await tx<Row>(`SELECT ${projections[kind]}${kind==='orders'&&showMockContact?mockContactProjection:''} FROM ${tables[kind]} t ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY t.created_at DESC,t.id DESC LIMIT $${values.length-1}::int OFFSET $${values.length}::int`,values);
   const page=rows.slice(0,p.limit);const items=kind==='orders'?page.map(r=>publicOrder(r,keys(),showMockContact,showManualContact)):page;
@@ -99,7 +113,9 @@ export function matchesMockContact(row:Row,keys:Keyring,query:string):boolean {
 }
 export async function searchMockContacts(tx:SqlExecutor,query:string,p:ListParams,keys:()=>Keyring,manual=false) {
  const values:unknown[]=[];const where=[manual?"t.payment_mode=\'MANUAL_TRANSFER\'":"EXISTS (SELECT 1 FROM identity_sessions i JOIN identity_verifications v ON v.id=i.identity_verification_id WHERE i.id=t.identity_session_id AND v.provider='MOCK')"];
- if(p.status){values.push(p.status);where.push('t.status=$'+values.length);}
+ const orderFilter=p.status?orderStatusCondition(p.status):null;
+ if(orderFilter)where.push(orderFilter);
+ else if(p.status){values.push(p.status);where.push('t.status=$'+values.length);}
  if(p.sessionId){values.push(p.sessionId);where.push('t.show_session_id=$'+values.length+'::uuid');}
  values.push(MOCK_CONTACT_SCAN_MAX+1);
  const rows=await tx<Row>(`SELECT ${projections.orders},true AS "mockContact" FROM orders t WHERE ${where.join(' AND ')} ORDER BY t.created_at DESC,t.id DESC LIMIT $${values.length}::int`,values);
