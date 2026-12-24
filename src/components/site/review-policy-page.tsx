@@ -22,9 +22,9 @@ export function ReviewPolicyPage({ title, sections, footer, notice }: {
         {section.paragraphs.map((paragraph, i) => <p key={i} className="whitespace-pre-line text-sm leading-[1.8] text-char-2 md:text-[0.9375rem]">{paragraph}</p>)}
         {section.refundTable && <div className="overflow-hidden rounded border border-rule">
           <table className="w-full table-fixed border-collapse text-sm">
-            <caption className="border-b border-rule bg-wash px-3 py-3 text-left font-semibold">차등 취소 수수료 기준 (시행 전)</caption>
-            <thead className="bg-wash text-xs text-char-2"><tr><th scope="col" className="w-1/2 px-3 py-3 text-left font-medium">취소 시점</th><th scope="col" className="px-1 py-3 text-center font-medium">수수료</th><th scope="col" className="px-1 py-3 text-center font-medium">환불률</th></tr></thead>
-            <tbody>{STANDARD_REFUND_TARIFF.map(tier=><tr key={tier.minDays} className="border-t border-rule"><th scope="row" className="break-keep px-3 py-3 text-left font-medium">{tier.label}</th><td className="px-1 py-3 text-center tabular-nums">{tier.feeRate}%</td><td className="px-1 py-3 text-center font-semibold tabular-nums">{100-tier.feeRate}%</td></tr>)}</tbody>
+            <caption className="border-b border-rule bg-wash px-3 py-3 text-left font-semibold">차등 취소 수수료 기준</caption>
+            <thead className="bg-wash text-xs text-char-2"><tr><th scope="col" className="w-2/3 px-3 py-3 text-left font-medium">취소 시점</th><th scope="col" className="px-1 py-3 text-center font-medium">취소 수수료</th></tr></thead>
+            <tbody>{STANDARD_REFUND_TARIFF.map(tier=><tr key={tier.minDays} className="border-t border-rule"><th scope="row" className="break-keep px-3 py-3 text-left font-medium">{tier.label}</th><td className="px-1 py-3 text-center font-semibold tabular-nums">{tier.feeRate===0?"없음":`${tier.feeRate}%`}</td></tr>)}</tbody>
           </table>
         </div>}
         {section.afterTable?.map((paragraph,i)=><p key={i} className="text-sm leading-[1.8] text-char-2 md:text-[0.9375rem]">{paragraph}</p>)}
