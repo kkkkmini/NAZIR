@@ -41,7 +41,7 @@ function toItem(o: StepSevenOrder): OrderListItem {
     show: { title: o.showTitle },
     session: { id: o.sessionId, startsAt: o.startsAt },
     venueName: o.venueName,
-    items: o.items.map((i) => ({ seatId: i.sessionSeatId, label: i.seatLabel, seatKey: i.seatKey, price: i.price, ticketNumber: i.ticketNumber, ticketStatus: i.ticketStatus })),
+    items: o.items.map((i) => ({ seatId: i.sessionSeatId, label: i.seatLabel, seatKey: i.seatKey, price: i.price, ticketNumber: i.ticketNumber, ticketStatus: i.ticketStatus, refundStatus: i.refundStatus })),
     totalAmount: o.totalAmount,
     holdExpiresAt: o.status === "PENDING" ? o.holdExpiresAt : null,
     createdAt: o.createdAt,

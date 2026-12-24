@@ -1,3 +1,4 @@
+import { refundLabel } from "./customer-order-model";
 import Image from "next/image";
 import Link from "next/link";
 import { fullFmt, formatWon } from "@/components/booking/format";
@@ -38,7 +39,7 @@ function CustomerOrderCard({order,dev,context}:{order:OrderListItem;dev:boolean;
   const manual=order.paymentMode==="MANUAL_TRANSFER", tickets=displayTickets(order.items), seats=orderSeatSummary(order);
   const voided=order.items.filter(i=>i.ticketStatus==="VOID"), used=tickets.filter(i=>i.ticketStatus==="USED").length;
   const canOpen=manual&&order.status==="PAID"&&tickets.length>0;
-  const status=manual?(order.status==="PAID"&&allOrderTicketsVoid(order.items)?"예매 취소 · 환불 처리 중":transferStatusLabel(order)):({PENDING:"결제 대기",PAID:"예매 확정",CANCELED:"예매 취소",REFUNDED:"환불 완료",EXPIRED:"예매 기한 만료",PAYMENT_CONFIRMING:"결제 확인 중",PAYMENT_UNKNOWN:"결제 확인 중",REVIEW_REQUIRED:"운영팀 확인 중",UNFULFILLED:"발권되지 않음"})[order.status];
+  const status=manual?(refundLabel(order) ?? transferStatusLabel(order)):({PENDING:"결제 대기",PAID:"예매 확정",CANCELED:"예매 취소",REFUNDED:"환불 완료",EXPIRED:"예매 기한 만료",PAYMENT_CONFIRMING:"결제 확인 중",PAYMENT_UNKNOWN:"결제 확인 중",REVIEW_REQUIRED:"운영팀 확인 중",UNFULFILLED:"발권되지 않음"})[order.status];
   const action=order.status==="PAID"?(allOrderTicketsVoid(order.items)?"취소·환불 내역":"예매 상세"):order.status==="REFUNDED"?"환불 내역 확인":order.status==="CANCELED"?"취소 내역 확인":order.status==="EXPIRED"?"만료 내역 확인":order.transferPhase==="DEPOSIT_OPEN"?"입금 안내 보기":order.transferPhase==="REPORT_ONLY"?"입금 신고 이어가기":"진행 상태 확인";
   return <article data-order-row={order.status} className="overflow-hidden rounded-lg border border-rule bg-paper p-4 sm:p-5">
     <div className="flex items-center gap-3.5">
@@ -51,8 +52,8 @@ function CustomerOrderCard({order,dev,context}:{order:OrderListItem;dev:boolean;
       </div>
     </div>
     <div className="mt-3 grid gap-2 border-t border-rule pt-3">
-      <p className="break-words text-sm font-semibold">{seats.map(i=>i.label).join(" · ")||"표시할 유효 좌석 없음"}{seats.length>0&&<span className="ml-2 text-xs font-normal text-char-3">/ {seats.length}매</span>}</p>
-      {voided.length>0&&<p className="text-xs leading-relaxed text-char-2">취소 {voided.length}매: {voided.map(i=>i.label).join(", ")} · 환불 송금 상태는 별도 확인</p>}
+      <p className="break-words text-sm font-semibold">{seats.map(i=>i.label).join(" · ")||(voided.length?"모든 티켓이 취소되었습니다.":"표시할 유효 좌석 없음")}{seats.length>0&&<span className="ml-2 text-xs font-normal text-char-3">/ {seats.length}매</span>}</p>
+      {voided.length>0&&<p className="text-xs leading-relaxed text-char-2">취소 {voided.length}매: {voided.map(i=>i.label).join(", ")} · 사용 불가</p>}
       {used>0&&<p className="text-xs text-char-2">사용 완료 {used}매 · 미사용 {tickets.length-used}매</p>}
       {order.transferPhase==="REPORTED"&&order.status==="PENDING"&&<p className="rounded-sm bg-wash px-3 py-2 text-xs leading-relaxed">입금 내역을 확인하고 있습니다. 다시 송금하지 마세요.</p>}
       {order.transferPhase==="DEPOSIT_OPEN"&&order.status==="PENDING"&&<p className="rounded-sm bg-wash px-3 py-2 text-xs leading-relaxed">입금 기한 내 {formatWon(order.totalAmount)}을 송금하고 입금완료를 신고해 주세요.</p>}

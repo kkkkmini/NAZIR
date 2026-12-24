@@ -16,6 +16,7 @@ export interface OrderItemView {
   price: number;
   ticketNumber: string | null;
   ticketStatus: string | null;
+  refundStatus?: string | null;
 }
 export interface OrderView {
   orderId: string;
@@ -91,7 +92,14 @@ const projection = (detail: boolean) => `SELECT jsonb_build_object(
     'sessionSeatId', oi.session_seat_id,
     'seatLabel', concat_ws(' ', s.section_name, CASE WHEN s.row_label IS NOT NULL THEN s.row_label || '열' END, s.seat_number || '번'),
     'seatKey', s.svg_seat_id,
-    'price', oi.price, 'ticketNumber', t.ticket_number, 'ticketStatus', t.status) ORDER BY oi.session_seat_id)
+    'price', oi.price, 'ticketNumber', t.ticket_number, 'ticketStatus', t.status)
+    || CASE WHEN t.status='VOID' AND o.payment_mode='MANUAL_TRANSFER' THEN
+      jsonb_build_object('refundStatus', (
+        SELECT r.status FROM refund_items ri JOIN refunds r ON r.id=ri.refund_id
+        WHERE ri.order_item_id=oi.id AND r.order_id=oi.order_id
+          AND r.status IN ('REQUESTED','VERIFYING','COMPLETED')
+        ORDER BY (r.status='COMPLETED') ASC, r.id LIMIT 1
+      )) ELSE '{}'::jsonb END ORDER BY oi.session_seat_id)
     FROM order_items oi JOIN session_seats seat ON seat.id = oi.session_seat_id
     JOIN seats s ON s.id = seat.seat_id LEFT JOIN tickets t ON t.order_item_id = oi.id
     WHERE oi.order_id = o.id), '[]'::jsonb)) || CASE WHEN o.payment_mode='MANUAL_TRANSFER' THEN jsonb_build_object('paymentMode','MANUAL_TRANSFER','depositDueAt',o.deposit_due_at,'depositReportedAt',o.deposit_reported_at,'transferPhase',CASE WHEN o.status<>'PENDING' THEN 'CLOSED' WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END) ELSE '{}'::jsonb END AS body,

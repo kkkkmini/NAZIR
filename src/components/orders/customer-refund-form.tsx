@@ -13,7 +13,7 @@ type Quote = { total: number; fee: number; feeRate?: number; expiresAt: string; 
 const initialAccount = { bank: "", accountNumber: "", accountHolder: "", reason: "" };
 const primary = "flex min-h-12 w-full items-center justify-center rounded-[0.25rem] bg-btn px-4 text-sm font-semibold text-white hover:bg-btn-hover disabled:cursor-not-allowed disabled:bg-wash disabled:text-char-3";
 const input = "mt-1.5 block min-h-12 w-full rounded-[0.25rem] border border-rule bg-paper px-3 text-base focus:border-char focus:outline-none focus:ring-1 focus:ring-char";
-const statuses: Record<string, string> = { REQUESTED: "환불 접수", VERIFYING: "환불 처리 중", COMPLETED: "환불 송금 완료" };
+const statuses: Record<string, string> = { REQUESTED: "환불 대기 중", VERIFYING: "환불 대기 중", COMPLETED: "환불 송금 완료" };
 const banks = ["국민은행", "신한은행", "우리은행", "하나은행", "농협은행", "카카오뱅크", "토스뱅크", "케이뱅크", "기업은행", "SC제일은행", "수협은행", "우체국", "새마을금고", "신협", "부산은행", "경남은행", "광주은행", "전북은행", "제주은행", "iM뱅크", "산림조합", "기타"];
 function Row({label, children}:{label:string;children:React.ReactNode}) {
   return <div className="flex items-start justify-between gap-4 border-b border-rule py-3 last:border-0"><dt className="min-w-0 break-words text-sm text-char-3">{label}</dt><dd className="min-w-0 break-words text-right text-sm font-semibold tabular-nums">{children}</dd></div>;

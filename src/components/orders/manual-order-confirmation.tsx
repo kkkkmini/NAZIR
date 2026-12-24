@@ -1,3 +1,4 @@
+import { refundLabel } from "./customer-order-model";
 import Image from "next/image";
 import Link from "next/link";
 import { formatWon, fullFmt, timeFmt } from "@/components/booking/format";
@@ -20,7 +21,7 @@ export function ManualOrderConfirmation({order,context={},dev=false}:{order:Orde
     <div className="border-b border-rule pb-5">
       <div className="flex items-center gap-4">
         {nazir.posterUrl&&<div className="relative aspect-[1365/2048] w-[4.5rem] shrink-0 overflow-hidden rounded-sm bg-char"><Image src={nazir.posterUrl} alt="" fill sizes="72px" className="object-cover"/></div>}
-        <div className="min-w-0"><p className="text-xs font-semibold text-char-2" data-status="PAID">예매 확정{dev?" [DEV]":""}</p><h2 className="mt-1 text-xl font-bold tracking-tight">뮤지컬 〈{order.show.title}〉</h2><p className="mt-1 text-sm font-semibold tabular-nums">{fullFmt.format(date)}</p><p className="mt-1 text-xs text-char-3">{order.venueName??luminaArtHall.name}</p></div>
+        <div className="min-w-0"><p className="text-xs font-semibold text-char-2" data-status="PAID">{refundLabel(order) ?? "예매 확정"}{dev?" [DEV]":""}</p><h2 className="mt-1 text-xl font-bold tracking-tight">뮤지컬 〈{order.show.title}〉</h2><p className="mt-1 text-sm font-semibold tabular-nums">{fullFmt.format(date)}</p><p className="mt-1 text-xs text-char-3">{order.venueName??luminaArtHall.name}</p></div>
       </div>
       <dl className="mt-4"><Row label="좌석">{items.map(i=>i.label).join(" · ")||"유효 좌석 없음"}</Row><Row label="티켓">{valid.length}매</Row></dl>
       {!conf&&<p className="mt-2 text-xs text-char-2">현재 발권 정보를 확인할 수 없습니다. 다시 조회해 주세요.</p>}
