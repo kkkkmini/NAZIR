@@ -3316,3 +3316,92 @@ html:has(.adm){scrollbar-gutter:stable}
 .adm-refund-sending{border-left:2px solid var(--adm-line-strong);padding-left:12px;font-size:13px}
 .adm-refund-sending p{font-size:12px;color:var(--adm-text-3);margin:5px 0 0;line-height:1.5}
 @media(max-width:520px){.adm-refund-task-panel{padding:12px}.adm-refund-task{align-items:flex-start}.adm-refund-task strong{font-size:17px}.adm-refund-task>div{display:grid;gap:5px}}
+
+/* 수동 문자 안내 · 발송 현황 */
+.adm .adm-sms-panel,
+.adm .adm-sms-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.adm .adm-sms-panel { padding: 12px 0; }
+.adm .adm-sms-card {
+  padding: 14px;
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  color: var(--adm-text);
+  background: white;
+  font-size: 14px;
+  text-decoration: none;
+}
+.adm a.adm-sms-card { gap: 5px; }
+.adm a.adm-sms-card:hover { background: var(--adm-canvas); }
+.adm .adm-sms-panel small { font-size: 13px; color: var(--adm-text-2); }
+.adm .adm-sms-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.adm .adm-sms-badge {
+  border-radius: 6px;
+  background: var(--adm-amber-bg);
+  color: var(--adm-amber-fg);
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.adm .adm-sms-badge[data-state="claimed"] { background: var(--adm-blue-bg); color: var(--adm-blue-fg); }
+.adm .adm-sms-badge[data-state="sent"] { background: var(--adm-green-bg); color: var(--adm-green-fg); }
+.adm .adm-sms-buttons,
+.adm .adm-sms-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.adm .adm-sms-buttons .adm-btn { flex: 1 0 auto; min-height: 40px; }
+.adm .adm-sms-buttons .adm-link { flex-basis: 100%; }
+.adm .adm-sms-panel button.adm-link {
+  color: var(--adm-link);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.adm .adm-sms-links { gap: 4px 16px; }
+.adm .adm-sms-body {
+  white-space: pre-wrap;
+  background: var(--adm-canvas);
+  padding: 12px;
+  user-select: text;
+  border-radius: 6px;
+}
+.adm .adm-sms-filters {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 6px;
+}
+.adm .adm-sms-filters .adm-btn { padding: 6px 2px; min-height: 38px; }
+.adm .adm-sms-panel .adm-input { width: 100%; min-width: 0; }
+.adm .adm-modal-card:has(.adm-sms-filters) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.adm .adm-modal-card:has(.adm-sms-filters) .adm-modal-body { overflow-y: auto; }
+.adm .adm-modal-card:has(.adm-sms-filters) footer { border-top: 1px solid var(--adm-line); }
+@media (max-width: 500px) {
+  .adm .adm-sms-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .adm .adm-sms-panel .adm-input { font-size: 16px; min-height: 42px; }
+  .adm .adm-sms-buttons .adm-btn-primary { flex-basis: 100%; }
+}

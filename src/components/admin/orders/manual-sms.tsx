@@ -13,7 +13,6 @@ import { useAsync } from "../ui/hooks";
 import Link from "../ui/link";
 import { formatDateTime } from "../model/format";
 import { Modal } from "../ui/primitives";
-import styles from "./manual-sms.module.css";
 const url = "/admin/manual-transfer/sms";
 function useMessages(query: string, refreshKey?: number | null) {
   const result = useAsync(
@@ -46,7 +45,7 @@ function useMessages(query: string, refreshKey?: number | null) {
 }
 function badge(t: Task) {
   return (
-    <span className={styles.badge} data-state={t.state}>
+    <span className="adm-sms-badge" data-state={t.state}>
       {t.mine && t.state === "claimed" ? "내가 처리 중" : states[t.state]}
     </span>
   );
@@ -125,8 +124,8 @@ function Item({ task: t, ready }: { task: Task; ready: boolean }) {
     }
   }
   return (
-    <article className={styles.card}>
-      <div className={styles.row}>
+    <article className="adm-sms-card">
+      <div className="adm-sms-row">
         <b>{titles[t.kind]} 안내</b>
         {badge(t)}
       </div>
@@ -143,7 +142,7 @@ function Item({ task: t, ready }: { task: Task; ready: boolean }) {
       )}
       {owned && <b>문자를 보내셨나요?</b>}
       {!t.phone && <p>연락처를 확인할 수 없습니다.</p>}
-      <fieldset disabled={busy || !ready} className={styles.buttons}>
+      <fieldset disabled={busy || !ready} className="adm-sms-buttons">
         {owned ? (
           <>
             <button
@@ -222,7 +221,7 @@ function Item({ task: t, ready }: { task: Task; ready: boolean }) {
         </small>
       )}
       {(owned || preview) && t.phone && (
-        <div className={styles.links}>
+        <div className="adm-sms-links">
           <button
             type="button"
             className="adm-link"
@@ -249,7 +248,7 @@ function Item({ task: t, ready }: { task: Task; ready: boolean }) {
         </div>
       )}
       {feedback && <small role="status">{feedback}</small>}
-      {preview && <div className={styles.body}>{t.body}</div>}
+      {preview && <div className="adm-sms-body">{t.body}</div>}
     </article>
   );
 }
@@ -275,7 +274,7 @@ export function SmsPanel({
     ? r.data.items.filter((t) => t.kind === "confirmed")
     : r.data.items;
   return (
-    <div className={styles.panel}>
+    <div className="adm-sms-panel">
       {tasks.map((t) => (
         <Item key={t.key} task={t} ready={r.status === "ready"} />
       ))}
@@ -351,8 +350,8 @@ function SmsList({ close }: { close: () => void }) {
         </>
       }
     >
-      <div className={styles.panel}>
-        <div className={styles.buttons}>
+      <div className="adm-sms-panel">
+        <div className="adm-sms-filters">
           {Object.entries({
             todo: "대기·확인",
             claimed: "처리 중",
@@ -384,8 +383,7 @@ function SmsList({ close }: { close: () => void }) {
           onChange={(e) => setQuery(e.target.value)}
         />
         <small>
-          현재 가능한 안내 기준입니다. 기존에 발송한 건은 예매 상세에서 완료로
-          기록해 주세요.
+          이미 보낸 문자는 예매 상세에서 완료로 기록해 주세요.
         </small>
         {r.status === "error" ? (
           <p>조회에 실패했습니다. 새로고침해 주세요.</p>
@@ -396,18 +394,18 @@ function SmsList({ close }: { close: () => void }) {
         ) : (
           visible.map((t) => (
             <Link
-              className={styles.card}
+              className="adm-sms-card"
               key={t.key}
               href={"/admin/orders/" + t.orderId}
             >
-              <div className={styles.row}>
+              <div className="adm-sms-row">
                 <b>
                   {t.name} · {titles[t.kind]}
                 </b>
                 {badge(t)}
               </div>
               <small>
-                {t.number} · {t.date} · {t.seats} ›
+                {t.number}<br />{t.date} · {t.seats}
               </small>
               {owner(t)}
             </Link>
