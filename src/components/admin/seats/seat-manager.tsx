@@ -102,6 +102,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
   const detailId = focus && selected.has(focus) ? focus : ([...selected].at(-1) ?? null);
   const focused = detailId ? (byId.get(detailId) ?? null) : null;
   const stale = data.stale || data.status === "loading";
+  const [folded,setFolded]=useState(false);
   const panelOpen = selected.size > 0 || !!moving?.pick;
   const resultReady = !!results && data.status === "ready" && (data.updatedAt ?? 0) >= results.at;
   const resultVerified = !!results && resultReady && results.list.every(r => r.ok && byId.get(r.seatId)?.status === (results.op === "BLOCK" ? "BLOCKED" : "AVAILABLE"));
@@ -132,6 +133,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
   }
 
   function toggle(seat: AdminSeat) {
+    if (!selected.size) setFolded(false);
     if (moving?.pick) {
       if (seatView(seat) === "AVAILABLE" && seat.price === moving.price) setMoving({ ...moving, target: seat.id, pick: false });
       else toast("판매 가능한 같은 가격 좌석을 선택하세요.", "red");
@@ -210,7 +212,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
           <b>{counts.total}</b>
         </button>
         {views.map((v) => (
-          <button key={v} type="button" className="adm-seat-count" aria-pressed={filter === v} onClick={() => setFilter(v)}>
+          <button key={v} type="button" className="adm-seat-count" aria-pressed={filter === v} onClick={() => {setFilter(v);setFolded(false);}}>
             <span>{SHORT_LABEL[v]}</span>
             <b>{counts[v]}</b>
           </button>
@@ -252,7 +254,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
         </section>
 
         {/* PC: 처음부터 자리를 차지하는 고정 패널(선택에 따라 배치도 폭이 바뀌지 않음). 모바일: 선택 시에만 하단 시트. */}
-        <aside className="adm-seat-panel" aria-label="선택한 좌석" data-open={panelOpen || (filter !== "ALL" && counts[filter] > 0) || undefined}>
+        <aside className="adm-seat-panel" aria-label="선택한 좌석" data-open={!folded && (panelOpen || (filter !== "ALL" && counts[filter] > 0)) || undefined}>
           {filter !== "ALL" && counts[filter] > 0 && (
             <div className="adm-seat-tools">
               <button type="button" className="adm-btn adm-btn-sm" onClick={() => selectMany(matching(filter))}>
@@ -269,7 +271,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
                   선택 해제
                 </button>
               )}
-              <button type="button" className="adm-sheet-close adm-btn adm-btn-sm adm-btn-ghost" aria-label="패널 닫기" onClick={clearAll}>
+              <button type="button" className="adm-sheet-close adm-btn adm-btn-sm adm-btn-ghost" aria-label="패널 닫기" onClick={()=>setFolded(true)}>
                 닫기
               </button>
             </div>
@@ -289,6 +291,7 @@ function SessionSeats({ sessionId, orderId, onChanged, manualTransfer, displaySt
 
       {selected.size > 0 && (
         <div className="adm-selbar" role="region" aria-label="선택 좌석 작업">
+          <button type="button" className="adm-btn adm-mobile-summary" aria-expanded={!folded} onClick={()=>setFolded(!folded)}>{selected.size}석 {folded?"상세":"접기"}</button>
           <span>
             <b>{selected.size}석 선택</b> <small>차단 가능 {blockable.length} · 개방 가능 {unblockable.length} · 변경 불가 {chosen.length - blockable.length - unblockable.length}</small>
           </span>

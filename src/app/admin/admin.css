@@ -3405,3 +3405,88 @@ html:has(.adm){scrollbar-gutter:stable}
   .adm .adm-sms-panel .adm-input { font-size: 16px; min-height: 42px; }
   .adm .adm-sms-buttons .adm-btn-primary { flex-basis: 100%; }
 }
+
+/* Mobile operations */
+.adm .adm-mobile-nav,.adm .adm-mobile-summary,.adm .adm-mobile-enlarge {display:none}
+@media(max-width:900px){
+ .adm .adm-topbar-title{display:block;font-size:16px;font-weight:700}
+ .adm .adm-shell:has(.adm-mobile-nav) .adm-content{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+ .adm .adm-mobile-nav{
+   position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);
+   z-index:18;background:white;border-top:1px solid var(--adm-line);padding:4px 0 calc(4px + env(safe-area-inset-bottom))
+ }
+ .adm .adm-mobile-nav>*{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;height:54px;background:transparent;border:0;padding:0;font:inherit;font-size:11px;color:#71717a;text-decoration:none}
+ .adm .adm-mobile-nav svg{width:21px;height:21px}
+ .adm .adm-mobile-nav [aria-current]{color:#18181b;font-weight:700}
+ .adm .adm-mobile-nav small{position:absolute;top:0;left:58%;background:#b42318;color:white;padding:1px 5px;border-radius:12px;font-size:10px}
+ .adm .adm-shell:has(.adm-selbar,.adm-seat-panel[data-open],.adm-modal) .adm-mobile-nav{display:none}
+ .adm .adm-mobile-summary,.adm .adm-mobile-enlarge{display:inline-flex}
+ .adm .adm-selbar{
+   position:fixed;inset:auto 0 0;z-index:42;border-radius:0;margin:0;
+   display:grid;grid-template-columns:1fr 1.42fr 1.15fr .72fr;gap:5px;
+   padding:10px 8px calc(10px + env(safe-area-inset-bottom))
+ }
+ .adm .adm-selbar>span,.adm .adm-selbar>small{display:none}
+ .adm .adm-selbar .adm-btn{height:44px;padding:0 2px;font-size:12px;min-width:0}
+ .adm .adm-seat-panel{padding:12px 14px;max-height:42dvh}
+ .adm .adm-content:has(.adm-selbar) .adm-seat-panel{bottom:calc(64px + env(safe-area-inset-bottom))}
+ .adm .adm-content:has(.adm-seat-panel[data-open]){padding-bottom:calc(48dvh + 80px)!important}
+ .adm .adm-seat-panel .adm-panel-head{flex-wrap:wrap}
+ .adm .adm-seat-panel .adm-btn,.adm .adm-zoom .adm-btn{min-height:38px}
+ .adm .adm-zoom{flex-wrap:wrap;gap:6px}
+ .adm .adm-venue[data-zoomed]{max-height:55dvh;overscroll-behavior:auto}
+ .adm .adm-seat-counts{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:10px}
+ .adm .adm-seat-count{padding:9px 3px;justify-content:center}
+ .adm .adm-work-shortcuts{display:grid;grid-template-columns:1fr}
+ .adm .adm-work-shortcut{width:100%;min-height:46px;border-radius:9px;font:inherit}
+ .adm .adm-work-shortcut strong{margin-left:auto;font-size:14px}
+ .adm .adm-work-tabs{gap:8px;flex-wrap:wrap}
+ .adm .adm-work-table,.adm .adm-work-table tbody{display:block;min-width:0;width:100%}
+ .adm .adm-work-table thead{display:none}
+ .adm .adm-work-table tbody tr{
+   display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px;
+   border:1px solid var(--adm-line);border-radius:13px;padding:16px;margin-bottom:12px
+ }
+ .adm .adm-work-table tbody td{border:0;padding:0;min-width:0;white-space:normal;overflow-wrap:anywhere}
+ .adm .adm-work-table tbody small{white-space:normal}
+ .adm .adm-work-table td:first-child{font-size:16px;font-weight:650}
+ .adm .adm-work-table td:nth-child(4){grid-area:1/2;text-align:right;font-size:13px}
+ .adm .adm-work-table td:nth-child(2),.adm .adm-work-table td:nth-child(3){grid-column:1/-1;display:flex;gap:8px;align-items:baseline}
+ .adm .adm-work-table td:nth-child(2) b,.adm .adm-work-table td:nth-child(3) b{flex:none;min-width:43px}
+ .adm .adm-work-table td:nth-child(5){text-align:left;font-size:18px}
+ .adm .adm-work-table .adm-work-action{display:inline-flex;justify-content:center;align-items:center;min-height:42px;background:#18181b;color:white;border-radius:9px;padding:0 14px}
+ .adm .adm-work-table td:last-child{text-align:right}
+ .adm .adm-work-table .adm-modal{text-align:left}
+}
+@media(max-width:640px){
+ .adm .adm-qtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) max-content;gap:5px;border:0;margin:10px 0}
+ .adm .adm-qtab{font-size:12px;height:40px;justify-content:center;background:#f4f4f5;border-radius:8px;padding:0 5px}
+ .adm .adm-qtab[aria-current=true]{background:#18181b;color:white}
+ .adm .adm-qtab::after{display:none}
+ .adm .adm-table-wrap:has(.adm-list-seats){border:none}
+ .adm .adm-table-cards tr:has(.adm-list-seats){padding:14px;border:1px solid #e4e4e7;border-radius:12px;margin-bottom:10px}
+ .adm .adm-table-cards td.adm-card-title{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;text-align:left;padding-bottom:11px;margin-bottom:8px;border-bottom:1px solid #f1f1f3}
+ .adm .adm-card-title .adm-order-list-sub{grid-column:1;margin:0;font-weight:400}
+ .adm .adm-card-title .adm-only-mobile{grid-area:1/2/3/3;align-self:center}
+ .adm .adm-card-title .adm-work-name{font-size:16px;overflow-wrap:anywhere}
+ .adm .adm-list-seats{display:grid;grid-template-columns:3ch 1fr;flex:1;text-align:left;align-items:baseline;gap:8px;min-width:0}
+ .adm .adm-list-seats b{white-space:nowrap}
+ .adm .adm-table-cards td.time{font-size:12px;color:var(--adm-text-3)}
+ .adm .adm-order-table,.adm .adm-order-table tbody{display:block;min-width:0}
+ .adm .adm-order-table thead{display:none}
+ .adm .adm-order-table tr{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--adm-line)}
+ .adm .adm-order-table tr td{padding:0;border:0;white-space:normal;overflow-wrap:anywhere;min-width:0}
+ .adm .adm-order-table td.mono{grid-column:1/-1;font-size:12px;color:var(--adm-text-3)}
+ .adm .adm-metrics{grid-template-columns:1fr 1fr}
+ .adm .adm-metric{padding:14px;min-width:0}
+ .adm .adm-metric:first-child{grid-column:1/-1}
+ .adm .adm-metric:last-child{border-left:1px solid var(--adm-line)}
+ .adm .adm-metric-value{font-size:22px;overflow-wrap:anywhere}
+ .adm .adm-donut-wrap{max-width:100%}
+ .adm .adm-metric-foot{font-size:11px}
+}
+.adm .adm-list-seats .muted{white-space:normal;word-break:keep-all}
+@media(max-width:640px){
+ .adm .adm-table-cards tr:has(.adm-list-seats) td:not(.adm-card-title,.adm-hide-mobile){display:grid;grid-template-columns:44px minmax(0,1fr);text-align:left;padding:3px 0}
+}
+@media(min-width:861px){.adm .adm-mobile-nav{display:none}}
