@@ -44,6 +44,6 @@ export function ReceiptSalesRates({session,total}:{session:ReceiptRate;total:Rec
  </section>;
 }
 
-export function ReceiptSuccessView({data,title="예매가 확정되었습니다.",sales,onClose,onNext}:{data:ReceiptFacts;title?:string;sales:React.ReactNode;onClose:()=>void;onNext:()=>void}){
- return <Modal title={title} onClose={onClose} footer={<div className="adm-pay-footer"><button className="adm-btn" type="button" data-close onClick={onClose}>닫기</button><button className="adm-btn adm-btn-primary" type="button" onClick={onNext}>다음 업무 처리 <span aria-hidden="true">→</span></button></div>}><div className="adm-pay-review adm-pay-success"><section className="adm-pay-amount"><div><span>결제 금액</span><strong>{formatWon(data.amount)}</strong></div><span className="adm-pay-status"><i/>예매 확정</span></section><Facts data={data}/>{sales}</div></Modal>;
+export function ReceiptSuccessView({data,title="예매가 확정되었습니다.",sms,sales,onClose,onNext}:{data:ReceiptFacts;title?:string;sms?:React.ReactNode;sales:React.ReactNode;onClose:()=>void;onNext:()=>void}){
+ return <Modal title={title} onClose={onClose} footer={<div className="adm-pay-footer"><button className="adm-btn" type="button" data-close onClick={onClose}>닫기</button><button className="adm-btn adm-btn-primary" type="button" onClick={onNext}>다음 업무 처리 <span aria-hidden="true">→</span></button></div>}><div className="adm-pay-review adm-pay-success"><section className="adm-pay-amount"><div><span>결제 금액</span><strong>{formatWon(data.amount)}</strong></div><span className="adm-pay-status"><i/>예매 확정</span></section><Facts data={data}/>{sms}{sales}</div></Modal>;
 }

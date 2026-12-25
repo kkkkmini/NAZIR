@@ -1,4 +1,5 @@
 "use client";
+import {SmsPanel} from "./manual-sms";
 import {useRef,useState} from "react";
 import {adminClient} from "../api/client";
 import {ReceiptConfirmView,ReceiptSuccessView,ReceiptSalesRates} from "./receipt-review-view";
@@ -24,6 +25,6 @@ export function QuickReceiptApproval({orderId,amount,payer,deadline,onDone,custo
  return <>
  <button type="button" className={compact?"adm-work-action":"adm-btn adm-btn-primary"} disabled={!payer||busy} onClick={()=>{setError(null);setStage("confirm");onOpenChange?.(true);}}>{compact?"확인하기 →":"입금 확인"}</button>
  {stage==="confirm"&&<ReceiptConfirmView data={data} busy={busy} error={error} onClose={close} onConfirm={()=>void approve()} onException={onException?()=>{close();onException();}:undefined}/>}
- {stage==="success"&&<ReceiptSuccessView data={data} title={result} sales={<SalesAfterApproval sessionId={sessionId}/>} onClose={close} onNext={()=>{close();router.push("/admin/deposits?view=reported");}}/>}
+ {stage==="success"&&<ReceiptSuccessView sms={<SmsPanel orderId={orderId} success/>} data={data} title={result} sales={<SalesAfterApproval sessionId={sessionId}/>} onClose={close} onNext={()=>{close();router.push("/admin/deposits?view=reported");}}/>}
  </>;
 }

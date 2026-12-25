@@ -1,0 +1,72 @@
+.panel,
+.card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.panel {
+  padding: 12px 0;
+}
+.card {
+  border: 1px solid #e4e4e7;
+  background: white;
+  border-radius: 10px;
+  padding: 15px;
+  color: #18181b;
+  text-decoration: none;
+  font-size: 14px;
+}
+.card small,
+.panel small {
+  font-size: 13px;
+  color: #52525b;
+}
+.row,
+.buttons,
+.links {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.row {
+  justify-content: space-between;
+}
+.buttons {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.buttons button {
+  flex: auto;
+  min-height: 38px;
+}
+.links {
+  gap: 16px;
+}
+.badge {
+  border-radius: 6px;
+  background: #fffaeb;
+  color: #975100;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.badge[data-state="claimed"] {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.badge[data-state="sent"] {
+  background: #ecfdf3;
+  color: #067647;
+}
+.body {
+  white-space: pre-wrap;
+  background: #f7f7f8;
+  padding: 12px;
+  user-select: text;
+  border-radius: 6px;
+}
