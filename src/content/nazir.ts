@@ -78,17 +78,17 @@ export const nazir: ShowContent = {
   ],
   // https://www.nazir.cloud/about/work
   synopsis: [
-    "신앙과 재능 모두 완벽한 청년 “아론”은 평생의 목표였던 오디션에서 탈락하며 삶과 믿음이 동시에 무너진다. 방황 끝에 세상과 타협하며 자신을 잃어가던 그는, 오디션을 위해 만들었다가 실패 이후 버렸던 자신의 노래가 누군가의 인생을 살렸다는 사실을 알게 된다. 그 경험을 통해 아론은 성공이 아닌 ‘쓰임’이 하나님의 뜻일 수 있음을 깨닫는다.",
+    "신앙과 재능 모두 완벽한 청년 “아론”은 평생의 목표였던 오디션에서 탈락하며 삶과 믿음이 동시에 무너진다. 방황 끝에 세상과 타협하며 자신을 잃어가던 그는, 오디션을 위해 만들었다가 실패 이후 버렸던 자신의 노래가 누군가의 인생을 변화시켰다는 사실을 알게 된다. 그 경험을 통해 아론은 성공이 아닌 ‘쓰임’이 하나님의 뜻일 수 있음을 깨닫는다.",
   ],
   description: null,
   // https://www.nazir.cloud/people?tab=배우
   cast: [
     { id: "aaron", role: "아론", name: "김수" },
     { id: "chunsik", role: "춘식", name: "정은수" },
-    { id: "eric", role: "에릭", name: "권도원" },
-    { id: "paul", role: "폴", name: "신현택" },
     { id: "hannah", role: "한나", name: "정주은" },
+    { id: "eric", role: "에릭", name: "권도원" },
     { id: "nana", role: "나나", name: "정영인" },
+    { id: "paul", role: "폴", name: "신현택" },
     { id: "kai", role: "카이", name: "성현수" },
     { id: "lucy", role: "루시", name: "양다인" },
     { id: "dera", role: "데라", name: "박주은" },
