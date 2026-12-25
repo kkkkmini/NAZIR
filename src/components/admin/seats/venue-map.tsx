@@ -110,6 +110,7 @@ export function VenueMap({
         <button type="button" className="adm-btn adm-btn-sm" onClick={() => setScale(scale * 1.25)} disabled={scale >= 2.5} aria-label="확대">
           +
         </button>
+        <button type="button" className="adm-btn adm-mobile-enlarge" onClick={()=>setScale(1.5)}>크게 보기</button>
         <button type="button" className="adm-btn adm-btn-sm" onClick={() => setScale(null)} disabled={zoom === null}>
           화면 맞춤
         </button>

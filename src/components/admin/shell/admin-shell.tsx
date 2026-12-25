@@ -1,5 +1,7 @@
 "use client";
 
+import {adminClient} from "../api/client";
+import {useAsync} from "../ui/hooks";
 import Link from "../ui/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -72,6 +74,15 @@ export function isActive(pathname: string, href: string): boolean {
 }
 
 /** 콘솔 화면 틀(메뉴·상단바). 세션은 바깥 프로바이더(실서버: AdminSessionProvider, 데모: FixedSessionProvider)가 준다. */
+function WorkCount({path}:{path:string}){
+  const {data}=useAsync(async signal=>{
+    if(!window.matchMedia("(max-width: 860px)").matches)return 0;
+    const counts=await adminClient().request<{reported:number;refunds:number}>("/admin/manual-transfer/work-counts",{signal});
+    return counts.reported+counts.refunds;
+  },[path]);
+  return data && data>0?<small>{data}</small>:null;
+}
+
 export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=false }: { children: ReactNode; banner?: ReactNode; topbarExtra?: ReactNode;manualTransfer?:boolean }) {
   const { me, logout } = useAdminSession();
   const { base } = useAdminEnv();
@@ -183,6 +194,14 @@ export function ConsoleShell({ children, banner, topbarExtra, manualTransfer=fal
         <main className="adm-content" id="adm-main" tabIndex={-1}>
           {children}
         </main>
+        {manualTransfer && <nav className="adm-mobile-nav" aria-label="모바일 주요 업무">
+          {nav.map((item,index)=><Link key={item.href} href={item.href} aria-current={isActive(pathname,item.href)?"page":undefined}>
+            <NavIcon name={item.icon}/>{item.href==="/admin/deposits"&&pathname!==item.href&&<WorkCount path={pathname}/>}{["홈","예매","입금·환불","좌석"][index]}
+          </Link>)}
+          <button type="button" aria-controls="adm-sidebar" aria-expanded={open} onClick={()=>setOpen(true)}>
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">{[4,10,16].map(x=><circle key={x} cx={x} cy="10" r="1.5"/>)}</svg>더보기
+          </button>
+        </nav>}
       </div>
       {settings&&manualTransfer&&<SettingsModal initial={settings} onClose={()=>setSettings(null)}/>}
     </div>

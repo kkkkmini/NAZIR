@@ -178,7 +178,7 @@ function LiveOrdersList({manualTransfer}:{manualTransfer:boolean}) {
                       {o.customerPhone ? (o.contactUnmasked?o.customerPhone:`끝자리 ${o.customerPhone.slice(-4)}`) : <span className="muted">—</span>}
                     </td></>}
                     <td data-label="회차">{sessionLabel(o.sessionId) ?? <span className="muted">확인 중</span>}</td>
-                    {manualTransfer&&<td data-label="좌석">{o.seatLabels?.length?<><b>{o.seatLabels.length}매</b><div className="muted">{o.seatLabels.join(", ")}</div></>:"—"}</td>}
+                    {manualTransfer&&<td data-label="좌석">{o.seatLabels?.length?<div className="adm-list-seats"><b>{o.seatLabels.length}매</b><div className="muted">{o.seatLabels.join(", ")}</div></div>:"—"}</td>}
                     <td data-label="금액" className="num">
                       {formatWon(o.totalAmount)}
                     </td>
