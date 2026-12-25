@@ -1,3 +1,4 @@
+import {handleSms} from "../../../src/server/admin/manual-sms";
 import {randomBytes,randomUUID} from "node:crypto";
 import {afterAll,beforeAll,expect,inject,it,vi} from "vitest";
 import {PrismaPg} from "@prisma/adapter-pg";
@@ -95,6 +96,23 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect((await handleManualAttest(request(root+"/attest",quick,{"x-csrf-token":"wrong"}),deps)).status).toBe(403);
  const approvals=await Promise.all([1,2].map(()=>handleManualAttest(request(root+"/attest",quick),deps)));
  expect((await Promise.all(approvals.map(x=>x.json()))).map(x=>x.kind).sort()).toEqual(["already_applied","sold"]);
+ const sms=root+"/sms",smsPost=(body:unknown)=>handleSms(request(sms,body),deps);
+ const orderId=quick.orderId;
+ const tasks=await (await handleSms(request(sms+"?orderId="+orderId),deps)).json();
+ expect(tasks).toMatchObject({items:[{kind:"confirmed",state:"waiting",phone:"01012345678"}]});
+ expect(tasks.items[0].body).toContain("관람 유의사항");
+ const lock={orderId,key:tasks.items[0].key,action:"claim",version:null};
+ expect((await handleSms(request(sms,lock,{"x-csrf-token":"wrong"}),deps)).status).toBe(403);
+ const race=await Promise.all([smsPost(lock),smsPost(lock)]);
+ expect(race.filter(r=>r.ok)).toHaveLength(1);
+ const owned=await race.find(r=>r.ok)!.json();
+ expect(owned.items[0].state).toBe("claimed");
+ const sent={...lock,action:"sent",version:owned.items[0].version};
+ expect(await (await smsPost(sent)).json()).toMatchObject({items:[{state:"sent"}]});
+ expect((await smsPost(sent)).ok).toBe(false);
+ const all=await (await handleSms(request(sms),deps)).json();
+ expect(JSON.stringify(all)).not.toContain("01012345678");
+ expect(all.items).toEqual(expect.arrayContaining([expect.objectContaining({orderId:id,kind:"refunded"})]));
  const [proof2]=await fx.q("SELECT p.bank_receipt_id,p.manual_attestation_id,a.order_id,a.amount::text AS amount FROM payments p JOIN manual_payment_attestations a ON a.id=p.manual_attestation_id WHERE p.order_id=$1",[quick.orderId]);expect(proof2).toMatchObject({bank_receipt_id:null,manual_attestation_id:expect.any(String),order_id:quick.orderId,amount:"40000"});
  expect(await (await handleManualCash(request(root+"/cash"),deps)).json()).toMatchObject({totals:{receiptCount:1,receivedWon:"80000",attestedCount:1,attestedWon:"40000",attestedNetWon:"40000"},items:expect.arrayContaining([expect.objectContaining({evidenceKind:"OPERATOR_ATTESTATION",receivedAt:null,receivedWon:"40000"})])});
  expect(await (await handleManualWorkCounts(request(root+"/work-counts"),deps)).json()).toMatchObject({reported:0,refunds:0,completed:2});
