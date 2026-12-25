@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { EARLY_BIRD_END } from "@/shared/launch-discounts";
+import { isEarlyBird } from "@/shared/launch-discounts";
 import { cache } from "react";
 import { formatWon, timeFmt, weekdayFmt } from "@/components/booking/format";
 import { STATE_LABEL } from "@/components/booking/session-labels";
@@ -28,9 +28,13 @@ export function priceText(prices: number[] | undefined): string | null {
   return prices.length === 1 ? `전석 ${formatWon(prices[0])}` : `${formatWon(prices[0])} ~ ${formatWon(prices[prices.length - 1])}`;
 }
 
-export async function LandingPrice() {
+export const landingEarlyBird = cache(async () => {
   await connection();
-  return Date.now() < EARLY_BIRD_END ? <span className="flex flex-col items-start gap-1"><span className="text-xs font-semibold tracking-[0.18em] text-[#94743b]">EARLY BIRD · 얼리버드</span><span className="flex items-baseline gap-3"><span className="text-3xl font-bold">20,000원</span><span className="text-sm font-normal text-char-3 line-through">40,000원</span></span><span className="text-xs font-normal text-char-2">12.25 14:00 — 12.27 자정까지</span></span> : <span>25,000원부터</span>;
+  return isEarlyBird(Date.now());
+});
+
+export async function LandingPrice() {
+  return (await landingEarlyBird()) ? <span className="flex flex-col items-start gap-1"><span className="text-xs font-semibold tracking-[0.18em] text-[#94743b]">EARLY BIRD · 얼리버드</span><span className="flex items-baseline gap-3"><span className="text-3xl font-bold">20,000원</span><span className="text-sm font-normal text-char-3 line-through">40,000원</span></span><span className="text-xs font-normal text-char-2">12.25 14:00 — 12.27 14:00</span></span> : <span>25,000원부터</span>;
 }
 
 export async function LandingSchedule() {

@@ -8,6 +8,12 @@ describe("launch discounts", () => {
       expect(quoteLaunchDiscount({ nowMs, seatCount: 1 }).unitPrice).toBe(unitPrice);
     }
   });
+  it("ends early bird at 14:00 KST on December 27", () => {
+    const cutoff = Date.parse("2026-12-27T14:00:00+09:00");
+    expect(quoteLaunchDiscount({nowMs:cutoff-1,seatCount:1}).unitPrice).toBe(20000);
+    expect(quoteLaunchDiscount({nowMs:cutoff,seatCount:1}).unitPrice).toBe(40000);
+    expect(quoteLaunchDiscount({nowMs:cutoff,seatCount:4}).unitPrice).toBe(25000);
+  });
   it("applies early bird before group and special benefits", () => {
     expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_START,seatCount:10,requested:"HANDONG"})).toMatchObject({kind:"EARLY_BIRD",totalAmount:200000});
   });

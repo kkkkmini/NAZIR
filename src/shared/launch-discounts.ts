@@ -3,7 +3,7 @@
  */
 // Pricing is enabled for final production QA before the separately controlled public sale opening.
 export const EARLY_BIRD_START = Date.parse("2026-12-24T00:00:00+09:00");
-export const EARLY_BIRD_END = Date.parse("2026-12-28T00:00:00+09:00");
+export const EARLY_BIRD_END = Date.parse("2026-12-27T14:00:00+09:00");
 export const REGULAR_PRICE = 40_000;
 export const EARLY_BIRD_PRICE = 20_000;
 export const SPECIAL_PRICE = 25_000;
