@@ -116,8 +116,7 @@ export const productionCreditGroups: ProductionCreditGroup[] = [
     title: "기획팀",
     entries: [
       { role: "기획대표", name: "전한희" },
-      { role: "회계", name: "김은성" },
-      { role: "기획팀원", name: "장시은, 안준상, 이화정" }
+      { role: "기획팀원", name: "장시은, 안준상, 이화정, 김은성" }
     ],
     teams: [
       {
