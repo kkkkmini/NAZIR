@@ -4,6 +4,7 @@ import {PHASE1_DATABASE_HOST} from "../config/phase1-protected-qa";
 import {loadKeyring} from "../lib/secrets";
 import {GoogleServiceAuth} from "./google-service-auth";
 import {backupRequests,readOperationalBackup,type Grid} from "./operational-backup";
+import {CHECKIN_SHEET_ID,CHECKIN_SHEET_TITLE,checkinAppendRequest} from "./operational-checkin";
 import type {SqlExecutor} from "../db/sql";
 
 export function backupEnabled(env:NodeJS.ProcessEnv=process.env){
@@ -47,6 +48,22 @@ export async function syncOperationalBackup(){
  const response=await result.json() as {spreadsheetId?:string;replies?:unknown[]};
  if(response.spreadsheetId!==id||response.replies?.length!==requests.length)throw Error("BACKUP_WRITE_UNVERIFIED");
  console.log("BACKUP_SYNC_SUCCESS");
+ // Admission is an optional, append-only operational view. Never let it
+ // invalidate the successful raw backup or rewrite an operator's checkboxes.
+ const checkin=sheet.sheets.map(s=>s.properties).find(s=>s.sheetId===CHECKIN_SHEET_ID&&s.title===CHECKIN_SHEET_TITLE);
+ if(checkin)try{
+  const range=encodeURIComponent("'현장 입장'!C7:E20006");
+  const existing=await fetch(base+"/values/"+range+"?valueRenderOption=UNFORMATTED_VALUE",{headers,signal:AbortSignal.timeout(5000),redirect:"error"});
+  if(!existing.ok)throw Error("CHECKIN_READ_FAILED");
+  const payload=await existing.json() as {values?:unknown[][]};
+  const append=checkinAppendRequest(tabs,checkin,payload.values??[]);
+  if(append){
+   const write=await fetch(base+":batchUpdate",{method:"POST",headers,body:JSON.stringify({requests:[append]}),signal:AbortSignal.timeout(8000),redirect:"error"});
+   if(!write.ok)throw Error("CHECKIN_WRITE_FAILED");
+   const result=await write.json() as {spreadsheetId?:string;replies?:unknown[]};
+   if(result.spreadsheetId!==id||result.replies?.length!==1)throw Error("CHECKIN_WRITE_UNVERIFIED");
+  }
+ }catch{console.error("BACKUP_CHECKIN_SYNC_FAILED");}
  return {orders:tabs[0].rows.length-1,refunds:tabs[2].rows.length-1,seats:tabs[3].rows.length-1};
  }finally{await client.end();}
 }
