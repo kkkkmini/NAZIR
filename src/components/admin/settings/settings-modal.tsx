@@ -114,9 +114,12 @@ function DirectoryPane(){
 type CashStatus={asOf:string;mirror:{pending:number;processing:number;sent:number;retry:number;dead:number}};
 export function BackupPane(){
  const r=useAsync(signal=>adminClient().request<CashStatus>("/admin/manual-transfer/backup-status",{signal}),[]);
- return <><div className="adm-settings-sectionHead"><h4>Google Sheets · 비상 운영 백업</h4><button className="adm-btn adm-btn-sm" type="button" onClick={r.reload}>새로고침</button></div>
- <p className="adm-settings-note">외부 문서 연결 및 독립 백업은 검증되지 않았습니다. 아래 수치는 DB 전송 대기열 기록이며 실제 Google Sheets 저장 성공을 보장하지 않습니다.</p>
- {r.status==="error"?<ErrorState error={r.error} onRetry={r.reload}/>:r.status==="loading"||!r.data?<LoadingRows/>:<Rows rows={[["조회 기준",formatDateTime(r.data.asOf)],["외부 연결","미검증"],["마지막 외부 동기화","확인 불가"],["전송 기록",r.data.mirror.sent+"건"],["대기 / 처리 중",(r.data.mirror.pending+r.data.mirror.processing)+"건"],["재시도 / 실패",(r.data.mirror.retry+r.data.mirror.dead)+"건"],["일별 독립 백업","미검증"]]}/>}</>;
+ return <><div className="adm-settings-sectionHead"><h4>공연 운영 상황판</h4></div>
+ <p className="adm-settings-note">예매·입금·환불 및 좌석 현황을 확인할 수 있는 비공개 Google 스프레드시트입니다. 마지막 성공 스냅샷 시각은 시트 상단에서 확인하세요.</p>
+ <a className="adm-btn adm-btn-primary" href="https://docs.google.com/spreadsheets/d/1xXRpCVHZ3LdVZ_ILbEXpjgkwOssyNel-XYnVc2lle9M/edit?gid=81001#gid=81001" target="_blank" rel="noopener noreferrer">운영 상황판 열기<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9M19 14v5H5V5h5"/></svg></a>
+ <details><summary>전송 작업 진단</summary><div className="adm-settings-sectionHead"><h4>DB 전송 대기열</h4><button className="adm-btn adm-btn-sm" type="button" onClick={r.reload}>새로고침</button></div>
+ <p className="adm-settings-note">아래 기록은 실제 스프레드시트 저장 시각과 별개입니다.</p>
+ {r.status==="error"?<ErrorState error={r.error} onRetry={r.reload}/>:r.status==="loading"||!r.data?<LoadingRows/>:<Rows rows={[["조회 기준",formatDateTime(r.data.asOf)],["전송 기록",r.data.mirror.sent+"건"],["대기 / 처리 중",(r.data.mirror.pending+r.data.mirror.processing)+"건"],["재시도 / 실패",(r.data.mirror.retry+r.data.mirror.dead)+"건"]]}/>}</details></>;
 }
 type Health={asOf:string;orderMismatch:number;holdMismatch:number;ticketMismatch:number;quotaMismatch:number;missingHistory:number;jobs:{job:string;startedAt:string;finishedAt:string|null;outcome:string|null}[]};
 function HealthPane(){
