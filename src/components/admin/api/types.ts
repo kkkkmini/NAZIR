@@ -106,6 +106,7 @@ export interface StatusLog {
 }
 
 export interface OrderDetail extends OrderRow {
+  discountFamilyMemberName?: string | null;
   items: OrderItem[];
   payments: PaymentRow[];
   refunds: RefundRow[];

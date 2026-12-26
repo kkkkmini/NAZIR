@@ -15,6 +15,7 @@ export const PII_FIELDS = [
   "orders.customer_phone",
   "orders.customer_email",
   "orders.deposit_sender_name",
+  "orders.discount_family_member_name",
   "refunds.destination",
   "admins.phone",
 ] as const;

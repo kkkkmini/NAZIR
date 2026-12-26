@@ -42,7 +42,14 @@ export async function syncOperationalBackup(){
  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
  let tabs;
  try{tabs=await readOperationalBackup(sql,ring);await client.query("COMMIT");}catch(e){await client.query("ROLLBACK");throw e;}
- const requests=backupRequests(tabs,sheet.sheets.map(s=>s.properties));
+ const grids=sheet.sheets.map(s=>s.properties);
+ const bookingGrid=grids.find(g=>g.title==="예매 명단");
+ const bookingWidth=tabs.find(t=>t.name==="예매 명단")?.rows[0]?.length??0;
+ const currentWidth=bookingGrid?.gridProperties?.columnCount??0;
+ const expansion=bookingGrid?.gridProperties&&currentWidth<bookingWidth
+  ? [{appendDimension:{sheetId:bookingGrid.sheetId,dimension:"COLUMNS",length:bookingWidth-currentWidth}}] : [];
+ if(expansion.length&&bookingGrid?.gridProperties) bookingGrid.gridProperties.columnCount=bookingWidth;
+ const requests=[...expansion,...backupRequests(tabs,grids)];
  const result=await fetch(base+":batchUpdate",{method:"POST",headers,body:JSON.stringify({requests}),signal:AbortSignal.timeout(12000),redirect:"error"});
  if(!result.ok)throw Error("BACKUP_WRITE_FAILED");
  const response=await result.json() as {spreadsheetId?:string;replies?:unknown[]};

@@ -15,7 +15,7 @@ describe("launch discounts", () => {
     expect(quoteLaunchDiscount({nowMs:cutoff,seatCount:4}).unitPrice).toBe(25000);
   });
   it("applies early bird before group and special benefits", () => {
-    expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_START,seatCount:10,requested:"HANDONG"})).toMatchObject({kind:"EARLY_BIRD",totalAmount:200000});
+    expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_START,seatCount:10,requested:"STUDENT"})).toMatchObject({kind:"EARLY_BIRD",totalAmount:200000});
   });
   it("applies group automatically from four seats without stacking", () => {
     expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:3}).totalAmount).toBe(120000);
@@ -23,11 +23,19 @@ describe("launch discounts", () => {
   });
   it("applies special discounts without a separate evidence checkbox", () => {
     for (const requested of SPECIAL_DISCOUNTS) {
-      expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:3,requested})).toMatchObject({kind:requested,totalAmount:75000});
+      const familyMemberName = requested === "NAZIR_FAMILY" ? "테스트 배우" : undefined;
+      expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:3,requested,familyMemberName})).toMatchObject({kind:requested,totalAmount:75000});
       for (const seatCount of [1,2,3]) {
-        expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount,requested,evidenceAcknowledged:true})).toMatchObject({kind:requested,totalAmount:25000*seatCount,discountAmount:15000*seatCount});
+        expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount,requested,evidenceAcknowledged:true,familyMemberName})).toMatchObject({kind:requested,totalAmount:25000*seatCount,discountAmount:15000*seatCount});
       }
     }
+  });
+  it("requires a family member name only when the family benefit applies", () => {
+    for (const familyMemberName of [undefined, "", "   ", "x".repeat(101)]) {
+      expect(() => quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:3,requested:"NAZIR_FAMILY",familyMemberName})).toThrow();
+    }
+    expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_START,seatCount:3,requested:"NAZIR_FAMILY"}).totalAmount).toBe(60000);
+    expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:4,requested:"NAZIR_FAMILY"}).kind).toBe("GROUP");
   });
   it("rejects invalid counts", () => {
     for (const seatCount of [0,11,1.5,NaN]) expect(() => quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount})).toThrow();

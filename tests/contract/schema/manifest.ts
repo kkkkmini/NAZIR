@@ -290,6 +290,7 @@ export const CHECKS: CheckSpec[] = [
   { name: "orders_payment_mode_ck", table: "orders", columns: ["payment_mode"], vocab: ["PG","MANUAL_TRANSFER"] },
   { name: "orders_transfer_window_ck", table: "orders", columns: ["payment_mode","deposit_due_at","hold_expires_at","created_at","deposit_reported_at"] },
   { name: "orders_discount_kind_ck", table: "orders", columns: ["discount_kind", "payment_mode"] },
+  { name: "orders_discount_family_name_ck", table: "orders", columns: ["discount_family_member_name", "discount_kind", "customer_pii_erased_at"] },
   { name: "orders_total_amount_ck", table: "orders", columns: ["total_amount"] },
   { name: "orders_paid_requires_confirmed_payment_ck", table: "orders", columns: ["status", "confirmed_payment_id"], rule: "9" },
   { name: "orders_confirm_protected_until_ck", table: "orders", columns: ["status", "confirm_protected_until"], rule: "D-003" },
