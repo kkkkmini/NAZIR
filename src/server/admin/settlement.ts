@@ -126,7 +126,7 @@ async function completeRefundWithProof(tx:SqlExecutor,id:string,adminId:string,p
     }
   }
   await exactly(tx,`UPDATE payments SET refunded_amount=refunded_amount+$2::bigint,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='SUCCEEDED' AND refunded_amount+$2::bigint<=approved_amount RETURNING id`,[p.id,total.toString()]);
-  await exactly(tx,`UPDATE refunds SET status='COMPLETED',verified_at=clock_timestamp(),completed_at=clock_timestamp(),updated_at=clock_timestamp(),refund_destination_encrypted=NULL WHERE id=$1::uuid AND status='VERIFYING' RETURNING id`,[id]);
+  await exactly(tx,`UPDATE refunds SET status='COMPLETED',verified_at=clock_timestamp(),completed_at=clock_timestamp(),updated_at=clock_timestamp(),refund_destination_encrypted=CASE WHEN $2::boolean THEN refund_destination_encrypted ELSE NULL END WHERE id=$1::uuid AND status='VERIFYING' RETURNING id`,[id,proof.kind==="MANUAL_ATTESTED"]);
   let status=o.status;
   // Full refund only after all successful payments are fully refunded and no unresolved attempts.
   const allMoney=payments.length>0&&payments.every(x=>x.status==='SUCCEEDED'?x.approved_amount!==null&&BigInt(x.refunded_amount)+(x.id===p.id?total:BigInt(0))===BigInt(x.approved_amount):['FAILED','CANCELED'].includes(x.status));

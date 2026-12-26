@@ -35,3 +35,14 @@ it("encodes the entire body without adding extra recipients", () => {
     expect(decodeURIComponent(url.split("body=")[1])).toBe(body);
   }
 });
+
+it("includes the exact refund bank/account/holder in a completion notice only", () => {
+  const refundDestination = { bank: "테스트은행", accountNumber: "001234567890", accountHolder: "다른 예금주" };
+  const facts = { ...sample, refundDestination };
+  const done = smsBody("refunded", facts);
+  expect(done).toContain("은행  테스트은행");
+  expect(done).toContain("계좌번호  001234567890");
+  expect(done).toContain("예금주  다른 예금주");
+  for (const kind of ["requested", "confirmed", "reminder", "short", "over"] as const) expect(smsBody(kind, facts)).not.toContain(refundDestination.accountNumber);
+  expect(smsBody("refunded", sample)).not.toContain("■ 환불 계좌");
+});

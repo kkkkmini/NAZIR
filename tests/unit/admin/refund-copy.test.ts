@@ -8,12 +8,12 @@ describe("refund detail copy availability", () => {
     expect(canCopyRefundDetails("ready", false, true)).toBe(true);
     expect(canCopyRefundDetails("sending", false, true)).toBe(true);
   });
-  it("disables while loading, updating or completed", () => {
+  it("disables while loading or updating; completed details remain copyable", () => {
     for (const stage of ["ready", "sending", "success"] as const) {
       expect(canCopyRefundDetails(stage, false, false)).toBe(false);
       expect(canCopyRefundDetails(stage, true, true)).toBe(false);
     }
-    expect(canCopyRefundDetails("success", false, true)).toBe(false);
+    expect(canCopyRefundDetails("success", false, true)).toBe(true);
   });
 });
 
