@@ -31,7 +31,7 @@ export async function reviewShowRetention(sql: SqlExecutor, showId: string): Pro
     ), order_summary AS (
       SELECT o.id,
         (o.customer_name IS NOT NULL OR o.customer_phone IS NOT NULL OR
-         o.customer_email IS NOT NULL OR o.deposit_sender_name IS NOT NULL) AS contact_present,
+         o.customer_email IS NOT NULL OR o.deposit_sender_name IS NOT NULL OR o.discount_family_member_name IS NOT NULL) AS contact_present,
         (o.status NOT IN ('PAID','CANCELED','EXPIRED','REFUNDED') OR EXISTS (
           SELECT 1 FROM refunds r WHERE r.order_id=o.id AND r.status NOT IN ('COMPLETED','WITHDRAWN')
         ) OR EXISTS (

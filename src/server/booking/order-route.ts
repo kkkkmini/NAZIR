@@ -24,7 +24,7 @@ import { idempotencyKeyHash, parseIdempotencyKey } from "./idempotency";
 import {parseTransferContact,manualTransferDevEnabled} from "./manual-transfer-customer";
 import {reportTransfer} from "./manual-transfer-report";
 import {normalizeOrderId} from "./order-read-access";
-import { SPECIAL_DISCOUNTS, type SpecialDiscount } from "../../shared/launch-discounts";
+import { SPECIAL_DISCOUNTS, validFamilyMemberName, type SpecialDiscount } from "../../shared/launch-discounts";
 import { validPolicyAcceptance, type PolicyAcceptance } from "../../shared/launch-policy";
 
 export const MAX_ORDER_BODY_BYTES = 4096;
@@ -91,7 +91,7 @@ export async function handleCreateOrder(request: Request, deps: OrderRouteDeps, 
     let transferContact:ReturnType<typeof parseTransferContact>|undefined;
     let body;
     let policyAcceptance: PolicyAcceptance | undefined;
-    let discount: {requested: SpecialDiscount | null; evidenceAcknowledged:boolean; expectedTotal:number} | undefined;
+    let discount: {requested: SpecialDiscount | null; evidenceAcknowledged:boolean; expectedTotal:number; familyMemberName?:string} | undefined;
     if(manual){
       if(!manualTransferDevEnabled(process.env))throw new AppError("INVALID_STATE_TRANSITION","계좌이체 예매가 활성화되지 않았습니다.");
       if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new AppError("VALIDATION_FAILED","요청 형식이 올바르지 않습니다.");
@@ -102,8 +102,9 @@ export async function handleCreateOrder(request: Request, deps: OrderRouteDeps, 
       if (rawDiscount !== undefined) {
         if (!rawDiscount || typeof rawDiscount !== "object" || Array.isArray(rawDiscount)) throw new AppError("VALIDATION_FAILED","할인 정보를 확인해 주세요.");
         const d = rawDiscount as Record<string,unknown>;
-        if (Object.keys(d).sort().join(",") !== "evidenceAcknowledged,expectedTotal,requested" || (d.requested !== null && !SPECIAL_DISCOUNTS.includes(d.requested as SpecialDiscount)) || typeof d.evidenceAcknowledged !== "boolean" || typeof d.expectedTotal !== "number" || !Number.isSafeInteger(d.expectedTotal)) throw new AppError("VALIDATION_FAILED","할인 정보를 확인해 주세요.");
-        discount = {requested:d.requested as SpecialDiscount | null,evidenceAcknowledged:d.evidenceAcknowledged,expectedTotal:d.expectedTotal};
+        if (Object.keys(d).some(key=>!["evidenceAcknowledged","expectedTotal","requested","familyMemberName"].includes(key)) || (d.requested !== null && !SPECIAL_DISCOUNTS.includes(d.requested as SpecialDiscount)) || typeof d.evidenceAcknowledged !== "boolean" || typeof d.expectedTotal !== "number" || !Number.isSafeInteger(d.expectedTotal)) throw new AppError("VALIDATION_FAILED","할인 정보를 확인해 주세요.");
+        if (d.requested === "NAZIR_FAMILY" ? !validFamilyMemberName(d.familyMemberName) : d.familyMemberName !== undefined) throw new AppError("VALIDATION_FAILED","나지르 관계자 이름을 확인해 주세요.");
+        discount = {requested:d.requested as SpecialDiscount | null,evidenceAcknowledged:d.evidenceAcknowledged,expectedTotal:d.expectedTotal,...(validFamilyMemberName(d.familyMemberName)?{familyMemberName:d.familyMemberName.trim()}:{})};
       }
       transferContact=parseTransferContact({customerName,customerPhone,depositSenderName});body=parseCreateOrderBody(booking);
     }else body=parseCreateOrderBody(raw);

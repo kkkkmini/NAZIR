@@ -125,7 +125,7 @@ export interface CreateOrderInput {
   request: CreateOrderRequest;
   transferContact?: TransferContact;
   policyAcceptance?: PolicyAcceptance;
-  discount?: { requested: SpecialDiscount | null; evidenceAcknowledged: boolean; expectedTotal: number };
+  discount?: { requested: SpecialDiscount | null; evidenceAcknowledged: boolean; expectedTotal: number; familyMemberName?: string };
 }
 
 export function accessCookieName(orderId: string): string {
@@ -345,22 +345,24 @@ export async function createOrder(deps: CreateOrderDeps, input: CreateOrderInput
           CROSS JOIN (SELECT clock_timestamp() AS t) c WHERE ss."id"=$1::uuid`, [req.sessionId]);
       if (!freshSale?.open) throw new AppError("SALES_NOT_OPEN", "지금은 이 회차를 예매할 수 없습니다.");
       let discountKind: string | null = null;
+      let discountFamilyMemberName: string | null = null;
       if (transfer && input.discount) {
         let quote;
-        try { quote = quoteLaunchDiscount({ nowMs: Number(freshSale.now_ms), seatCount: n, requested: input.discount.requested, evidenceAcknowledged: input.discount.evidenceAcknowledged }); }
+        try { quote = quoteLaunchDiscount({ nowMs: Number(freshSale.now_ms), seatCount: n, requested: input.discount.requested, evidenceAcknowledged: input.discount.evidenceAcknowledged, familyMemberName: input.discount.familyMemberName }); }
         catch { throw new AppError("VALIDATION_FAILED", "할인 조건과 증빙 안내를 확인해 주세요."); }
         if (quote.totalAmount !== input.discount.expectedTotal) throw new AppError("VALIDATION_FAILED", "할인 금액이 변경되었습니다. 페이지를 새로고침하고 다시 확인해 주세요.");
         discountKind = quote.kind;
+        if (quote.kind === "NAZIR_FAMILY") discountFamilyMemberName = encryptPii(deps.piiKeys,"orders.discount_family_member_name",input.discount.familyMemberName!.trim());
         for (const item of items) item.price = BigInt(quote.unitPrice);
         total = BigInt(quote.totalAmount);
       }
       const orderNumber = await nextOrderNumber(tx);
       const [order] = transfer ? await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms:unknown}>(
         `WITH decision AS MATERIALIZED (SELECT clock_timestamp() AS t)
-         INSERT INTO orders(order_number,show_session_id,identity_subject_id,identity_session_id,status,customer_name,customer_phone,total_amount,hold_expires_at,refund_policy_version,payment_mode,created_at,deposit_due_at,deposit_sender_name,policy_acceptance_version,policy_accepted_at,discount_kind)
-         SELECT $1,$2::uuid,$3::uuid,$4::uuid,'PENDING',$5,$6,$7::bigint,t+interval '20 minutes',$8,'MANUAL_TRANSFER',t,t+interval '10 minutes',$9,$10::varchar,CASE WHEN $10::varchar IS NOT NULL THEN t ELSE NULL END,$11 FROM decision
+         INSERT INTO orders(order_number,show_session_id,identity_subject_id,identity_session_id,status,customer_name,customer_phone,total_amount,hold_expires_at,refund_policy_version,payment_mode,created_at,deposit_due_at,deposit_sender_name,policy_acceptance_version,policy_accepted_at,discount_kind,discount_family_member_name)
+         SELECT $1,$2::uuid,$3::uuid,$4::uuid,'PENDING',$5,$6,$7::bigint,t+interval '20 minutes',$8,'MANUAL_TRANSFER',t,t+interval '10 minutes',$9,$10::varchar,CASE WHEN $10::varchar IS NOT NULL THEN t ELSE NULL END,$11,$12 FROM decision
          RETURNING id,floor(extract(epoch FROM hold_expires_at)*1000)::bigint AS hold_expires_ms,floor(extract(epoch FROM deposit_due_at)*1000)::bigint AS deposit_due_ms`,
-        [orderNumber,req.sessionId,s.identity_subject_id,s.id,customerName,customerPhone,total.toString(),REFUND_POLICY_VERSION,encryptPii(deps.piiKeys,"orders.deposit_sender_name",transfer.depositSenderName),input.policyAcceptance?.version ?? null,discountKind]) : await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms?:unknown}>(
+        [orderNumber,req.sessionId,s.identity_subject_id,s.id,customerName,customerPhone,total.toString(),REFUND_POLICY_VERSION,encryptPii(deps.piiKeys,"orders.deposit_sender_name",transfer.depositSenderName),input.policyAcceptance?.version ?? null,discountKind,discountFamilyMemberName]) : await tx<{id:string;hold_expires_ms:unknown;deposit_due_ms?:unknown}>(
         `INSERT INTO "orders" ("order_number", "show_session_id", "identity_subject_id", "identity_session_id", "status",
                                "customer_name", "customer_phone", "total_amount", "hold_expires_at", "refund_policy_version")
          VALUES ($1, $2::uuid, $3::uuid, $4::uuid, 'PENDING', $5, $6, $7::bigint, now() + $8::int * interval '1 millisecond', $9)
