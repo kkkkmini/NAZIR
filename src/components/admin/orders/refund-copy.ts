@@ -1,7 +1,7 @@
 // Copying already revealed refund details is read-only. It must not depend on
 // who first claimed the payout; beginning/attesting a payout is still separate.
 export function canCopyRefundDetails(stage: "ready" | "sending" | "success", busy: boolean, hasDestination: boolean): boolean {
-  return stage !== "success" && !busy && hasDestination;
+  return (stage === "ready" || stage === "sending" || stage === "success") && !busy && hasDestination;
 }
 
 export async function copyRefundText(text: string): Promise<boolean> {

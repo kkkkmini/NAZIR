@@ -49,6 +49,7 @@ export type Facts = {
   received: number;
   original: number;
   refund: number;
+  refundDestination?: { bank: string; accountNumber: string; accountHolder: string };
 };
 const price = (n: number) => n.toLocaleString("ko-KR") + "원";
 const discounts: Record<string, string> = {
@@ -107,6 +108,11 @@ export function smsBody(kind: Kind, f: Facts) {
         (done ? "환불금액" : "환불예정금액") +
         "  " +
         price(f.refund),
+      ...(done && f.refundDestination ? [
+        "■ 환불 계좌\n은행  " + f.refundDestination.bank +
+        "\n계좌번호  " + f.refundDestination.accountNumber +
+        "\n예금주  " + f.refundDestination.accountHolder,
+      ] : []),
       done
         ? "신청하신 계좌의 입금 내역을 확인해 주세요."
         : "신청하신 계좌로 영업일 기준 3일 이내에 환불해 드릴 예정입니다.",

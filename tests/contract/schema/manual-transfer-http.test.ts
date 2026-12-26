@@ -220,8 +220,22 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(await readOrderStatus()).toMatchObject({status:"REFUNDED",activeSeatRefundStatus:null});
  expect((await readOrders("REFUND_ACTIVE")).items).not.toContainEqual(expect.objectContaining({id}));
  expect(await (await handleManualRefund(request(refundPath,customerEvidence),deps)).json()).toMatchObject({status:"COMPLETED",changed:false});
- expect((await handleManualRefund(request(refundPath,{...customerClaim,action:"payout-details"}),deps)).ok).toBe(false);
- expect(await fx.q("SELECT refund_destination_encrypted FROM refunds WHERE id=$1",[customerRefund.id])).toEqual([{refund_destination_encrypted:null}]);
+ const completedDetails=await handleManualRefund(request(refundPath,{...customerClaim,action:"payout-details"}),deps);
+ expect(completedDetails.headers.get("cache-control")).toBe("no-store");
+ expect(await completedDetails.json()).toEqual({bank:destination.bank,accountHolder:destination.accountHolder,accountNumber:"0123456789"});
+ expect(await fx.q("SELECT refund_destination_encrypted FROM refunds WHERE id=$1",[customerRefund.id])).toEqual([{refund_destination_encrypted:saved.encrypted}]);
+ const completedView=await (await handleManualRefund(request(refundPath+"?orderId="+id),deps)).json();
+ expect(completedView.refunds).toContainEqual(expect.objectContaining({id:customerRefund.id,status:"COMPLETED",hasDestination:true}));
+ expect(JSON.stringify(completedView)).not.toContain("0123456789");
+ expect((await handleManualRefund(request(refundPath,{...customerClaim,action:"payout-details",orderId:newOrder.body.orderId}),deps)).ok).toBe(false);
+ const smsAfter=await (await handleSms(request(root+"/sms?orderId="+id),deps)).json();
+ const completedSms=smsAfter.items.find((t:{key:string})=>t.key==="refunded:"+customerRefund.id);
+ expect(completedSms.body).toContain("계좌번호  0123456789");
+ expect(completedSms.body).toContain("예금주  "+destination.accountHolder);
+ expect(completedSms.body).toContain("은행  "+destination.bank);
+ expect(smsAfter.items.find((t:{key:string})=>t.key==="refunded:"+refund.id).body).not.toContain("0123456789");
+ const smsList=await (await handleSms(request(root+"/sms"),deps)).json();
+ expect(JSON.stringify(smsList)).not.toContain("0123456789");
  expect(await fx.state(newOrder.body.orderId)).toMatchObject({status:"PENDING",holds:["ACTIVE"]});
 
  // Admin cancellation: same released-seat transaction, separate refund obligation.
@@ -244,6 +258,7 @@ it("isolated director email authentication through API handlers, receipt confirm
  expect(await (await handleManualRefund(request(refundPath,adminClaim),deps)).json()).toMatchObject({status:"VERIFYING",changed:true});
  await fx.q("SELECT pg_sleep(0.02)");
  expect(await (await handleManualRefund(request(refundPath,{...adminClaim,action:"attest"}),deps)).json()).toMatchObject({status:"COMPLETED",orderStatus:"REFUNDED",releasedSeats:0});
+ expect(await (await handleManualRefund(request(refundPath,{...adminClaim,action:"payout-details"}),deps)).json()).toEqual({bank:accountRegistration.bank,accountHolder:accountRegistration.accountHolder,accountNumber:"1234567890"});
  expect(await (await handleManualHealth(request(root+"/health"),deps)).json()).toMatchObject({quotaMismatch:0,ticketMismatch:0});
 
  // Historical fixtures only; do not alter immutable timestamps of a created order.

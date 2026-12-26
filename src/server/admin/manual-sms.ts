@@ -75,6 +75,7 @@ type Row = {
     seats: string[];
     original: number;
     amount: number;
+    destination: string | null;
   }[];
 };
 const sql = `SELECT o.id,o.order_number AS number,o.status,o.total_amount::int AS total,o.discount_kind AS discount,
@@ -87,7 +88,7 @@ const sql = `SELECT o.id,o.order_number AS number,o.status,o.total_amount::int A
  FROM admin_audit_logs a JOIN admins d ON d.id=a.admin_id WHERE a.target_id=o.id AND a.target_type='ORDER' AND a.action='MANUAL_SMS_STATE' ORDER BY (a.after_data->>'revision')::int DESC) AS logs,
  (SELECT json_build_object('id',a.id,'amount',(a.after_data->>'amountWon')::int-(a.after_data->>'returnedWon')::int)
  FROM admin_audit_logs a WHERE a.target_id=o.id AND a.target_type='ORDER' AND a.action='MANUAL_RECEIPT_AMOUNT_REVIEWED' ORDER BY (a.after_data->>'revision')::int DESC LIMIT 1) AS review,
- ARRAY(SELECT json_build_object('id',r.id,'status',r.status,'amount',r.total_amount,'original',sum(i.price),'seats',array_agg(coalesce(st.seat_label,concat(st.row_label,st.seat_number)) ORDER BY st.seat_label))
+ ARRAY(SELECT json_build_object('id',r.id,'status',r.status,'amount',r.total_amount,'original',sum(i.price),'destination',CASE WHEN $1::uuid IS NOT NULL AND $2::boolean AND r.status='COMPLETED' THEN r.refund_destination_encrypted END,'seats',array_agg(coalesce(st.seat_label,concat(st.row_label,st.seat_number)) ORDER BY st.seat_label))
  FROM refunds r JOIN refund_items ri ON ri.refund_id=r.id JOIN order_items i ON i.id=ri.order_item_id JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats st ON st.id=ss.seat_id
  WHERE r.order_id=o.id AND r.provider='MANUAL_TRANSFER' AND r.refund_type='SEAT' AND r.status IN ('REQUESTED','VERIFYING','COMPLETED') GROUP BY r.id ORDER BY r.created_at DESC) AS refunds
  FROM orders o JOIN show_sessions s ON s.id=o.show_session_id
@@ -129,6 +130,7 @@ function tasks(r: Row, admin: string, deps: TransferAdminDeps): Task[] {
     labels: string[],
     original = 0,
     refund = 0,
+    destination: string | null = null,
   ) {
     const key = kind + ":" + ref;
     const last = r.logs.find((x) => x.key === key);
@@ -161,6 +163,13 @@ function tasks(r: Row, admin: string, deps: TransferAdminDeps): Task[] {
       " (" +
       labels.length +
       "매)";
+    let refundDestination: { bank: string; accountNumber: string; accountHolder: string } | undefined;
+    if (phone && kind === "refunded" && destination) {
+      const decoded = JSON.parse(decryptPii(deps.piiKeys(), "refunds.destination", destination));
+      // Never use order-level or another partial refund's bank details.
+      if (decoded.refundId !== ref || typeof decoded.bank !== "string" || typeof decoded.accountHolder !== "string" || typeof decoded.accountNumber !== "string" || !/^\d{6,20}$/.test(decoded.accountNumber)) throw new Error("Invalid refund destination binding");
+      refundDestination = { bank: decoded.bank, accountHolder: decoded.accountHolder, accountNumber: decoded.accountNumber };
+    }
     const body = phone
       ? smsBody(kind, {
           number: r.number,
@@ -172,6 +181,7 @@ function tasks(r: Row, admin: string, deps: TransferAdminDeps): Task[] {
           received: r.review?.amount ?? 0,
           original,
           refund,
+          refundDestination,
         })
       : "";
     items.push({
@@ -212,6 +222,7 @@ function tasks(r: Row, admin: string, deps: TransferAdminDeps): Task[] {
       f.seats,
       f.original,
       f.amount,
+      f.destination,
     );
   return items;
 }

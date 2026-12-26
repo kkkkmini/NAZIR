@@ -69,7 +69,7 @@ export async function readManualRefundView(tx:SqlExecutor,orderId:string){
  const refunds=await tx<RefundView>(`SELECT r.id,r.status,r.total_amount::text AS "amountWon",
  (SELECT sum(i.price)::text FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id AND i.order_id=ri.order_id WHERE ri.refund_id=r.id) AS "originalAmountWon",
  (SELECT (sum(i.price)-r.total_amount)::text FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id AND i.order_id=ri.order_id WHERE ri.refund_id=r.id) AS "feeWon",
- r.created_at AS "createdAt",r.completed_at AS "completedAt",(r.customer_seats_released_at IS NOT NULL AND r.requested_by_admin_id IS NULL) AS "customerCanceled",r.customer_seats_released_at IS NOT NULL AS "seatsReleased",r.refund_destination_encrypted IS NOT NULL AS "hasDestination",
+ r.created_at AS "createdAt",r.completed_at AS "completedAt",(r.customer_seats_released_at IS NOT NULL AND r.requested_by_admin_id IS NULL) AS "customerCanceled",r.customer_seats_released_at IS NOT NULL AS "seatsReleased",(r.refund_destination_encrypted IS NOT NULL AND (r.status<>'COMPLETED' OR EXISTS(SELECT 1 FROM orders o WHERE o.id=r.order_id AND o.customer_pii_erased_at IS NULL))) AS "hasDestination",
  ARRAY(SELECT s.seat_label FROM refund_items ri JOIN order_items i ON i.id=ri.order_item_id JOIN session_seats ss ON ss.id=i.session_seat_id JOIN seats s ON s.id=ss.seat_id WHERE ri.refund_id=r.id ORDER BY s.seat_label,i.id) AS "seatLabels",
  (SELECT min(created_at) FROM admin_audit_logs WHERE target_type='REFUND' AND target_id=r.id AND action='MANUAL_REFUND_CLAIMED') AS "claimedAt"
  FROM refunds r WHERE r.order_id=$1::uuid AND r.provider='MANUAL_TRANSFER' AND r.refund_type='SEAT'
@@ -100,7 +100,7 @@ export async function handleManualRefund(request:Request,deps:TransferAdminDeps)
    await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'MANUAL_REFUND_DESTINATION_REGISTERED','REFUND',$2::uuid,'{}'::jsonb) RETURNING id`,[admin.id,input.refundId]);
    return {registered:true};
   }
-  const [row]=await tx<{stored:string}>(`SELECT refund_destination_encrypted AS stored FROM refunds WHERE id=$1::uuid AND order_id=$2::uuid AND provider='MANUAL_TRANSFER' AND refund_type='SEAT' AND status IN ('REQUESTED','VERIFYING') AND customer_seats_released_at IS NOT NULL AND refund_destination_encrypted IS NOT NULL FOR SHARE`,[input.refundId,input.orderId]);
+  const [row]=await tx<{stored:string}>(`SELECT refund_destination_encrypted AS stored FROM refunds WHERE id=$1::uuid AND order_id=$2::uuid AND provider='MANUAL_TRANSFER' AND refund_type='SEAT' AND status IN ('REQUESTED','VERIFYING','COMPLETED') AND customer_seats_released_at IS NOT NULL AND refund_destination_encrypted IS NOT NULL AND (status<>'COMPLETED' OR EXISTS(SELECT 1 FROM orders o WHERE o.id=refunds.order_id AND o.customer_pii_erased_at IS NULL)) FOR SHARE`,[input.refundId,input.orderId]);
   if(!row)throw new AppError("NOT_FOUND","등록된 환불 계좌가 없습니다.");
   const data=JSON.parse(decryptPii(deps.piiKeys(),"refunds.destination",row.stored));if(data.refundId!==input.refundId)throw invalid();
   await tx(`INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,after_data) VALUES($1::uuid,'PII_REVEAL','REFUND',$2::uuid,jsonb_build_object('field','refundDestination')) RETURNING id`,[admin.id,input.refundId]);
