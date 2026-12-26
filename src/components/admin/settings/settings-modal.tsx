@@ -114,13 +114,21 @@ function DirectoryPane(){
 type CashStatus={asOf:string;mirror:{pending:number;processing:number;sent:number;retry:number;dead:number}};
 export function BackupPane(){
  const r=useAsync(signal=>adminClient().request<CashStatus>("/admin/manual-transfer/backup-status",{signal}),[]);
- return <><div className="adm-settings-sectionHead"><h4>공연 운영 상황판</h4></div>
- <p className="adm-settings-note">예매·입금·환불 및 좌석 현황을 확인할 수 있는 비공개 Google 스프레드시트입니다. 마지막 성공 스냅샷 시각은 시트 상단에서 확인하세요.</p>
- <a className="adm-btn adm-btn-primary" href="https://docs.google.com/spreadsheets/d/1xXRpCVHZ3LdVZ_ILbEXpjgkwOssyNel-XYnVc2lle9M/edit?gid=81001#gid=81001" target="_blank" rel="noopener noreferrer">운영 상황판 열기<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9M19 14v5H5V5h5"/></svg></a>
- <details><summary>전송 작업 진단</summary><div className="adm-settings-sectionHead"><h4>DB 전송 대기열</h4><button className="adm-btn adm-btn-sm" type="button" onClick={r.reload}>새로고침</button></div>
+ return <div style={{display:"grid",gap:20,maxWidth:680}}>
+ <section style={{border:"1px solid #e4e4e7",borderRadius:12,padding:20,display:"grid",gap:16}}>
+ <div style={{display:"flex",alignItems:"flex-start",gap:14}}>
+ <span style={{display:"grid",placeItems:"center",width:44,height:44,flexShrink:0,borderRadius:10,background:"#eaf4ed",color:"#247448"}}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 9h8M8 13h8M8 17h8M12 9v8"/></svg></span>
+ <div style={{minWidth:0}}><div style={{fontSize:12,color:"#71717a",marginBottom:5}}>Google 스프레드시트 · 비공개</div><h4 style={{fontSize:17,fontWeight:600,margin:0}}>공연 운영 상황판</h4><p className="adm-settings-note" style={{margin:"8px 0 0",lineHeight:1.7}}>예매, 입금, 환불 및 좌석 현황을 한곳에서 확인하세요.</p></div>
+ </div>
+ <div style={{display:"flex",flexWrap:"wrap",gap:8}}>{["예매 조회","입금·환불","좌석 배치도","현장 입장"].map(label=><span key={label} style={{background:"#f4f4f5",borderRadius:6,padding:"5px 9px",fontSize:12,color:"#52525b"}}>{label}</span>)}</div>
+ <div style={{borderTop:"1px solid #eee",paddingTop:16,display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:12}}><span style={{fontSize:12,color:"#71717a",lineHeight:1.6}}>마지막 백업 시각은 시트 상단에서 확인할 수 있습니다.</span>
+ <a className="adm-btn adm-btn-primary" style={{display:"inline-flex",alignItems:"center",gap:8,minHeight:38}} href="https://docs.google.com/spreadsheets/d/1xXRpCVHZ3LdVZ_ILbEXpjgkwOssyNel-XYnVc2lle9M/edit?gid=81001#gid=81001" target="_blank" rel="noopener noreferrer">운영 상황판 열기<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9M19 14v5H5V5h5"/></svg></a></div>
+ </section>
+ <details style={{border:"1px solid #e4e4e7",borderRadius:12,padding:16}}><summary style={{cursor:"pointer",fontWeight:500,fontSize:14}}>전송 작업 진단</summary><div style={{marginTop:16}}><div className="adm-settings-sectionHead"><h4>DB 전송 대기열</h4><button className="adm-btn adm-btn-sm" type="button" onClick={r.reload}>새로고침</button></div>
  <p className="adm-settings-note">아래 기록은 실제 스프레드시트 저장 시각과 별개입니다.</p>
- {r.status==="error"?<ErrorState error={r.error} onRetry={r.reload}/>:r.status==="loading"||!r.data?<LoadingRows/>:<Rows rows={[["조회 기준",formatDateTime(r.data.asOf)],["전송 기록",r.data.mirror.sent+"건"],["대기 / 처리 중",(r.data.mirror.pending+r.data.mirror.processing)+"건"],["재시도 / 실패",(r.data.mirror.retry+r.data.mirror.dead)+"건"]]}/>}</details></>;
+ {r.status==="error"?<ErrorState error={r.error} onRetry={r.reload}/>:r.status==="loading"||!r.data?<LoadingRows/>:<Rows rows={[["조회 기준",formatDateTime(r.data.asOf)],["전송 기록",r.data.mirror.sent+"건"],["대기 / 처리 중",(r.data.mirror.pending+r.data.mirror.processing)+"건"],["재시도 / 실패",(r.data.mirror.retry+r.data.mirror.dead)+"건"]]}/>}</div></details></div>;
 }
+
 type Health={asOf:string;orderMismatch:number;holdMismatch:number;ticketMismatch:number;quotaMismatch:number;missingHistory:number;jobs:{job:string;startedAt:string;finishedAt:string|null;outcome:string|null}[]};
 function HealthPane(){
  const h=useAsync(signal=>adminClient().request<Health>("/admin/manual-transfer/health",{signal}),[]);
