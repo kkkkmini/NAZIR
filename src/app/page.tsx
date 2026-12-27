@@ -111,7 +111,7 @@ export default function Home() {
           </div>
           <p className="mt-3 text-sm text-char-2"><strong className="text-char">{nazir.period}</strong><span className="mx-2 text-char-3">|</span>{nazir.venue}</p>
           <p className="mt-1 text-xs text-char-3">{nazir.runningTime} · {nazir.ageRating}</p>
-          <div className="mt-5 grid [&>button]:min-h-14 [&>button]:w-full"><Suspense fallback={<BookingCta />}><BookingEntry /></Suspense></div>
+          <div className="mt-5 grid [&>button]:min-h-14 [&>button]:w-full"><Suspense fallback={<BookingCta label="회차 불러오는 중" />}><BookingEntry /></Suspense></div>
         </section>
 
         <SectionTabs tabs={tabs} />
@@ -161,7 +161,7 @@ export default function Home() {
               <Suspense fallback={null}><RuntimeBookingGuide /></Suspense>
             </details>
             <div className="mt-7">
-              <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
+              <Suspense fallback={<BookingCta label="회차 불러오는 중" />}><BookingEntry /></Suspense>
             </div>
           </div>
         </Section>
