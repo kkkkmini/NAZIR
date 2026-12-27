@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { cloneTestDb, destroyTestDb, resolveTestServer, type TestDb } from '../schema/helpers/pg';
 import type { SqlExecutor, TxRunner } from '../../../src/server/db/sql';
 import { adminTokenHash, hashAdminPassword } from '../../../src/server/admin/credentials';
-import { AdminPermissionDenied, issuePreviewEmailOtp, loginAdmin, logoutAdmin, requireAdminInTx } from '../../../src/server/admin/session-store';
+import { AdminPermissionDenied, AdminReauthRequired, issuePreviewEmailOtp, loginAdmin, logoutAdmin, requireAdminInTx, listAdminDeviceSessions, revokeOtherAdminSessions, reauthenticateAdmin } from '../../../src/server/admin/session-store';
 
 let db: TestDb;
 let passwordHash: string;
@@ -288,6 +288,44 @@ it('allows only scoped business capabilities for director email session in prote
   expect(await check('READ',true)).toBeNull();
   vi.stubEnv('NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS','false');expect(await check('SEAT_BLOCK')).toBeNull();
   vi.stubEnv('NAZIR_ADMIN_EMAIL_OTP_TEST_OPERATIONS','true');vi.stubEnv('VERCEL_ENV','production');expect(await check('READ')).toBeNull();
+  vi.stubEnv('VERCEL_ENV','preview');
+  await db.query("UPDATE admins SET preview_email_otp_sent_at=clock_timestamp()-interval '61 seconds' WHERE id=$1",[a.id]);
+  expect(await issuePreviewEmailOtp(d,config.recipient,'remembered-binding',config,async(_recipient,value)=>{code=value;})).toBe(true);
+  const remembered=await loginAdmin(d,config.recipient,null,null,undefined,{code,binding:'remembered-binding',config},{remember:true,userAgent:'Mozilla/5.0 (iPhone) Safari/605.1'});
+  expect(remembered?.maxAgeSeconds).toBe(30*86400);
+  const sid=remembered!.admin.sessionId;
+  const [initial]=(await db.query<{absolute:Date;idleDays:number;absoluteDays:number}>(`SELECT absolute_expires_at AS absolute,
+    extract(epoch FROM idle_expires_at-created_at)::int/86400 AS "idleDays",
+    extract(epoch FROM absolute_expires_at-created_at)::int/86400 AS "absoluteDays" FROM admin_sessions WHERE id=$1`,[sid])).rows;
+  expect(initial.idleDays).toBe(7);expect(initial.absoluteDays).toBe(30);
+  await db.query("UPDATE admin_sessions SET preview_email_verified_at=clock_timestamp()-interval '13 hours' WHERE id=$1",[sid]);
+  const rcheck=(action:string,token=remembered!.token)=>runner()(tx=>requireAdminInTx(tx,token,action,'MFA_REQUIRED'));
+  expect(await rcheck('READ')).not.toBeNull();
+  await expect(rcheck('REFUND_VERIFY')).rejects.toBeInstanceOf(AdminReauthRequired);
+  await db.query("UPDATE admins SET preview_email_otp_sent_at=clock_timestamp()-interval '61 seconds' WHERE id=$1",[a.id]);
+  const send=async (_config:unknown,_recipient:string,value:string)=>{code=value;};
+  expect(await reauthenticateAdmin(d,remembered!.token,'remembered-binding',{action:'send'},send)).toEqual({sent:true});
+  expect(await loginAdmin(d,config.recipient,null,null,undefined,{code,binding:'remembered-binding',config})).toBeNull();
+  expect(await reauthenticateAdmin(d,remembered!.token,'wrong-binding',{action:'verify',code},send)).toBeNull();
+  const restored=await reauthenticateAdmin(d,remembered!.token,'remembered-binding',{action:'verify',code},send);
+  expect(restored&&'token' in restored).toBe(true);
+  if(!restored||!('token' in restored))throw new Error('Missing rotated token');
+  expect(restored.token).not.toBe(remembered!.token);
+  expect(await rcheck('READ')).toBeNull();
+  expect(await rcheck('REFUND_VERIFY',restored.token)).not.toBeNull();
+  expect(await reauthenticateAdmin(d,restored.token,'remembered-binding',{action:'verify',code},send)).toBeNull();
+  expect((await db.query<{absolute:Date}>('SELECT absolute_expires_at AS absolute FROM admin_sessions WHERE id=$1',[sid])).rows[0].absolute).toEqual(initial.absolute);
+  const devices=await runner()(async tx=>listAdminDeviceSessions(tx,(await requireAdminInTx(tx,restored.token,'READ','MFA_REQUIRED'))!));
+  expect(devices[0]).toMatchObject({id:sid,current:true,remembered:true,device:'iPhone · Safari'});
+  expect(devices.some(x=>x.id===result!.admin.sessionId)).toBe(true);
+  const revoke=(target:string|null)=>runner()(async tx=>revokeOtherAdminSessions(tx,(await requireAdminInTx(tx,restored.token,'READ','MFA_REQUIRED'))!,target));
+  expect(await revoke(sid)).toBe(0);expect(await revoke(randomUUID())).toBe(0);
+  expect(await revoke(result!.admin.sessionId)).toBe(1);expect(await check('READ')).toBeNull();
+  expect(await rcheck('READ',restored.token)).not.toBeNull();
+  await db.query("UPDATE admin_sessions SET idle_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",[sid]);
+  expect(await rcheck('READ',restored.token)).toBeNull();
+
+
  }finally{vi.unstubAllEnvs();}
 });
 

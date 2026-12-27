@@ -43,6 +43,7 @@ export interface ClientDeps {
   base: string;
   /** 세션 만료 감지 시 호출(로그인 화면 이동). */
   onSessionEvent?: (event: SessionEvent) => void;
+  onReauthRequired?: () => Promise<boolean>;
 }
 
 const API_BASE = "/api/v1";
@@ -100,7 +101,7 @@ export function createAdminClient(deps: ClientDeps) {
     return csrfInFlight;
   }
 
-  async function send(path: string, opts: RequestOptions, retried: boolean): Promise<unknown> {
+  async function send(path: string, opts: RequestOptions, retried: boolean, reauthRetried=false): Promise<unknown> {
     const method = opts.method ?? "GET";
     const headers: Record<string, string> = { Accept: "application/json" };
     if (method === "POST") {
@@ -128,7 +129,17 @@ export function createAdminClient(deps: ClientDeps) {
     // CSRF 토큰 회전·바인딩 쿠키 재발급: 새 토큰으로 한 번만 재시도(서버가 변경 전에 거부한 요청이므로 안전).
     if (err.code === "CSRF_REJECTED" && method === "POST" && !retried) {
       await csrf(true);
-      return send(path, opts, true);
+      return send(path, opts, true, reauthRetried);
+    }
+    // The dedicated error is issued before a protected operation commits (including rollback).
+    // Retry exactly once, preserving input/idempotency key, only after explicit successful verification.
+    if(err.code==="ADMIN_REAUTH_REQUIRED"&&!reauthRetried&&!opts.skipSessionCheck&&deps.onReauthRequired){
+      if(opts.signal?.aborted)throw new DOMException("Aborted","AbortError");
+      if(await deps.onReauthRequired()){
+        if(opts.signal?.aborted)throw new DOMException("Aborted","AbortError");
+        return send(path,opts,retried,true);
+      }
+      throw new AdminApiError(403,"ADMIN_REAUTH_CANCELLED","이메일 인증이 취소되었습니다.");
     }
     if (err.status === 401 && err.code === "ADMIN_AUTH_REQUIRED" && !opts.skipSessionCheck) {
       const stillSignedIn = await me().then(
@@ -173,6 +184,9 @@ export interface AdminMe {
 }
 
 let shared: AdminClient | null = null;
+let reauthListener:(()=>Promise<boolean>)|null=null;
+export function setReauthListener(listener:(()=>Promise<boolean>)|null):void{reauthListener=listener;}
+
 let sessionListener: ((e: SessionEvent) => void) | null = null;
 
 /** 브라우저 전역 단일 클라이언트(CSRF 토큰 메모리 공유). */
@@ -182,6 +196,7 @@ export function adminClient(): AdminClient {
       fetch: (...args) => fetch(...args),
       base: API_BASE,
       onSessionEvent: (e) => sessionListener?.(e),
+      onReauthRequired:()=>reauthListener?.()??Promise.resolve(false),
     });
   }
   return shared;

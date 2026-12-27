@@ -27,6 +27,7 @@ export function LoginForm({emailOtpEnabled=false,manualTransfer=false,refundDest
   const next = safeNextPath(params.get("next"));
   const notice = NOTICE[params.get("reason") ?? ""];
   const [email, setEmail] = useState("");
+  const [remember,setRemember]=useState(false);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [emailMode,setEmailMode]=useState(emailOtpEnabled);
@@ -48,7 +49,7 @@ export function LoginForm({emailOtpEnabled=false,manualTransfer=false,refundDest
     setBusy(true);
     setError(null);
     try {
-      await adminApi().login(emailMode?{email:email.trim(),emailCode:mfa}:{email:email.trim(),password,...(mfa?{mfaCode:mfa}:{})});
+      await adminApi().login(emailMode?{email:email.trim(),emailCode:mfa,remember}:{email:email.trim(),password,...(mfa?{mfaCode:mfa}:{})});
       setPassword("");
       setCode("");
       router.replace(next);
@@ -111,6 +112,10 @@ export function LoginForm({emailOtpEnabled=false,manualTransfer=false,refundDest
           <span className="adm-hint">{emailMode?"등록된 수신 이메일에서 6자리 코드를 확인하세요 (5분 유효).":"인증 앱에 표시된 6자리 코드를 입력해 주세요."}</span>
           
         </div>}
+        {emailMode&&<label style={{display:"flex",gap:10,alignItems:"flex-start",textAlign:"left",cursor:"pointer"}}>
+          <input type="checkbox" checked={remember} disabled={busy} onChange={e=>setRemember(e.target.checked)} style={{width:18,height:18,marginTop:3,accentColor:"var(--adm-fg)"}}/>
+          <span><strong>이 기기에서 로그인 유지</strong><span className="adm-hint" style={{display:"block"}}>개인 기기에서 최대 30일간 유지됩니다.</span></span>
+        </label>}
         <button className="adm-btn adm-btn-primary" type="submit" disabled={busy||!email.trim()||(emailMode?sent&&code.length!==6:!password)}>
           {busy?"확인 중…":emailMode&&!sent?"인증번호 받기":"로그인"}
         </button>
