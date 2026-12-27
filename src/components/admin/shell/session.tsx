@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AdminApiError, adminClient, setSessionListener, type AdminMe } from "../api/client";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AdminApiError, adminClient, setSessionListener, setReauthListener, type AdminMe } from "../api/client";
 import { adminApi } from "../api/endpoints";
+import { ReauthDialog } from "./reauth-dialog";
 import { can, type Capability } from "../model/permissions";
 
 type SessionState = { status: "checking" } | { status: "signed-in"; me: AdminMe } | { status: "unavailable" } | { status: "error"; error: unknown };
@@ -59,6 +60,21 @@ export function AdminSessionProvider({ children, fallback }: { children: ReactNo
   const router = useRouter();
   const [state, setState] = useState<SessionState>({ status: "checking" });
   const [attempt, setAttempt] = useState(0);
+  const [reauthOpen,setReauthOpen]=useState(false);
+  const pendingReauth=useRef<{promise:Promise<boolean>;resolve:(ok:boolean)=>void}|null>(null);
+  const finishReauth=useCallback((ok:boolean)=>{
+    const pending=pendingReauth.current;pendingReauth.current=null;
+    setReauthOpen(false);pending?.resolve(ok);
+  },[]);
+  useEffect(()=>{
+    setReauthListener(()=>{
+      if(pendingReauth.current)return pendingReauth.current.promise;
+      let resolve!:(ok:boolean)=>void;
+      const promise=new Promise<boolean>(done=>{resolve=done;});
+      pendingReauth.current={promise,resolve};setReauthOpen(true);return promise;
+    });
+    return ()=>{setReauthListener(null);pendingReauth.current?.resolve(false);pendingReauth.current=null;};
+  },[]);
 
   useEffect(() => {
     let alive = true;
@@ -86,10 +102,11 @@ export function AdminSessionProvider({ children, fallback }: { children: ReactNo
   }, [router]);
 
   const logout = useCallback(async () => {
+    finishReauth(false);
     await performLogout(() => adminApi().logout());
     adminClient().resetCsrf();
     router.replace(loginHref("", "signed-out"));
-  }, [router]);
+  }, [router,finishReauth]);
 
   const refreshProfile=useCallback(async()=>{try{const me=await adminClient().me();setState({status:"signed-in",me});}catch{/* Keep the current session UI on transient read failure. */}},[]);
   const value = useMemo<SessionValue | null>(() => {
@@ -102,5 +119,5 @@ export function AdminSessionProvider({ children, fallback }: { children: ReactNo
   if (state.status === "checking") return <>{fallback("checking")}</>;
   if (state.status === "unavailable") return <>{fallback("unavailable")}</>;
   if (state.status === "error") return <>{fallback({ error: state.error, retry: () => { setState({ status: "checking" }); setAttempt((a) => a + 1); } })}</>;
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}>{children}{reauthOpen&&<ReauthDialog onFinish={finishReauth}/>}</Ctx.Provider>;
 }

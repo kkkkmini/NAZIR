@@ -49,8 +49,8 @@ export function previewEmailOtpForAccount(env:Record<string,string|undefined>,em
 }
 export function matchesPreviewEmail(email:string,c:PreviewEmailOtpConfig):boolean{return email.trim().toLowerCase()===c.recipient.toLowerCase();}
 export function eligibleEmailAccount(a:EmailAccount,c:PreviewEmailOtpConfig):boolean{return a.is_active&&(a.role==='STAFF'||(a.role==='SUPER_ADMIN'&&c.allowTestOperations===true))&&a.email===c.account&&(c.managed?a.password_hash===MANAGED_EMAIL_PASSWORD&&a.mfa_secret_encrypted===null:a.mfa_secret_encrypted!==null);}
-export function emailOtpDigest(key:Buffer,a:EmailAccount,c:PreviewEmailOtpConfig,binding:string,code:string):string {
-  return createHmac('sha256',key).update(JSON.stringify(['nazir-preview-email-passwordless-v2',a.id,a.email,a.password_hash,a.mfa_secret_encrypted,c.recipient,binding,code])).digest('hex');
+export function emailOtpDigest(key:Buffer,a:EmailAccount,c:PreviewEmailOtpConfig,binding:string,code:string,sessionId?:string):string {
+  return createHmac('sha256',key).update(JSON.stringify(['nazir-preview-email-passwordless-v2',a.id,a.email,a.password_hash,a.mfa_secret_encrypted,c.recipient,binding,code,...(sessionId?['session-reauth-v1',sessionId]:[])])).digest('hex');
 }
 export function previewEmailOtpMessage(code:string){
   if(!/^\d{6}$/.test(code))throw new Error('EMAIL_OTP_SEND_FAILED');

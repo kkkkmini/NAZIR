@@ -113,3 +113,24 @@ it("sends contact search only in the CSRF-protected POST body",async()=>{
  const post=f.calls.find(x=>x.init.method==="POST")!;
  expect(post.url).toBe("/api/v1/admin/orders");expect(JSON.parse(String(post.init.body))).toEqual({q:"테스트고객",limit:30,offset:0});expect((post.init.headers as Record<string,string>)["X-CSRF-Token"]).toBe("t");
 });
+
+it("retries a protected request exactly once after explicit reauth and preserves idempotency",async()=>{
+ let posts=0;const reauth=vi.fn(async()=>true);
+ const f=fakeFetch(url=>url.endsWith("/bootstrap")?json(200,{csrfToken:"t"}):++posts===1?json(403,err("ADMIN_REAUTH_REQUIRED")):json(200,{ok:true}));
+ const c=createAdminClient({fetch:f.fetch,base:"/api/v1",onReauthRequired:reauth});
+ await expect(c.request("/admin/sensitive",{method:"POST",body:{action:"attest"},idempotencyKey:"key"})).resolves.toEqual({ok:true});
+ expect(reauth).toHaveBeenCalledTimes(1);
+ const writes=f.calls.filter(x=>x.init.method==="POST");
+ expect(writes).toHaveLength(2);
+ expect(writes[0].init.body).toBe(writes[1].init.body);
+ expect((writes[1].init.headers as Record<string,string>)["Idempotency-Key"]).toBe("key");
+});
+it("does not replay after cancellation or repeated fresh-auth rejection",async()=>{
+ for(const accepted of [false,true]){
+   const f=fakeFetch(()=>json(403,err("ADMIN_REAUTH_REQUIRED")));
+   const reauth=vi.fn(async()=>accepted);
+   const c=createAdminClient({fetch:f.fetch,base:"/api/v1",onReauthRequired:reauth});
+   await expect(c.request("/admin/sensitive")).rejects.toMatchObject({code:accepted?"ADMIN_REAUTH_REQUIRED":"ADMIN_REAUTH_CANCELLED"});
+   expect(f.calls).toHaveLength(accepted?2:1);expect(reauth).toHaveBeenCalledTimes(1);
+ }
+});

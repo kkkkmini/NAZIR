@@ -10,6 +10,7 @@ import {AuditLogView} from "../audit/audit-log";
 import {useSettingsDirectory,type DirectoryAdmin} from "./directory";
 import {describeError,errorCode} from "../model/errors";
 import Link from "../ui/link";
+import {DeviceSessions} from "./device-sessions";
 
 export type SettingsTab="account"|"admins"|"audit"|"backup"|"health";
 const TABS: {id:SettingsTab;label:string}[]=[
@@ -59,7 +60,7 @@ function AccountPane(){
  if(d.status==="loading"||!self)return <LoadingRows/>;
  if(editing&&d.data?.managed)return <AccountEditor draft={editDraft(self)} self onClose={()=>setEditing(false)} onSaved={()=>{setEditing(false);d.reload();void refreshProfile?.();}}/>;
  return <><div className="adm-settings-accountHero"><span className="adm-settings-largeAvatar">{self.name.slice(0,1)}</span><div><strong>{self.name}</strong><small>{roleLabel(me.role)}</small></div>{d.data?.managed&&<button className="adm-btn" type="button" onClick={()=>setEditing(true)}>정보 수정</button>}</div><Rows rows={[["이름",self.name],["이메일",self.email??"—"],["전화번호",self.phone??"미등록"],["권한",roleLabel(me.role)],["최근 로그인",minute(self.lastLoginAt)]]}/>
- {!d.data?.managed&&<p className="adm-settings-note">현재 환경에서는 계정 정보 수정이 비활성화되어 있습니다.</p>}</>;
+ {!d.data?.managed&&<p className="adm-settings-note">현재 환경에서는 계정 정보 수정이 비활성화되어 있습니다.</p>}<DeviceSessions/></>;
 }
 type LifecycleAction="DEACTIVATE"|"ACTIVATE"|"DELETE";
 function AccountMenu({account,self,onEdit,onAction}:{account:DirectoryAdmin;self:boolean;onEdit:()=>void;onAction:(action:LifecycleAction)=>void}){
