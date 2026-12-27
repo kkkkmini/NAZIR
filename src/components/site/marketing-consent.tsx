@@ -26,6 +26,7 @@ async function send(action:string,body:Record<string,unknown>={}) {
 export function MarketingConsent({enabled,settings=false}:{enabled:boolean;settings?:boolean}) {
   const [choice,setChoice]=useState<Choice|null>(null);
   const [ready,setReady]=useState(false);
+  const [expired,setExpired]=useState(false);
   const [analytics,setAnalytics]=useState(false);
   const [overseas,setOverseas]=useState(false);
   const [age,setAge]=useState(false);
@@ -34,8 +35,8 @@ export function MarketingConsent({enabled,settings=false}:{enabled:boolean;setti
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{
     const initial=readChoice();
-    queueMicrotask(()=>{setChoice(initial);setReady(true);});
-    if (enabled && !settings && initial==="accepted") {
+    queueMicrotask(()=>{setChoice(initial);setExpired(Date.now()>=Date.parse(MARKETING_RETENTION_END));setReady(true);});
+    if (enabled && Date.now()<Date.parse(MARKETING_RETENTION_END) && !settings && initial==="accepted") {
       void send("visit",{touch:currentTouch()}).then(r=>{
         if (r.status===409) {try{localStorage.removeItem(MARKETING_PREFERENCE);}catch{} setChoice(null);}
       }).catch(()=>{});
@@ -52,6 +53,7 @@ export function MarketingConsent({enabled,settings=false}:{enabled:boolean;setti
     } catch {setError("설정을 저장하지 못했어요. 예매는 그대로 이용할 수 있습니다. 잠시 후 다시 시도해 주세요.");}
     finally {setBusy(false);}
   }
+  enabled=enabled&&!expired;
   if (!ready || (!enabled&&!settings)) return null;
   if (!settings && choice) return null;
   return <aside className="mx-auto my-3 max-w-[64rem] rounded-lg border border-rule bg-paper p-3 text-sm text-char-2 sm:p-4" aria-label="선택적 방문 분석">
