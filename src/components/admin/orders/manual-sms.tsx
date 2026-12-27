@@ -4,6 +4,8 @@ import {
   titles,
   states,
   smsUrl,
+  smsHistoryLabel,
+  partitionSmsHistory,
   type SmsData,
   type Task,
   type Action,
@@ -13,6 +15,7 @@ import { useAsync } from "../ui/hooks";
 import Link from "../ui/link";
 import { formatDateTime } from "../model/format";
 import { Modal } from "../ui/primitives";
+import styles from "./sms-history.module.css";
 const url = "/admin/manual-transfer/sms";
 function useMessages(query: string, refreshKey?: number | null) {
   const result = useAsync(
@@ -53,7 +56,7 @@ function badge(t: Task) {
 function owner(t: Task) {
   return t.owner && t.at ? (
     <small>
-      {t.owner} · {formatDateTime(t.at, true)}
+      {t.state === "sent" ? "최근 발송 기록" : "담당자"} · {t.owner} · {formatDateTime(t.at, true)}
     </small>
   ) : null;
 }
@@ -63,7 +66,34 @@ function openApp(t: Task) {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   window.location.href = smsUrl(t.phone, t.body, apple);
 }
-function Item({ task: t, ready }: { task: Task; ready: boolean }) {
+function History({ entries }: { entries: SmsData["history"] }) {
+  const latest = entries[0];
+  if (!latest) return null;
+  return (
+    <details className={styles.history}>
+      <summary className={styles.summary}>
+        <span className={styles.latest}>
+          <small>최근 발송 기록</small>
+          <strong>{latest.owner}</strong>
+          <small>{formatDateTime(latest.at, true)}</small>
+        </span>
+        <span className={styles.toggle}>
+          기록 {entries.length}건
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
+      </summary>
+      <ol className={styles.timeline}>
+        {entries.map((h, i) => (
+          <li key={h.id ?? i}>
+            <b>{titles[h.kind]} · {smsHistoryLabel(h)}</b>
+            <small>{h.owner} · {formatDateTime(h.at, true)}</small>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+function Item({ task: t, ready, history = [] }: { task: Task; ready: boolean; history?: SmsData["history"] }) {
   const [busy, setBusy] = useState(false),
     [feedback, setFeedback] = useState(""),
     [preview, setPreview] = useState(false);
@@ -124,13 +154,13 @@ function Item({ task: t, ready }: { task: Task; ready: boolean }) {
     }
   }
   return (
-    <article className="adm-sms-card">
+    <article className={`adm-sms-card ${styles.card}`}>
       <div className="adm-sms-row">
         <b>{titles[t.kind]} 안내</b>
         {badge(t)}
       </div>
-      {owner(t)}
-      <div>
+      {(t.state !== "sent" || !history.length) && owner(t)}
+      <div style={{overflowWrap:"anywhere"}}>
         {t.name}　{t.phone.replace(/^(01\d)(\d{3,4})(\d{4})$/, "$1-$2-$3")}
         <br />
         <small>
@@ -142,7 +172,7 @@ function Item({ task: t, ready }: { task: Task; ready: boolean }) {
       )}
       {owned && <b>문자를 보내셨나요?</b>}
       {!t.phone && <p>연락처를 확인할 수 없습니다.</p>}
-      <fieldset disabled={busy || !ready} className="adm-sms-buttons">
+      <fieldset disabled={busy || !ready} className={`adm-sms-buttons ${styles.buttons}`}>
         {owned ? (
           <>
             <button
@@ -249,6 +279,7 @@ function Item({ task: t, ready }: { task: Task; ready: boolean }) {
       )}
       {feedback && <small role="status">{feedback}</small>}
       {preview && <div className="adm-sms-body">{t.body}</div>}
+      <History entries={history}/>
     </article>
   );
 }
@@ -273,25 +304,15 @@ export function SmsPanel({
   const tasks = success
     ? r.data.items.filter((t) => t.kind === "confirmed")
     : r.data.items;
+  const { byTask, remaining } = partitionSmsHistory(tasks, success ? [] : r.data.history);
   return (
     <div className="adm-sms-panel">
-      {tasks.map((t) => (
-        <Item key={t.key} task={t} ready={r.status === "ready"} />
-      ))}
-      {!success && r.data.history.length > 0 && (
-        <details>
-          <summary>문자 발송 기록 {r.data.history.length}건</summary>
-          {r.data.history.map((h, i) => (
-            <p key={i}>
-              {titles[h.kind]} · {h.owner} · {formatDateTime(h.at, true)}
-              {h.action === "record" ? " (사후 기록)" : ""}
-            </p>
-          ))}
-        </details>
-      )}
+      {tasks.map(t => <Item key={t.key} task={t} ready={r.status === "ready"} history={byTask.get(t.key) ?? []}/>)}
+      {remaining.length > 0 && <section className="adm-sms-card"><b>기타 발송 기록</b><History entries={remaining}/></section>}
     </div>
   );
 }
+
 export function SmsDashboard() {
   const r = useMessages("?count=1");
   const [open, setOpen] = useState(false);
