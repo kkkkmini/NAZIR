@@ -15,7 +15,7 @@ import type { OrderView } from "@/server/booking/order-read";
 import { saveTransferRecovery, transferOrderHref } from "./transfer-links";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
 import { quoteLaunchDiscount, DISCOUNT_INFO, SPECIAL_DISCOUNTS, PARTNER_CHURCHES, validFamilyMemberName, type SpecialDiscount } from "@/shared/launch-discounts";
-import { LAUNCH_POLICY_VERSION, POLICY_ACKNOWLEDGEMENTS } from "@/shared/launch-policy";
+import { LAUNCH_POLICY_VERSION, POLICY_ACKNOWLEDGEMENTS, NAZIR_AGE_RATING, DEPOSIT_REPORT_REQUIRED_TEXT, DEPOSIT_REPORT_CONFIRMATION_TEXT } from "@/shared/launch-policy";
 
 const button = "inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-btn-hover disabled:cursor-not-allowed disabled:bg-wash disabled:text-char-3";
 const outlineButton = "inline-flex min-h-11 items-center justify-center rounded-[0.25rem] border border-rule px-3 text-sm font-medium text-char hover:border-char-3";
@@ -289,6 +289,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     </section>
     <fieldset className="grid gap-3 border-t border-rule pt-4" disabled={busy}>
       <legend className="text-sm font-bold text-char">예매 전 필수 확인</legend>
+      <p className="text-sm font-semibold text-char">{NAZIR_AGE_RATING}</p>
       {POLICY_ACKNOWLEDGEMENTS.map(({ key, label }) => <div key={key} className="grid gap-1">
         <label className="flex items-start gap-3 text-sm leading-relaxed">
           <input id={`policy-${key}`} type="checkbox" required checked={accepted[key]} className="mt-0.5 size-5 shrink-0 accent-char" onChange={event => setAccepted(previous => ({ ...previous, [key]: event.target.checked }))}/>
@@ -306,6 +307,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
       </div>)}
     </fieldset>
     <p className="flex items-center gap-2 text-sm leading-relaxed text-char-2"><svg aria-hidden viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>예매 후 10분 이내에 입금해 주세요.</p>
+    <p className="text-sm font-semibold leading-relaxed text-red-700">{DEPOSIT_REPORT_REQUIRED_TEXT}</p>
     {notice && <p role="alert">{notice}</p>}
     {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || !readyToSubmit || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
     {notice && <Link className="underline" href="/orders">내 예매에서 주문 확인</Link>}
@@ -466,7 +468,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
     <section className="grid gap-3 border-t-2 border-char pt-6">
       <h2 className="text-2xl font-bold tracking-[-0.02em] text-char">{title}</h2>
       {stale && pending && !reported && <p role="alert" className="border-t border-rule pt-3 text-sm">최신 주문 상태를 확인하지 못했습니다. 송금하거나 신고하기 전에 주문 상태를 다시 확인해 주세요.</p>}
-      {deposit && <p className="text-sm leading-relaxed text-char-2">{liveAccount ? "아래 계좌로 정확한 금액을 입금한 후 입금완료를 신고해 주세요." : productionBuild ? "입금 계좌를 확인할 수 없습니다. 송금하지 말고 고객 문의를 이용해 주세요." : "테스트 환경에서는 실제 송금 없이 입금완료 신고를 진행합니다."} 신고만으로 예매가 확정되지는 않습니다.</p>}
+      {deposit && <p className="text-sm leading-relaxed text-char-2">{liveAccount ? "아래 계좌로 정확한 금액을 입금해 주세요." : productionBuild ? "입금 계좌를 확인할 수 없습니다. 송금하지 말고 고객 문의를 이용해 주세요." : "테스트 환경에서는 실제 송금 없이 입금완료 신고를 진행합니다."} 신고만으로 예매가 확정되지는 않습니다.</p>}
       {reported && <div role="status" className="grid gap-2">
         <p className="font-semibold text-char">입금 신고가 접수되었습니다.</p>
         <p className="text-sm leading-relaxed text-char-2">{stale ? "마지막으로 확인한 상태입니다. 연결을 확인한 뒤 현재 상태를 다시 확인해 주세요." : "운영팀이 입금 내역을 확인한 뒤 예매가 확정됩니다. 확인이 끝날 때까지 선택하신 좌석은 보호됩니다."}</p>
@@ -531,7 +533,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
       <p className="border-t border-rule pt-3 text-sm font-medium">새로 송금하지 마세요. 이미 기한 내에 입금하셨다면 지금 신고해 주세요.</p>
     </section>}
     {canReport && <div className="grid gap-2">
-      <p className="text-sm text-char-2">{liveAccount ? "입금 내역을 관리자가 확인한 후 예매가 확정됩니다." : productionBuild ? "이미 입금하셨다면 신고 후 고객 문의를 이용해 주세요." : "이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다."}</p>
+      {liveAccount ? <div className="grid gap-1 text-sm leading-relaxed text-red-700"><p className="font-bold">{DEPOSIT_REPORT_REQUIRED_TEXT}</p><p className="font-medium">{DEPOSIT_REPORT_CONFIRMATION_TEXT}</p></div> : <p className="text-sm text-char-2">{productionBuild ? "이미 입금하셨다면 신고 후 고객 문의를 이용해 주세요." : "이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다."}</p>}
       <button className={button} disabled={busy || stale} onClick={report}>{busy ? "처리 중…" : order.viewer.purpose === "BOOKING" ? "입금완료 신고" : "카카오 로그인하고 신고 계속하기"}</button>
     </div>}
     {expired && <div className="grid gap-2">

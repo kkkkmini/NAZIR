@@ -1,5 +1,6 @@
 import { CUSTOMER_SUPPORT } from "@/components/site/business-info";
 import { DISCOUNT_INFO } from "./launch-discounts";
+import { NAZIR_AGE_RATING } from "./launch-policy";
 export const titles = {
   confirmed: "예매 확정",
   reminder: "공연 전날 관람",
@@ -87,7 +88,7 @@ export function smsBody(kind: Kind, f: Facts) {
         f.seats +
         "\n공연시간  약 110분 (인터미션 10분 포함)",
       "■ 모바일 티켓\nhttps://nazirticket.com/orders\n예매하신 카카오 계정으로 로그인해 주세요. 입장용 QR은 공연 시작 2시간 전 공개 예정입니다.",
-      "■ 관람 유의사항\n· 8세 이상 관람가이며 전석 지정석입니다.\n· 공연 30분 전부터 객석 입장이 가능합니다.\n· 공연 시작 후에는 안내원의 안내에 따라 지정된 시간에만 입장할 수 있습니다.\n· 공연 중 촬영과 녹음은 금지됩니다.\n· 물품 및 음식물 반입은 제한됩니다.\n· 주차가 어려우니 대중교통을 이용해 주세요.",
+      "■ 관람 유의사항\n· " + NAZIR_AGE_RATING + "\n· 전석 지정석입니다.\n· 공연 30분 전부터 객석 입장이 가능합니다.\n· 공연 시작 후에는 안내원의 안내에 따라 지정된 시간에만 입장할 수 있습니다.\n· 공연 중 촬영과 녹음은 금지됩니다.\n· 물품 및 음식물 반입은 제한됩니다.\n· 주차가 어려우니 대중교통을 이용해 주세요.",
       contact,
       "공연장에서 뵙겠습니다.\n뮤지컬 《나지르》 제작진 드림",
     );

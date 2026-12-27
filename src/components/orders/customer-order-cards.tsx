@@ -56,7 +56,7 @@ function CustomerOrderCard({order,dev,context}:{order:OrderListItem;dev:boolean;
       {voided.length>0&&<p className="text-xs leading-relaxed text-char-2">취소 {voided.length}매: {voided.map(i=>i.label).join(", ")} · 사용 불가</p>}
       {used>0&&<p className="text-xs text-char-2">사용 완료 {used}매 · 미사용 {tickets.length-used}매</p>}
       {order.transferPhase==="REPORTED"&&order.status==="PENDING"&&<p className="rounded-sm bg-wash px-3 py-2 text-xs leading-relaxed">입금 내역을 확인하고 있습니다. 다시 송금하지 마세요.</p>}
-      {order.transferPhase==="DEPOSIT_OPEN"&&order.status==="PENDING"&&<p className="rounded-sm bg-wash px-3 py-2 text-xs leading-relaxed">입금 기한 내 {formatWon(order.totalAmount)}을 송금하고 입금완료를 신고해 주세요.</p>}
+      {order.transferPhase==="DEPOSIT_OPEN"&&order.status==="PENDING"&&<p className="rounded-sm bg-wash px-3 py-2 text-xs font-semibold leading-relaxed text-red-700">입금 기한 내 {formatWon(order.totalAmount)}을 송금하고 반드시 ‘입금완료 신고’ 버튼을 눌러 주세요.</p>}
     </div>
     {<div className={"mt-3 grid items-center gap-2 "+(canOpen?"grid-cols-[minmax(0,1fr)_auto]":"")}>
       {canOpen&&<Link className={primary} href={bookingTicketHref(order.orderId,{...context,from:"list"})} prefetch={false}>모바일 티켓 보기</Link>}

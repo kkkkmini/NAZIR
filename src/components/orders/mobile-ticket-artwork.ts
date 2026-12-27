@@ -1,4 +1,5 @@
 import { timeFmt, weekdayFmt } from "@/components/booking/format";
+import { NAZIR_AGE_RATING } from "@/shared/launch-policy";
 
 export type TicketArtwork = { startsAt: string; runtimeMinutes: number; venue: string; address: string; row: string; number: string; code: string; index: number; total: number; reference: string; used: boolean };
 const W=340, H=550, SCALE=3;
@@ -55,7 +56,8 @@ export function drawTicket(canvas:HTMLCanvasElement,assets:Assets,d:TicketArtwor
   c.restore();
   const schedule=ticketSchedule(d);
   text(schedule.date,20,190,13,400,"#c6c6c6");text(schedule.time,20,211,23,700);
-  text(d.venue,20,238,12,400,"#ddd","left",300);text(d.address,20,255,10,400,"#aaa","left",300);
+  text(d.venue,20,235,12,400,"#ddd","left",300);text(d.address,20,250,10,400,"#aaa","left",300);
+  text(NAZIR_AGE_RATING,20,263,10,500,"#ddd","left",300);
   line(20,274,300);
   [["FLOOR","3F"],["ROW",d.row],["SEAT",d.number]].forEach(([label,value],i)=>{
     const x=70+i*100;text(label,x,289,10,500,"#aaa","center");text(value,x,313,28,750,"#fff","center",90);

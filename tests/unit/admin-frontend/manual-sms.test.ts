@@ -16,6 +16,10 @@ it("renders all manual notices with order and amount context", () => {
     expect(smsBody(k, sample)).toContain(sample.number);
   expect(smsBody("confirmed", sample)).toContain("관람 유의사항");
   expect(smsBody("reminder", sample)).toContain("2시간 전");
+  for (const kind of ["confirmed", "reminder"] as const) {
+    expect(smsBody(kind, sample)).toContain("만 8세 이상 관람가 (공연일 기준)");
+    expect(smsBody(kind, sample)).not.toContain("· 8세 이상 관람가");
+  }
   expect(smsBody("short", sample)).toContain("10,000원");
   expect(smsBody("over", { ...sample, received: 45000 })).toContain("5,000원");
   for (const kind of ["requested", "refunded"] as const) {

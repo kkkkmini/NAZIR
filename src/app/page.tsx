@@ -120,6 +120,7 @@ export default function Home() {
             <details>
               <summary>관람 유의사항</summary>
               <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-char-2">
+                {nazir.ageRating && <li>{nazir.ageRating}</li>}
                 {nazir.visitorNotes.map(note => <li key={note}>{note}</li>)}
               </ul>
             </details>
@@ -169,7 +170,7 @@ async function RuntimeBookingGuide() {
   const steps = manual ? [
     ...bookingSteps.slice(0, 2),
     { title: "카카오 로그인", body: "선택한 좌석의 상태를 확인한 뒤 예매자 정보를 입력합니다." },
-    { title: "계좌이체 및 신고", body: "주문 생성 후 10분 이내에 입금하고 입금완료를 신고합니다." },
+    { title: "계좌이체 및 신고", body: "주문 생성 후 10분 이내에 입금하고 반드시 ‘입금완료 신고’ 버튼을 눌러 주세요." },
     { title: "예매 확정", body: "관리자가 입금을 확인하면 내 예매에서 확인서와 티켓을 볼 수 있습니다." },
   ] : bookingSteps;
   const notes = manual ? [
