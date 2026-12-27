@@ -22,8 +22,8 @@ const shareDescription = "2027.02.12–14 · 루미나아트홀 | 그러던 어�
 const shareImage = "/nazir/brand/share-v1.jpg";
 
 export const metadata: Metadata = {
-  title: shareTitle,
-  description: shareDescription,
+  title: "뮤지컬 〈나지르〉 공식 예매 | 2027년 2월 대학로 루미나아트홀",
+  description: "2027년 2월 12일~14일 서울 대학로 루미나아트홀에서 만나는 기독교 창작 뮤지컬 〈나지르〉. 청년 아론이 버렸던 노래에 담긴 이야기를 만나보세요. 넘버 미리듣기, 출연진 소개, 회차별 좌석 선택과 티켓 예매까지.",
   alternates: { canonical: "/" },
   openGraph: {
     title: shareTitle, description: shareDescription, siteName: "NAZIR",
@@ -45,6 +45,31 @@ const tabs = [
 
 const showName = `${nazir.genre} ${nazir.title}`;
 
+// One public page covers the run. Do not advertise individual offers or availability here.
+const performanceSeries = {
+  "@context": "https://schema.org",
+  "@type": "EventSeries",
+  "@id": "https://nazirticket.com/#nazir-2027",
+  url: "https://nazirticket.com/",
+  name: showName,
+  alternateName: nazir.titleLatin,
+  description: nazir.tagline,
+  startDate: "2027-02-12",
+  endDate: "2027-02-14",
+  image: new URL(shareImage, "https://nazirticket.com").href,
+  organizer: { "@type": "Organization", name: nazir.producer },
+  location: {
+    "@type": "PerformingArtsTheater",
+    name: luminaArtHall.name,
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: luminaArtHall.address,
+      addressLocality: luminaArtHall.city,
+      addressCountry: "KR",
+    },
+  },
+};
+
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="nz-program-section">
@@ -57,6 +82,10 @@ function Section({ id, title, children }: { id: string; title: string; children:
 export default function Home() {
   return (
     <div className="theme-a nz-landing flex flex-1 flex-col">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(performanceSeries).replace(/</g, "\\u003c") }}
+      />
       <SiteHeader tone="light" />
       <main className="mx-auto w-full max-w-[74rem] flex-1 px-5 pb-12 sm:px-8 lg:pb-20">
         <section aria-label={showName} className="-mx-5 bg-[#101010] sm:-mx-8">
@@ -82,7 +111,7 @@ export default function Home() {
           </div>
           <p className="mt-3 text-sm text-char-2"><strong className="text-char">{nazir.period}</strong><span className="mx-2 text-char-3">|</span>{nazir.venue}</p>
           <p className="mt-1 text-xs text-char-3">{nazir.runningTime} · {nazir.ageRating}</p>
-          <div className="mt-5 grid [&>button]:min-h-14 [&>button]:w-full"><Suspense fallback={<BookingCta />}><BookingEntry /></Suspense></div>
+          <div className="mt-5 grid [&>button]:min-h-14 [&>button]:w-full"><Suspense fallback={<BookingCta label="회차 불러오는 중" />}><BookingEntry /></Suspense></div>
         </section>
 
         <SectionTabs tabs={tabs} />
@@ -132,7 +161,7 @@ export default function Home() {
               <Suspense fallback={null}><RuntimeBookingGuide /></Suspense>
             </details>
             <div className="mt-7">
-              <Suspense fallback={<BookingCta />}><BookingEntry /></Suspense>
+              <Suspense fallback={<BookingCta label="회차 불러오는 중" />}><BookingEntry /></Suspense>
             </div>
           </div>
         </Section>
