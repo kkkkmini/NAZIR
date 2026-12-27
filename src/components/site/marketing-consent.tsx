@@ -53,15 +53,15 @@ export function MarketingConsent({enabled,settings=false}:{enabled:boolean;setti
     } catch {setError("설정을 저장하지 못했어요. 예매는 그대로 이용할 수 있습니다. 잠시 후 다시 시도해 주세요.");}
     finally {setBusy(false);}
   }
-  enabled=enabled&&!expired;
-  if (!ready || (!enabled&&!settings)) return null;
+  const active=enabled&&!expired;
+  if (!ready || (!active&&!settings)) return null;
   if (!settings && choice) return null;
   return <aside className="mx-auto my-3 max-w-[64rem] rounded-lg border border-rule bg-paper p-3 text-sm text-char-2 sm:p-4" aria-label="선택적 방문 분석">
     <p className="font-semibold text-char">나지르가 더 많은 관객을 만날 수 있도록</p>
     <p className="mt-1">어떤 홍보가 도움이 되었는지 알아보는 데 동의해 주세요. 선택 사항이며 예매에는 영향이 없어요.</p>
     {settings&&choice==="accepted"&&<p className="mt-2">현재 이 브라우저에서 분석에 동의한 상태입니다.</p>}
     {settings&&choice==="declined"&&<p className="mt-2">현재 이 브라우저에서 분석을 거부한 상태입니다.</p>}
-    {enabled && (!choice||expanded) && <details className="mt-2" open={settings||undefined}>
+    {active && (!choice||expanded) && <details className="mt-2" open={settings||undefined}>
       <summary className="cursor-pointer font-medium underline underline-offset-2">수집 정보와 동의 내용 확인</summary>
       <p className="mt-2 leading-relaxed">{MARKETING_NOTICE}</p>
       <p className="mt-2 leading-relaxed">{MARKETING_TRANSFER_NOTICE}</p>
@@ -74,10 +74,10 @@ export function MarketingConsent({enabled,settings=false}:{enabled:boolean;setti
     </details>}
     <div className="mt-3 flex flex-wrap items-center gap-3">
       <button type="button" disabled={busy} onClick={()=>void decide("declined")} className="rounded border border-rule px-3 py-2 font-medium text-char">{settings?"분석 거부 및 기록 삭제":"동의하지 않기"}</button>
-      {settings&&enabled&&choice&&!expanded&&<button type="button" onClick={()=>setExpanded(true)} className="underline">동의 설정 변경</button>}
+      {settings&&active&&choice&&!expanded&&<button type="button" onClick={()=>setExpanded(true)} className="underline">동의 설정 변경</button>}
       {!settings&&<a href="/privacy" className="underline">개인정보처리방침</a>}
     </div>
-    {!enabled&&settings&&<p className="mt-2">현재 새로운 분석 데이터의 수집은 중지되어 있습니다.</p>}
+    {!active&&settings&&<p className="mt-2">현재 새로운 분석 데이터의 수집은 중지되어 있습니다.</p>}
     {error&&<p role="status" className="mt-2 text-sm">{error}</p>}
   </aside>;
 }
