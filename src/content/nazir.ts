@@ -11,6 +11,7 @@
 
 import { luminaArtHall } from "./venue";
 import { nazirPoster } from "./nazir-assets";
+import { NAZIR_AGE_RATING } from "@/shared/launch-policy";
 
 export interface CreditEntry {
   role: string;
@@ -63,7 +64,7 @@ export const nazir: ShowContent = {
   venue: luminaArtHall.name,
   period: "2027. 2. 12 – 2. 14",
   runningTime: "110분 (인터미션 10분 포함)",
-  ageRating: "8세 이상 관람가",
+  ageRating: NAZIR_AGE_RATING,
   producer: "PRAY SOUND",
   runtimeMinutes: 110,
   admissionMinutesBefore: 30,

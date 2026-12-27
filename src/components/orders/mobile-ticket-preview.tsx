@@ -6,6 +6,7 @@ import type { OrderListItem } from "@/server/orders/order-list-types";
 import { displayTickets, firstTicketIndex, mobileSeat, mobileTicketNumber } from "./customer-order-model";
 import { OrderPageHeader } from "./order-page-header";
 import { drawTicket, loadTicketArtwork, ticketSchedule } from "./mobile-ticket-artwork";
+import { NAZIR_AGE_RATING } from "@/shared/launch-policy";
 
 function Icon({kind}:{kind:"back"|"next"|"download"|"share"}){
   const path={back:"m15 5-7 7 7 7",next:"m9 5 7 7-7 7",download:"M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",share:"M12 15V3m-5 5 5-5 5 5M5 12v8h14v-8"}[kind];
@@ -53,7 +54,7 @@ export function MobileTicketPreview({startsAt,runtimeMinutes,venue,address,order
     <main className="mx-auto w-full max-w-[24.375rem] px-3.5 py-4">
       {!ticket?<p role="status" className="py-6 text-sm text-char-2">확인 가능한 발권 티켓이 없습니다.</p>:<>
         <article aria-label={seat.code+" 티켓"} className="relative overflow-hidden rounded-[13px] bg-[#141414] text-white shadow-[0_5px_18px_#00000013]">
-          <div className={ready?"sr-only":"grid gap-3 p-5"} aria-live="polite"><strong>뮤지컬 나지르 · {current+1}/{tickets.length}</strong><span>{schedule.date} · {schedule.time}</span><span>{venue} · {address}</span><span>FLOOR 3F · ROW {seat.row} · SEAT {seat.number}</span><span>{used?"사용 완료":"예시 QR · 입장 불가"}</span><span>티켓 번호 {reference}</span>{assetError&&<span>티켓 이미지를 불러오지 못했습니다. 새로고침해 주세요.</span>}</div>
+          <div className={ready?"sr-only":"grid gap-3 p-5"} aria-live="polite"><strong>뮤지컬 나지르 · {current+1}/{tickets.length}</strong><span>{schedule.date} · {schedule.time}</span><span>{venue} · {address}</span><span>{NAZIR_AGE_RATING}</span><span>FLOOR 3F · ROW {seat.row} · SEAT {seat.number}</span><span>{used?"사용 완료":"예시 QR · 입장 불가"}</span><span>티켓 번호 {reference}</span>{assetError&&<span>티켓 이미지를 불러오지 못했습니다. 새로고침해 주세요.</span>}</div>
           <canvas ref={canvas} aria-hidden="true" width={1020} height={1650} className={(ready?"block":"hidden")+" h-auto w-full touch-pan-y"} onTouchStart={e=>{const t=e.touches[0];touch.current=t?{x:t.clientX,y:t.clientY}:null;}} onTouchCancel={()=>{touch.current=null;}} onTouchEnd={e=>{const t=e.changedTouches[0],s=touch.current;touch.current=null;if(!t||!s)return;const dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1);}}/>
         </article>
         {tickets.length>1&&<nav aria-label="좌석별 티켓 전환" className="mt-3 grid grid-cols-[32px_minmax(0,1fr)_32px] items-center gap-2.5">
