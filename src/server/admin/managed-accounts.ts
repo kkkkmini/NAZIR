@@ -2,11 +2,12 @@ import {AppError} from "../lib/errors";
 import {isValidToken} from "../lib/cookies";
 import {encryptPii} from "../lib/crypto/pii";
 import {loadKeyring} from "../lib/secrets";
-import {requireAdminInTx,AdminPermissionDenied} from "./session-store";
+import {requireAdminInTx,AdminPermissionDenied,requireFreshRememberedAdmin} from "./session-store";
 import {managedAccountsEnabled,MANAGED_EMAIL_PASSWORD,previewEmailOtpConfig} from "./preview-email-otp";
 import {csrf,failure,limitedText,response,token,unauthorized,unavailable,type AdminRouteDeps} from "./auth-route";
 import type {AccountControlLimit} from "./account-control";
 import {UUID} from "./queries";
+import {ADMIN_ACCOUNT_CHANGE_MS} from "./session-policy";
 import {applyManagedLifecycle,parseManagedLifecycle} from "./managed-lifecycle";
 const invalid=()=>new AppError("VALIDATION_FAILED","관리자 정보를 확인해 주세요.");
 export function parseManagedAccount(raw:unknown){
@@ -37,6 +38,10 @@ export async function handleManagedAccount(request:Request,deps:AdminRouteDeps&A
    await tx("SELECT 1 AS locked FROM pg_advisory_xact_lock(16299122,15001)",[]);
    const a=await requireAdminInTx(tx,session,"READ",deps.allowPasswordOnly);
    if(!a||a.id!==actor.id||a.sessionId!==actor.sessionId)return null;
+   if(lifecycle||a.id!==input?.id){
+    if(a.role!=="SUPER_ADMIN")throw new AdminPermissionDenied();
+    await requireFreshRememberedAdmin(tx,a,ADMIN_ACCOUNT_CHANGE_MS);
+   }
    if(lifecycle)return applyManagedLifecycle(tx,a,lifecycle);
    if(!input)throw invalid();
    const self=input.id===a.id;

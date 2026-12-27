@@ -1,6 +1,17 @@
-/** Q-013/Q-015 session duration approved 2026-11-30. Runtime remains gated on MFA. */
+/** Normal sessions retain the existing limits; email-verified, explicitly remembered browsers have a fixed lifetime. */
 export const ADMIN_IDLE_MS = 30 * 60_000;
 export const ADMIN_ABSOLUTE_MS = 12 * 60 * 60_000;
+export const ADMIN_REMEMBER_IDLE_MS = 7 * 24 * 60 * 60_000;
+export const ADMIN_REMEMBER_ABSOLUTE_MS = 30 * 24 * 60 * 60_000;
+export const ADMIN_SENSITIVE_MS = 12 * 60 * 60_000;
+export const ADMIN_ACCOUNT_CHANGE_MS = 5 * 60_000;
+const SENSITIVE = new Set(['REFUND_REQUEST','REFUND_RECORD','REFUND_APPROVE','REFUND_EXECUTE','REFUND_VERIFY','REFUND_WITHDRAW','PII_REVEAL']);
+export function sensitiveWindow(action:string):number|null {
+  return action==='ADMIN_MANAGE'?ADMIN_ACCOUNT_CHANGE_MS:SENSITIVE.has(action)?ADMIN_SENSITIVE_MS:null;
+}
+export function freshEmailProof(verifiedAt:number|null, now:number, maxAge:number):boolean {
+  return verifiedAt!==null && Number.isFinite(verifiedAt) && verifiedAt<=now && now-verifiedAt<maxAge;
+}
 export type AdminRole = 'STAFF' | 'SUPER_ADMIN';
 export interface AdminSessionSnapshot {
   activeAdmin: boolean;
@@ -8,13 +19,14 @@ export interface AdminSessionSnapshot {
   status: string;
   idleExpiresAt: number;
   absoluteExpiresAt: number;
+  remembered?: boolean;
 }
 /** DB time must be supplied after acquiring the relevant locks. */
 export function sessionUsable(session: AdminSessionSnapshot, now: number): boolean {
   return Number.isFinite(now) && session.activeAdmin && (session.role === 'STAFF' || session.role === 'SUPER_ADMIN') && session.status === 'ACTIVE' && Number.isFinite(session.idleExpiresAt) && Number.isFinite(session.absoluteExpiresAt) && now < session.idleExpiresAt && now < session.absoluteExpiresAt;
 }
 export function nextIdleExpiry(session: AdminSessionSnapshot, now: number): number | null {
-  return sessionUsable(session, now) ? Math.min(now + ADMIN_IDLE_MS, session.absoluteExpiresAt) : null;
+  return sessionUsable(session, now) ? Math.min(now + (session.remembered ? ADMIN_REMEMBER_IDLE_MS : ADMIN_IDLE_MS), session.absoluteExpiresAt) : null;
 }
 /** Q-015: refund approval/execution and recording PG execution are SUPER_ADMIN only.
  * Verification lookup is not approval/execution; settlement and unresolved actions remain separately gated.

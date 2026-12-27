@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adminCookie, adminTokenHash, hashAdminPassword, newAdminToken, verifyAdminPassword } from '../../../src/server/admin/credentials';
-import { adminCan, nextIdleExpiry, sessionUsable } from '../../../src/server/admin/session-policy';
+import { adminCan, nextIdleExpiry, sessionUsable, ADMIN_REMEMBER_IDLE_MS, ADMIN_REMEMBER_ABSOLUTE_MS, freshEmailProof, ADMIN_SENSITIVE_MS } from '../../../src/server/admin/session-policy';
 describe('admin credentials', () => {
   it('salts and verifies passwords, rejects wrong and unknown accounts', async () => {
     const a = await hashAdminPassword('example-password');
@@ -60,4 +60,15 @@ describe('Q-015 approved capability boundaries', () => {
     expect(adminCan('STAFF', action)).toBe(true);
     expect(adminCan('SUPER_ADMIN', action)).toBe(true);
   });
+});
+
+it('caps opted-in email sessions at 30 days and renews inactivity for seven days only',()=>{
+ const now=1000, snapshot={activeAdmin:true,role:'SUPER_ADMIN',status:'ACTIVE',idleExpiresAt:now+1,absoluteExpiresAt:now+ADMIN_REMEMBER_ABSOLUTE_MS,remembered:true};
+ expect(nextIdleExpiry(snapshot,now)).toBe(now+ADMIN_REMEMBER_IDLE_MS);
+ expect(nextIdleExpiry({...snapshot,idleExpiresAt:now},now)).toBeNull();
+ expect(adminCookie(newAdminToken(),ADMIN_REMEMBER_ABSOLUTE_MS/1000)).toContain('Max-Age=2592000');
+ expect(()=>adminCookie(newAdminToken(),ADMIN_REMEMBER_ABSOLUTE_MS/1000+1)).toThrow();
+ expect(freshEmailProof(now,now+ADMIN_SENSITIVE_MS-1,ADMIN_SENSITIVE_MS)).toBe(true);
+ expect(freshEmailProof(now,now+ADMIN_SENSITIVE_MS,ADMIN_SENSITIVE_MS)).toBe(false);
+ expect(freshEmailProof(now+1,now,ADMIN_SENSITIVE_MS)).toBe(false);
 });

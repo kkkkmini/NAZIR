@@ -11,7 +11,8 @@ import {
   unauthorized,
   unavailable,
 } from "./auth-route";
-import { requireAdminInTx } from "./session-store";
+import { requireAdminInTx, requireFreshRememberedAdmin } from "./session-store";
+import { ADMIN_SENSITIVE_MS } from "./session-policy";
 import type { TransferAdminDeps } from "./manual-transfer-route";
 import type { SqlExecutor } from "../db/sql";
 import {
@@ -298,6 +299,8 @@ export async function handleSms(request: Request, deps: TransferAdminDeps) {
       if (!admin) return null;
       if (body) await changeSms(tx, admin.id, deps, body);
       const rows = await tx<Row>(sql, [orderId, !params.has("count")]);
+      // Refund SMS carries the actual bank account. Gate this returned snapshot; any audit mutation above rolls back on failure.
+      if(rows.some(r=>r.refunds.some(f=>f.destination)))await requireFreshRememberedAdmin(tx,admin,ADMIN_SENSITIVE_MS);
       const items = rows.flatMap((row) => tasks(row, admin.id, deps));
       const pending = items.filter(
         (t) => t.state === "waiting" || t.state === "check",

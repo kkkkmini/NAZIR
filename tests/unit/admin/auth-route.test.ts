@@ -116,3 +116,15 @@ it('passwordless email code cannot enter the password or TOTP route or bypass di
  expect((await handleAdminLogin(request({...body,emailCode:'123456'}),deps())).status).toBe(400);
  expect((await handleAdminLogin(request({email:body.email}),deps())).status).toBe(400);
 });
+
+import {handleAdminDeviceSessions,handleAdminReauth} from '../../../src/server/admin/session-route';
+it('rejects unsupported remember option, session injection and cross-origin reauthentication',async()=>{
+ expect((await handleAdminLogin(request({...body,remember:true}),deps())).status).toBe(400);
+ expect((await handleAdminLogin(request({email:body.email,emailCode:'123456',remember:'true'}),deps())).status).toBe(400);
+ const cookie=`__Host-nz_bind=${binding}; __Host-nz_admin=${newAdminToken()}`;
+ expect((await handleAdminDeviceSessions(request({sessionId:null},{cookie,origin:'https://evil.example'}),deps())).status).toBe(403);
+ expect((await handleAdminDeviceSessions(request({sessionId:null,adminId:'other'},{cookie}),deps())).status).toBe(400);
+ const strict=deps({allowPasswordOnly:'MFA_REQUIRED'});
+ expect((await handleAdminReauth(request({action:'send'},{cookie,origin:'https://evil.example'}),strict)).status).toBe(403);
+ expect((await handleAdminReauth(request({action:'verify',code:'123456',email:'other@example.test'},{cookie}),strict)).status).toBe(400);
+});

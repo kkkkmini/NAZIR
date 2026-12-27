@@ -1,5 +1,6 @@
 /** Administrator-only credentials. Proposed format; no existing hashes are migrated. */
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
+import { ADMIN_REMEMBER_ABSOLUTE_MS } from './session-policy';
 
 const N = 32768, r = 8, p = 3;
 const OPTIONS = { N, r, p, maxmem: 64 * 1024 * 1024 };
@@ -32,6 +33,6 @@ export function adminTokenHash(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 export function adminCookie(token: string, maxAge: number): string {
-  if (!Number.isSafeInteger(maxAge) || maxAge < 0 || maxAge > 43200 || (maxAge === 0 ? token !== '' : !/^[A-Za-z0-9_-]{43}$/.test(token))) throw new Error('Invalid admin cookie');
+  if (!Number.isSafeInteger(maxAge) || maxAge < 0 || maxAge > ADMIN_REMEMBER_ABSOLUTE_MS / 1000 || (maxAge === 0 ? token !== '' : !/^[A-Za-z0-9_-]{43}$/.test(token))) throw new Error('Invalid admin cookie');
   return `${ADMIN_COOKIE}=${token}; Max-Age=${maxAge}; Path=/; Secure; HttpOnly; SameSite=Strict`;
 }
