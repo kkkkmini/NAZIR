@@ -35,10 +35,41 @@ export type Task = {
   date: string;
   previouslySent: boolean;
 };
+export type SmsHistoryEntry = {
+  kind: Kind;
+  action: Action;
+  owner: string;
+  at: string;
+  // Optional for older API responses or audit entries.
+  key?: string | null;
+  id?: string | null;
+  resending?: boolean | null;
+};
+export function smsHistoryLabel(entry: SmsHistoryEntry): string {
+  const label = entry.resending === true ? "재발송" :
+    entry.resending === false ? "최초 발송" : "";
+  if (entry.action === "record") return label ? label + " · 사후 기록" : "사후 기록";
+  return label || "발송 완료";
+}
+export function partitionSmsHistory(tasks: Pick<Task, "key" | "kind">[], history: SmsHistoryEntry[]) {
+  const byTask = new Map<string, SmsHistoryEntry[]>();
+  const remaining: SmsHistoryEntry[] = [];
+  for (const entry of history) {
+    const task = entry.key && tasks.find(t => t.key === entry.key && t.kind === entry.kind);
+    if (!task) {
+      remaining.push(entry);
+      continue;
+    }
+    const records = byTask.get(task.key) ?? [];
+    records.push(entry);
+    byTask.set(task.key, records);
+  }
+  return { byTask, remaining };
+}
 export type SmsData = {
   items: Task[];
   pending: number;
-  history: { kind: Kind; action: Action; owner: string; at: string }[];
+  history: SmsHistoryEntry[];
 };
 export type Facts = {
   number: string;
