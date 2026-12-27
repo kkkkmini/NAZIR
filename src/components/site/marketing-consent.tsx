@@ -10,7 +10,7 @@ function readChoice(): Choice | null {
   } catch {return null;}
 }
 function saveChoice(choice:Choice) {
-  try {localStorage.setItem(MARKETING_PREFERENCE,JSON.stringify({choice,until:Date.now()+MARKETING_COOKIE_SECONDS*1000}));} catch {/* optional preference */}
+  try {localStorage.setItem(MARKETING_PREFERENCE,JSON.stringify({choice,until:Date.parse(MARKETING_RETENTION_END)}));} catch {/* optional preference */}
 }
 function currentTouch() {
   const q=new URLSearchParams(location.search);

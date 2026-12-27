@@ -305,7 +305,9 @@ export async function handleSms(request: Request, deps: TransferAdminDeps) {
       const history = orderId
         ? (rows[0]?.logs ?? [])
             .filter((x) => x.action === "sent" || x.action === "record")
-            .map(({ kind, owner, at, action }) => ({ kind, owner, at, action }))
+            .map(({ id, key, kind, owner, at, action, resending }) => ({
+              id, key, kind, owner, at, action, resending,
+            }))
         : [];
       return {
         items: params.has("count") ? [] : items,
