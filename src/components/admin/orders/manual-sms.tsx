@@ -63,7 +63,24 @@ function openApp(t: Task) {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   window.location.href = smsUrl(t.phone, t.body, apple);
 }
-function Item({ task: t, ready }: { task: Task; ready: boolean }) {
+function History({ entries }: { entries: SmsData["history"] }) {
+  const latest = entries[0];
+  if (!latest) return null;
+  return <details style={{borderTop:"1px solid var(--adm-line)",paddingTop:12,marginTop:4}}>
+    <summary style={{cursor:"pointer",listStyle:"none",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap",fontSize:13}}>
+      <span style={{display:"flex",alignItems:"center",gap:6,minWidth:0,flexWrap:"wrap"}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><small>{latest.owner} · {formatDateTime(latest.at,true)}</small></span>
+      <span style={{display:"flex",alignItems:"center",gap:6}}>발송 기록 {entries.length}건 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+    </summary>
+    <ol style={{listStyle:"none",padding:"0 0 0 12px",margin:"16px 0 0 7px",borderLeft:"1px solid var(--adm-line)",display:"grid",gap:14}}>
+      {entries.map((h,i)=><li key={i} style={{position:"relative",display:"grid",gap:4,overflowWrap:"anywhere"}}>
+        <span aria-hidden="true" style={{position:"absolute",left:-17,top:5,width:9,height:9,borderRadius:"50%",background:"var(--adm-text-2)"}}/>
+        <b style={{fontSize:13}}>{titles[h.kind]} · {h.action==="record"?"사후 기록":"발송 완료"}</b>
+        <small>{h.owner} · {formatDateTime(h.at,true)}</small>
+      </li>)}
+    </ol>
+  </details>;
+}
+function Item({ task: t, ready, history = [] }: { task: Task; ready: boolean; history?: SmsData["history"] }) {
   const [busy, setBusy] = useState(false),
     [feedback, setFeedback] = useState(""),
     [preview, setPreview] = useState(false);
@@ -129,8 +146,8 @@ function Item({ task: t, ready }: { task: Task; ready: boolean }) {
         <b>{titles[t.kind]} 안내</b>
         {badge(t)}
       </div>
-      {owner(t)}
-      <div>
+      {(t.state !== "sent" || !history.length) && owner(t)}
+      <div style={{overflowWrap:"anywhere"}}>
         {t.name}　{t.phone.replace(/^(01\d)(\d{3,4})(\d{4})$/, "$1-$2-$3")}
         <br />
         <small>
@@ -249,6 +266,7 @@ function Item({ task: t, ready }: { task: Task; ready: boolean }) {
       )}
       {feedback && <small role="status">{feedback}</small>}
       {preview && <div className="adm-sms-body">{t.body}</div>}
+      <History entries={history}/>
     </article>
   );
 }
@@ -273,25 +291,19 @@ export function SmsPanel({
   const tasks = success
     ? r.data.items.filter((t) => t.kind === "confirmed")
     : r.data.items;
+  // History currently identifies the message kind, not the individual task.
+  // Keep ambiguous or historical-only records in the order-level timeline.
+  const records = success ? [] : r.data.history;
+  const unique = (kind: Task["kind"]) => tasks.filter(t => t.kind === kind).length === 1;
+  const remaining = records.filter(h => !unique(h.kind));
   return (
     <div className="adm-sms-panel">
-      {tasks.map((t) => (
-        <Item key={t.key} task={t} ready={r.status === "ready"} />
-      ))}
-      {!success && r.data.history.length > 0 && (
-        <details>
-          <summary>문자 발송 기록 {r.data.history.length}건</summary>
-          {r.data.history.map((h, i) => (
-            <p key={i}>
-              {titles[h.kind]} · {h.owner} · {formatDateTime(h.at, true)}
-              {h.action === "record" ? " (사후 기록)" : ""}
-            </p>
-          ))}
-        </details>
-      )}
+      {tasks.map(t => <Item key={t.key} task={t} ready={r.status === "ready"} history={unique(t.kind) ? records.filter(h => h.kind === t.kind) : []}/>)}
+      {remaining.length > 0 && <section className="adm-sms-card"><b>예매 전체 발송 기록</b><History entries={remaining}/></section>}
     </div>
   );
 }
+
 export function SmsDashboard() {
   const r = useMessages("?count=1");
   const [open, setOpen] = useState(false);
