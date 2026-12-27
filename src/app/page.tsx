@@ -25,6 +25,7 @@ export const metadata: Metadata = {
   title: "뮤지컬 〈나지르〉 공식 예매 | 2027년 2월 대학로 루미나아트홀",
   description: "2027년 2월 12일~14일 서울 대학로 루미나아트홀에서 만나는 기독교 창작 뮤지컬 〈나지르〉. 청년 아론이 버렸던 노래에 담긴 이야기를 만나보세요. 넘버 미리듣기, 출연진 소개, 회차별 좌석 선택과 티켓 예매까지.",
   alternates: { canonical: "/" },
+  verification: { other: { "naver-site-verification": "cf2c9d0d5f619b1d6ac54a63db8fe4dc0d680f31" } },
   openGraph: {
     title: shareTitle, description: shareDescription, siteName: "NAZIR",
     url: "/", locale: "ko_KR", type: "website",
