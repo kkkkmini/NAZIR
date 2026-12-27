@@ -28,9 +28,13 @@ function Bars({ data }: { data: OpsSummary["trend"] }) {
     <div className="adm-spark-bars" role="img" aria-label={data.map((d) => `${d.date.slice(5)} ${d.tickets}매`).join(", ")}>
       {data.map((d, i) => (
         <div key={d.date} className="adm-spark-col" style={{ width: `${w}%` }} data-today={i === data.length - 1 || undefined} title={`${d.date} · ${d.tickets}매`}>
-          <span className="adm-spark-num">{d.tickets}</span>
-          <span className="adm-spark-bar" style={{ height: `${Math.max(3, (d.tickets / max) * 100)}%` }} />
-          <span className="adm-spark-day">{i === data.length - 1 ? "오늘" : `${Number(d.date.slice(8))}일`}</span>
+          {/* Reserve label space outside the plot so flexbox cannot compress tall bars. */}
+          <span style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", width: "100%", flex: "1 1 0", minHeight: 0, marginTop: 18 }}>
+            <span className="adm-spark-bar" style={{ height: `${(d.tickets / max) * 100}%`, position: "relative" }}>
+              <span className="adm-spark-num" style={{ position: "absolute", bottom: "calc(100% + 4px)", left: "50%", transform: "translateX(-50%)", lineHeight: "14px" }}>{d.tickets}</span>
+            </span>
+          </span>
+          <span className="adm-spark-day" style={{ lineHeight: "14px", flexShrink: 0 }}>{i === data.length - 1 ? "오늘" : `${Number(d.date.slice(8))}일`}</span>
         </div>
       ))}
     </div>
