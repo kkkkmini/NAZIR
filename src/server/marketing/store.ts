@@ -52,9 +52,22 @@ export async function attributeOrder(token: string, orderId: string) {
       WHERE o.id=${orderId}::uuid AND o.created_at>=v.consented_at
       ON CONFLICT(order_id) DO NOTHING`;
 }
+/** Match NAZIR's RESTRICT-only foreign key contract; delete only analytics records explicitly. */
 export async function withdrawVisitor(token: string) {
-  await getPrisma().marketingVisitor.deleteMany({where:{tokenHash:sha256Hex(token)}});
+  return getPrisma().$transaction(async tx=>{
+    const [v]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM marketing_visitors WHERE token_hash=${sha256Hex(token)} FOR UPDATE`;
+    if (!v) return;
+    await tx.marketingOrderAttribution.deleteMany({where:{visitorId:v.id}});
+    await tx.marketingVisit.deleteMany({where:{visitorId:v.id}});
+    await tx.marketingVisitor.delete({where:{id:v.id}});
+  });
 }
 export async function deleteExpiredVisitors() {
-  return getPrisma().marketingVisitor.deleteMany({where:{expiresAt:{lte:new Date()}}});
+  return getPrisma().$transaction(async tx=>{
+    const rows=await tx.$queryRaw<{id:string}[]>`SELECT id FROM marketing_visitors WHERE expires_at<=clock_timestamp() FOR UPDATE`;
+    const ids=rows.map(row=>row.id);
+    await tx.marketingOrderAttribution.deleteMany({where:{visitorId:{in:ids}}});
+    await tx.marketingVisit.deleteMany({where:{visitorId:{in:ids}}});
+    return tx.marketingVisitor.deleteMany({where:{id:{in:ids}}});
+  });
 }

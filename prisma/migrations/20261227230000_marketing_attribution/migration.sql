@@ -16,7 +16,7 @@ CREATE TABLE marketing_visits (
   touch jsonb NOT NULL,
   created_at timestamptz(6) NOT NULL DEFAULT now(),
   last_seen_at timestamptz(6) NOT NULL DEFAULT now(),
-  CONSTRAINT marketing_visits_visitor_fk FOREIGN KEY (visitor_id) REFERENCES marketing_visitors(id) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT marketing_visits_visitor_fk FOREIGN KEY (visitor_id) REFERENCES marketing_visitors(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT marketing_visits_time_ck CHECK (last_seen_at >= created_at)
 );
 CREATE INDEX marketing_visits_visitor_created_idx ON marketing_visits(visitor_id, created_at, id);
@@ -26,8 +26,8 @@ CREATE TABLE marketing_order_attributions (
   first_touch jsonb NOT NULL,
   last_touch jsonb NOT NULL,
   captured_at timestamptz(6) NOT NULL DEFAULT now(),
-  CONSTRAINT marketing_attributions_order_fk FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE ON UPDATE RESTRICT,
-  CONSTRAINT marketing_attributions_visitor_fk FOREIGN KEY (visitor_id) REFERENCES marketing_visitors(id) ON DELETE CASCADE ON UPDATE RESTRICT
+  CONSTRAINT marketing_attributions_order_fk FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT marketing_attributions_visitor_fk FOREIGN KEY (visitor_id) REFERENCES marketing_visitors(id) ON DELETE RESTRICT ON UPDATE RESTRICT
 );
 CREATE INDEX marketing_attributions_visitor_idx ON marketing_order_attributions(visitor_id);
 COMMIT;
