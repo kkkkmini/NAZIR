@@ -5,6 +5,7 @@ import type { BookingSessionView } from "@/server/booking/session-types";
 import { BookingCta } from "./booking-cta";
 import { landingEarlyBird, loadLandingSessions } from "./landing-schedule";
 import { nazir } from "@/content/nazir";
+import { EARLY_BIRD_END_LABEL } from "@/shared/launch-discounts";
 
 /**
  * A1 예매 시작 진입점 — 서버가 계산한 회차 판매 상태(R-E)로만 정한다.
@@ -52,6 +53,6 @@ export async function FloatingBookingEntry() {
   if (!sellable) return null;
   const price = r.kind === "live" ? (await landingEarlyBird() ? "얼리버드 20,000원" : "25,000원부터") : null;
   return (
-    <BookingDialog sessions={r.sessions} size="sm" dev={r.kind === "dev-fixture"} testData={r.kind === "live" && r.testData} floatingPrice={price ?? nazir.title} floatingPeriod={price === "얼리버드 20,000원" ? "12.27 14:00까지" : nazir.period ?? nazir.title} />
+    <BookingDialog sessions={r.sessions} size="sm" dev={r.kind === "dev-fixture"} testData={r.kind === "live" && r.testData} floatingPrice={price ?? nazir.title} floatingPeriod={price === "얼리버드 20,000원" ? `${EARLY_BIRD_END_LABEL}까지` : nazir.period ?? nazir.title} />
   );
 }
