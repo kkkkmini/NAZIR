@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyTouch, classifyReferrer } from "../../src/shared/marketing";
+import { classifyTouch, classifyReferrer, ga4CampaignFields } from "../../src/shared/marketing";
 describe("marketing touch normalization",()=>{
   it("keeps campaign codes and never makes up missing tags",()=>{
     expect(classifyTouch({source:"Instagram",medium:"social",campaign:"couple_2027",content:"story-a",referrer:"instagram"})).toEqual({source:"instagram",medium:"social",campaign:"couple_2027",content:"story-a",referrer:"instagram"});
@@ -9,6 +9,9 @@ describe("marketing touch normalization",()=>{
     expect(classifyTouch({referrer:"kakao"})?.medium).toBe("referral");
     expect(classifyTouch({})?.source).toBe("direct");
     expect(classifyTouch({referrer:"internal"})).toBeNull();
+  });
+  it("maps campaign data for a future GA4 adapter without visitor or order IDs",()=>{
+    expect(ga4CampaignFields(classifyTouch({source:"instagram",medium:"social",campaign:"launch"})!)).toEqual({source:"instagram",medium:"social",campaign:"launch"});
   });
   it("rejects email, phone, arbitrary URLs and raw hostnames",()=>{
     expect(classifyTouch({source:"a@example.com",medium:"01012345678",campaign:"https://example.com",content:"name 123",referrer:"example.com"})).toEqual(classifyTouch({}));

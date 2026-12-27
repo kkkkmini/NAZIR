@@ -44,3 +44,8 @@ export function classifyReferrer(value: string, ownOrigin: string): string | nul
   } catch { return "other"; }
 }
 export const UNKNOWN_TOUCH: Touch = {source:"unknown",medium:"unknown",campaign:null,content:null,referrer:null};
+
+/** GA4-compatible taxonomy, pure adapter; intentionally no network or Google identifier. */
+export function ga4CampaignFields(touch:Touch) {
+  return {source:touch.source,medium:touch.medium,...(touch.campaign?{campaign:touch.campaign}:{}),...(touch.content?{content:touch.content}:{})};
+}
