@@ -34,6 +34,8 @@ export interface OrderRouteDeps {
   /** Throws on a configuration problem; a rate-limit configuration failure must surface as RateLimitConfigUnavailable. */
   order: () => CreateOrderDeps;
   /** App wiring must enforce independent abuse counters before business processing. */
+  /** Optional, best-effort post-commit analytics; never a booking dependency. */
+  onCreated?: (request: Request, orderId: string) => void;
   limitRequest?: (request:Request, tokenHash:string, bindingHash:string) => Promise<void>;
 }
 
@@ -118,6 +120,9 @@ export async function handleCreateOrder(request: Request, deps: OrderRouteDeps, 
       policyAcceptance,
       discount,
     });
+    if (!result.replayed) {
+      try { deps.onCreated?.(request,result.body.orderId); } catch { /* analytics never blocks a booking */ }
+    }
     const cookie = result.access ? serializeHostCookie(result.access.cookieName, result.access.token, result.access.maxAgeSeconds) : undefined;
     return respond(result.body, result.status, {}, cookie);
   } catch (e) {

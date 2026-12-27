@@ -11,6 +11,8 @@ import { VenueLinks } from "@/components/landing/venue-links";
 import { ProductionStories, Letter } from "@/components/landing/production-stories";
 import { SectionTabs } from "@/components/landing/section-tabs";
 import { ShowCast, ShowCreativeTeam } from "@/components/landing/show-people";
+import { MarketingConsent } from "@/components/site/marketing-consent";
+import { marketingEnabled } from "@/server/marketing/config";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { nazir } from "@/content/nazir";
@@ -115,6 +117,7 @@ export default function Home() {
           <div className="mt-5 grid [&>button]:min-h-14 [&>button]:w-full"><Suspense fallback={<BookingCta label="회차 불러오는 중" />}><BookingEntry /></Suspense></div>
         </section>
 
+        <MarketingConsent enabled={marketingEnabled()} />
         <SectionTabs tabs={tabs} />
 
         <Section id="about" title="Synopsis.">
