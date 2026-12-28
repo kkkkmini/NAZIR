@@ -1,4 +1,7 @@
 import "server-only";
+import { after } from "next/server";
+import { marketingEnabled } from "../marketing/config";
+import { attributeOrder, marketingToken } from "../marketing/store";
 import { getSecurityConfig } from "../identity/app-deps";
 import { loadKeyring } from "../lib/secrets";
 import { getRateLimit, prismaExecutor } from "../rate-limit/app-deps";
@@ -15,6 +18,11 @@ import { RateLimitConfigUnavailable, type OrderRouteDeps } from "./order-route";
  */
 export const orderAppDeps: OrderRouteDeps = {
   security: getSecurityConfig,
+  onCreated: (request,orderId) => {
+    if (!marketingEnabled()) return;
+    const token=marketingToken(request);
+    if (token) after(async()=>{try {await attributeOrder(token,orderId);} catch {console.warn("MARKETING_ATTRIBUTION_FAILED");}});
+  },
   limitRequest: async (request, tokenHash, bindingHash) => {
     let rate:ReturnType<typeof getRateLimit>, ip:string;
     try { rate=getRateLimit(); ip=resolveClientIp(request.headers,rate.config.ipSource); }

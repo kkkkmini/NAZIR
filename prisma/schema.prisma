@@ -285,6 +285,7 @@ model Order {
 
   payments       Payment[]            @relation("PaymentOrder")
   manualAttestation ManualPaymentAttestation?
+  marketingAttribution MarketingOrderAttribution?
   items          OrderItem[]
   statusLogs     OrderStatusLog[]
   accessSessions OrderAccessSession[]
@@ -858,4 +859,37 @@ model ManualPaymentAttestation {
  approvedBy Admin @relation(fields:[approvedByAdminId],references:[id],onDelete:Restrict,onUpdate:Restrict)
  payment Payment?
  @@map("manual_payment_attestations")
+}
+
+model MarketingVisitor {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenHash String @unique @map("token_hash") @db.Char(64)
+  consentVersion String @map("consent_version") @db.VarChar(32)
+  consentedAt DateTime @default(now()) @map("consented_at") @db.Timestamptz(6)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  visits MarketingVisit[]
+  attributions MarketingOrderAttribution[]
+  @@index([expiresAt], map: "marketing_visitors_expiry_idx")
+  @@map("marketing_visitors")
+}
+model MarketingVisit {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  visitorId String @map("visitor_id") @db.Uuid
+  touch Json @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  visitor MarketingVisitor @relation(fields:[visitorId], references:[id], onDelete:Restrict, onUpdate:Restrict, map:"marketing_visits_visitor_fk")
+  @@index([visitorId, createdAt, id], map:"marketing_visits_visitor_created_idx")
+  @@map("marketing_visits")
+}
+model MarketingOrderAttribution {
+  orderId String @id @map("order_id") @db.Uuid
+  visitorId String @map("visitor_id") @db.Uuid
+  firstTouch Json @map("first_touch") @db.JsonB
+  lastTouch Json @map("last_touch") @db.JsonB
+  capturedAt DateTime @default(now()) @map("captured_at") @db.Timestamptz(6)
+  order Order @relation(fields:[orderId], references:[id], onDelete:Restrict, onUpdate:Restrict, map:"marketing_attributions_order_fk")
+  visitor MarketingVisitor @relation(fields:[visitorId], references:[id], onDelete:Restrict, onUpdate:Restrict, map:"marketing_attributions_visitor_fk")
+  @@index([visitorId], map:"marketing_attributions_visitor_idx")
+  @@map("marketing_order_attributions")
 }

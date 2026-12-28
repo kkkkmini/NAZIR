@@ -59,6 +59,7 @@ export const TABLES = [
   "pii_erasure_logs",
   "outbox_attempt_logs",
   "operational_alerts", "internal_job_runs", "operational_alert_deliveries", "pg_reconciliation_runs",
+  "marketing_visitors", "marketing_visits", "marketing_order_attributions",
 ] as const;
 
 // ───────────────────────── MIG-02: partial unique indexes ─────────────────────────
@@ -209,6 +210,8 @@ const vocab = (table: string, column: string, values: readonly string[], suffix 
 });
 
 export const CHECKS: CheckSpec[] = [
+  {table:"marketing_visitors",name:"marketing_visitors_expiry_ck",columns:["expires_at","consented_at"]},
+  {table:"marketing_visits",name:"marketing_visits_time_ck",columns:["last_seen_at","created_at"]},
   { table: "session_seats", name: "session_seats_reserve_release_requires_blocked", columns: ["reserve_release_eligible", "status"] },
  {name:"operational_alert_deliveries_status_ck",table:"operational_alert_deliveries",columns:["status"]},
  {name:"operational_alert_deliveries_attempt_ck",table:"operational_alert_deliveries",columns:["attempt_count"]},

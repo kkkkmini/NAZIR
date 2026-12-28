@@ -25,6 +25,7 @@ export const POLICY_DRAFTS = {
   "order.create.subject_session": { limit: 5, windowSec: 3600 },
   /** Q-035: independent request abuse counters, outside booking rollback. */
   /** Q-031 proposed technical defaults; configurable, validate shared-IP capacity before launch. */
+  "marketing.visit.ip": { limit: 120, windowSec: 600 },
   "catalog.read.ip": { limit: 120, windowSec: 60 },
   "catalog.seats.ip": { limit: 300, windowSec: 60 },
   "order.request.ip": { limit: 120, windowSec: 600 },
