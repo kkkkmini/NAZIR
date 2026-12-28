@@ -485,8 +485,7 @@ export function TransferDetails({ order, busy, stale, report, refresh, survey }:
       </ol>
       {order.depositReportedAt && <p className="border-t border-rule pt-3 text-xs text-char-2">신고 접수 {fullFmt.format(new Date(order.depositReportedAt))}</p>}
       <div className="grid gap-2 border-t border-rule pt-3 text-sm leading-relaxed">
-        <p className="font-semibold text-char">다시 송금하거나 신고할 필요가 없습니다.</p>
-        <p className="text-char-2">이 화면을 닫아도 괜찮습니다. 같은 카카오 계정으로 내 예매에 들어오면 현재 상태를 확인할 수 있습니다. 예매가 확정되면 티켓을 확인할 수 있습니다.</p>
+        <p className="text-char-2">화면을 닫아도 입금 확인은 계속 진행됩니다. 예매가 확정되면 같은 카카오 계정으로 내 예매에서 티켓을 확인할 수 있습니다.</p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-char-3">마지막 확인 {timeFmt.format(new Date(order.serverNow))}</span>

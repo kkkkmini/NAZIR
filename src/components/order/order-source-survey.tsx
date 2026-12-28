@@ -7,12 +7,22 @@ export const SURVEY_CHOICES = [
   { code: "ORGANIZATION", label: "교회·단체 홍보", detail: "교회, 학교, 모임 등의 공지" },
   { code: "SOCIAL", label: "SNS", detail: "인스타그램, 유튜브 등" },
   { code: "SEARCH", label: "인터넷 검색", detail: "네이버, 구글 등" },
-  { code: "OTHER", label: "기타", detail: "" },
+  { code: "OTHER", label: "기타", detail: "직접 입력" },
 ] as const;
 type SurveyCode = typeof SURVEY_CHOICES[number]["code"] | "UNKNOWN";
 export type SurveyAnswer = { code: SurveyCode; detail?: string };
-const choiceClass = "flex min-h-14 w-full items-center justify-between gap-3 rounded border border-rule px-4 py-3 text-left transition-colors hover:border-char-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-char disabled:opacity-50";
+const choiceClass = "flex min-h-14 w-full items-center gap-3 rounded border border-rule px-4 py-3 text-left transition-colors hover:border-char-3 hover:bg-wash active:bg-wash focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-char disabled:opacity-50";
 const linkClass = "min-h-10 px-2 text-sm text-char-3 underline underline-offset-4 disabled:opacity-50";
+
+function SourceIcon({code}: {code: Exclude<SurveyCode, "UNKNOWN">}) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="size-5 shrink-0 text-char-2">
+    {code==="REFERRAL" && <><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 4.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.5V20"/></>}
+    {code==="ORGANIZATION" && <><path d="M4 10h4l11-5v14L8 14H4a2 2 0 0 1-2-2 2 2 0 0 1 2-2Z"/><path d="m6 14 2 6h3l-2-6M22 10v4"/></>}
+    {code==="SOCIAL" && <><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M10 5h4M11 18.5h2"/></>}
+    {code==="SEARCH" && <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></>}
+    {code==="OTHER" && <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>}
+  </svg>;
+}
 
 export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) => Promise<void> }) {
   const [saved, setSaved] = useState<SurveyAnswer | null>(null);
@@ -68,8 +78,8 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
               if (choice.code === "OTHER") { setView("other"); return; }
               void save({code:choice.code});
             }}>
+              <SourceIcon code={choice.code}/>
               <span className="grid min-w-0 gap-0.5"><span className="text-sm font-semibold text-char">{choice.label}</span>{choice.detail && <span className="text-xs text-char-3">{choice.detail}</span>}</span>
-              <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-4 shrink-0 text-char-3"><path d="m9 6 6 6-6 6"/></svg>
             </button>
             {choice.code==="OTHER" && view==="other" && <form className="grid gap-2 rounded bg-wash p-3" onSubmit={event=>{event.preventDefault();if(detail.trim())void save({code:"OTHER",detail:detail.trim()});}}>
               <label htmlFor="survey-other" className="text-xs font-medium text-char-2">어디서 접하셨나요?</label>
