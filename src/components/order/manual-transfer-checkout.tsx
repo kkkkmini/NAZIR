@@ -424,7 +424,7 @@ function TransferStatus({ orderId }: { orderId: string }) {
   </div>;
 }
 
-function TransferDetails({ order, busy, stale, report, refresh }: { order: TransferOrder; busy: boolean; stale: boolean; report: () => void; refresh: () => void }) {
+export function TransferDetails({ order, busy, stale, report, refresh, survey }: { order: TransferOrder; busy: boolean; stale: boolean; report: () => void; refresh: () => void; survey?: React.ReactNode }) {
   const remaining = useServerCountdown(order.depositDueAt ?? order.holdExpiresAt, order.serverNow);
   const reporting = useServerCountdown(order.holdExpiresAt, order.serverNow);
   const pending = order.status === "PENDING";
@@ -494,6 +494,7 @@ function TransferDetails({ order, busy, stale, report, refresh }: { order: Trans
       </div>
       <Link className="justify-self-start text-sm text-char underline underline-offset-4" href={support}>입금 확인 관련 문의 안내</Link>
     </section>}
+    {reported && survey}
     <section aria-label="주문 내역" className="grid gap-3 border-y border-rule py-4">
       <h3 className="text-sm font-bold text-char">주문 내역</h3>
       <p className="font-medium text-char">{order.showTitle}</p>
