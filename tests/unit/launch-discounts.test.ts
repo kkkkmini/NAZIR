@@ -8,11 +8,11 @@ describe("launch discounts", () => {
       expect(quoteLaunchDiscount({ nowMs, seatCount: 1 }).unitPrice).toBe(unitPrice);
     }
   });
-  it("ends the extended early bird period at 14:00 KST on December 28", () => {
-    const cutoff = Date.parse("2026-12-28T14:00:00+09:00");
+  it("ends the extended early bird period at midnight KST after December 28", () => {
+    const cutoff = Date.parse("2026-12-29T00:00:00+09:00");
     expect(EARLY_BIRD_END).toBe(cutoff);
-    expect(EARLY_BIRD_END_LABEL).toBe("12.28 14:00");
-    expect(quoteLaunchDiscount({nowMs:Date.parse("2026-12-27T14:00:00+09:00"),seatCount:3}).totalAmount).toBe(60000);
+    expect(EARLY_BIRD_END_LABEL).toBe("12.28 24:00");
+    expect(quoteLaunchDiscount({nowMs:Date.parse("2026-12-28T14:00:00+09:00"),seatCount:3}).totalAmount).toBe(60000);
     expect(quoteLaunchDiscount({nowMs:cutoff-1,seatCount:1}).unitPrice).toBe(20000);
     expect(quoteLaunchDiscount({nowMs:cutoff,seatCount:1}).unitPrice).toBe(40000);
     expect(quoteLaunchDiscount({nowMs:cutoff,seatCount:4}).unitPrice).toBe(25000);
