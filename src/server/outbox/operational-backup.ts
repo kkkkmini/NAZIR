@@ -20,7 +20,7 @@ export async function readOperationalBackup(sql:SqlExecutor,ring:Keyring):Promis
  coalesce(i.original,'') AS original,coalesce(i.active,'') AS active,coalesce(i.n,0)::int AS count,coalesce(i.original_count,0)::int AS "originalCount"
  FROM orders o JOIN show_sessions s ON s.id=o.show_session_id
  LEFT JOIN LATERAL (SELECT sum(approved_amount) AS approved,sum(refunded_amount) AS refunded FROM payments WHERE order_id=o.id AND status='SUCCEEDED') p ON true
- LEFT JOIN LATERAL (SELECT string_agg(coalesce(se.seat_label,se.svg_seat_id),', ' ORDER BY se.svg_seat_id) AS original,
+ LEFT JOIN LATERAL (SELECT string_agg(coalesce(oi.original_seat_label,se.seat_label,se.svg_seat_id),', ' ORDER BY coalesce(oi.original_seat_label,se.svg_seat_id)) AS original,
  string_agg(coalesce(se.seat_label,se.svg_seat_id),', ' ORDER BY se.svg_seat_id) FILTER(WHERE ss.sold_order_item_id=oi.id OR h.status IN ('ACTIVE','CONFIRMING')) AS active,
  count(*) FILTER(WHERE ss.sold_order_item_id=oi.id OR h.status IN ('ACTIVE','CONFIRMING')) AS n,count(*) AS original_count
  FROM order_items oi JOIN session_seats ss ON ss.id=oi.session_seat_id JOIN seats se ON se.id=ss.seat_id LEFT JOIN seat_holds h ON h.order_item_id=oi.id WHERE oi.order_id=o.id) i ON true

@@ -84,6 +84,7 @@ export function adminApi(c: AdminClient = adminClient()) {
 
     orders: ({q,...filters}: OrderListQuery) => q ? c.request<Page<OrderRow>>("/admin/orders",{method:"POST",body:{q,status:filters.status,sessionId:filters.sessionId,limit:filters.limit,offset:filters.offset}}) : c.request<Page<OrderRow>>(`/admin/orders${buildQuery({...filters})}`),
     ticketSales: () => c.request<Pick<OpsSummary, "trend" | "todaySales" | "ticketSales">>("/admin/stats/ticket-sales"),
+    movePaidSeat: (orderId:string, body:{orderItemId:string;fromSeatId:string;toSeatId:string;reason:string}) => c.request<{from:string;to:string;ticketNumber:string}>(`/admin/orders/${enc(orderId)}/seat-move`,{method:"POST",body}),
     order: (id: string) => c.request<OrderDetail>(`/admin/orders/${enc(id)}`),
     revealPii: (orderId: string, field: "customerName" | "customerPhone", reason: PiiReason) =>
       c.request<{ field: string; value: string }>(`/admin/orders/${enc(orderId)}/pii-reveal`, { method: "POST", body: { field, reason } }),

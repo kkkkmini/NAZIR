@@ -309,6 +309,7 @@ model OrderItem {
   orderId       String   @map("order_id") @db.Uuid
   showSessionId String   @map("show_session_id") @db.Uuid
   sessionSeatId String   @map("session_seat_id") @db.Uuid
+  originalSeatLabel String? @map("original_seat_label") // populated only on first audited seat move
   price         BigInt // CHECK >= 0, price snapshot at hold time
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -341,7 +342,7 @@ model SeatHold {
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   // hold.order / hold.seat must equal the item's order / seat (rule 13)
-  orderItem OrderItem @relation(fields: [orderItemId, orderId, sessionSeatId], references: [id, orderId, sessionSeatId], onDelete: Restrict, onUpdate: Restrict, map: "seat_holds_item_order_seat_fk")
+  orderItem OrderItem @relation(fields: [orderItemId, orderId, sessionSeatId], references: [id, orderId, sessionSeatId], onDelete: Restrict, onUpdate: Cascade, map: "seat_holds_item_order_seat_fk")
 
   @@unique([orderItemId], map: "seat_holds_order_item_id_uq")
   // + partial unique (session_seat_id) WHERE status IN ('ACTIVE','CONFIRMING') in raw SQL
@@ -598,7 +599,7 @@ model Ticket {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  orderItem OrderItem @relation(fields: [orderItemId, sessionSeatId], references: [id, sessionSeatId], onDelete: Restrict, onUpdate: Restrict, map: "tickets_item_seat_fk")
+  orderItem OrderItem @relation(fields: [orderItemId, sessionSeatId], references: [id, sessionSeatId], onDelete: Restrict, onUpdate: Cascade, map: "tickets_item_seat_fk")
 
   @@unique([ticketNumber], map: "tickets_ticket_number_uq")
   @@unique([orderItemId], map: "tickets_order_item_id_uq")

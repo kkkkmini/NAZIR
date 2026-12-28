@@ -438,6 +438,7 @@ export const IMMUTABLE_TRIGGERS = [
  * tgtype bits: ROW(1) | INSERT(4) | UPDATE(16); AFTER = no BEFORE/INSTEAD bit.
  */
 export const CONSTRAINT_TRIGGERS = [
+  {name:"order_items_seat_move_guard",table:"order_items",tgtype:1|16,function:"order_items_check_seat_move"},
   { name: "orders_confirmed_payment_guard", table: "orders", tgtype: 1 | 16, function: "orders_check_confirmed_payment" },
   { name: "payments_primary_guard", table: "payments", tgtype: 1 | 4 | 16, function: "payments_check_primary_confirmed" },
   // A-040: identity claim consistency. tgtype: ROW(1) | INSERT(4) | DELETE(8) | UPDATE(16)

@@ -78,9 +78,10 @@ export async function adminDetail(tx:SqlExecutor,kind:Exclude<ListKind,'refunds'
   const payments=await tx(`SELECT ${projections.payments} FROM payments t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
   const refunds=await tx(`SELECT ${projections.refunds},ARRAY(SELECT ri.order_item_id FROM refund_items ri WHERE ri.refund_id=t.id ORDER BY ri.order_item_id) AS "orderItemIds" FROM refunds t WHERE t.order_id=$1::uuid ORDER BY t.created_at,t.id`,[id]);
   const logs=await tx(`SELECT id,from_status AS "fromStatus",to_status AS "toStatus",source,admin_id AS "adminId",created_at AS "createdAt" FROM order_status_logs WHERE order_id=$1::uuid ORDER BY created_at,id`,[id]);
+  const seatMoves=await tx(`SELECT l.id,l.created_at AS "createdAt",a.name AS "adminName",l.before_data->>'status' AS "from",l.after_data->>'status' AS "to",left(l.after_data->>'reason',200) AS reason FROM admin_audit_logs l LEFT JOIN admins a ON a.id=l.admin_id WHERE l.target_type='ORDER' AND l.target_id=$1::uuid AND l.action='SEAT_MOVE' ORDER BY l.created_at DESC,l.id DESC`,[id]);
   const {discount_family_member_name,...order}=row;
   const discountFamilyMemberName = showManualContact && row.paymentMode==="MANUAL_TRANSFER" && row.discountKind==="NAZIR_FAMILY" ? contact(keys(),"orders.discount_family_member_name",discount_family_member_name) : null;
-  return {...publicOrder(order,keys(),showMockContact,showManualContact),discountFamilyMemberName,items,payments,refunds,logs};
+  return {...publicOrder(order,keys(),showMockContact,showManualContact),discountFamilyMemberName,items,payments,refunds,logs,seatMoves};
 }
 export async function adminSessionSeats(tx:SqlExecutor,id:string) {
   if(!UUID.test(id))throw invalid();

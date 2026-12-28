@@ -169,16 +169,17 @@ export function ReasonAction({ title, description, confirmLabel, run, onClose, o
 }
 
 /* ───────── 좌석 이동 ───────── */
-export function MoveSeatDialog({ sessionId, orderItemId, fromLabel, price, initialTarget, onClose, onDone }: { sessionId: string; orderItemId: string; fromLabel: string; price: string; initialTarget?: string; onClose: () => void; onDone: (msg: string) => void }) {
+export function MoveSeatDialog({ sessionId, orderItemId, fromLabel, price, initialTarget, live, onClose, onDone }: { sessionId: string; orderItemId: string; fromLabel: string; price: string; initialTarget?: string; live?: {orderId:string;fromSeatId:string;excludedSeatIds:string[]}; onClose: () => void; onDone: (msg: string) => void }) {
   const api = useAdminApi();
-  const ops = useOps()!;
+  const ops = useOps();
   const seats = useAsync(() => api.sessionSeats(sessionId), [sessionId]);
   const [target, setTarget] = useState(initialTarget ?? "");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [key] = useState(newIdempotencyKey);
-  const options = (seats.data?.seats ?? []).filter((s) => s.displayStatus === "AVAILABLE" && s.price === price);
+  const originalPrice = live ? seats.data?.seats.find(s=>s.id===live.fromSeatId)?.price : price;
+  const options = (seats.data?.seats ?? []).filter((s) => s.displayStatus === "AVAILABLE" && !s.hasLiveHold && s.price === originalPrice && !live?.excludedSeatIds.includes(s.id));
   const to = options.find((s) => s.id === target);
 
   return (
@@ -188,13 +189,13 @@ export function MoveSeatDialog({ sessionId, orderItemId, fromLabel, price, initi
       confirmLabel="좌석 변경"
       busy={busy}
       error={error}
-      confirmDisabled={!to || !reasonOk(reason)}
+      confirmDisabled={!to || !reasonOk(reason) || reason.trim().length>200 || seats.status!=="ready"}
       onClose={onClose}
       onConfirm={async () => {
         setBusy(true);
         setError(null);
         try {
-          const r = await ops.moveSeat({ orderItemId, toSeatId: target, reason: reason.trim() }, key);
+          const r = live ? await api.movePaidSeat(live.orderId,{orderItemId,fromSeatId:live.fromSeatId,toSeatId:target,reason:reason.trim()}) : await ops!.moveSeat({ orderItemId, toSeatId: target, reason: reason.trim() }, key);
           onDone(`${r.from} → ${r.to}로 변경했습니다. 새 티켓 번호 ${r.ticketNumber}`);
         } catch (e) {
           setError(e);
@@ -202,6 +203,7 @@ export function MoveSeatDialog({ sessionId, orderItemId, fromLabel, price, initi
         }
       }}
     >
+      {seats.status==="error"&&<div className="adm-field"><p>좌석을 불러오지 못했습니다.</p><button type="button" className="adm-btn" onClick={seats.reload}>다시 불러오기</button></div>}
       <div className="adm-field">
         <label htmlFor="move-target">바꿀 좌석</label>
         <Select id="move-target" className="adm-select" value={target} onChange={(e) => setTarget(e.target.value)} disabled={!seats.data}>
@@ -224,7 +226,7 @@ export function MoveSeatDialog({ sessionId, orderItemId, fromLabel, price, initi
           <b>{to?.seatLabel ?? "—"}</b>
         </div>
       </div>
-      <p className="adm-hint">기존 좌석은 판매 가능으로 돌아가고 티켓 번호가 새로 발급됩니다. 결제 금액은 바뀌지 않습니다.</p>
+      <p className="adm-hint">기존 좌석은 판매 가능으로 돌아가고 새 티켓 번호가 발급됩니다. 결제 금액과 할인은 유지됩니다.</p>
       <ReasonField value={reason} onChange={setReason} label="변경 사유(필수)" hint="작업 기록에 남습니다. 예: 시야 방해로 고객 요청" />
     </ConfirmDialog>
   );

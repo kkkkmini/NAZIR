@@ -190,6 +190,7 @@ export function createDemoApi(opts: DemoOptions): AdminApi & { ops: OpsApi } {
 
   const ops = buildOps({ s, wait, need, now, iso, newId, adminSeat, orderDetail, audit });
   const api: AdminApi & { ops: OpsApi } = {
+    movePaidSeat: async () => { throw new Error("Use demo OpsApi for seat changes"); },
     me: () => wait(() => opts.me()),
     login: () => Promise.reject(unsupported()),
     sendEmailCode: () => Promise.reject(unsupported()),

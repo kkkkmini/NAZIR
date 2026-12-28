@@ -208,7 +208,8 @@ export async function checkForeignKeys(db: Queryable): Promise<string[]> {
   for (const r of rows) {
     // 'r' = RESTRICT. No cascading deletes/updates anywhere (DATABASE.md §14); 'a' (NO ACTION) is also rejected
     // so the policy is explicit and matches schema.prisma.
-    if (r.upd !== "r" || r.del !== "r") out.push(`FK ${r.name}: ON UPDATE=${r.upd} ON DELETE=${r.del}, expected RESTRICT/RESTRICT`);
+    const expectedUpdate = ["seat_holds_item_order_seat_fk", "tickets_item_seat_fk"].includes(r.name) ? "c" : "r";
+    if (r.upd !== expectedUpdate || r.del !== "r") out.push(`FK ${r.name}: ON UPDATE=${r.upd} ON DELETE=${r.del}, expected ${expectedUpdate === "c" ? "CASCADE" : "RESTRICT"}/RESTRICT`);
     if (!r.validated) out.push(`FK ${r.name}: NOT VALID`);
     if (r.deferrable) out.push(`FK ${r.name}: deferrable (integrity must be immediate)`);
   }
