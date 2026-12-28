@@ -148,7 +148,7 @@ it("persists all newly offered promotion codes and prices, rejects changed total
   const p=await fx.person({subjectId:subject.id,provider:"KAKAO"});
   const familyMemberName=requested==="NAZIR_FAMILY"?"테스트 팀원":undefined;
   const expected=quoteLaunchDiscount({nowMs,seatCount:count,requested,familyMemberName});
-  const input={sessionTokenHash:sha256Hex(p.token),bindingHash:sha256Hex(p.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:w.sessionId,sessionSeatIds:w.seats}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"},policyAcceptance:{version:LAUNCH_POLICY_VERSION,terms:true,privacy:true,guardian:true} as const,discount:{requested,evidenceAcknowledged:true,expectedTotal:expected.totalAmount,familyMemberName}};
+  const input={sessionTokenHash:sha256Hex(p.token),bindingHash:sha256Hex(p.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:w.sessionId,sessionSeatIds:w.seats}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"},policyAcceptance:{version:LAUNCH_POLICY_VERSION,terms:true,privacy:true,guardian:true} as const,discount:{requested,evidenceAcknowledged:true,expectedTotal:expected.totalAmount,...(familyMemberName?{familyMemberName}:{})}};
   await expect(createOrder(deps,{...input,discount:{...input.discount,expectedTotal:expected.totalAmount-1}})).rejects.toMatchObject({code:"VALIDATION_FAILED"});
   const a=await createOrder(deps,input);
   const [row]=await fx.q("SELECT discount_kind,total_amount::text AS total,discount_family_member_name FROM orders WHERE id=$1",[a.body.orderId]);
