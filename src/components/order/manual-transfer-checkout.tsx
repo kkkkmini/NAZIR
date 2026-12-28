@@ -429,6 +429,17 @@ export function TransferDetails({ order, busy, stale, report, refresh, survey }:
   const reporting = useServerCountdown(order.holdExpiresAt, order.serverNow);
   const pending = order.status === "PENDING";
   const reported = pending && order.transferPhase === "REPORTED";
+  const previousReported = useRef(reported);
+  const statusHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // Only a new, authoritative reported state moves the viewport. Polling and
+    // opening an already-reported order must not repeatedly interrupt reading.
+    const becameReported = reported && !previousReported.current;
+    previousReported.current = reported;
+    if (!becameReported) return;
+    statusHeading.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [reported]);
   const canReport = pending && !reported && (reporting ?? 0) > 0;
   const deposit = canReport && order.transferPhase === "DEPOSIT_OPEN" && (remaining ?? 0) > 0;
   const expired = order.status === "EXPIRED" || (pending && !reported && reporting === 0);
@@ -466,7 +477,7 @@ export function TransferDetails({ order, busy, stale, report, refresh, survey }:
 
   return <>
     <section className="grid gap-3 border-t-2 border-char pt-6">
-      <h2 className="text-2xl font-bold tracking-[-0.02em] text-char">{title}</h2>
+      <h2 ref={statusHeading} tabIndex={-1} className="text-2xl font-bold tracking-[-0.02em] text-char focus:outline-none">{title}</h2>
       {stale && pending && !reported && <p role="alert" className="border-t border-rule pt-3 text-sm">최신 주문 상태를 확인하지 못했습니다. 송금하거나 신고하기 전에 주문 상태를 다시 확인해 주세요.</p>}
       {deposit && <p className="text-sm leading-relaxed text-char-2">{liveAccount ? "아래 계좌로 정확한 금액을 입금해 주세요." : productionBuild ? "입금 계좌를 확인할 수 없습니다. 송금하지 말고 고객 문의를 이용해 주세요." : "테스트 환경에서는 실제 송금 없이 입금완료 신고를 진행합니다."} 신고만으로 예매가 확정되지는 않습니다.</p>}
       {reported && <div role="status" className="grid gap-2">
@@ -487,9 +498,11 @@ export function TransferDetails({ order, busy, stale, report, refresh, survey }:
       <div className="grid gap-2 border-t border-rule pt-3 text-sm leading-relaxed">
         <p className="text-char-2">화면을 닫아도 입금 확인은 계속 진행됩니다. 예매가 확정되면 같은 카카오 계정으로 내 예매에서 티켓을 확인할 수 있습니다.</p>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-0.5">
         <span className="text-xs text-char-3">마지막 확인 {timeFmt.format(new Date(order.serverNow))}</span>
-        <button type="button" className={outlineButton} onClick={refresh}>현재 상태 확인</button>
+        <button type="button" aria-label="예매 상태 새로고침" title="예매 상태 새로고침" className="inline-flex size-11 shrink-0 items-center justify-center rounded text-char-3 transition-colors hover:bg-wash hover:text-char focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-char" onClick={refresh}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-4"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5M4 13a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/></svg>
+        </button>
       </div>
       <Link className="justify-self-start text-sm text-char underline underline-offset-4" href={support}>입금 확인 관련 문의 안내</Link>
     </section>}
