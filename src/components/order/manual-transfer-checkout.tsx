@@ -14,7 +14,7 @@ import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import type { OrderView } from "@/server/booking/order-read";
 import { saveTransferRecovery, transferOrderHref } from "./transfer-links";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
-import { quoteLaunchDiscount, DISCOUNT_INFO, SPECIAL_DISCOUNTS, PARTNER_CHURCHES, validFamilyMemberName, type SpecialDiscount } from "@/shared/launch-discounts";
+import { quoteLaunchDiscount, DISCOUNT_INFO, SPECIAL_DISCOUNTS, PARTNER_CHURCHES, REGULAR_PRICE, SPECIAL_PRICE, validFamilyMemberName, type SpecialDiscount } from "@/shared/launch-discounts";
 import { LAUNCH_POLICY_VERSION, POLICY_ACKNOWLEDGEMENTS, NAZIR_AGE_RATING, DEPOSIT_REPORT_REQUIRED_TEXT, DEPOSIT_REPORT_CONFIRMATION_TEXT } from "@/shared/launch-policy";
 
 const button = "inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-btn-hover disabled:cursor-not-allowed disabled:bg-wash disabled:text-char-3";
@@ -255,27 +255,27 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <button type="button" disabled={busy} className="flex min-h-14 items-center justify-between gap-3 rounded border border-rule px-4 text-left" onClick={()=>{setPendingDiscount(discount);setPendingFamilyMemberName(familyMemberName);setDiscountOpen(true);}}>
           <span className="font-medium">{discount ? DISCOUNT_INFO[discount].label : "할인 혜택 선택"}</span><span className="flex items-center gap-3 text-sm">{discount && <strong>−{formatWon(quote.discountAmount)}</strong>}<span aria-hidden>›</span></span>
         </button>
-        {discount === "NAZIR_FAMILY" && <p className="text-sm text-char-2">나지르 관계자 · {familyMemberName}</p>}
+        {discount === "NAZIR_FAMILY" ? <p className="text-sm text-char-2">나지르 팀원 · {familyMemberName}</p> : discount && <p className="text-sm leading-relaxed text-char-2">티켓 수령 시 지참: {DISCOUNT_INFO[discount].evidence}</p>}
         {discount && <button type="button" disabled={busy} className="justify-self-end text-xs text-char-2 underline underline-offset-4" onClick={()=>{setDiscount(null);setFamilyMemberName("");}}>적용 취소</button>}
         <dialog ref={discountDialog} onCancel={()=>setDiscountOpen(false)} onClose={()=>setDiscountOpen(false)} aria-labelledby="discount-title" className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[90dvh] w-full max-w-lg overflow-hidden rounded-t-2xl bg-paper p-0 text-char backdrop:bg-black/50 sm:inset-0 sm:m-auto sm:rounded-xl">
           <div className="flex max-h-[90dvh] flex-col">
             <div className="grid shrink-0 gap-3 px-5 pt-5 pb-3">
             <div className="mx-auto h-1 w-8 rounded-full bg-rule sm:hidden" aria-hidden/>
             <div className="flex items-center justify-between"><h2 id="discount-title" className="text-xl font-bold">할인 혜택</h2><button type="button" aria-label="닫기" className="size-10 text-2xl" onClick={()=>setDiscountOpen(false)}>×</button></div>
-            <p className="text-xs text-char-2">티켓 {selection.seats.length}매 기준</p></div>
+            <p className="text-xs text-char-2">티켓 {selection.seats.length}매 · 1인 {formatWon(SPECIAL_PRICE)} · 중복 할인 불가</p></div>
             <div className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain px-5 py-2">
             {SPECIAL_DISCOUNTS.map(k => <div key={k} className={`grid gap-3 rounded-md border p-4 ${pendingDiscount===k?"border-char ring-1 ring-char":"border-rule"}`}>
               <button type="button" aria-pressed={pendingDiscount===k} className="grid gap-2 text-left" onClick={()=>{setPendingDiscount(k);}}>
                 <span className="flex items-center justify-between text-sm font-medium">{DISCOUNT_INFO[k].label}<span aria-hidden>{pendingDiscount===k?"●":"○"}</span></span>
-                <span className="flex items-baseline gap-1"><strong className="text-2xl tracking-tight tabular-nums">{(selection.seats.length*15000).toLocaleString("ko-KR")}</strong><span className="text-sm font-medium">원 할인</span></span>
-                <span className="text-sm">{DISCOUNT_INFO[k].eligibility}</span><span className="text-xs text-char-2">본인 포함 최대 3매</span>
+                <span className="flex items-baseline gap-1"><strong className="text-2xl tracking-tight tabular-nums">{(selection.seats.length*(REGULAR_PRICE-SPECIAL_PRICE)).toLocaleString("ko-KR")}</strong><span className="text-sm font-medium">원 할인</span></span>
+                <span className="text-sm">{DISCOUNT_INFO[k].eligibility}</span><span className="text-xs text-char-2">본인 및 동반 2인 (최대 3매)</span>
               </button>
               {k==="PARTNER_CHURCH" && <details className="text-xs text-char-2"><summary className="cursor-pointer underline underline-offset-4">협력 교회 명단 보기</summary><ul className="mt-2 grid gap-1">{PARTNER_CHURCHES.map(c=><li key={c}>{c}</li>)}</ul></details>}
-              {pendingDiscount===k && (k==="NAZIR_FAMILY" ? <div className="grid gap-2 border-t border-rule pt-3 text-sm"><label htmlFor="discount-family-name" className="font-medium">나지르 관계자 이름 (필수)</label><input id="discount-family-name" className={input} maxLength={100} value={pendingFamilyMemberName} placeholder="배우 또는 스태프 이름" onChange={event=>setPendingFamilyMemberName(event.target.value)}/><p className="text-xs leading-relaxed text-char-2">어느 배우 또는 스태프의 가족인지 적어 주세요. 할인 대상 확인을 위해 운영팀이 확인합니다.</p></div> : <div className="grid gap-2 border-t border-rule pt-3 text-xs leading-relaxed"><p>현장 증빙: {DISCOUNT_INFO[k].evidence}</p><p className="text-char-2">공연 당일 증빙 자료를 지참해 주세요.</p></div>)}
+              {pendingDiscount===k && (k==="NAZIR_FAMILY" ? <div className="grid gap-2 border-t border-rule pt-3 text-sm"><label htmlFor="discount-family-name" className="font-medium">나지르 팀원 성명 (필수)</label><input id="discount-family-name" className={input} maxLength={100} value={pendingFamilyMemberName} placeholder="배우 또는 스태프 성명" onChange={event=>setPendingFamilyMemberName(event.target.value)}/><p className="text-xs leading-relaxed text-char-2">가족인 나지르 팀원(배우 또는 스태프)의 성명을 입력해 주세요. 할인 대상 확인을 위해 운영팀이 확인합니다.</p></div> : <div className="grid gap-2 border-t border-rule pt-3 text-xs leading-relaxed"><p>현장 증빙: {DISCOUNT_INFO[k].evidence}</p><p className="text-char-2">티켓 수령 시 할인 대상자 본인의 증빙 자료를 반드시 지참해 주세요.</p></div>)}
             </div>)}
             </div><div className="grid shrink-0 gap-3 border-t border-rule bg-paper px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              <div className="flex items-center justify-between gap-2"><span className="text-sm">할인 적용 후 금액</span><div className="grid text-right">{pendingDiscount && <span className="text-xs text-char-3 line-through">{formatWon(quote.regularTotal)}</span>}<strong className="text-xl tabular-nums">{formatWon(selection.seats.length*(pendingDiscount?25000:40000))}</strong></div></div>
-              <button type="button" className={button} disabled={!pendingDiscount || (pendingDiscount==="NAZIR_FAMILY" && !validFamilyMemberName(pendingFamilyMemberName))} onClick={()=>{setDiscount(pendingDiscount);setFamilyMemberName(pendingDiscount==="NAZIR_FAMILY"?pendingFamilyMemberName.trim():"");setDiscountOpen(false);}}>{pendingDiscount?`${formatWon(selection.seats.length*15000)} 할인 적용`:"할인 혜택 선택"}</button>
+              <div className="flex items-center justify-between gap-2"><span className="text-sm">할인 적용 후 금액</span><div className="grid text-right">{pendingDiscount && <span className="text-xs text-char-3 line-through">{formatWon(quote.regularTotal)}</span>}<strong className="text-xl tabular-nums">{formatWon(selection.seats.length*(pendingDiscount?SPECIAL_PRICE:REGULAR_PRICE))}</strong></div></div>
+              <button type="button" className={button} disabled={!pendingDiscount || (pendingDiscount==="NAZIR_FAMILY" && !validFamilyMemberName(pendingFamilyMemberName))} onClick={()=>{setDiscount(pendingDiscount);setFamilyMemberName(pendingDiscount==="NAZIR_FAMILY"?pendingFamilyMemberName.trim():"");setDiscountOpen(false);}}>{pendingDiscount?`${formatWon(selection.seats.length*(REGULAR_PRICE-SPECIAL_PRICE))} 할인 적용`:"할인 혜택 선택"}</button>
             </div>
           </div>
         </dialog>
