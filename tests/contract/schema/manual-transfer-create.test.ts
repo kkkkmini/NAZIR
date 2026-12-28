@@ -134,3 +134,31 @@ it("cancels only unreported manual orders with a bound customer request and no o
  expect(await fx.state(a.body.orderId)).toMatchObject({status:"CANCELED",holds:["RELEASED"]});
  expect(await confirmBankReceipt(fx.txDeps(),admin.id,a.body.orderId,{accountAlias:"test",transactionReference:randomUUID(),amountWon:40000,receivedAt:new Date().toISOString()})).toMatchObject({kind:"exception",reason:"SEATS_RELEASED"});
 });
+
+it("persists all newly offered promotion codes and prices, rejects changed totals, and keeps group automatic", async()=>{
+ const { EARLY_BIRD_END, quoteLaunchDiscount } = await import("../../../src/shared/launch-discounts");
+ const [clock]=await fx.q<{ms:string}>("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint::text AS ms");
+ // Tests follow the actual trusted database clock, including the historical early-bird boundary.
+ const nowMs=Number(clock.ms);
+ const deps={...fx.orderDeps(),allowManualTransfer:true};
+ for(const requested of ["NON_CAPITAL_REGION","DISABILITY","SENIOR","YOUTH","NAZIR_FAMILY","STUDENT"] as const){
+  const count=requested==="STUDENT"?4:3;
+  const w=await fx.world({prices:Array.from({length:count},()=>40000)});
+  const subject=await mkSubject(db,{subject_key_type:"KAKAO"});
+  const p=await fx.person({subjectId:subject.id,provider:"KAKAO"});
+  const familyMemberName=requested==="NAZIR_FAMILY"?"테스트 팀원":undefined;
+  const expected=quoteLaunchDiscount({nowMs,seatCount:count,requested,familyMemberName});
+  const input={sessionTokenHash:sha256Hex(p.token),bindingHash:sha256Hex(p.binding),idempotencyKeyHash:idempotencyKeyHash(randomUUID()),request:parseCreateOrderBody({sessionId:w.sessionId,sessionSeatIds:w.seats}),transferContact:{customerName:"테스트",customerPhone:"01012345678",depositSenderName:"테스트"},policyAcceptance:{version:LAUNCH_POLICY_VERSION,terms:true,privacy:true,guardian:true} as const,discount:{requested,evidenceAcknowledged:true,expectedTotal:expected.totalAmount,familyMemberName}};
+  await expect(createOrder(deps,{...input,discount:{...input.discount,expectedTotal:expected.totalAmount-1}})).rejects.toMatchObject({code:"VALIDATION_FAILED"});
+  const a=await createOrder(deps,input);
+  const [row]=await fx.q("SELECT discount_kind,total_amount::text AS total,discount_family_member_name FROM orders WHERE id=$1",[a.body.orderId]);
+  expect(row).toMatchObject({discount_kind:expected.kind,total:String(expected.totalAmount)});
+  if(expected.kind==="NAZIR_FAMILY"){expect(row.discount_family_member_name).toBeTruthy();expect(row.discount_family_member_name).not.toContain(familyMemberName!);}
+  else expect(row.discount_family_member_name).toBeNull();
+  const items=await fx.q("SELECT price::text AS price FROM order_items WHERE order_id=$1",[a.body.orderId]);
+  expect(items).toHaveLength(count);
+  expect(items.every(i=>i.price===String(expected.unitPrice))).toBe(true);
+  expect((await createOrder(deps,input)).body).toEqual(a.body);
+  if(nowMs>=EARLY_BIRD_END) expect(expected.kind).toBe(count===4?"GROUP":requested);
+ }
+});

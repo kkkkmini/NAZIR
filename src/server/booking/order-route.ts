@@ -105,7 +105,7 @@ export async function handleCreateOrder(request: Request, deps: OrderRouteDeps, 
         if (!rawDiscount || typeof rawDiscount !== "object" || Array.isArray(rawDiscount)) throw new AppError("VALIDATION_FAILED","할인 정보를 확인해 주세요.");
         const d = rawDiscount as Record<string,unknown>;
         if (Object.keys(d).some(key=>!["evidenceAcknowledged","expectedTotal","requested","familyMemberName"].includes(key)) || (d.requested !== null && !SPECIAL_DISCOUNTS.includes(d.requested as SpecialDiscount)) || typeof d.evidenceAcknowledged !== "boolean" || typeof d.expectedTotal !== "number" || !Number.isSafeInteger(d.expectedTotal)) throw new AppError("VALIDATION_FAILED","할인 정보를 확인해 주세요.");
-        if (d.requested === "NAZIR_FAMILY" ? !validFamilyMemberName(d.familyMemberName) : d.familyMemberName !== undefined) throw new AppError("VALIDATION_FAILED","나지르 관계자 이름을 확인해 주세요.");
+        if (d.requested === "NAZIR_FAMILY" ? !validFamilyMemberName(d.familyMemberName) : d.familyMemberName !== undefined) throw new AppError("VALIDATION_FAILED","나지르 팀원 성명을 확인해 주세요.");
         discount = {requested:d.requested as SpecialDiscount | null,evidenceAcknowledged:d.evidenceAcknowledged,expectedTotal:d.expectedTotal,...(validFamilyMemberName(d.familyMemberName)?{familyMemberName:d.familyMemberName.trim()}:{})};
       }
       transferContact=parseTransferContact({customerName,customerPhone,depositSenderName});body=parseCreateOrderBody(booking);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EARLY_BIRD_START, EARLY_BIRD_END, EARLY_BIRD_END_LABEL, quoteLaunchDiscount, SPECIAL_DISCOUNTS } from "../../src/shared/launch-discounts";
+import { EARLY_BIRD_START, EARLY_BIRD_END, EARLY_BIRD_END_LABEL, quoteLaunchDiscount, SPECIAL_DISCOUNTS, DISCOUNT_INFO, discountLabel } from "../../src/shared/launch-discounts";
 
 describe("launch discounts", () => {
   it("uses inclusive start and exclusive end in KST", () => {
@@ -39,6 +39,20 @@ describe("launch discounts", () => {
     }
     expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_START,seatCount:3,requested:"NAZIR_FAMILY"}).totalAmount).toBe(60000);
     expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:4,requested:"NAZIR_FAMILY"}).kind).toBe("GROUP");
+  });
+  it("exposes exactly nine selectable promotions and keeps group automatic", () => {
+    expect(SPECIAL_DISCOUNTS).toEqual(["NON_CAPITAL_REGION", "STUDENT", "HANDONG_ALUMNI", "YOUTH", "DISABILITY", "SENIOR", "NAME_NA", "PARTNER_CHURCH", "NAZIR_FAMILY"]);
+    expect(discountLabel("YOUTH")).toBe("유스 할인");
+    expect(discountLabel("HANDONG")).toBe("한동대학교 할인");
+    expect(DISCOUNT_INFO.NON_CAPITAL_REGION.eligibility).toContain("서울·경기·인천 외");
+    expect(DISCOUNT_INFO.DISABILITY.evidence).toContain("실물 복지카드");
+    expect(DISCOUNT_INFO.SENIOR.eligibility).toBe("만 65세 이상");
+    expect(DISCOUNT_INFO.YOUTH.evidence).toContain("건강보험증");
+    for (const requested of SPECIAL_DISCOUNTS) {
+      expect(quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:4,requested})).toMatchObject({kind:"GROUP",totalAmount:100000,discountAmount:60000});
+    }
+    expect(() => quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:1,requested:["STUDENT","YOUTH"] as never})).toThrow();
+    expect(() => quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount:1,requested:"HANDONG" as never})).toThrow();
   });
   it("rejects invalid counts", () => {
     for (const seatCount of [0,11,1.5,NaN]) expect(() => quoteLaunchDiscount({nowMs:EARLY_BIRD_END,seatCount})).toThrow();
