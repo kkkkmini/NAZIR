@@ -3368,7 +3368,14 @@ html:has(.adm){scrollbar-gutter:stable}
   margin: 0;
   padding: 0;
 }
-.adm .adm-sms-buttons .adm-btn { flex: 1 0 auto; min-height: 40px; }
+.adm .adm-sms-buttons .adm-btn {
+  flex: 1 1 110px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  height: auto;
+  white-space: normal;
+}
 .adm .adm-sms-buttons .adm-link { flex-basis: 100%; }
 .adm .adm-sms-panel button.adm-link {
   color: var(--adm-link);
@@ -3379,6 +3386,95 @@ html:has(.adm){scrollbar-gutter:stable}
   text-underline-offset: 3px;
 }
 .adm .adm-sms-links { gap: 4px 16px; }
+
+/* SMS history: use the admin layout's global stylesheet so the markup and
+   production CSS always share the same explicit, admin-scoped class names. */
+.adm .adm-sms-history {
+  min-width: 0;
+  border-top: 1px solid var(--adm-line);
+  margin: 2px 0 0;
+  padding: 12px 0 0;
+}
+.adm .adm-sms-history-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 4px;
+}
+.adm .adm-sms-history-summary::-webkit-details-marker { display: none; }
+.adm .adm-sms-history-summary::marker { content: ""; }
+.adm .adm-sms-history-summary:focus-visible { outline: 2px solid var(--adm-link); outline-offset: 3px; }
+.adm .adm-sms-history-label {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--adm-text-2);
+  font-weight: 500;
+}
+.adm .adm-sms-history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--adm-text-2);
+  white-space: nowrap;
+}
+.adm .adm-sms-history-toggle svg { flex: none; transition: transform 150ms ease; }
+.adm .adm-sms-history[open] .adm-sms-history-toggle svg { transform: rotate(180deg); }
+.adm .adm-sms-history-summary > .adm-sms-history-meta { grid-column: 1 / -1; }
+.adm .adm-sms-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--adm-text-2);
+}
+.adm .adm-sms-history-meta strong { font-size: 14px; font-weight: 650; color: var(--adm-text); }
+.adm .adm-sms-history-meta time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.adm .adm-sms-history-timeline {
+  display: grid;
+  gap: 13px;
+  list-style: none;
+  margin: 14px 0 0 5px;
+  padding: 0 0 0 14px;
+  border-left: 1px solid var(--adm-line);
+}
+.adm .adm-sms-history-entry {
+  display: grid;
+  gap: 3px;
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.adm .adm-sms-history-entry::before {
+  position: absolute;
+  content: "";
+  top: 6px;
+  left: -19px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--adm-text-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm .adm-sms-history-toggle svg { transition: none; }
+}
+
 .adm .adm-sms-body {
   white-space: pre-wrap;
   background: var(--adm-canvas);

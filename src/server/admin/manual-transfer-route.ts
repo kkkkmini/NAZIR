@@ -10,7 +10,7 @@ import {listTransferIntakes,recordTransferIntake,parseTransferIntake} from "./ma
 import {setManualTestSales} from "./manual-transfer-sales";
 import {readManualHealth} from "./manual-transfer-health";
 import {readManualCashReport,readManualMirrorStatus,manualCashCsv} from "./manual-transfer-cash";
-import {WORKLIST_JOINS,WORKLIST_FILTERS,readManualWorkCounts} from "./manual-transfer-worklist";
+import {WORKLIST_JOINS,WORKLIST_FILTERS,WORKLIST_VIEW_FILTER,readManualWorkCounts} from "./manual-transfer-worklist";
 import {listTransferReceiptReviews} from "./manual-transfer-review-read";
 import {parseAmountReview,readAmountReview,saveAmountReview} from "../booking/manual-receipt-amount-review";
 import {requireAdminInTx} from "./session-store";
@@ -67,7 +67,7 @@ export async function handleTransferAdminQueue(request:Request,deps:TransferAdmi
  CASE WHEN o.status<>'PENDING' THEN 'CLOSED' WHEN o.deposit_reported_at IS NOT NULL THEN 'REPORTED' WHEN statement_timestamp()<o.deposit_due_at THEN 'DEPOSIT_OPEN' WHEN statement_timestamp()<o.hold_expires_at THEN 'REPORT_ONLY' ELSE 'RELEASE_DUE' END AS phase
  FROM orders o JOIN show_sessions s ON s.id=o.show_session_id
  ${WORKLIST_JOINS}
- WHERE o.payment_mode='MANUAL_TRANSFER' AND (($3::uuid IS NULL AND (${Object.entries(WORKLIST_FILTERS).map(([k,v])=>`($4::text='${k}' AND ${v})`).join(" OR ")})) OR o.id=$3::uuid)
+ WHERE o.payment_mode='MANUAL_TRANSFER' AND (($3::uuid IS NULL AND (${WORKLIST_VIEW_FILTER})) OR o.id=$3::uuid)
  ORDER BY (CASE WHEN $4::text='completed' THEN completed.at END) DESC NULLS LAST,(CASE WHEN $4::text='exceptions' THEN reviews.unresolved=0 ELSE false END),(o.deposit_reported_at IS NULL),o.deposit_reported_at NULLS LAST,o.hold_expires_at,o.id LIMIT $1::int OFFSET $2::int`,[Number(limit)+1,Number(offset),orderId,view]);
  const keys=deps.piiKeys();
  const clear=(field:PiiField,value:string|null)=>{if(value===null)return null;try{return decryptPii(keys,field,value);}catch{return null;}};

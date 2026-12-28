@@ -24,6 +24,9 @@ export const WORKLIST_FILTERS={
  requests:"requests.n>0",
  completed:"completed.at >= ((statement_timestamp() AT TIME ZONE 'Asia/Seoul')::date::timestamp AT TIME ZONE 'Asia/Seoul')"
 } as const;
+// A view selector must guard the entire predicate, including every OR branch.
+export const WORKLIST_VIEW_FILTER=Object.entries(WORKLIST_FILTERS)
+ .map(([view,filter])=>`($4::text='${view}' AND (${filter}))`).join(" OR ");
 export async function readManualWorkCounts(tx:SqlExecutor){
  const [row]=await tx<{reported:number;due:number;unresolved:number;refunds:number;pending:number;requests:number;completed:number}>(`SELECT ${(["reported","due","unresolved","refunds","pending","requests","completed"] as const).map(k=>`count(*) FILTER(WHERE ${WORKLIST_FILTERS[k]})::int AS ${k}`).join(",")}
  FROM orders o ${WORKLIST_JOINS} WHERE o.payment_mode='MANUAL_TRANSFER'`,[]);
