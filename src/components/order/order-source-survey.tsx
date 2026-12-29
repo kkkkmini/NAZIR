@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export const SURVEY_CHOICES = [
   { code: "REFERRAL", label: "지인 추천", detail: "친구, 가족, 배우·제작진" },
@@ -31,6 +31,26 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saving = useRef(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const isOpen = view === "question" || view === "other";
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) {
+      dialog.showModal();
+      titleRef.current?.focus({preventScroll:true});
+    } else if (!isOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
+
+  function dismiss() {
+    if (saving.current) return;
+    setError("");
+    setView(saved ? "done" : "skipped");
+  }
 
   async function save(answer: SurveyAnswer) {
     if (saving.current) return;
@@ -48,27 +68,22 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
       saving.current = false;
     }
   }
-  if (view === "skipped") return null;
   const label = saved?.code === "UNKNOWN" ? "잘 기억나지 않아요" : SURVEY_CHOICES.find(c => c.code === saved?.code)?.label;
-  if (view === "done" && saved) return (
-    <section aria-label="공연 소식 설문 응답 완료" className="grid gap-3 rounded border border-rule bg-wash p-4 md:p-5">
-      <div className="flex items-center gap-2">
-        <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-char text-xs font-bold text-white">✓</span>
-        <h3 role="status" className="text-sm font-bold text-char">응답 완료</h3>
-        <button type="button" className={linkClass+" ml-auto"} onClick={() => {setError("");setView("question");}}>수정</button>
-      </div>
-      <p className="text-sm text-char-2">답변해 주셔서 감사합니다.</p>
-      <p className="break-words border-t border-rule pt-3 text-sm font-medium text-char">{label}{saved.detail ? " · "+saved.detail : ""}</p>
-    </section>
-  );
-  return (
-    <section aria-labelledby="order-source-heading" className="grid gap-4 rounded border border-rule p-4 md:p-5">
-      <div className="grid gap-1">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-          <h3 id="order-source-heading" className="text-base font-bold tracking-tight text-char">공연 소식을 어디서 접하셨나요?</h3>
-          <span className="text-xs text-char-3">선택</span>
+  return <>
+    {view==="done" && saved && <section aria-label="공연 소식 설문 응답 완료" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-rule bg-wash px-4 py-2 text-sm">
+      <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-char text-xs font-bold text-white">✓</span>
+      <span role="status" className="font-semibold text-char">응답 완료</span>
+      <span className="min-w-0 flex-1 break-words text-char-2">{label}{saved.detail ? " · "+saved.detail : ""}</span>
+      <button type="button" className={linkClass+" ml-auto"} onClick={() => {setError("");setView("question");}}>수정</button>
+    </section>}
+    <dialog ref={dialogRef} aria-labelledby="order-source-heading" onCancel={event=>{event.preventDefault();dismiss();}} className="theme-a fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border-0 bg-paper px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-char shadow-xl backdrop:bg-black/45 md:inset-0 md:m-auto md:max-h-[90dvh] md:w-[480px] md:max-w-[calc(100%_-_2rem)] md:rounded-xl md:p-6">
+      <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 rounded-full bg-rule md:hidden"/>
+      <div className="mb-4 grid gap-1">
+        <div className="flex items-start justify-between gap-2">
+          <h3 ref={titleRef} tabIndex={-1} id="order-source-heading" className="pt-2 text-base font-bold tracking-tight text-char focus:outline-none">공연 소식을 어디서 접하셨나요?</h3>
+          <button type="button" aria-label="설문 닫기" disabled={busy} onClick={dismiss} className="inline-flex size-10 shrink-0 items-center justify-center rounded text-char-3 hover:bg-wash hover:text-char focus-visible:outline focus-visible:outline-2 disabled:opacity-50"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-5"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
-        <p className="text-sm text-char-2">답변은 향후 공연 홍보에 활용됩니다.</p>
+        <p className="text-sm text-char-2">답변은 향후 공연 홍보에 활용됩니다. (선택)</p>
       </div>
       <div className="grid gap-2">
         {SURVEY_CHOICES.map(choice => (
@@ -92,10 +107,10 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {busy && <p role="status" className="text-xs text-char-3">답변 저장 중…</p>}
-      <div className="flex flex-wrap justify-center gap-x-3">
+      <div className="mt-4 flex flex-wrap justify-center gap-x-3">
         <button type="button" className={linkClass} disabled={busy} onClick={()=>void save({code:"UNKNOWN"})}>잘 기억나지 않아요</button>
-        <button type="button" className={linkClass} disabled={busy} onClick={()=>setView(saved?"done":"skipped")}>{saved?"수정 취소":"건너뛰기"}</button>
+        <button type="button" className={linkClass} disabled={busy} onClick={dismiss}>{saved?"수정 취소":"건너뛰기"}</button>
       </div>
-    </section>
-  );
+    </dialog>
+  </>;
 }
