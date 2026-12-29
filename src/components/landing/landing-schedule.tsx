@@ -34,7 +34,7 @@ export const landingEarlyBird = cache(async () => {
 });
 
 export async function LandingPrice() {
-  return (await landingEarlyBird()) ? <span className="flex flex-col items-start gap-1"><span className="text-xs font-semibold tracking-[0.18em] text-[#94743b]">EARLY BIRD · 얼리버드</span><span className="flex items-baseline gap-3"><span className="text-3xl font-bold">20,000원</span><span className="text-sm font-normal text-char-3 line-through">40,000원</span></span><span className="text-xs font-normal text-char-2">12.25 14:00 — {EARLY_BIRD_END_LABEL}</span></span> : <span>25,000원부터</span>;
+  return (await landingEarlyBird()) ? <span className="flex flex-col items-start gap-1"><span className="text-xs font-semibold tracking-[0.18em] text-[#94743b]">EARLY BIRD · 얼리버드</span><span className="flex items-baseline gap-3"><span className="text-3xl font-bold">20,000원</span><span className="text-sm font-normal text-char-3 line-through">40,000원</span></span><span className="text-xs font-normal text-char-2">12.25 14:00 — {EARLY_BIRD_END_LABEL}</span></span> : <span>25,000~40,000원</span>;
 }
 
 export async function LandingSchedule() {

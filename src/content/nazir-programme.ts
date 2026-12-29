@@ -64,21 +64,21 @@ export const productionCreditGroups: ProductionCreditGroup[] = [
           { role: "안무협력", name: "박명인" }
         ]
       },
-      {
-        title: "음악팀",
-        entries: [
-          { role: "음악감독", name: "정은수" },
-          { role: "작사·작곡", name: "정은수" },
-          { role: "메인건반·밴드마스터", name: "봉종빈" },
-          { role: "프로듀서", name: "경건휘" },
-          { role: "엔지니어 · 어쿠스틱 기타", name: "봉승빈" },
-          { role: "믹싱 엔지니어", name: "김시온" },
-          { role: "바이올린", name: "이시온" },
-          { role: "첼로", name: "배유미" },
-          { role: "베이스", name: "김태범" },
-          { role: "기타", name: "강민규" },
-        ]
-      }
+    ]
+  },
+  {
+    title: "음악팀",
+    entries: [
+      { role: "음악감독", name: "정은수" },
+      { role: "작사·작곡", name: "정은수" },
+      { role: "메인건반·밴드마스터", name: "봉종빈" },
+      { role: "프로듀서", name: "경건휘" },
+      { role: "엔지니어 · 어쿠스틱 기타", name: "봉승빈" },
+      { role: "믹싱 엔지니어", name: "김시온" },
+      { role: "바이올린", name: "이시온" },
+      { role: "첼로", name: "배유미" },
+      { role: "베이스", name: "김태범" },
+      { role: "기타", name: "강민규" },
     ]
   },
   {
