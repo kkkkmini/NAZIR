@@ -10,7 +10,7 @@ export default function Page() {
 }
 async function PreviewOnly() {
   await connection();
-  if (process.env.VERCEL_ENV !== "preview" || process.env.VERCEL_GIT_COMMIT_REF !== "feature/marketing-survey-preview") notFound();
+  if (process.env.VERCEL_ENV !== "preview" || !["feature/marketing-survey-preview","feature/marketing-survey-production"].includes(process.env.VERCEL_GIT_COMMIT_REF ?? "")) notFound();
   return <div className="theme-a flex flex-1 flex-col">
     <BookingStepHeader current={4} showTitle={nazir.title} manualTransfer tone="light"/>
     <main className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 md:py-12"><SurveyPreview now={new Date().toISOString()}/></main>
