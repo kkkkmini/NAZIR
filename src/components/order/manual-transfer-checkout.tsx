@@ -264,13 +264,12 @@ function TransferContact({ sessionId }: { sessionId: string }) {
             <div className="grid shrink-0 gap-3 px-5 pt-5 pb-3">
             <div className="mx-auto h-1 w-8 rounded-full bg-rule sm:hidden" aria-hidden/>
             <div className="flex items-center justify-between"><h2 id="discount-title" className="text-xl font-bold">할인 혜택</h2><button type="button" aria-label="닫기" className="size-10 text-2xl" onClick={()=>setDiscountOpen(false)}>×</button></div>
-            <p className="text-xs text-char-2">티켓 {selection.seats.length}매 · 1인 {formatWon(SPECIAL_PRICE)} · 중복 할인 불가</p></div>
-            <div className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain px-5 py-2">
-            {SPECIAL_DISCOUNTS.map(k => <div key={k} className={`grid gap-2 rounded-md border p-3 ${pendingDiscount===k?"border-char ring-1 ring-char":"border-rule"}`}>
+            <p className="text-xs text-char-2">티켓 {selection.seats.length}매 · 1인 {formatWon(SPECIAL_PRICE)} · 중복 할인 불가<br/>본인 및 동반 2인 (최대 3매)</p></div>
+            <div className="grid min-h-0 divide-y divide-rule overflow-y-scroll overscroll-contain px-5 py-2 [scrollbar-width:thin] [scrollbar-color:#a3a3a3_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-400">
+            {SPECIAL_DISCOUNTS.map(k => <div key={k} className={`grid gap-2 px-2 py-3 ${pendingDiscount===k?"bg-wash":"bg-paper"}`}>
               <button type="button" aria-pressed={pendingDiscount===k} className="grid gap-1 text-left" onClick={()=>{setPendingDiscount(k);}}>
-                <span className="flex items-center justify-between text-sm font-medium">{DISCOUNT_INFO[k].label}<span aria-hidden>{pendingDiscount===k?"●":"○"}</span></span>
-                <span className="flex items-baseline gap-1"><strong className="text-base tracking-tight tabular-nums">{(selection.seats.length*(REGULAR_PRICE-SPECIAL_PRICE)).toLocaleString("ko-KR")}</strong><span className="text-sm font-medium">원 할인</span></span>
-                <span className="text-sm">{DISCOUNT_INFO[k].eligibility}</span><span className="text-xs text-char-2">본인 및 동반 2인 (최대 3매)</span>
+                <span className="flex items-center justify-between gap-2 text-sm font-semibold">{DISCOUNT_INFO[k].label}<svg aria-hidden viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/>{pendingDiscount===k&&<circle cx="12" cy="12" r="5" fill="currentColor"/>}</svg></span>
+                <span className="text-xs leading-relaxed text-char-2">{DISCOUNT_INFO[k].eligibility}</span>
               </button>
               {k==="PARTNER_CHURCH" && <details className="text-xs text-char-2"><summary className="cursor-pointer underline underline-offset-4">협력 교회 명단 보기</summary><ul className="mt-2 grid gap-1">{PARTNER_CHURCHES.map(c=><li key={c}>{c}</li>)}</ul></details>}
               {pendingDiscount===k && (k==="NAZIR_FAMILY" ? <div className="grid gap-2 border-t border-rule pt-3 text-sm"><label htmlFor="discount-family-name" className="font-medium">나지르 팀원 성명 (필수)</label><input id="discount-family-name" className={input} maxLength={100} value={pendingFamilyMemberName} placeholder="배우 또는 스태프 성명" onChange={event=>setPendingFamilyMemberName(event.target.value)}/><p className="text-xs leading-relaxed text-char-2">가족인 나지르 팀원(배우 또는 스태프)의 성명을 입력해 주세요. 할인 대상 확인을 위해 운영팀이 확인합니다.</p></div> : <div className="grid gap-2 border-t border-rule pt-3 text-xs leading-relaxed"><p>현장 증빙: {DISCOUNT_INFO[k].evidence}</p><p className="text-char-2">티켓 수령 시 할인 대상자 본인의 증빙 자료를 반드시 지참해 주세요.</p></div>)}
@@ -293,13 +292,13 @@ function TransferContact({ sessionId }: { sessionId: string }) {
       <legend className="mb-3 text-lg font-bold text-char">예매 전 확인해 주세요</legend>
       <div className="grid gap-1 rounded-md bg-wash p-3 text-sm"><strong>{NAZIR_AGE_RATING}</strong><span className="text-xs text-char-2">8세 미만 입장 불가</span></div>
       <label className="flex min-h-11 items-center gap-3 border-b border-rule pb-3 font-semibold">
-        <input type="checkbox" checked={POLICY_ACKNOWLEDGEMENTS.every(({key})=>accepted[key])} onChange={event=>{const checked=event.target.checked;setAccepted(previous=>({...previous,...Object.fromEntries(POLICY_ACKNOWLEDGEMENTS.map(({key})=>[key,checked]))}));}} className="size-4 shrink-0 accent-char"/>
+        <input type="checkbox" checked={POLICY_ACKNOWLEDGEMENTS.every(({key})=>accepted[key])} onChange={event=>{const checked=event.target.checked;setAccepted(previous=>({...previous,...Object.fromEntries(POLICY_ACKNOWLEDGEMENTS.map(({key})=>[key,checked]))}));}} className="size-5 shrink-0 appearance-none rounded-full border border-neutral-400 bg-paper checked:border-char checked:bg-char checked:bg-[url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%3E%3Cpath%20d=%22m6%2012%204%204%208-8%22%20fill=%22none%22%20stroke=%22white%22%20stroke-width=%222%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%3C/svg%3E')] checked:bg-center checked:bg-no-repeat focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"/>
         필수 항목 전체 동의
       </label>
       {POLICY_ACKNOWLEDGEMENTS.map(({ key, label }) => <div key={key} className="grid gap-0">
         <div className="flex items-center gap-2">
           <label className="flex min-h-8 flex-1 items-center gap-3 text-sm leading-relaxed">
-            <input id={`policy-${key}`} type="checkbox" required checked={accepted[key]} className="size-4 shrink-0 accent-char" onChange={event => setAccepted(previous => ({ ...previous, [key]: event.target.checked }))}/>
+            <input id={`policy-${key}`} type="checkbox" required checked={accepted[key]} className="size-5 shrink-0 appearance-none rounded-full border border-neutral-400 bg-paper checked:border-char checked:bg-char checked:bg-[url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%3E%3Cpath%20d=%22m6%2012%204%204%208-8%22%20fill=%22none%22%20stroke=%22white%22%20stroke-width=%222%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%3C/svg%3E')] checked:bg-center checked:bg-no-repeat focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onChange={event => setAccepted(previous => ({ ...previous, [key]: event.target.checked }))}/>
             <span>{key==="terms"?"이용약관 및 취소·환불 규정 동의":key==="privacy"?"개인정보 수집·이용 동의":key==="guardian"?"만 14세 이상 또는 보호자 대리예매 확인":label}</span>
           </label>
         </div>
