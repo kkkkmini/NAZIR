@@ -32,4 +32,16 @@ export const luminaArtHall: VenueContent = {
 export const venueParking = "한국방송통신대학교 유료 주차장 이용이 가능하나, 주차 공간이 한정되어 있어 대중교통 이용을 권장합니다.";
 export const venueTransit = "지하철 4호선 혜화역 1번 출구";
 export const venueDirectionsUrl = "https://nazirticket.com/#directions";
-export const venueMapQuery = encodeURIComponent(luminaArtHall.name + " " + luminaArtHall.address);
+// Verified against the venue's place listings on 2026-12-30.
+export const venueMapLinks = {
+  naver: "https://map.naver.com/p/entry/place/1491198750",
+  kakao: "https://map.kakao.com/link/map/894772493",
+};
+export function mapLinksForVenue(name: string) {
+  if (name === luminaArtHall.name) return venueMapLinks;
+  const query = encodeURIComponent(name);
+  return {
+    naver: "https://map.naver.com/p/search/" + query,
+    kakao: "https://map.kakao.com/link/search/" + query,
+  };
+}
