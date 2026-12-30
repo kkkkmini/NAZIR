@@ -1,3 +1,4 @@
+import {stagingQaAllowed} from "../config/manual-transfer-preview";
 import {randomBytes} from "node:crypto";
 import type {SqlExecutor,TxRunner} from "../db/sql";
 import {AppError,toErrorResponse,retryAfterHeader} from "../lib/errors";
@@ -45,7 +46,10 @@ export async function handleKakaoStart(request:Request,deps:KakaoFlowDeps):Promi
  const purpose=body.purpose;
  let rl,ip;try{rl=deps.rateLimit();ip=resolveClientIp(request.headers,rl.ipSource);}catch{throw new AppError("RATE_LIMIT_UNAVAILABLE","잠시 후 다시 시도해 주세요.");}
  await rl.limiter.enforce("identity.start.ip",[["ip",ip]]);await rl.limiter.enforce("identity.start.binding",[["binding",binding]]);
- const state=(deps.random??randomBytes)(32).toString("base64url"),url=kakaoAuthorizationUrl(config,state);
+ const state=(deps.random??randomBytes)(32).toString("base64url");
+ const url=stagingQaAllowed(process.env)
+   ? (()=>{const u=new URL(config.redirectUri);u.searchParams.set("state",state);u.searchParams.set("code","synthetic-staging");return u.toString();})()
+   : kakaoAuthorizationUrl(config,state);
  const row=await deps.tx(tx=>beginKakaoAttempt(tx,sha256Hex(binding),purpose,sha256Hex(state)));
  return json({verificationId:row.id,purpose,expiresAt:row.expires_at.toISOString(),launch:{type:"redirect",url}},200);
  }catch(e){return failure(e);}
@@ -74,7 +78,11 @@ export async function handleKakaoCallback(request:Request,deps:KakaoFlowDeps):Pr
  const [processed]=await deps.tx(tx=>tx<{id:string}>(`SELECT id FROM identity_verifications WHERE provider='KAKAO' AND state_nonce_hash=$1 AND browser_binding_hash=$2 AND status IN ('VERIFIED','CONSUMED','FAILED','EXPIRED')`,[sha256Hex(state),sha256Hex(binding)]));
  return redirect(origin,processed?.id??null);
  }
- const outcome=await exchangeKakaoAccount(config,state,query,deps.fetcher);
+ const outcome=stagingQaAllowed(process.env)
+   ? (query.getAll("code").length===1&&query.get("code")==="synthetic-staging"
+     ? {kind:"ACCOUNT_AUTHENTICATED" as const,provider:"KAKAO" as const,appId:"999999999",userId:(BigInt("0x"+sha256Hex(binding).slice(0,15))+1n).toString()}
+     : (()=>{throw denied();})())
+   : await exchangeKakaoAccount(config,state,query,deps.fetcher);
  const id=claimed.id;
  await deps.tx(async tx=>{
  const [row]=await tx<{id:string;valid:boolean}>(`SELECT id,(expires_at>clock_timestamp()) AS valid FROM identity_verifications WHERE id=$1::uuid AND provider='KAKAO' AND status='PENDING' AND kakao_callback_claimed_at IS NOT NULL FOR UPDATE`,[id]);

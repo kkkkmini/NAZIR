@@ -122,7 +122,7 @@ export async function issuePreviewEmailOtp(deps:AdminAuthDeps,email:string,bindi
   const candidate=await deps.tx(async tx=>(await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE email=$1`,[config.account]))[0]);
   if(!enabled(candidate)||!eligibleEmailAccount(candidate,config))return false;
   const key=deps.mfaKey;
-  const code=String(randomInt(0,1000000)).padStart(6,'0');
+  const code=config.stagingQa?process.env.NAZIR_STAGING_OTP??'':String(randomInt(0,1000000)).padStart(6,'0');
   const issued=await deps.tx(async tx=>{
     const [a]=await tx<AdminRow>(`SELECT ${columns} FROM admins WHERE id=$1::uuid FOR UPDATE`,[candidate.id]);
     if(!enabled(a)||!eligibleEmailAccount(a,config)||a.password_hash!==candidate.password_hash||a.mfa_secret_encrypted!==candidate.mfa_secret_encrypted)return false;
@@ -170,7 +170,7 @@ export async function reauthenticateAdmin(deps:AdminAuthDeps,sessionToken:string
   if(!config)return null;
   await deps.limitLogin(actor.email);await deps.limitMfa(actor.email);
   const key=deps.mfaKey;
-  const code=input.action==='send'?String(randomInt(0,1000000)).padStart(6,'0'):input.code;
+  const code=input.action==='send'?(config.stagingQa?process.env.NAZIR_STAGING_OTP??'':String(randomInt(0,1000000)).padStart(6,'0')):input.code;
   if(!/^\d{6}$/.test(code))return null;
   const result=await deps.tx(async tx=>{
     const current=await requireAdminInTx(tx,sessionToken,'READ',deps.allowPasswordOnly);

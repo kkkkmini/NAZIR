@@ -13,15 +13,5 @@
       "track-f/admin-seat-management": false,
       "track-f/field-operations": false
     }
-  },
-  "crons": [
-    {
-      "path": "/api/v1/internal/jobs/operational-backup",
-      "schedule": "0 19 * * *"
-    },
-    {
-      "path": "/api/v1/internal/jobs/marketing-retention",
-      "schedule": "0 15 * * *"
-    }
-  ]
+  }
 }

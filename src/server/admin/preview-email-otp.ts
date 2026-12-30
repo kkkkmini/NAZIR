@@ -2,11 +2,15 @@
 import { createHmac } from 'node:crypto';
 import { adminCan } from './session-policy';
 import { rehearsalOperationsAllowed } from '../config/rehearsal-preview';
-import {manualTransferPreviewAllowed} from '../config/manual-transfer-preview';
+import {manualTransferPreviewAllowed,stagingQaAllowed} from '../config/manual-transfer-preview';
 import {protectedPhase1QaAllowed} from '../config/phase1-protected-qa';
-export interface PreviewEmailOtpConfig {account:string;recipient:string;apiKey:string;allowTestOperations?:boolean;manualTransferTest?:boolean;managed?:boolean;from?:string;protectedQa?:boolean}
+export interface PreviewEmailOtpConfig {account:string;recipient:string;apiKey:string;allowTestOperations?:boolean;manualTransferTest?:boolean;managed?:boolean;from?:string;protectedQa?:boolean;stagingQa?:boolean}
 const ACCOUNT='director-preview@example.test';
 export function previewEmailOtpConfig(env:Record<string,string|undefined>):PreviewEmailOtpConfig|null {
+  if(stagingQaAllowed(env)){
+    if(env.NAZIR_ADMIN_STRICT_MFA!=="true"||env.NAZIR_ADMIN_EMAIL_OTP_ENABLED!=="true"||!/^\d{6}$/.test(env.NAZIR_STAGING_OTP??""))return null;
+    return {account:ACCOUNT,recipient:ACCOUNT,apiKey:"disabled-staging",managed:true,stagingQa:true,manualTransferTest:true,allowTestOperations:true};
+  }
   if (protectedPhase1QaAllowed(env)) {
     const recipient=env.NAZIR_PHASE1_QA_ADMIN_EMAIL?.trim().toLowerCase();
     const apiKey=env.RESEND_API_KEY?.trim(),from=env.NAZIR_ADMIN_EMAIL_FROM?.trim();
@@ -62,6 +66,7 @@ export function previewEmailOtpMessage(code:string){
 }
 export async function sendPreviewEmailOtp(config:PreviewEmailOtpConfig,recipient:string,code:string):Promise<void>{
   if(recipient!==config.recipient||!/^\d{6}$/.test(code))throw new Error('EMAIL_OTP_SEND_FAILED');
+  if(config.stagingQa){if(!stagingQaAllowed(process.env))throw new Error("EMAIL_OTP_SEND_FAILED");return;}
   try {
     const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({from:config.from??'NAZIR Preview <onboarding@resend.dev>',to:[recipient],...previewEmailOtpMessage(code)}),signal:AbortSignal.timeout(8000),cache:'no-store'});
     if(!r.ok)throw new Error('EMAIL_OTP_SEND_FAILED');
@@ -73,7 +78,7 @@ export async function sendPreviewEmailOtp(config:PreviewEmailOtpConfig,recipient
 const TEST_ACTIONS=new Set(['SEAT_BLOCK','SEAT_UNBLOCK','REFUND_REQUEST','REFUND_WITHDRAW','REFUND_APPROVE','REFUND_RECORD','REFUND_VERIFY','REVIEW_GENERAL','AUDIT_READ']);
 const PHASE1_OPERATION_ACTIONS=new Set([...TEST_ACTIONS,'READ','SEAT_UNBLOCK','BANK_RECEIPT_READ','BANK_RECEIPT_RECORD','BANK_RECEIPT_APPROVE','SALES_CONTROL']);
 export function previewEmailActionAllowed(c:PreviewEmailOtpConfig,role:string,action:string,requireMfa:boolean):boolean {
-  if(c.protectedQa&&c.allowTestOperations&&c.manualTransferTest) {
+  if((c.protectedQa||c.stagingQa)&&c.allowTestOperations&&c.manualTransferTest) {
     return PHASE1_OPERATION_ACTIONS.has(action)&&adminCan(role,action);
   }
   if(action==='READ')return !requireMfa;
