@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>루미나아트홀 · 카카오맵</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #f6f6f6; font: 14px sans-serif; }
+    #daumRoughmapContainer1798601416898 { width: 100% !important; }
+    #map-fallback { padding: 16px; color: #333; }
+  </style>
+</head>
+<body>
+  <!-- 카카오맵 공식 약도 만들기에서 생성한 공개 약도. 앱/REST API 키를 사용하지 않는다. -->
+  <div id="daumRoughmapContainer1798601416898" class="root_daum_roughmap root_daum_roughmap_landing"></div>
+  <p id="map-fallback"><a href="https://map.kakao.com/link/map/894772493" target="_blank" rel="noopener noreferrer">카카오맵에서 루미나아트홀 위치 보기</a></p>
+  <script charset="UTF-8" src="https://t1.kakaocdn.net/kakaomapweb/roughmap/loader/prod/roughmapLoader.js"></script>
+  <script>
+    if (window.daum && daum.roughmap && daum.roughmap.Lander) {
+      new daum.roughmap.Lander({
+        timestamp: "1798601416898",
+        key: "7kmsukim4dv",
+        mapWidth: String(document.documentElement.clientWidth),
+        mapHeight: String(Math.max(200, document.documentElement.clientHeight - 32))
+      }).render();
+      document.getElementById("map-fallback").hidden = true;
+    }
+  </script>
+</body>
+</html>

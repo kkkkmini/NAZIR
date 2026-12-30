@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { luminaArtHall, venueParking, venueTransit, venueMapQuery } from "@/content/venue";
+import { luminaArtHall, venueParking, venueTransit, mapLinksForVenue } from "@/content/venue";
 
 export function VenueDirections() {
   const address = luminaArtHall.address;
@@ -9,34 +9,35 @@ export function VenueDirections() {
     <section id="directions" aria-labelledby="directions-title" className="mb-7 scroll-mt-20">
       <h3 id="directions-title" className="text-xl font-bold">찾아오시는 길</h3>
       <iframe
-        title="루미나아트홀 위치 지도"
-        src={`https://maps.google.com/maps?q=${venueMapQuery}&z=16&hl=ko&output=embed`}
+        title="루미나아트홀 위치 카카오맵"
+        src="/nazir/venue-map.html"
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
         loading="lazy"
         referrerPolicy="no-referrer"
-        className="mt-4 h-52 w-full rounded-lg border border-rule bg-wash sm:h-72"
+        className="mt-4 block h-64 w-full rounded-md border border-rule bg-wash sm:h-80"
       />
       <div className="mt-4">
         <p className="text-lg font-bold">{luminaArtHall.name}</p>
         <p className="mt-1 text-sm leading-relaxed text-char-2">{address}</p>
         <VenueLinks name={luminaArtHall.name} address={address}/>
       </div>
-      <div className="mt-4 grid gap-4 border-t border-rule pt-4 sm:grid-cols-2">
-        <div className="flex gap-3">
-          <span aria-hidden className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-[#00a5d7] text-sm font-bold text-white">4</span>
-          <div><h4 className="text-sm font-bold">대중교통</h4><p className="mt-1 text-sm leading-relaxed text-char-2">{venueTransit}</p></div>
+      <dl className="mt-5 border-t border-rule text-sm leading-relaxed">
+        <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-3 py-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
+          <dt className="font-semibold">대중교통</dt>
+          <dd className="text-char-2">{venueTransit} (도보 약 5분)</dd>
         </div>
-        <div className="rounded-lg border border-[#e6d8bd] bg-[#faf5e9] p-4 text-[#5d4526]">
-          <h4 className="text-sm font-bold">주차 안내</h4>
-          <p className="mt-1 text-sm leading-relaxed">{venueParking.split("주차 공간")[0]}<strong>주차 공간{venueParking.split("주차 공간")[1]}</strong></p>
+        <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-3 border-t border-rule py-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
+          <dt className="font-semibold">주차 안내</dt>
+          <dd className="text-char-2">{venueParking.split("주차 공간")[0]}<strong className="font-semibold text-char">주차 공간{venueParking.split("주차 공간")[1]}</strong></dd>
         </div>
-      </div>
+      </dl>
     </section>
   );
 }
 
 export function VenueLinks({ address, name }: { address: string; name: string }) {
   const [message, setMessage] = useState("");
-  const query = encodeURIComponent(name + " " + address);
+  const links = mapLinksForVenue(name);
   async function copy() {
     try {
       await navigator.clipboard.writeText(address);
@@ -48,9 +49,9 @@ export function VenueLinks({ address, name }: { address: string; name: string })
   return <>
     <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold [&>*]:min-h-11 [&>*]:rounded-md [&>*]:border [&>*]:border-rule [&>*]:px-3 [&>*]:py-2">
       <button onClick={copy}>주소 복사</button>
-      <a className="nz-map-link" href={"https://map.naver.com/p/search/"+query} target="_blank" rel="noopener noreferrer">
+      <a className="nz-map-link" href={links.naver} target="_blank" rel="noopener noreferrer">
         <MapIcon domain="map.naver.com" />네이버 지도 ↗</a>
-      <a className="nz-map-link" href={"https://map.kakao.com/link/search/"+query} target="_blank" rel="noopener noreferrer">
+      <a className="nz-map-link" href={links.kakao} target="_blank" rel="noopener noreferrer">
         <MapIcon domain="map.kakao.com" />카카오맵 ↗</a>
     </div>
     <p role="status" className="mt-1 text-sm empty:hidden">{message}</p>
