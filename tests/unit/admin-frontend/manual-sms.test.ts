@@ -1,5 +1,6 @@
 import { it, expect } from "vitest";
 import { smsBody, smsUrl, titles, partitionSmsHistory, smsHistoryLabel, type SmsHistoryEntry, type Kind } from "@/shared/manual-sms";
+import { venueParking, venueDirectionsUrl } from "@/content/venue";
 const sample = {
   name: "예매자",
   number: "NZ-0001",
@@ -16,7 +17,9 @@ it("renders all manual notices with order and amount context", () => {
     expect(smsBody(k, sample)).toContain(sample.number);
   expect(smsBody("confirmed", sample)).toContain("관람 유의사항");
   expect(smsBody("reminder", sample)).toContain("2시간 전");
+  expect(smsBody("reminder", sample)).toContain(venueDirectionsUrl);
   for (const kind of ["confirmed", "reminder"] as const) {
+    expect(smsBody(kind, sample)).toContain(venueParking);
     expect(smsBody(kind, sample)).toContain("만 8세 이상 관람가 (공연일 기준)");
     expect(smsBody(kind, sample)).not.toContain("· 8세 이상 관람가");
   }

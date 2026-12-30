@@ -9,7 +9,7 @@
  * - 판매 상태·가격은 여기에 두지 않는다. 서버가 계산해 제공해야 한다(R-E).
  */
 
-import { luminaArtHall } from "./venue";
+import { luminaArtHall, venueParking } from "./venue";
 import { nazirPoster } from "./nazir-assets";
 import { NAZIR_AGE_RATING } from "@/shared/launch-policy";
 
@@ -75,7 +75,7 @@ export const nazir: ShowContent = {
     "공연 시작 후에는 지정된 시점(1막 시작 후 약 5분·10분, 2막 시작 후 약 5분)에 안내원의 안내에 따라 입장할 수 있습니다. 시각은 공연 진행에 따라 달라질 수 있습니다.",
     "공연 중 촬영·녹음은 전면 금지됩니다.",
     "물품·음식물은 반입할 수 없습니다. 세부 범위는 현장에서 안내합니다.",
-    "공연장 주차가 어려우니 대중교통을 이용해 주세요.",
+    venueParking,
   ],
   // https://www.nazir.cloud/about/work
   synopsis: [
