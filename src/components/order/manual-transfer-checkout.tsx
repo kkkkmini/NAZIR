@@ -17,11 +17,11 @@ import { OrderSourceSurvey } from "./order-source-survey";
 import { SURVEY_VERSION } from "@/shared/order-source-survey";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
 import { quoteLaunchDiscount, DISCOUNT_INFO, SPECIAL_DISCOUNTS, PARTNER_CHURCHES, REGULAR_PRICE, SPECIAL_PRICE, validFamilyMemberName, type SpecialDiscount } from "@/shared/launch-discounts";
-import { LAUNCH_POLICY_VERSION, POLICY_ACKNOWLEDGEMENTS, NAZIR_AGE_RATING, DEPOSIT_REPORT_REQUIRED_TEXT, DEPOSIT_REPORT_CONFIRMATION_TEXT } from "@/shared/launch-policy";
+import { LAUNCH_POLICY_VERSION, POLICY_ACKNOWLEDGEMENTS, NAZIR_AGE_RATING } from "@/shared/launch-policy";
 
 const button = "inline-flex min-h-12 items-center justify-center rounded-[0.25rem] bg-btn px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-btn-hover disabled:cursor-not-allowed disabled:bg-wash disabled:text-char-3";
 const outlineButton = "inline-flex min-h-11 items-center justify-center rounded-[0.25rem] border border-rule px-3 text-sm font-medium text-char hover:border-char-3";
-const input = "w-full rounded border border-rule px-3 py-3 aria-invalid:border-red-700";
+const input = "w-full rounded-lg border border-rule bg-paper px-4 py-3 text-base focus:border-char focus:outline-none aria-invalid:border-red-700";
 const support = "/policies/support";
 // Public receiving-account details, configured only for the Production build.
 const bankName = process.env.NEXT_PUBLIC_NAZIR_RECEIVING_BANK;
@@ -226,9 +226,9 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     </aside>
     <div className="grid min-w-0 gap-4 md:order-1">
     <fieldset className="grid gap-4" disabled={busy}>
-      <div className="grid gap-1 rounded-sm border border-red-200 bg-red-50 px-3 py-3 text-sm leading-relaxed text-red-900">
+      <div className="grid gap-1 text-sm leading-relaxed text-char-2">
         <strong>예매자 정보를 정확하게 입력해 주세요.</strong>
-        <p>이름과 휴대전화 번호는 별도로 본인 확인하지 않습니다. 정보가 잘못되면 예매 확인 및 공연 관련 안내에 어려움이 생길 수 있습니다. 입금자명은 실제 송금에 사용할 이름과 일치해야 합니다.</p>
+        <p>이름과 연락처는 별도로 인증하지 않습니다. 예매 안내를 받을 연락처와 실제 송금할 입금자명을 입력해 주세요.</p>
       </div>
       <div className="grid gap-1">
         <label htmlFor="transfer-name">예매자 이름</label>
@@ -238,7 +238,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
       <div className="grid gap-1">
         <label htmlFor="transfer-phone">휴대전화 번호</label>
         <input id="transfer-phone" className={input} required type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={16} value={draft.phone} aria-invalid={Boolean(errors.phone)} aria-describedby="transfer-phone-hint" onChange={event => update({ phone: event.target.value })} />
-        <p id="transfer-phone-hint" className="text-sm text-char-2" role={errors.phone ? "alert" : undefined}>{errors.phone || "예: 010-1234-5678. 하이픈 없이도 입력할 수 있습니다."}</p>
+        <p id="transfer-phone-hint" className="text-sm text-char-2" role={errors.phone ? "alert" : undefined}>{errors.phone || "하이픈 없이 입력할 수 있습니다."}</p>
       </div>
       <button type="button" aria-expanded={draft.different} className="justify-self-end py-2 text-sm text-char-2 underline underline-offset-4" onClick={()=>update({different:!draft.different})}>{draft.different?"예매자명과 동일해요":"입금자명이 달라요"} <span aria-hidden>{draft.different?"⌃":"⌄"}</span></button>
       {draft.different && <div className="grid gap-1">
@@ -246,9 +246,9 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <input id="transfer-payer" className={input} required maxLength={100} value={draft.payer} aria-invalid={Boolean(errors.payer)} aria-describedby={errors.payer ? "transfer-payer-error" : undefined} onChange={event => update({ payer: event.target.value })} />
         {errors.payer && <p id="transfer-payer-error" role="alert">{errors.payer}</p>}
       </div>}
-      <label className="flex items-start gap-3 rounded-sm border border-red-200 px-3 py-3 text-sm font-medium leading-relaxed text-red-900">
-        <input id="contact-confirmed" type="checkbox" required checked={contactConfirmed} className="mt-0.5 size-5 shrink-0 accent-red-800" onChange={event=>setContactConfirmed(event.target.checked)}/>
-        <span>예매자 이름, 휴대전화 번호와 실제 입금자명을 다시 확인했습니다.</span>
+      <label className="flex items-start gap-3 py-2 text-sm leading-relaxed text-char">
+        <input id="contact-confirmed" type="checkbox" required checked={contactConfirmed} className="mt-0.5 size-4 shrink-0 accent-char" onChange={event=>setContactConfirmed(event.target.checked)}/>
+        <span>예매자 정보와 입금자명을 확인했습니다.</span>
       </label>
     </fieldset>
     <section className="grid gap-4 border-t border-rule pt-5">
@@ -265,11 +265,11 @@ function TransferContact({ sessionId }: { sessionId: string }) {
             <div className="mx-auto h-1 w-8 rounded-full bg-rule sm:hidden" aria-hidden/>
             <div className="flex items-center justify-between"><h2 id="discount-title" className="text-xl font-bold">할인 혜택</h2><button type="button" aria-label="닫기" className="size-10 text-2xl" onClick={()=>setDiscountOpen(false)}>×</button></div>
             <p className="text-xs text-char-2">티켓 {selection.seats.length}매 · 1인 {formatWon(SPECIAL_PRICE)} · 중복 할인 불가</p></div>
-            <div className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain px-5 py-2">
-            {SPECIAL_DISCOUNTS.map(k => <div key={k} className={`grid gap-3 rounded-md border p-4 ${pendingDiscount===k?"border-char ring-1 ring-char":"border-rule"}`}>
-              <button type="button" aria-pressed={pendingDiscount===k} className="grid gap-2 text-left" onClick={()=>{setPendingDiscount(k);}}>
+            <div className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain px-5 py-2">
+            {SPECIAL_DISCOUNTS.map(k => <div key={k} className={`grid gap-2 rounded-md border p-3 ${pendingDiscount===k?"border-char ring-1 ring-char":"border-rule"}`}>
+              <button type="button" aria-pressed={pendingDiscount===k} className="grid gap-1 text-left" onClick={()=>{setPendingDiscount(k);}}>
                 <span className="flex items-center justify-between text-sm font-medium">{DISCOUNT_INFO[k].label}<span aria-hidden>{pendingDiscount===k?"●":"○"}</span></span>
-                <span className="flex items-baseline gap-1"><strong className="text-2xl tracking-tight tabular-nums">{(selection.seats.length*(REGULAR_PRICE-SPECIAL_PRICE)).toLocaleString("ko-KR")}</strong><span className="text-sm font-medium">원 할인</span></span>
+                <span className="flex items-baseline gap-1"><strong className="text-base tracking-tight tabular-nums">{(selection.seats.length*(REGULAR_PRICE-SPECIAL_PRICE)).toLocaleString("ko-KR")}</strong><span className="text-sm font-medium">원 할인</span></span>
                 <span className="text-sm">{DISCOUNT_INFO[k].eligibility}</span><span className="text-xs text-char-2">본인 및 동반 2인 (최대 3매)</span>
               </button>
               {k==="PARTNER_CHURCH" && <details className="text-xs text-char-2"><summary className="cursor-pointer underline underline-offset-4">협력 교회 명단 보기</summary><ul className="mt-2 grid gap-1">{PARTNER_CHURCHES.map(c=><li key={c}>{c}</li>)}</ul></details>}
@@ -289,17 +289,17 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <div className="flex items-center justify-between border-t border-rule pt-3 font-bold"><span>최종 입금 금액</span><div className="grid text-right">{quote.discountAmount>0 && <span className="text-xs font-normal text-char-3 line-through">{formatWon(quote.regularTotal)}</span>}<strong className="text-xl tabular-nums">{formatWon(total)}</strong></div></div>
       </div>
     </section>
-    <fieldset className="grid gap-4" disabled={busy}>
+    <fieldset className="grid gap-2" disabled={busy}>
       <legend className="mb-3 text-lg font-bold text-char">예매 전 확인해 주세요</legend>
       <div className="grid gap-1 rounded-md bg-wash p-3 text-sm"><strong>{NAZIR_AGE_RATING}</strong><span className="text-xs text-char-2">8세 미만 입장 불가</span></div>
       <label className="flex min-h-11 items-center gap-3 border-b border-rule pb-3 font-semibold">
-        <input type="checkbox" checked={POLICY_ACKNOWLEDGEMENTS.every(({key})=>accepted[key])} onChange={event=>{const checked=event.target.checked;setAccepted(previous=>({...previous,...Object.fromEntries(POLICY_ACKNOWLEDGEMENTS.map(({key})=>[key,checked]))}));}} className="size-5 shrink-0 appearance-none rounded-full border border-char-3 checked:border-char checked:bg-char checked:after:block checked:after:text-center checked:after:text-xs checked:after:leading-[18px] checked:after:text-white checked:after:content-['✓'] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"/>
+        <input type="checkbox" checked={POLICY_ACKNOWLEDGEMENTS.every(({key})=>accepted[key])} onChange={event=>{const checked=event.target.checked;setAccepted(previous=>({...previous,...Object.fromEntries(POLICY_ACKNOWLEDGEMENTS.map(({key})=>[key,checked]))}));}} className="size-4 shrink-0 accent-char"/>
         필수 항목 전체 동의
       </label>
-      {POLICY_ACKNOWLEDGEMENTS.map(({ key, label }) => <div key={key} className="grid gap-1">
+      {POLICY_ACKNOWLEDGEMENTS.map(({ key, label }) => <div key={key} className="grid gap-0">
         <div className="flex items-center gap-2">
-          <label className="flex min-h-10 flex-1 items-center gap-3 text-sm leading-relaxed">
-            <input id={`policy-${key}`} type="checkbox" required checked={accepted[key]} className="size-5 shrink-0 appearance-none rounded-sm text-char-3 after:block after:text-center after:content-['✓'] after:text-lg after:leading-5 checked:text-char focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onChange={event => setAccepted(previous => ({ ...previous, [key]: event.target.checked }))}/>
+          <label className="flex min-h-8 flex-1 items-center gap-3 text-sm leading-relaxed">
+            <input id={`policy-${key}`} type="checkbox" required checked={accepted[key]} className="size-4 shrink-0 accent-char" onChange={event => setAccepted(previous => ({ ...previous, [key]: event.target.checked }))}/>
             <span>{key==="terms"?"이용약관 및 취소·환불 규정 동의":key==="privacy"?"개인정보 수집·이용 동의":key==="guardian"?"만 14세 이상 또는 보호자 대리예매 확인":label}</span>
           </label>
         </div>
@@ -563,7 +563,7 @@ export function TransferDetails({ order, busy, stale, report, refresh, survey }:
       <p className="border-t border-rule pt-3 text-sm font-medium">새로 송금하지 마세요. 이미 기한 내에 입금하셨다면 지금 신고해 주세요.</p>
     </section>}
     {canReport && <div className="grid gap-2">
-      {liveAccount ? <div className="grid gap-1 text-sm leading-relaxed text-red-700"><p className="font-bold">{DEPOSIT_REPORT_REQUIRED_TEXT}</p><p className="font-medium">{DEPOSIT_REPORT_CONFIRMATION_TEXT}</p></div> : <p className="text-sm text-char-2">{productionBuild ? "이미 입금하셨다면 신고 후 고객 문의를 이용해 주세요." : "이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다."}</p>}
+      {liveAccount ? <div className="grid gap-1 text-sm leading-relaxed text-char-2"><p className="font-semibold text-char">입금 후 입금완료 신고를 해주세요.</p><p>신고 후 운영팀이 입금 내역을 확인합니다.</p></div> : <p className="text-sm text-char-2">{productionBuild ? "이미 입금하셨다면 신고 후 고객 문의를 이용해 주세요." : "이 테스트에서는 가상 입금으로 신고합니다. 관리자 확인 후 예매가 확정됩니다."}</p>}
       <button className={button} disabled={busy || stale} onClick={report}>{busy ? "처리 중…" : order.viewer.purpose === "BOOKING" ? "입금완료 신고" : "카카오 로그인하고 신고 계속하기"}</button>
     </div>}
     {expired && <div className="grid gap-2">
