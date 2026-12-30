@@ -11,11 +11,11 @@ export const SURVEY_CHOICES = [
 ] as const;
 type SurveyCode = typeof SURVEY_CHOICES[number]["code"] | "UNKNOWN";
 export type SurveyAnswer = { code: SurveyCode; detail?: string };
-const choiceClass = "flex min-h-14 w-full items-center gap-3 rounded border border-rule px-4 py-3 text-left transition-colors hover:border-char-3 hover:bg-wash active:bg-wash focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-char disabled:opacity-50";
+const choiceClass = "group flex min-h-12 w-full items-center gap-3 rounded-lg border border-rule px-3 py-2.5 text-left transition-colors hover:border-char-3 hover:bg-wash active:bg-wash focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-char disabled:opacity-50";
 const linkClass = "min-h-10 px-2 text-sm text-char-3 underline underline-offset-4 disabled:opacity-50";
 
 function SourceIcon({code}: {code: Exclude<SurveyCode, "UNKNOWN">}) {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="size-5 shrink-0 text-char-2">
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="size-[19px] shrink-0 text-char-2">
     {code==="REFERRAL" && <><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 4.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.5V20"/></>}
     {code==="ORGANIZATION" && <><path d="M4 10h4l11-5v14L8 14H4a2 2 0 0 1-2-2 2 2 0 0 1 2-2Z"/><path d="m6 14 2 6h3l-2-6M22 10v4"/></>}
     {code==="SOCIAL" && <><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M10 5h4M11 18.5h2"/></>}
@@ -76,15 +76,27 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
       <span className="min-w-0 flex-1 break-words text-char-2">{label}{saved.detail ? " · "+saved.detail : ""}</span>
       <button type="button" className={linkClass+" ml-auto"} onClick={() => {setError("");setView("question");}}>수정</button>
     </section>}
-    <dialog ref={dialogRef} aria-labelledby="order-source-heading" onCancel={event=>{event.preventDefault();dismiss();}} className="theme-a fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border-0 bg-paper px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-char shadow-xl backdrop:bg-black/45 md:inset-0 md:m-auto md:max-h-[90dvh] md:w-[480px] md:max-w-[calc(100%_-_2rem)] md:rounded-xl md:p-6">
+    <dialog ref={dialogRef} aria-labelledby="order-source-heading" onCancel={event=>{event.preventDefault();dismiss();}} className="theme-a fixed inset-x-0 bottom-0 top-auto m-0 max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border-0 bg-paper px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-char shadow-xl backdrop:bg-black/45 md:inset-0 md:m-auto md:max-h-[92dvh] md:w-[460px] md:max-w-[calc(100%_-_2rem)] md:rounded-2xl md:p-6">
       <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 rounded-full bg-rule md:hidden"/>
-      <div className="mb-4 grid gap-1">
-        <div className="flex items-start justify-between gap-2">
-          <h3 ref={titleRef} tabIndex={-1} id="order-source-heading" className="pt-2 text-base font-bold tracking-tight text-char focus:outline-none">공연 소식을 어디서 접하셨나요?</h3>
-          <button type="button" aria-label="설문 닫기" disabled={busy} onClick={dismiss} className="inline-flex size-10 shrink-0 items-center justify-center rounded text-char-3 hover:bg-wash hover:text-char focus-visible:outline focus-visible:outline-2 disabled:opacity-50"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-5"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      {!saved ? <>
+        <header className="flex flex-col items-center gap-2 pb-5 pt-1 text-center">
+          <span aria-hidden="true" className="grid size-12 place-items-center rounded-full bg-[#edf3ee] text-[#35614a]">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-6"><path d="m5 12 4.5 4.5L19 7"/></svg>
+          </span>
+          <h3 ref={titleRef} tabIndex={-1} id="order-source-heading" className="mt-1 break-keep text-xl font-bold tracking-[-0.03em] text-char focus:outline-none">입금 신고가 접수되었습니다</h3>
+          <p className="break-keep text-sm leading-relaxed text-char-2">입금 확인 후 예매가 확정됩니다.</p>
+        </header>
+        <div className="mb-3 grid gap-1 border-t border-rule pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h4 className="text-base font-semibold tracking-tight text-char">공연 소식을 어디서 접하셨나요?</h4>
+            <span className="text-xs text-char-3">선택</span>
+          </div>
+          <p className="text-xs leading-relaxed text-char-2">답변은 향후 공연 홍보에 활용됩니다.</p>
         </div>
-        <p className="text-sm text-char-2">답변은 향후 공연 홍보에 활용됩니다. (선택)</p>
-      </div>
+      </> : <header className="mb-4 grid gap-1">
+        <h3 ref={titleRef} tabIndex={-1} id="order-source-heading" className="text-base font-bold tracking-tight text-char focus:outline-none">공연 소식을 어디서 접하셨나요?</h3>
+        <p className="text-xs text-char-2">답변을 수정할 수 있습니다.</p>
+      </header>}
       <div className="grid gap-2">
         {SURVEY_CHOICES.map(choice => (
           <div key={choice.code} className="grid gap-2">
@@ -93,7 +105,7 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
               if (choice.code === "OTHER") { setView("other"); return; }
               void save({code:choice.code});
             }}>
-              <SourceIcon code={choice.code}/>
+              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-wash transition-colors group-hover:bg-paper"><SourceIcon code={choice.code}/></span>
               <span className="grid min-w-0 gap-0.5"><span className="text-sm font-semibold text-char">{choice.label}</span>{choice.detail && <span className="text-xs text-char-3">{choice.detail}</span>}</span>
             </button>
             {choice.code==="OTHER" && view==="other" && <form className="grid gap-2 rounded bg-wash p-3" onSubmit={event=>{event.preventDefault();if(detail.trim())void save({code:"OTHER",detail:detail.trim()});}}>
@@ -107,10 +119,12 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {busy && <p role="status" className="text-xs text-char-3">답변 저장 중…</p>}
-      <div className="mt-4 flex flex-wrap justify-center gap-x-3">
+      <div className="mt-2 flex justify-center">
         <button type="button" className={linkClass} disabled={busy} onClick={()=>void save({code:"UNKNOWN"})}>잘 기억나지 않아요</button>
-        <button type="button" className={linkClass} disabled={busy} onClick={dismiss}>{saved?"수정 취소":"건너뛰기"}</button>
       </div>
+      <footer className="mt-2 border-t border-rule pt-4">
+        <button type="button" disabled={busy} onClick={dismiss} className="flex min-h-12 w-full items-center justify-center rounded-md bg-btn px-4 text-sm font-semibold text-white transition-colors hover:bg-btn-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">{saved?"수정 취소":"확인"}</button>
+      </footer>
     </dialog>
   </>;
 }
