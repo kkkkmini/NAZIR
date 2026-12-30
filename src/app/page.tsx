@@ -1,3 +1,4 @@
+import { PromotionNotice } from "@/components/landing/promotion-notice";
 import { DemoNumbers } from "@/components/landing/demo-numbers";
 import Image from "next/image";
 import type { Metadata } from "next";
@@ -111,6 +112,7 @@ export default function Home() {
           <div className="grid gap-3 border-b border-rule pb-3">
             <h2 className="text-xl font-bold tracking-tight text-char sm:text-2xl">티켓 예매</h2>
             <div className="text-lg font-bold tabular-nums text-char sm:text-2xl"><Suspense fallback={null}><LandingPrice /></Suspense></div>
+            <PromotionNotice />
           </div>
           <p className="mt-3 text-sm text-char-2"><strong className="text-char">{nazir.period}</strong><span className="mx-2 text-char-3">|</span>{nazir.venue}</p>
           <p className="mt-1 text-xs text-char-3">{nazir.runningTime} · {nazir.ageRating}</p>
