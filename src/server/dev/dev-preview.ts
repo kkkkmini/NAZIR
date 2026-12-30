@@ -8,6 +8,8 @@ import { getRuntimeConfig } from "@/server/config/server-config";
  * 반드시 요청 시점(connection() 이후)에 호출해 빌드 시점 환경값이 굳지 않게 한다.
  */
 export function devPreviewEnabled(): boolean {
+  // Deployed staging must use seeded DB, not local UI-only fixtures.
+  if(process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="staging/phase1")return false;
   const env = getRuntimeConfig().runtimeEnv;
   return env === "local" || env === "test";
 }
