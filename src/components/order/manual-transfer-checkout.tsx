@@ -227,8 +227,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
     <div className="grid min-w-0 gap-4 md:order-1">
     <fieldset className="grid gap-4" disabled={busy}>
       <div className="grid gap-1 text-sm leading-relaxed text-char-2">
-        <strong>예매자 정보를 정확하게 입력해 주세요.</strong>
-        <p>이름과 연락처는 별도로 인증하지 않습니다. 예매 안내를 받을 연락처와 실제 송금할 입금자명을 입력해 주세요.</p>
+        <p>이름과 연락처는 별도로 인증하지 않습니다.</p>
       </div>
       <div className="grid gap-1">
         <label htmlFor="transfer-name">예매자 이름</label>
@@ -246,10 +245,12 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <input id="transfer-payer" className={input} required maxLength={100} value={draft.payer} aria-invalid={Boolean(errors.payer)} aria-describedby={errors.payer ? "transfer-payer-error" : undefined} onChange={event => update({ payer: event.target.value })} />
         {errors.payer && <p id="transfer-payer-error" role="alert">{errors.payer}</p>}
       </div>}
-      <label className="flex items-start gap-3 py-2 text-sm leading-relaxed text-char">
-        <input id="contact-confirmed" type="checkbox" required checked={contactConfirmed} className="mt-0.5 size-4 shrink-0 accent-char" onChange={event=>setContactConfirmed(event.target.checked)}/>
-        <span>예매자 정보와 입금자명을 확인했습니다.</span>
-      </label>
+      <section className="grid gap-3 rounded-lg bg-wash p-4">
+        <h3 className="flex items-center gap-2 text-sm font-bold"><svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3h.01"/></svg>입력하신 정보를 확인해 주세요</h3>
+        <p className="text-xs leading-relaxed text-char-2">연락처가 잘못되면 티켓 및 공연 안내를 받지 못할 수 있습니다.</p>
+        <dl className="grid gap-2 border-y border-rule py-3 text-sm">{[["예매자",draft.name],["휴대전화",draft.phone],["입금자명",draft.different?draft.payer:draft.name]].map(([label,value])=><div key={label} className="flex justify-between gap-3"><dt className="text-char-2">{label}</dt><dd className="break-all text-right font-semibold">{value.trim()||"미입력"}</dd></div>)}</dl>
+        <label className="flex min-h-10 items-center gap-3 text-sm font-medium"><input id="contact-confirmed" type="checkbox" required checked={contactConfirmed} className="peer sr-only" onChange={event=>setContactConfirmed(event.target.checked)}/><span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full border border-neutral-400 peer-checked:border-char peer-checked:bg-char peer-checked:text-white text-transparent peer-focus-visible:ring-2"><svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 12 4 4 8-8"/></svg></span>위 정보가 모두 정확합니다.</label>
+      </section>
     </fieldset>
     <section className="grid gap-4 border-t border-rule pt-5">
       <h2 className="text-lg font-bold">할인 혜택</h2>
@@ -264,7 +265,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
             <div className="grid shrink-0 gap-3 px-5 pt-5 pb-3">
             <div className="mx-auto h-1 w-8 rounded-full bg-rule sm:hidden" aria-hidden/>
             <div className="flex items-center justify-between"><h2 id="discount-title" className="text-xl font-bold">할인 혜택</h2><button type="button" aria-label="닫기" className="size-10 text-2xl" onClick={()=>setDiscountOpen(false)}>×</button></div>
-            <p className="text-xs text-char-2">티켓 {selection.seats.length}매 · 1인 {formatWon(SPECIAL_PRICE)} · 중복 할인 불가<br/>본인 및 동반 2인 (최대 3매)</p></div>
+            <div className="grid gap-2 rounded-lg bg-wash p-3"><div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">할인 티켓 · 1인</span><div className="grid text-right"><span className="text-xs text-char-3 line-through">{formatWon(REGULAR_PRICE)}</span><strong className="text-xl tabular-nums">{formatWon(SPECIAL_PRICE)}</strong></div></div><p className="border-t border-rule pt-2 text-xs text-char-2">본인 및 동반 2인 (최대 3매) · 중복 할인 불가</p></div><p className="text-sm font-medium">해당하는 할인 혜택을 선택해 주세요.</p></div>
             <div className="grid min-h-0 divide-y divide-rule overflow-y-scroll overscroll-contain px-5 py-2 [scrollbar-width:thin] [scrollbar-color:#a3a3a3_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-400">
             {SPECIAL_DISCOUNTS.map(k => <div key={k} className={`grid gap-2 px-2 py-3 ${pendingDiscount===k?"bg-wash":"bg-paper"}`}>
               <button type="button" aria-pressed={pendingDiscount===k} className="grid gap-1 text-left" onClick={()=>{setPendingDiscount(k);}}>
@@ -274,9 +275,10 @@ function TransferContact({ sessionId }: { sessionId: string }) {
               {k==="PARTNER_CHURCH" && <details className="text-xs text-char-2"><summary className="cursor-pointer underline underline-offset-4">협력 교회 명단 보기</summary><ul className="mt-2 grid gap-1">{PARTNER_CHURCHES.map(c=><li key={c}>{c}</li>)}</ul></details>}
               {pendingDiscount===k && (k==="NAZIR_FAMILY" ? <div className="grid gap-2 border-t border-rule pt-3 text-sm"><label htmlFor="discount-family-name" className="font-medium">나지르 팀원 성명 (필수)</label><input id="discount-family-name" className={input} maxLength={100} value={pendingFamilyMemberName} placeholder="배우 또는 스태프 성명" onChange={event=>setPendingFamilyMemberName(event.target.value)}/><p className="text-xs leading-relaxed text-char-2">가족인 나지르 팀원(배우 또는 스태프)의 성명을 입력해 주세요. 할인 대상 확인을 위해 운영팀이 확인합니다.</p></div> : <div className="grid gap-2 border-t border-rule pt-3 text-xs leading-relaxed"><p>현장 증빙: {DISCOUNT_INFO[k].evidence}</p><p className="text-char-2">티켓 수령 시 할인 대상자 본인의 증빙 자료를 반드시 지참해 주세요.</p></div>)}
             </div>)}
+            <button type="button" aria-pressed={!pendingDiscount} className="flex min-h-12 items-center justify-between px-2 text-sm" onClick={()=>setPendingDiscount(null)}>할인 적용 안 함<span aria-hidden>{!pendingDiscount?"●":"○"}</span></button>
             </div><div className="grid shrink-0 gap-3 border-t border-rule bg-paper px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              <div className="flex items-center justify-between gap-2"><span className="text-sm">할인 적용 후 금액</span><div className="grid text-right">{pendingDiscount && <span className="text-xs text-char-3 line-through">{formatWon(quote.regularTotal)}</span>}<strong className="text-xl tabular-nums">{formatWon(selection.seats.length*(pendingDiscount?SPECIAL_PRICE:REGULAR_PRICE))}</strong></div></div>
-              <button type="button" className={button} disabled={!pendingDiscount || (pendingDiscount==="NAZIR_FAMILY" && !validFamilyMemberName(pendingFamilyMemberName))} onClick={()=>{setDiscount(pendingDiscount);setFamilyMemberName(pendingDiscount==="NAZIR_FAMILY"?pendingFamilyMemberName.trim():"");setDiscountOpen(false);}}>{pendingDiscount?`${formatWon(selection.seats.length*(REGULAR_PRICE-SPECIAL_PRICE))} 할인 적용`:"할인 혜택 선택"}</button>
+              <div className="flex items-center justify-between gap-2"><span className="text-sm">최종 결제 금액</span><div className="grid text-right">{pendingDiscount && <span className="text-xs text-char-3 line-through">{formatWon(quote.regularTotal)}</span>}<strong className="text-xl tabular-nums">{formatWon(selection.seats.length*(pendingDiscount?SPECIAL_PRICE:REGULAR_PRICE))}</strong></div></div>
+              <button type="button" className={button} disabled={pendingDiscount==="NAZIR_FAMILY" && !validFamilyMemberName(pendingFamilyMemberName)} onClick={()=>{setDiscount(pendingDiscount);setFamilyMemberName(pendingDiscount==="NAZIR_FAMILY"?pendingFamilyMemberName.trim():"");setDiscountOpen(false);}}>{pendingDiscount?`${formatWon(selection.seats.length*(REGULAR_PRICE-SPECIAL_PRICE))} 할인 적용`:"할인 없이 예매하기"}</button>
             </div>
           </div>
         </dialog>
