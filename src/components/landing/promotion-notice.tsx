@@ -17,15 +17,18 @@ const key = "nazir-promotion-hidden-v1";
 const today = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 export function PromotionNotice() {
  const dialog = useRef<HTMLDialogElement>(null);
+ const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+ const heading = useRef<HTMLHeadingElement>(null);
+ function show() { if (!dialog.current?.open) { dialog.current?.showModal(); heading.current?.focus({preventScroll:true}); } }
  const [expanded,setExpanded] = useState(false);
  const [hide,setHide] = useState(false);
- function open() { setExpanded(false); setHide(false); if (!dialog.current?.open) dialog.current?.showModal(); }
+ function open() { if(timer.current !== null) clearTimeout(timer.current); setExpanded(false); setHide(false); show(); }
  function close() { if(hide) { try { localStorage.setItem(key,today()); } catch {} } dialog.current?.close(); }
- useEffect(() => { let suppressed=false; try { suppressed=localStorage.getItem(key)===today(); } catch {} if(!suppressed && !dialog.current?.open) dialog.current?.showModal(); },[]);
+ useEffect(() => { let suppressed=false; try { suppressed=localStorage.getItem(key)===today(); } catch {} if(!suppressed) timer.current=setTimeout(show,5000); return ()=>{if(timer.current !== null) clearTimeout(timer.current);}; },[]);
  return <>
  <button type="button" onClick={open} className="w-fit text-xs font-medium text-char-2 underline underline-offset-4">할인 혜택 보기</button>
  <dialog ref={dialog} aria-labelledby="promotion-title" onCancel={e=>{e.preventDefault();close();}} className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[340px] max-h-[80dvh] overflow-y-auto rounded-xl bg-white p-4 text-[#222] shadow-xl backdrop:bg-black/55">
- <div className="flex items-center justify-between"><h2 id="promotion-title" className="text-sm font-semibold">예매 할인 안내</h2><button type="button" aria-label="닫기" onClick={close} className="min-h-8 min-w-8 text-xl text-neutral-500">×</button></div>
+ <div className="flex items-center justify-between"><h2 ref={heading} tabIndex={-1} id="promotion-title" className="text-sm font-semibold outline-none">예매 할인 안내</h2><button type="button" aria-label="닫기" onClick={close} className="min-h-8 min-w-8 text-xl text-neutral-500">×</button></div>
  <div className="my-4 flex items-center justify-around text-center"><div><p className="text-xs text-neutral-500">일반 예매</p><p className="mt-1 text-lg font-semibold text-neutral-500">40,000원</p></div><span aria-hidden className="text-neutral-400">→</span><div><p className="text-xs font-medium">할인 예매</p><p className="mt-1 text-2xl font-bold">25,000원</p></div></div>
  <p className="mb-3 text-center text-xs text-neutral-600">4매 이상 또는 할인 대상에 해당하는 경우</p>
  <button type="button" aria-expanded={expanded} aria-controls="promotion-details" onClick={()=>setExpanded(!expanded)} className="flex w-full items-center justify-between border-t border-neutral-200 py-3 text-sm font-medium">할인 혜택 자세히 보기<span aria-hidden>{expanded?"⌃":"⌄"}</span></button>
