@@ -27,3 +27,9 @@ export const luminaArtHall: VenueContent = {
   formerNames: ["시온아트홀"],
   seatGuideReference: "docs/design/reference/lumina-art-hall-seat-guide.jpg",
 };
+
+// 공연장 안내와 발송용 문자에서 동일한 주차 문구를 사용한다.
+export const venueParking = "한국방송통신대학교 유료 주차장 이용이 가능하나, 주차 공간이 한정되어 있어 대중교통 이용을 권장합니다.";
+export const venueTransit = "지하철 4호선 혜화역 1번 출구";
+export const venueDirectionsUrl = "https://nazirticket.com/#directions";
+export const venueMapQuery = encodeURIComponent(luminaArtHall.name + " " + luminaArtHall.address);
