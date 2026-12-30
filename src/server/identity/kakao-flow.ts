@@ -80,7 +80,7 @@ export async function handleKakaoCallback(request:Request,deps:KakaoFlowDeps):Pr
  }
  const outcome=stagingQaAllowed(process.env)
    ? (query.getAll("code").length===1&&query.get("code")==="synthetic-staging"
-     ? {kind:"ACCOUNT_AUTHENTICATED" as const,provider:"KAKAO" as const,appId:"999999999",userId:(BigInt("0x"+sha256Hex(binding).slice(0,15))+1n).toString()}
+     ? {kind:"ACCOUNT_AUTHENTICATED" as const,provider:"KAKAO" as const,appId:"999999999",userId:(BigInt("0x"+sha256Hex(binding).slice(0,15))+BigInt(1)).toString()}
      : (()=>{throw denied();})())
    : await exchangeKakaoAccount(config,state,query,deps.fetcher);
  const id=claimed.id;
