@@ -1,3 +1,5 @@
+import { stagingAutoLoginAllowed } from "@/server/config/staging-auto-login";
+import { StagingCustomerLogin } from "@/components/identity/staging-login";
 import { CustomerLoading } from "@/components/site/customer-loading";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
@@ -75,6 +77,7 @@ async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking
   }
 
   if (map.kind === "identity-required") {
+    if (stagingAutoLoginAllowed(process.env)) return <StagingCustomerLogin purpose="BOOKING" />;
     const body =
       map.reason === "lookup-only"
         ? "예매 확인용 본인인증으로는 좌석을 선택할 수 없습니다. 예매용 본인인증을 진행해 주세요."
@@ -107,6 +110,7 @@ async function SeatsLoader({ searchParams }: { searchParams: PageProps<"/booking
         </Panel>
       );
     }
+    if (map.identity !== "verified" && stagingAutoLoginAllowed(process.env)) return <StagingCustomerLogin purpose="BOOKING" />;
     return (
       <div className="flex flex-col gap-6 md:gap-9">
         {map.testData && <DevNote>{manualTransferDevEnabled(process.env)?"테스트 환경입니다. 가상 입금으로 예매를 검수하며 실제 송금하지 마세요.":"테스트 환경입니다. 테스트 DB의 좌석으로 실제 주문 절차를 진행하며, 결제는 테스트 결제만 가능합니다."}</DevNote>}

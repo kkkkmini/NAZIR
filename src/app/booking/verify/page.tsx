@@ -1,3 +1,5 @@
+import { stagingAutoLoginAllowed } from "@/server/config/staging-auto-login";
+import { StagingCustomerLogin } from "@/components/identity/staging-login";
 import { CustomerLoading } from "@/components/site/customer-loading";
 import {manualTransferDevEnabled} from "@/server/booking/manual-transfer-customer";
 import type { Metadata } from "next";
@@ -35,6 +37,7 @@ export default function VerifyPage() {
 
 async function VerifyLoader() {
   const [mode, sessions] = await Promise.all([getIdentityStartMode(), getBookingSessions()]);
+  if (mode === "live" && stagingAutoLoginAllowed(process.env)) return <StagingCustomerLogin purpose="BOOKING" fromVerify />;
   return (
     <div className="flex flex-col gap-6 md:gap-9">
       {mode === "dev-preview" && <DevNote>개발용 미리보기입니다. 실제 본인인증을 하지 않으며 예매 인증 세션도 발급되지 않습니다.</DevNote>}
