@@ -289,27 +289,35 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         <div className="flex items-center justify-between border-t border-rule pt-3 font-bold"><span>최종 입금 금액</span><div className="grid text-right">{quote.discountAmount>0 && <span className="text-xs font-normal text-char-3 line-through">{formatWon(quote.regularTotal)}</span>}<strong className="text-xl tabular-nums">{formatWon(total)}</strong></div></div>
       </div>
     </section>
-    <fieldset className="grid gap-3 border-t border-rule pt-4" disabled={busy}>
-      <legend className="text-sm font-bold text-char">예매 전 필수 확인</legend>
-      <p className="text-sm font-semibold text-char">{NAZIR_AGE_RATING}</p>
+    <fieldset className="grid gap-4" disabled={busy}>
+      <legend className="mb-3 text-lg font-bold text-char">예매 전 확인해 주세요</legend>
+      <div className="grid gap-1 rounded-md bg-wash p-3 text-sm"><strong>{NAZIR_AGE_RATING}</strong><span className="text-xs text-char-2">8세 미만 입장 불가</span></div>
+      <label className="flex min-h-11 items-center gap-3 border-b border-rule pb-3 font-semibold">
+        <input type="checkbox" checked={POLICY_ACKNOWLEDGEMENTS.every(({key})=>accepted[key])} onChange={event=>{const checked=event.target.checked;setAccepted(previous=>({...previous,...Object.fromEntries(POLICY_ACKNOWLEDGEMENTS.map(({key})=>[key,checked]))}));}} className="size-5 shrink-0 appearance-none rounded-full border border-char-3 checked:border-char checked:bg-char checked:after:block checked:after:text-center checked:after:text-xs checked:after:leading-[18px] checked:after:text-white checked:after:content-['✓'] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"/>
+        필수 항목 전체 동의
+      </label>
       {POLICY_ACKNOWLEDGEMENTS.map(({ key, label }) => <div key={key} className="grid gap-1">
-        <label className="flex items-start gap-3 text-sm leading-relaxed">
-          <input id={`policy-${key}`} type="checkbox" required checked={accepted[key]} className="mt-0.5 size-5 shrink-0 accent-char" onChange={event => setAccepted(previous => ({ ...previous, [key]: event.target.checked }))}/>
-          <span>{label}</span>
-        </label>
-        {key === "terms" && <div className="flex flex-wrap gap-3 pl-8 text-xs text-char-2">
-          <Link href="/terms" target="_blank" rel="noopener noreferrer" className="underline">이용약관</Link>
-          <Link href="/refund-policy" target="_blank" rel="noopener noreferrer" className="underline">취소·환불 규정</Link>
-        </div>}
-        {key === "privacy" && <div className="grid gap-1 pl-8 text-xs leading-relaxed text-char-2">
-          <p>목적: 예매, 입금 확인, 티켓 발급 및 고객 지원. 항목: 카카오 계정 식별정보, 이름, 휴대전화 번호, 입금자명 및 주문 정보. 공연 종료 후 30일까지 보유(법정 보존 대상 제외). 동의 거부 시 예매할 수 없습니다.</p>
-          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">개인정보처리방침</Link>
-        </div>}
-        {key === "guardian" && <p className="pl-8 text-xs text-char-2">만 14세 미만 관객은 법정대리인이 본인의 계정과 연락처로 예매해 주세요.</p>}
+        <div className="flex items-center gap-2">
+          <label className="flex min-h-10 flex-1 items-center gap-3 text-sm leading-relaxed">
+            <input id={`policy-${key}`} type="checkbox" required checked={accepted[key]} className="size-5 shrink-0 appearance-none rounded-sm text-char-3 after:block after:text-center after:content-['✓'] after:text-lg after:leading-5 checked:text-char focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" onChange={event => setAccepted(previous => ({ ...previous, [key]: event.target.checked }))}/>
+            <span>{key==="terms"?"이용약관 및 취소·환불 규정 동의":key==="privacy"?"개인정보 수집·이용 동의":key==="guardian"?"만 14세 이상 또는 보호자 대리예매 확인":label}</span>
+          </label>
+        </div>
+        <details className="pl-8 text-xs leading-relaxed text-char-2">
+          <summary className="cursor-pointer underline underline-offset-4">상세 내용</summary>
+          <div className="mt-2 grid gap-2">
+          {key === "terms" && <><Link href="/terms" target="_blank" rel="noopener noreferrer" className="underline">이용약관</Link><Link href="/refund-policy" target="_blank" rel="noopener noreferrer" className="underline">취소·환불 규정</Link></>}
+          {key === "privacy" && <><p>목적: 예매, 입금 확인, 티켓 발급 및 고객 지원. 항목: 카카오 계정 식별정보, 이름, 휴대전화 번호, 입금자명 및 주문 정보. 공연 종료 후 30일까지 보유(법정 보존 대상 제외). 동의 거부 시 예매할 수 없습니다.</p><Link href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">개인정보처리방침</Link></>}
+          {key === "guardian" && <p>만 14세 미만 관객은 법정대리인이 본인의 계정과 연락처로 예매해 주세요.</p>}
+          </div>
+        </details>
       </div>)}
     </fieldset>
-    <p className="flex items-center gap-2 text-sm leading-relaxed text-char-2"><svg aria-hidden viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>예매 후 10분 이내에 입금해 주세요.</p>
-    <p className="text-sm font-semibold leading-relaxed text-red-700">{DEPOSIT_REPORT_REQUIRED_TEXT}</p>
+    <section className="grid gap-3 border-t border-rule pt-4 text-sm text-char-2">
+      <h3 className="font-semibold text-char">입금 안내</h3>
+      <div className="flex items-center gap-3"><svg aria-hidden viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><p>예매 후 <strong className="text-char">10분 이내</strong>에 입금해 주세요.</p></div>
+      <div className="flex items-start gap-3"><svg aria-hidden viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><div className="grid gap-1"><p>입금 후 <strong className="text-char">입금완료 신고</strong>를 해주세요.</p><p className="text-xs">신고 후 운영팀이 입금 내역을 확인합니다.</p></div></div>
+    </section>
     {notice && <p role="alert">{notice}</p>}
     {recovery === "login" ? <Link className={button} href="/booking/verify">카카오 로그인 다시 하기</Link> : <button className={button} disabled={busy || !readyToSubmit || recovery === "seats"}>{busy ? "주문 생성 중…" : `${formatWon(total)} · 입금 안내 보기`}</button>}
     {notice && <Link className="underline" href="/orders">내 예매에서 주문 확인</Link>}
