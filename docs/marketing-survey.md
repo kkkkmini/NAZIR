@@ -1,0 +1,7 @@
+# Optional order source survey
+- Deposit report success popup is always shown only after successful authenticated report response. No modal appears merely because an old order is already reported.
+- Optional survey storage is separately disabled by default. Only enable both NAZIR_SURVEY_ENABLED and NEXT_PUBLIC_NAZIR_SURVEY_ENABLED after operator confirms processor arrangements, actual overseas support locations, backup deletion, and final disclosure. Do not enable Phase 1 attribution as part of this release.
+- Separate affirmative collection and overseas consent, age 14+ affirmation. Answer is tied to a single order; no survey is required to finish booking. UNKNOWN is an explicitly unknown answer; missing row is unanswered/unknown, never inferred.
+- Server authenticates existing Kakao booking session and ownership, verifies CSRF, validates code/length and refuses non-reported or canceled orders. Upsert one row, separate transaction from payment. Withdrawal deletes only survey row; the daily marketing retention job purges expired rows. No survey data is sent to Sheets or GA4.
+- Do not put names, phone numbers or religious beliefs in free text. Organization is a distribution channel, not inferred religious affiliation. Report only aggregate marketing data.
+- Test the additive migration on isolated database, then deploy before enabling. Keep table and disable switches on rollback.

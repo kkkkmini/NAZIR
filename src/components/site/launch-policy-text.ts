@@ -1,3 +1,4 @@
+import { SURVEY_NOTICE, SURVEY_TRANSFER_NOTICE } from "@/shared/order-source-survey";
 import { MARKETING_NOTICE, MARKETING_TRANSFER_NOTICE } from "@/shared/marketing";
 import { REFUND_PROCESSING_TEXT, RETENTION_DAYS_AFTER_FINAL_PERFORMANCE } from "@/shared/launch-policy";
 import type { PolicySection } from "./review-policy-page";
@@ -29,5 +30,6 @@ export const privacySections: readonly PolicySection[] = [
   {title:"6. 이용자의 권리", paragraphs:["이용자 또는 적법한 대리인은 관련 법령에 따라 개인정보 열람, 정정·삭제, 처리정지 및 동의 철회를 요청할 수 있습니다. 고객 문의 안내의 공식 경로를 통해 보호책임자에게 요청할 수 있습니다. 필요한 범위에서 본인 또는 대리권을 확인하며, 법령상 보존 의무로 제한되는 경우 그 사유를 안내합니다."]},
   {title:"7. 안전성 확보 및 쿠키", paragraphs:["예매·입금·환불 업무에 대한 관리자 접근을 제한하고 이름·전화번호·입금자명, 가족 할인 관계자 이름 및 환불 계좌를 암호화하는 구조를 사용합니다. Google Sheets 비상 명단과 현장 출력물 등 별도 저장본도 접근을 제한하고 파기해야 합니다.", "계정 로그인, 예매 내역 접근, 요청 보호를 위해 필요한 쿠키를 사용하며, 브라우저 세션 저장소에는 입력 중인 예매 정보 등이 일시적으로 저장될 수 있습니다. 쿠키 등을 삭제하거나 차단하면 로그인 또는 예매 기능이 제한될 수 있습니다."]},
   {title:"선택적 방문·홍보 성과 분석", paragraphs:[MARKETING_NOTICE, MARKETING_TRANSFER_NOTICE, "분석 정보는 별도 동의 후에만 수집하며 보안용 쿠키와 구별합니다. 아래 분석 설정에서 거부 또는 철회할 수 있으며, 철회 시 해당 브라우저의 분석 식별값과 연결된 방문 및 예매 분석 기록을 삭제합니다. 실제 예매·결제 기록은 삭제하지 않습니다. Google Analytics로의 정보 전송은 현재 하지 않습니다."]},
+  {title:"선택적 홍보 경로 설문", paragraphs:[SURVEY_NOTICE, SURVEY_TRANSFER_NOTICE, "설문 저장 기능은 국외 처리 고지 확인 후 활성화합니다. 미응답은 미확인으로 처리하며 예매·입금에 영향을 주지 않습니다. 기관 홍보 경로는 개인의 종교적 신념을 의미하지 않습니다."]},
   {title:"8. 보호책임자 및 변경", paragraphs:["개인정보 보호책임자: 정은수. 문의 이메일과 공식 고객 문의 경로는 제작진 협의 후 확정합니다. 처리방침 변경 시 변경 사항 및 시행일을 안내합니다. 개인정보 침해·분쟁에 대해서는 개인정보침해신고센터 또는 개인정보분쟁조정위원회에도 상담할 수 있습니다."]},
 ];

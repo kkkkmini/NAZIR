@@ -59,7 +59,7 @@ export const TABLES = [
   "pii_erasure_logs",
   "outbox_attempt_logs",
   "operational_alerts", "internal_job_runs", "operational_alert_deliveries", "pg_reconciliation_runs",
-  "marketing_visitors", "marketing_visits", "marketing_order_attributions",
+  "marketing_visitors", "marketing_visits", "marketing_order_attributions", "marketing_order_surveys",
 ] as const;
 
 // ───────────────────────── MIG-02: partial unique indexes ─────────────────────────
@@ -210,6 +210,9 @@ const vocab = (table: string, column: string, values: readonly string[], suffix 
 });
 
 export const CHECKS: CheckSpec[] = [
+  {table:"marketing_order_surveys",name:"marketing_order_surveys_source_ck",columns:["source_code"],vocab:["REFERRAL","ORGANIZATION","SOCIAL","SEARCH","OTHER","UNKNOWN"]},
+  {table:"marketing_order_surveys",name:"marketing_order_surveys_detail_ck",columns:["source_code","detail"]},
+  {table:"marketing_order_surveys",name:"marketing_order_surveys_expiry_ck",columns:["expires_at","created_at"]},
   {table:"marketing_visitors",name:"marketing_visitors_expiry_ck",columns:["expires_at","consented_at"]},
   {table:"marketing_visits",name:"marketing_visits_time_ck",columns:["last_seen_at","created_at"]},
   { table: "session_seats", name: "session_seats_reserve_release_requires_blocked", columns: ["reserve_release_eligible", "status"] },

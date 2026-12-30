@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SURVEY_NOTICE, SURVEY_TRANSFER_NOTICE } from "@/shared/order-source-survey";
 
 export const SURVEY_CHOICES = [
   { code: "REFERRAL", label: "지인 추천", detail: "친구, 가족, 배우·제작진" },
@@ -24,12 +25,15 @@ function SourceIcon({code}: {code: Exclude<SurveyCode, "UNKNOWN">}) {
   </svg>;
 }
 
-export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) => Promise<void> }) {
+export function OrderSourceSurvey({ onSave, onDismiss, onWithdraw, enabled = true, requireConsent = false }: { onSave: (answer: SurveyAnswer) => Promise<void>; onDismiss?: () => void; onWithdraw?: () => Promise<void>; enabled?: boolean; requireConsent?: boolean }) {
   const [saved, setSaved] = useState<SurveyAnswer | null>(null);
   const [view, setView] = useState<"question" | "other" | "done" | "skipped">("question");
   const [detail, setDetail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [analytics, setAnalytics] = useState(false);
+  const [overseas, setOverseas] = useState(false);
+  const consented = !requireConsent || (analytics && overseas);
   const saving = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -50,10 +54,11 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
     if (saving.current) return;
     setError("");
     setView(saved ? "done" : "skipped");
+    onDismiss?.();
   }
 
   async function save(answer: SurveyAnswer) {
-    if (saving.current) return;
+    if (saving.current || !consented || !enabled) return;
     saving.current = true;
     setBusy(true);
     setError("");
@@ -61,12 +66,21 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
       await onSave(answer);
       setSaved(answer);
       setView("done");
+      onDismiss?.();
     } catch {
       setError("답변을 저장하지 못했습니다. 다시 시도해 주세요.");
     } finally {
       setBusy(false);
       saving.current = false;
     }
+  }
+  async function withdraw() {
+    if (saving.current || !onWithdraw) return;
+    saving.current = true;
+    setBusy(true);
+    try { await onWithdraw(); setSaved(null); setView("skipped"); setAnalytics(false); setOverseas(false); }
+    catch { setError("삭제하지 못했습니다. 다시 시도해 주세요."); setView("question"); }
+    finally { setBusy(false); saving.current = false; }
   }
   const label = saved?.code === "UNKNOWN" ? "잘 기억나지 않아요" : SURVEY_CHOICES.find(c => c.code === saved?.code)?.label;
   return <>
@@ -75,6 +89,7 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
       <span role="status" className="font-semibold text-char">응답 완료</span>
       <span className="min-w-0 flex-1 break-words text-char-2">{label}{saved.detail ? " · "+saved.detail : ""}</span>
       <button type="button" className={linkClass+" ml-auto"} onClick={() => {setError("");setView("question");}}>수정</button>
+      {onWithdraw && <button type="button" disabled={busy} className={linkClass} onClick={()=>void withdraw()}>응답 삭제</button>}
     </section>}
     <dialog ref={dialogRef} aria-labelledby="order-source-heading" onCancel={event=>{event.preventDefault();dismiss();}} className="theme-a fixed inset-x-0 bottom-0 top-auto m-0 max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border-0 bg-paper px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-char shadow-xl backdrop:bg-black/45 md:inset-0 md:m-auto md:max-h-[92dvh] md:w-[460px] md:max-w-[calc(100%_-_2rem)] md:rounded-2xl md:p-6">
       <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 rounded-full bg-rule md:hidden"/>
@@ -86,21 +101,27 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
           <h3 ref={titleRef} tabIndex={-1} id="order-source-heading" className="mt-1 break-keep text-xl font-bold tracking-[-0.03em] text-char focus:outline-none">입금 신고가 접수되었습니다</h3>
           <p className="break-keep text-sm leading-relaxed text-char-2">입금 확인 후 예매가 확정됩니다.</p>
         </header>
-        <div className="mb-3 grid gap-1 border-t border-rule pt-4">
+        {enabled && <div className="mb-3 grid gap-1 border-t border-rule pt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h4 className="text-base font-semibold tracking-tight text-char">공연 소식을 어디서 접하셨나요?</h4>
             <span className="text-xs text-char-3">선택</span>
           </div>
           <p className="text-xs leading-relaxed text-char-2">답변은 향후 공연 홍보에 활용됩니다.</p>
-        </div>
+        </div>}
       </> : <header className="mb-4 grid gap-1">
         <h3 ref={titleRef} tabIndex={-1} id="order-source-heading" className="text-base font-bold tracking-tight text-char focus:outline-none">공연 소식을 어디서 접하셨나요?</h3>
         <p className="text-xs text-char-2">답변을 수정할 수 있습니다.</p>
       </header>}
+      {enabled && <>
+      {requireConsent && !saved && <div className="mb-3 grid gap-2 text-xs text-char-2">
+        <details open><summary className="cursor-pointer underline underline-offset-2">설문 개인정보 안내</summary><p className="mt-2 leading-relaxed">{SURVEY_NOTICE}</p><p className="mt-2 leading-relaxed">{SURVEY_TRANSFER_NOTICE}</p></details>
+        <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-char" checked={analytics} onChange={e=>setAnalytics(e.target.checked)}/> 만 14세 이상이며 설문 정보 수집·이용에 동의합니다 (선택)</label>
+        <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-char" checked={overseas} onChange={e=>setOverseas(e.target.checked)}/> 설문 정보 국외 처리에 동의합니다 (선택)</label>
+      </div>}
       <div className="grid gap-2">
         {SURVEY_CHOICES.map(choice => (
           <div key={choice.code} className="grid gap-2">
-            <button type="button" disabled={busy} className={choiceClass+(view==="other"&&choice.code==="OTHER"?" border-char":"")} aria-expanded={choice.code==="OTHER"?view==="other":undefined} onClick={() => {
+            <button type="button" disabled={busy||!consented} className={choiceClass+(view==="other"&&choice.code==="OTHER"?" border-char":"")} aria-expanded={choice.code==="OTHER"?view==="other":undefined} onClick={() => {
               setError("");
               if (choice.code === "OTHER") { setView("other"); return; }
               void save({code:choice.code});
@@ -120,8 +141,9 @@ export function OrderSourceSurvey({ onSave }: { onSave: (answer: SurveyAnswer) =
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {busy && <p role="status" className="text-xs text-char-3">답변 저장 중…</p>}
       <div className="mt-2 flex justify-center">
-        <button type="button" className={linkClass} disabled={busy} onClick={()=>void save({code:"UNKNOWN"})}>잘 기억나지 않아요</button>
+        <button type="button" className={linkClass} disabled={busy||!consented} onClick={()=>void save({code:"UNKNOWN"})}>잘 기억나지 않아요</button>
       </div>
+      </>}
       <footer className="mt-2 border-t border-rule pt-4">
         <button type="button" disabled={busy} onClick={dismiss} className="flex min-h-12 w-full items-center justify-center rounded-md bg-btn px-4 text-sm font-semibold text-white transition-colors hover:bg-btn-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">{saved?"수정 취소":"확인"}</button>
       </footer>

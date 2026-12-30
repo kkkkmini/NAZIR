@@ -286,6 +286,7 @@ model Order {
   payments       Payment[]            @relation("PaymentOrder")
   manualAttestation ManualPaymentAttestation?
   marketingAttribution MarketingOrderAttribution?
+  marketingSurvey MarketingOrderSurvey?
   items          OrderItem[]
   statusLogs     OrderStatusLog[]
   accessSessions OrderAccessSession[]
@@ -892,4 +893,17 @@ model MarketingOrderAttribution {
   visitor MarketingVisitor @relation(fields:[visitorId], references:[id], onDelete:Restrict, onUpdate:Restrict, map:"marketing_attributions_visitor_fk")
   @@index([visitorId], map:"marketing_attributions_visitor_idx")
   @@map("marketing_order_attributions")
+}
+
+model MarketingOrderSurvey {
+  orderId String @id @map("order_id") @db.Uuid
+  sourceCode String @map("source_code") @db.VarChar(20)
+  detail String? @db.VarChar(60)
+  consentVersion String @map("consent_version") @db.VarChar(32)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  order Order @relation(fields:[orderId], references:[id], onDelete:Restrict, onUpdate:Restrict, map:"marketing_order_surveys_order_fk")
+  @@index([expiresAt], map:"marketing_order_surveys_expiry_idx")
+  @@map("marketing_order_surveys")
 }

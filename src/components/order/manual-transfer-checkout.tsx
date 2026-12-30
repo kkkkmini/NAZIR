@@ -13,6 +13,8 @@ import { toSeatView } from "@/server/seats/seat-adapter";
 import { OrderSeatMap } from "@/components/seats/order-seat-map";
 import type { OrderView } from "@/server/booking/order-read";
 import { saveTransferRecovery, transferOrderHref } from "./transfer-links";
+import { OrderSourceSurvey } from "./order-source-survey";
+import { SURVEY_VERSION } from "@/shared/order-source-survey";
 import { formatMmSs, useServerCountdown } from "./use-server-countdown";
 import { quoteLaunchDiscount, DISCOUNT_INFO, SPECIAL_DISCOUNTS, PARTNER_CHURCHES, REGULAR_PRICE, SPECIAL_PRICE, validFamilyMemberName, type SpecialDiscount } from "@/shared/launch-discounts";
 import { LAUNCH_POLICY_VERSION, POLICY_ACKNOWLEDGEMENTS, NAZIR_AGE_RATING, DEPOSIT_REPORT_REQUIRED_TEXT, DEPOSIT_REPORT_CONFIRMATION_TEXT } from "@/shared/launch-policy";
@@ -327,6 +329,9 @@ function TransferStatus({ orderId }: { orderId: string }) {
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const submitting = useRef(false);
+  const [receiptShown, setReceiptShown] = useState(false);
+  const receiptOpen = useRef(false);
+  const surveyEnabled = process.env.NEXT_PUBLIC_NAZIR_SURVEY_ENABLED === "true";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -359,6 +364,7 @@ function TransferStatus({ orderId }: { orderId: string }) {
         setDenied(false);
         setNotice("");
         if (result.status === "PAID") {
+          if (receiptOpen.current || submitting.current) return;
           if (pathname === detailHref) router.refresh();
           else router.replace(detailHref);
           return;
@@ -403,6 +409,8 @@ function TransferStatus({ orderId }: { orderId: string }) {
         return;
       }
       await apiPost(`/manual-transfer/orders/${encodeURIComponent(orderId)}/report`, {});
+      receiptOpen.current = true;
+      setReceiptShown(true);
     } catch (error) {
       setReportNotice(message(error));
     } finally {
@@ -412,13 +420,14 @@ function TransferStatus({ orderId }: { orderId: string }) {
     }
   }
 
-  if (order?.status === "PAID") return <CustomerLoading label="예매 상세를 불러오는 중"/>;
+  if (order?.status === "PAID" && !receiptShown) return <CustomerLoading label="예매 상세를 불러오는 중"/>;
 
   return <div className="mx-auto grid w-full max-w-2xl gap-6 md:gap-8">
     {notice && <p role="alert" className="border-t border-rule pt-3 text-sm text-char-2">{notice}{order && " 아래는 마지막으로 확인한 주문 정보입니다."}</p>}
     {reportNotice && order?.transferPhase !== "REPORTED" && <p role="alert">{reportNotice}</p>}
     {notice && !denied && <button className="justify-self-start underline" onClick={() => setRefresh(value => value + 1)}>주문 상태 다시 확인</button>}
-    {order && <TransferDetails order={order} busy={busy} stale={Boolean(notice)} report={() => void report()} refresh={() => setRefresh(value => value + 1)} />}
+    {order?.status === "PAID" ? <CustomerLoading label="예매 상세를 불러오는 중"/> : order && <TransferDetails order={order} busy={busy} stale={Boolean(notice)} report={() => void report()} refresh={() => setRefresh(value => value + 1)} />}
+    {receiptShown && <OrderSourceSurvey enabled={surveyEnabled} requireConsent={surveyEnabled} onDismiss={() => { receiptOpen.current = false; setRefresh(value => value + 1); }} onSave={async answer => { await apiPost(`/manual-transfer/orders/${encodeURIComponent(orderId)}/source-survey`, { ...answer, version: SURVEY_VERSION, analytics: true, overseas: true, ageEligible: true }); }} onWithdraw={async () => { await apiPost(`/manual-transfer/orders/${encodeURIComponent(orderId)}/source-survey`, { withdraw: true }); }} />}
     {!order && !notice && <CustomerLoading label="주문 정보를 확인하는 중"/>}
     <Link className={outlineButton} href="/orders">내 예매 확인</Link>
   </div>;
