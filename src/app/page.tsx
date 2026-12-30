@@ -7,7 +7,7 @@ import { BookingCta } from "@/components/landing/booking-cta";
 import { BookingEntry, FloatingBookingEntry } from "@/components/landing/booking-entry";
 import { FixedBookingBar } from "@/components/landing/fixed-booking-bar";
 import { LandingPrice } from "@/components/landing/landing-schedule";
-import { VenueLinks } from "@/components/landing/venue-links";
+import { VenueDirections } from "@/components/landing/venue-links";
 import { ProductionStories, Letter } from "@/components/landing/production-stories";
 import { SectionTabs } from "@/components/landing/section-tabs";
 import { ShowCast, ShowCreativeTeam } from "@/components/landing/show-people";
@@ -145,11 +145,7 @@ export default function Home() {
 
         <Section id="visit" title="관람 안내">
           <div className="nz-program-guide">
-            <h3 className="text-xl font-bold">{luminaArtHall.name}</h3>
-            {luminaArtHall.address && <>
-              <p className="mt-2 text-char-2">{luminaArtHall.address}</p>
-              <VenueLinks name={luminaArtHall.name} address={luminaArtHall.address}/>
-            </>}
+            <VenueDirections />
             <details>
               <summary>관람 유의사항</summary>
               <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-char-2">

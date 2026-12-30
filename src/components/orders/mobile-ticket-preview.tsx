@@ -7,6 +7,8 @@ import { displayTickets, firstTicketIndex, mobileSeat, mobileTicketNumber } from
 import { OrderPageHeader } from "./order-page-header";
 import { drawTicket, loadTicketArtwork, ticketSchedule } from "./mobile-ticket-artwork";
 import { NAZIR_AGE_RATING } from "@/shared/launch-policy";
+import { VenueLinks } from "@/components/landing/venue-links";
+import { venueParking } from "@/content/venue";
 
 function Icon({kind}:{kind:"back"|"next"|"download"|"share"}){
   const path={back:"m15 5-7 7 7 7",next:"m9 5 7 7-7 7",download:"M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",share:"M12 15V3m-5 5 5-5 5 5M5 12v8h14v-8"}[kind];
@@ -62,6 +64,13 @@ export function MobileTicketPreview({startsAt,runtimeMinutes,venue,address,order
           <div className="flex min-w-0 gap-2.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{tickets.map((t,i)=><button key={t.seatId} ref={current===i?selectedTab:undefined} type="button" aria-current={current===i?"true":undefined} onClick={()=>pick(i)} className={"min-h-11 min-w-12 flex-1 shrink-0 border-b-2 py-2 text-sm tabular-nums "+(current===i?"border-char font-bold text-char":"border-neutral-300 text-char-3")}>{mobileSeat(t.label).code}</button>)}</div>
           <button type="button" aria-label="다음 티켓" disabled={current===tickets.length-1} onClick={()=>move(1)} className="grid min-h-11 place-items-center disabled:opacity-25"><Icon kind="next"/></button>
         </nav>}
+        <section aria-label="공연장 찾아오시는 길" className="mt-5 rounded-lg border border-rule p-4">
+          <h2 className="text-sm font-bold">찾아오시는 길</h2>
+          <p className="mt-2 text-sm font-semibold">{venue}</p>
+          <p className="mt-1 text-xs leading-relaxed text-char-2">{address}</p>
+          <VenueLinks name={venue} address={address}/>
+          <p className="mt-3 text-xs leading-relaxed text-char-2">{venueParking}</p>
+        </section>
       </>}
       {canceledCount>0&&<p className="mt-3 text-center text-xs text-char-3">취소된 티켓 {canceledCount}매는 예매 상세에서 확인할 수 있습니다.</p>}
       <Link href={detailHref} className="mx-auto flex min-h-11 w-fit items-center gap-2 text-xs font-medium text-char-2">예매 상세 보기 <span aria-hidden>›</span></Link>
