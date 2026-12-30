@@ -114,7 +114,7 @@ export function OrderSourceSurvey({ onSave, onDismiss, onWithdraw, enabled = tru
       </header>}
       {enabled && <>
       {requireConsent && !saved && <div className="mb-3 grid gap-2 text-xs text-char-2">
-        <details open><summary className="cursor-pointer underline underline-offset-2">설문 개인정보 안내</summary><p className="mt-2 leading-relaxed">{SURVEY_NOTICE}</p><p className="mt-2 leading-relaxed">{SURVEY_TRANSFER_NOTICE}</p></details>
+        <details><summary className="cursor-pointer underline underline-offset-2">설문 개인정보 안내</summary><p className="mt-2 leading-relaxed">{SURVEY_NOTICE}</p><p className="mt-2 leading-relaxed">{SURVEY_TRANSFER_NOTICE}</p></details>
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-char" checked={analytics} onChange={e=>setAnalytics(e.target.checked)}/> 만 14세 이상이며 설문 정보 수집·이용에 동의합니다 (선택)</label>
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-char" checked={overseas} onChange={e=>setOverseas(e.target.checked)}/> 설문 정보 국외 처리에 동의합니다 (선택)</label>
       </div>}
