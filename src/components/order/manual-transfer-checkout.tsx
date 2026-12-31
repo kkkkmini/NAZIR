@@ -1,4 +1,6 @@
 "use client";
+import { useContext } from "react";
+import { CountContext, count as countStep, sendCount } from "@/components/site/kpi";
 
 import { CustomerLoading } from "@/components/site/customer-loading";
 import Link from "next/link";
@@ -185,6 +187,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         sessionStorage.removeItem(draftKey(selection.key));
         sessionStorage.setItem(`nazir.transfer.payer.${result.orderId}`, JSON.stringify({ payer, at: now }));
       } catch {}
+      countStep("order");
       clearWishSeats();
       router.replace(transferOrderHref(result.orderId));
     } catch (error) {
@@ -340,6 +343,7 @@ function TransferStatus({ orderId }: { orderId: string }) {
   const submitting = useRef(false);
   const [receiptShown, setReceiptShown] = useState(false);
   const receiptOpen = useRef(false);
+  const aggregate = useContext(CountContext);
   const surveyEnabled = process.env.NEXT_PUBLIC_NAZIR_SURVEY_ENABLED === "true";
 
   useEffect(() => {
@@ -436,7 +440,8 @@ function TransferStatus({ orderId }: { orderId: string }) {
     {reportNotice && order?.transferPhase !== "REPORTED" && <p role="alert">{reportNotice}</p>}
     {notice && !denied && <button className="justify-self-start underline" onClick={() => setRefresh(value => value + 1)}>주문 상태 다시 확인</button>}
     {order?.status === "PAID" ? <CustomerLoading label="예매 상세를 불러오는 중"/> : order && <TransferDetails order={order} busy={busy} stale={Boolean(notice)} report={() => void report()} refresh={() => setRefresh(value => value + 1)} />}
-    {receiptShown && <OrderSourceSurvey enabled={surveyEnabled} requireConsent={surveyEnabled} onDismiss={() => { receiptOpen.current = false; setRefresh(value => value + 1); }} onSave={async answer => { await apiPost(`/manual-transfer/orders/${encodeURIComponent(orderId)}/source-survey`, { ...answer, version: SURVEY_VERSION, analytics: true, overseas: true, ageEligible: true }); }} onWithdraw={async () => { await apiPost(`/manual-transfer/orders/${encodeURIComponent(orderId)}/source-survey`, { withdraw: true }); }} />}
+    {receiptShown && aggregate && <OrderSourceSurvey aggregate onSave={answer=>sendCount([0,"none","none","none","none",answer.code])} onDismiss={() => {receiptOpen.current=false;setRefresh(value=>value+1);}} />}
+    {receiptShown && !aggregate && <OrderSourceSurvey enabled={surveyEnabled} requireConsent={surveyEnabled} onDismiss={() => { receiptOpen.current = false; setRefresh(value => value + 1); }} onSave={async answer => { await apiPost(`/manual-transfer/orders/${encodeURIComponent(orderId)}/source-survey`, { ...answer, version: SURVEY_VERSION, analytics: true, overseas: true, ageEligible: true }); }} onWithdraw={async () => { await apiPost(`/manual-transfer/orders/${encodeURIComponent(orderId)}/source-survey`, { withdraw: true }); }} />}
     {!order && !notice && <CustomerLoading label="주문 정보를 확인하는 중"/>}
     <Link className={outlineButton} href="/orders">내 예매 확인</Link>
   </div>;

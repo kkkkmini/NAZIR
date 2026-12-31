@@ -1,3 +1,5 @@
+import { stagingQaAllowed } from "@/server/config/manual-transfer-preview";
+import { Counter, CountProvider } from "@/components/site/kpi";
 import type { Metadata } from "next";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
@@ -14,10 +16,11 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const enabled=stagingQaAllowed(process.env);
   return (
     <html lang="ko" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
-        {children}
+        <CountProvider value={enabled}><Counter enabled={enabled}/>{children}</CountProvider>
       </body>
     </html>
   );

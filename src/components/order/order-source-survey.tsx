@@ -25,7 +25,7 @@ function SourceIcon({code}: {code: Exclude<SurveyCode, "UNKNOWN">}) {
   </svg>;
 }
 
-export function OrderSourceSurvey({ onSave, onDismiss, onWithdraw, enabled = true, requireConsent = false }: { onSave: (answer: SurveyAnswer) => Promise<void>; onDismiss?: () => void; onWithdraw?: () => Promise<void>; enabled?: boolean; requireConsent?: boolean }) {
+export function OrderSourceSurvey({ aggregate=false, onSave, onDismiss, onWithdraw, enabled = true, requireConsent = false }: { aggregate?:boolean; onSave: (answer: SurveyAnswer) => Promise<void>; onDismiss?: () => void; onWithdraw?: () => Promise<void>; enabled?: boolean; requireConsent?: boolean }) {
   const [saved, setSaved] = useState<SurveyAnswer | null>(null);
   const [view, setView] = useState<"question" | "other" | "done" | "skipped">("question");
   const [detail, setDetail] = useState("");
@@ -88,7 +88,7 @@ export function OrderSourceSurvey({ onSave, onDismiss, onWithdraw, enabled = tru
       <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-char text-xs font-bold text-white">✓</span>
       <span role="status" className="font-semibold text-char">응답 완료</span>
       <span className="min-w-0 flex-1 break-words text-char-2">{label}{saved.detail ? " · "+saved.detail : ""}</span>
-      <button type="button" className={linkClass+" ml-auto"} onClick={() => {setError("");setView("question");}}>수정</button>
+      {!aggregate && <button type="button" className={linkClass+" ml-auto"} onClick={() => {setError("");setView("question");}}>수정</button>}
       {onWithdraw && <button type="button" disabled={busy} className={linkClass} onClick={()=>void withdraw()}>응답 삭제</button>}
     </section>}
     <dialog ref={dialogRef} aria-labelledby="order-source-heading" onCancel={event=>{event.preventDefault();dismiss();}} className="theme-a fixed inset-x-0 bottom-0 top-auto m-0 max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border-0 bg-paper px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-char shadow-xl backdrop:bg-black/45 md:inset-0 md:m-auto md:max-h-[92dvh] md:w-[460px] md:max-w-[calc(100%_-_2rem)] md:rounded-2xl md:p-6">
@@ -106,7 +106,7 @@ export function OrderSourceSurvey({ onSave, onDismiss, onWithdraw, enabled = tru
             <h4 className="text-base font-semibold tracking-tight text-char">공연 소식을 어디서 접하셨나요?</h4>
             <span className="text-xs text-char-3">선택</span>
           </div>
-          <p className="text-xs leading-relaxed text-char-2">답변은 향후 공연 홍보에 활용됩니다.</p>
+          <p className="text-xs leading-relaxed text-char-2">{aggregate?"선택한 항목만 일별로 집계하며 예매와 연결하지 않습니다.":"답변은 향후 공연 홍보에 활용됩니다."}</p>
         </div>}
       </> : <header className="mb-4 grid gap-1">
         <h3 ref={titleRef} tabIndex={-1} id="order-source-heading" className="text-base font-bold tracking-tight text-char focus:outline-none">공연 소식을 어디서 접하셨나요?</h3>
@@ -123,11 +123,11 @@ export function OrderSourceSurvey({ onSave, onDismiss, onWithdraw, enabled = tru
           <div key={choice.code} className="grid gap-2">
             <button type="button" disabled={busy||!consented} className={choiceClass+(view==="other"&&choice.code==="OTHER"?" border-char":"")} aria-expanded={choice.code==="OTHER"?view==="other":undefined} onClick={() => {
               setError("");
-              if (choice.code === "OTHER") { setView("other"); return; }
+              if (!aggregate && choice.code === "OTHER") { setView("other"); return; }
               void save({code:choice.code});
             }}>
               <span className="grid size-8 shrink-0 place-items-center rounded-md bg-wash transition-colors group-hover:bg-paper"><SourceIcon code={choice.code}/></span>
-              <span className="grid min-w-0 gap-0.5"><span className="text-sm font-semibold text-char">{choice.label}</span>{choice.detail && <span className="text-xs text-char-3">{choice.detail}</span>}</span>
+              <span className="grid min-w-0 gap-0.5"><span className="text-sm font-semibold text-char">{choice.label}</span>{choice.detail && !(aggregate && choice.code==="OTHER") && <span className="text-xs text-char-3">{choice.detail}</span>}</span>
             </button>
             {choice.code==="OTHER" && view==="other" && <form className="grid gap-2 rounded bg-wash p-3" onSubmit={event=>{event.preventDefault();if(detail.trim())void save({code:"OTHER",detail:detail.trim()});}}>
               <label htmlFor="survey-other" className="text-xs font-medium text-char-2">어디서 접하셨나요?</label>

@@ -907,3 +907,16 @@ model MarketingOrderSurvey {
   @@index([expiresAt], map:"marketing_order_surveys_expiry_idx")
   @@map("marketing_order_surveys")
 }
+
+model MarketingCount {
+  day DateTime @db.Date
+  hour Int @db.SmallInt
+  source String @db.VarChar(20)
+  campaign String @db.VarChar(24)
+  creative String @db.VarChar(24)
+  device String @db.VarChar(10)
+  event String @db.VarChar(24)
+  hits Int @default(0)
+  @@id([day,hour,source,campaign,creative,device,event])
+  @@map("marketing_counts")
+}
