@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { stagingQaAllowed } from "@/server/config/manual-transfer-preview";
 import { Counter, CountProvider } from "@/components/site/kpi";
 import type { Metadata } from "next";
@@ -20,7 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
-        <CountProvider value={enabled}><Counter enabled={enabled}/>{children}</CountProvider>
+        <CountProvider value={enabled}>{enabled && <Suspense fallback={null}><Counter enabled={enabled}/></Suspense>}{children}</CountProvider>
       </body>
     </html>
   );
