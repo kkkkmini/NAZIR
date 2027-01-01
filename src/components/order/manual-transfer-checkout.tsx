@@ -1,4 +1,5 @@
 "use client";
+import { count } from "@/components/site/kpi";
 
 import { CustomerLoading } from "@/components/site/customer-loading";
 import Link from "next/link";
@@ -181,6 +182,7 @@ function TransferContact({ sessionId }: { sessionId: string }) {
         discount: { requested: discount, evidenceAcknowledged: Boolean(discount), expectedTotal: quote.totalAmount, ...(discount === "NAZIR_FAMILY" ? { familyMemberName: familyMemberName.trim() } : {}) },
       }, { "Idempotency-Key": selection.key });
       if (!result?.orderId || result.paymentMode !== "MANUAL_TRANSFER") throw new Error();
+      count("order");
       try {
         sessionStorage.removeItem(draftKey(selection.key));
         sessionStorage.setItem(`nazir.transfer.payer.${result.orderId}`, JSON.stringify({ payer, at: now }));
