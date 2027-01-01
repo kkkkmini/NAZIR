@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { Counter } from "@/components/site/kpi";
+import { aggregateKpiConfigured } from "@/server/config/aggregate-kpi";
 import type { Metadata } from "next";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
@@ -17,6 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
+        {aggregateKpiConfigured(process.env) && <Suspense fallback={null}><Counter active/></Suspense>}
         {children}
       </body>
     </html>

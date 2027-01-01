@@ -1,4 +1,5 @@
 "use client";
+import { count } from "@/components/site/kpi";
 
 import Link from "next/link";
 import { quoteLaunchDiscount, isEarlyBird } from "@/shared/launch-discounts";
@@ -188,6 +189,7 @@ export function SeatPicker(props: SeatPickerProps) {
 
   function submit() {
     if (readOnly || selected.length === 0 || pending) return;
+    if (props.manualTransfer) count("seats");
     if (needsIdentity && props.manualTransfer) {
       setLoginError("");
       loginDialog.current?.showModal();
