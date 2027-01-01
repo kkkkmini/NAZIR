@@ -30,6 +30,7 @@ const clock = () => Date.now();
 
 export function SeatManager({ manualTransfer = false }: { manualTransfer?: boolean } = {}) {
   const q = useQueryState();
+  const live = useAdminEnv().mode === "live";
   const raw = q.get("session");
   const dir = useSessionDirectory();
   const requested = UUID_RE.test(raw) ? raw.toLowerCase() : null;
@@ -40,7 +41,7 @@ export function SeatManager({ manualTransfer = false }: { manualTransfer?: boole
 
   return (
     <>
-      <PageHeader title="좌석 관리" description="회차별 좌석 현황과 예매를 확인하고 판매 가능 좌석을 관리합니다." />
+      <PageHeader actions={live ? <Link className="adm-btn" href="/admin/seats/analytics">마케팅 분석</Link> : undefined} title="좌석 관리" description="회차별 좌석 현황과 예매를 확인하고 판매 가능 좌석을 관리합니다." />
       {dir.status === "error" && !dir.data ? (
         <ErrorState error={dir.error} onRetry={dir.reload} title="회차 목록을 불러오지 못했습니다" />
       ) : (
