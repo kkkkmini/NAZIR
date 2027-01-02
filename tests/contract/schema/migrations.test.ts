@@ -69,7 +69,7 @@ describe("MIG-01 migrate deploy on an empty PostgreSQL", () => {
       expect(rows.every((r) => r.finished && !r.rolled_back)).toBe(true);
 
       expect(await checkTables(c)).toEqual([]);
-      expect(TABLES).toHaveLength(40); // includes the immutable human payment attestation table
+      expect(TABLES).toHaveLength(41); // includes the anonymous aggregate marketing counts table
     } finally {
       await c.end();
     }
