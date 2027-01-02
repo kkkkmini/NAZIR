@@ -13,6 +13,7 @@
  * MIG-09 is the static rule that keeps future migrations wrapped; MIG-10 is the dynamic proof.
  */
 import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { Client } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -27,8 +28,21 @@ const dirs = () =>
     .sort();
 
 describe("MIG-09 every migration is transactional", () => {
-  it("all repository migrations are wrapped in BEGIN ... COMMIT", () => {
-    const violations = dirs().flatMap((d) => checkMigrationTransactionality(d, readFileSync(join(MIGRATIONS_DIR, d, "migration.sql"), "utf8")));
+  it("all repository migrations are wrapped in BEGIN ... COMMIT, except a pinned atomic single-statement migration", () => {
+    const violations = dirs().flatMap((d) => {
+      const sql = readFileSync(join(MIGRATIONS_DIR, d, "migration.sql"), "utf8");
+      // This historical migration has already been applied and checksummed in staging and production.
+      // Its only statement is CREATE TABLE, which PostgreSQL executes atomically by itself.
+      // Never rewrite the migration or extend this exception to new migrations.
+      if (d === "20261231090000_marketing_counts") {
+        const hash = createHash("sha256").update(sql).digest("hex");
+        expect(hash).toBe("22f17c55601bc56bff0a6d2b7260469c001b2b957bf6b0f58a14369774fa9880");
+        expect(sql.trim().split(";").filter((s) => s.trim())).toHaveLength(1);
+        expect(sql).toMatch(/^CREATE TABLE IF NOT EXISTS public\.marketing_counts \(/);
+        return [];
+      }
+      return checkMigrationTransactionality(d, sql);
+    });
     expect(violations).toEqual([]);
   });
 
